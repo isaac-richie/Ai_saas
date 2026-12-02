@@ -374,20 +374,35 @@ export function EditorView({ projectId, title }: { projectId: string; title?: st
     await loadTimeline(count ? `import:${Date.now()}` : undefined);
   };
 
+  /** A thrown error (dropped connection, or the studio updated mid-session) as a reply the AI panel can show. */
+  const agentFailure = (cause: unknown): AgentReply => {
+    if (isStaleServerActionError(cause)) {
+      reloading.current = true;
+      if (recoverFromStaleServerAction(cause)) return { ok: false, error: 'VisioWave was just updated. Reloading the editor…' };
+      reloading.current = false;
+      return { ok: false, error: 'VisioWave was just updated. Reload the page, then try again.' };
+    }
+    return { ok: false, error: 'The AI edit didn’t finish. Check your connection and try again.' };
+  };
+
   const onAgent = async (instruction: string): Promise<AgentReply> => {
-    await flush();
-    const { ok, data } = await postJson('/api/timeline/agent', { timeline_id: timelineId(), instruction });
-    if (!ok) return { ok: false, error: data.error || 'Something went wrong.' };
-    if (data.applied > 0) await loadTimeline(`agent:${Date.now()}`);
-    return {
-      ok: true,
-      summary: data.summary,
-      applied: data.applied,
-      rejected: data.rejected || [],
-      changes: data.changes || [],
-      revisionId: data.revision_id ?? null,
-      newShots: data.new_shots || [],
-    };
+    try {
+      await flush();
+      const { ok, data } = await postJson('/api/timeline/agent', { timeline_id: timelineId(), instruction });
+      if (!ok) return { ok: false, error: data.error || 'Something went wrong.' };
+      if (data.applied > 0) await loadTimeline(`agent:${Date.now()}`);
+      return {
+        ok: true,
+        summary: data.summary,
+        applied: data.applied,
+        rejected: data.rejected || [],
+        changes: data.changes || [],
+        revisionId: data.revision_id ?? null,
+        newShots: data.new_shots || [],
+      };
+    } catch (cause) {
+      return agentFailure(cause);
+    }
   };
 
   const onRender = async () => {
@@ -543,20 +558,24 @@ export function EditorView({ projectId, title }: { projectId: string; title?: st
       const video = s.tracks.find((t) => t.track_type === 'video');
       return s.clips.filter((c) => c.track_id === video?.id);
     };
-    if (shotsNow().length === 0) {
-      await flush();
-      const res = await importStoryboardToTimeline(projectId);
-      if ('error' in res && res.error) return { ok: false, error: res.error };
-      await loadTimeline(`import:${Date.now()}`);
-      if (shotsNow().length === 0) return { ok: false, error: 'Your storyboard has no finished shots yet.' };
+    try {
+      if (shotsNow().length === 0) {
+        await flush();
+        const res = await importStoryboardToTimeline(projectId);
+        if ('error' in res && res.error) return { ok: false, error: res.error };
+        await loadTimeline(`import:${Date.now()}`);
+        if (shotsNow().length === 0) return { ok: false, error: 'Your storyboard has no finished shots yet.' };
+      }
+      const s = useTimelineStore.getState();
+      const name = openingTitle(title);
+      const hasText = s.clips.some((c) => s.tracks.find((t) => t.id === c.track_id)?.track_type === 'caption');
+      if (options.title && name && !hasText) await addText(0, name, 'bold_center', false);
+      const music = s.clips.find((c) => s.tracks.find((t) => t.id === c.track_id && t.track_type === 'audio' && !t.muted));
+      const beats = (music?.metadata as { beats?: unknown[] } | undefined)?.beats;
+      return await onAgent(autoEditInstruction(style, Array.isArray(beats) && beats.length >= 2));
+    } catch (cause) {
+      return agentFailure(cause);
     }
-    const s = useTimelineStore.getState();
-    const name = openingTitle(title);
-    const hasText = s.clips.some((c) => s.tracks.find((t) => t.id === c.track_id)?.track_type === 'caption');
-    if (options.title && name && !hasText) await addText(0, name, 'bold_center', false);
-    const music = s.clips.find((c) => s.tracks.find((t) => t.id === c.track_id && t.track_type === 'audio' && !t.muted));
-    const beats = (music?.metadata as { beats?: unknown[] } | undefined)?.beats;
-    return onAgent(autoEditInstruction(style, Array.isArray(beats) && beats.length >= 2));
   };
 
   const onRegenerate = async (clipId: string, options: { durationSec?: number; note?: string; lighting?: string }) => {

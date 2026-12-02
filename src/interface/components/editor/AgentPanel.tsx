@@ -61,8 +61,10 @@ function Rhythm({ style, active }: { style: AutoEditStyle; active: boolean }) {
   );
 }
 
-export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, hasShots = true }: {
+export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, hasShots = true, focusSignal = 0 }: {
   onSend: (instruction: string) => Promise<AgentReply>;
+  /** Bumped by the toolbar's AI edit button: puts the cursor in the box so the tap always does something. */
+  focusSignal?: number;
   onAutoEdit?: (style: AutoEditStyle, options: { title: boolean }) => Promise<AgentReply>;
   /** Starts a new take of a shot; only after the creator taps, since it costs a generation. */
   onNewTake?: (clipId: string, note: string) => void;
@@ -95,6 +97,10 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
     if (el && messages.length) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages.length, busy]);
 
+  useEffect(() => {
+    if (focusSignal > 0) input.current?.focus();
+  }, [focusSignal]);
+
   // The box grows with what is typed, up to a few lines.
   useEffect(() => {
     const el = input.current;
@@ -113,8 +119,15 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
     setStep(0);
     setBusy(true);
     setMessages((m) => [...m, { role: 'user', text: instruction }]);
-    const reply = auto && onAutoEdit ? await onAutoEdit(auto, { title: withTitle }) : await onSend(instruction);
-    setBusy(false);
+    let reply: AgentReply;
+    try {
+      reply = auto && onAutoEdit ? await onAutoEdit(auto, { title: withTitle }) : await onSend(instruction);
+    } catch {
+      // Never leave the panel stuck "working" with every button disabled.
+      reply = { ok: false, error: 'The AI edit didn’t finish. Try again.' };
+    } finally {
+      setBusy(false);
+    }
     if (!reply.ok) {
       setMessages((m) => [...m, { role: 'agent', text: reply.error, tone: 'error' }]);
       return;
