@@ -140,6 +140,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [fitSignal, setFitSignal] = useState(0);
+  const [aiFocus, setAiFocus] = useState(0);
   const [mode, setMode] = useEditorModeState();
   const pro = mode === 'pro';
   const workArea = useRef<HTMLDivElement>(null);
@@ -280,6 +281,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
           onNewTake={props.onRegenerate ? (clipId, note) => void props.onRegenerate!(clipId, { note }) : undefined}
           onRestoreVersion={props.onRestoreVersion}
           hasShots={shots.length > 0}
+          focusSignal={aiFocus}
         />
       );
     if (id === 'transcript') return props.transcript ? <TranscriptPanel {...props.transcript} /> : null;
@@ -532,7 +534,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                     <span className="mx-1.5 h-5 w-px bg-white/[0.08]" />
                     <ToolbarButton icon={Type} label="Add text" onClick={() => { void props.onAddText(); }} disabled={shots.length === 0} />
                     <ToolbarButton icon={Music2} label={song ? 'Audio' : 'Add audio'} onClick={() => openTool('music')} />
-                    <ToolbarButton icon={Wand2} label="AI edit" onClick={() => openTool('ai')} accent />
+                    <ToolbarButton icon={Wand2} label="AI edit" onClick={() => { openTool('ai'); setAiFocus((n) => n + 1); }} accent />
                     <div className="ml-auto flex items-center gap-1">
                       {pro && (
                         <div className="flex items-center gap-1 rounded-full border border-white/[0.06] bg-black/20 px-1">
