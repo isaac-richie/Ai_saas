@@ -5,11 +5,42 @@ import { getAppBaseUrl } from '@/core/utils/app-url';
 import { isAdminEmail } from '@/core/services/beta-access';
 import type { WaitlistRow } from '@/core/utils/inner-circle/insights';
 import { InnerCircleAdminView } from '@/interface/components/admin/InnerCircleAdminView';
+import type { AllowanceData } from '@/interface/components/admin/BetaAllowanceAdmin';
+import type { BetaBalance } from '@/core/services/beta-allowance';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Inner Circle' };
 
 const COLUMNS = 'id, full_name, instagram_handle, social_handle, feedback_text, status, email, referral_code, referred_by_code, referral_count, created_at';
+
+type OverviewRow = { email: string; bonus_units: number; units_used: number; unlimited: boolean; today_count: number };
+
+/** Beta settings and every account's balance, keyed by email. Null until migration 0061 is applied. */
+async function loadAllowance(): Promise<AllowanceData> {
+  const admin = createAdminClient();
+  const [settings, overview] = await Promise.all([
+    admin.from('beta_settings').select('starting_units, daily_generation_cap, generation_paused').maybeSingle(),
+    admin.rpc('beta_allowance_overview'),
+  ]);
+  if (settings.error || overview.error || !settings.data) return null;
+  const balances: Record<string, BetaBalance> = {};
+  for (const row of (overview.data || []) as OverviewRow[]) {
+    balances[row.email] = {
+      bonusUnits: Number(row.bonus_units),
+      unitsUsed: Number(row.units_used),
+      unlimited: Boolean(row.unlimited),
+      todayCount: Number(row.today_count),
+    };
+  }
+  return {
+    settings: {
+      startingUnits: Number(settings.data.starting_units),
+      dailyGenerationCap: settings.data.daily_generation_cap == null ? null : Number(settings.data.daily_generation_cap),
+      generationPaused: Boolean(settings.data.generation_paused),
+    },
+    balances,
+  };
+}
 
 /** Server component: rendered once per request, so reading the clock here is safe. */
 function requestTime() {
@@ -21,12 +52,15 @@ export default async function InnerCircleDashboardPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!isAdminEmail(user?.email)) redirect('/dashboard');
 
-  const { data, error } = await createAdminClient()
-    .from('inner_circle_waitlist')
-    .select(COLUMNS)
-    .order('created_at', { ascending: false })
-    .limit(5000);
+  const [{ data, error }, allowance] = await Promise.all([
+    createAdminClient()
+      .from('inner_circle_waitlist')
+      .select(COLUMNS)
+      .order('created_at', { ascending: false })
+      .limit(5000),
+    loadAllowance(),
+  ]);
   if (error) throw new Error(error.message);
 
-  return <InnerCircleAdminView rows={(data || []) as WaitlistRow[]} now={requestTime()} siteBaseUrl={getAppBaseUrl()} />;
+  return <InnerCircleAdminView rows={(data || []) as WaitlistRow[]} now={requestTime()} siteBaseUrl={getAppBaseUrl()} allowance={allowance} />;
 }

@@ -1,6 +1,8 @@
 import { ArrowUpRight, ChevronDown, KeyRound, MessageSquareQuote, Sparkles, Users } from '@/interface/components/ui/icons';
 import { buildInsights, type WaitlistRow } from '@/core/utils/inner-circle/insights';
 import { AccessButton, CopyButton, MembersPanel, Monogram, type MemberRow } from '@/interface/components/admin/InnerCircleAdmin';
+import { BetaAllowancePanel, type AllowanceData } from '@/interface/components/admin/BetaAllowanceAdmin';
+import { unitsGiven } from '@/core/services/beta-allowance';
 
 /** "just now", "3h ago", "2d ago", then a date. Rendered on the server so it never shifts on hydration. */
 function joinedLabel(iso: string, now: number) {
@@ -21,11 +23,19 @@ const MEDALS = [
 ];
 
 /** The admin waitlist view. The page loads the rows and checks the viewer is an admin. */
-export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl }: { rows: WaitlistRow[]; now: number; siteBaseUrl: string }) {
+export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowance = null }: { rows: WaitlistRow[]; now: number; siteBaseUrl: string; allowance?: AllowanceData }) {
   const { members, leaderboard, problems, quotes, stats } = buildInsights(waitlist);
   const rows: MemberRow[] = members.map((member) => ({ ...member, joinedLabel: joinedLabel(member.joinedAt, now) }));
   const publicLink = `${siteBaseUrl}/inner-circle`;
   const topProblemCount = Math.max(1, ...problems.map((problem) => problem.count));
+  // What the beta balances add up to, for people who can generate and still have limits.
+  const testers = members.filter((member) => member.hasAccess);
+  const givenUnits = allowance
+    ? testers.reduce((sum, member) => {
+        const balance = allowance.balances[member.email.toLowerCase()];
+        return balance?.unlimited ? sum : sum + unitsGiven(allowance.settings, balance ?? { bonusUnits: 0 });
+      }, 0)
+    : 0;
   const percent = (part: number) => (stats.total ? Math.round((part / stats.total) * 100) : 0);
 
   const tiles = [
@@ -177,7 +187,9 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl }: { row
         </section>
       </div>
 
-      <MembersPanel members={rows} />
+      <BetaAllowancePanel data={allowance} givenUnits={givenUnits} testers={testers.length} />
+
+      <MembersPanel members={rows} allowance={allowance} />
     </div>
   );
 }

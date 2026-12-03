@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Check, Copy, Search, Sparkles } from "@/interface/components/ui/icons"
 import { setInnerCircleAccess } from "@/core/actions/inner-circle"
 import type { Member } from "@/core/utils/inner-circle/insights"
+import { MemberAllowance, type AllowanceData } from "@/interface/components/admin/BetaAllowanceAdmin"
 
 export type MemberRow = Member & { joinedLabel: string }
 
@@ -66,7 +67,7 @@ export function AccessButton({ id, hasAccess }: { id: string; hasAccess: boolean
   )
 }
 
-export function MembersPanel({ members }: { members: MemberRow[] }) {
+export function MembersPanel({ members, allowance = null }: { members: MemberRow[]; allowance?: AllowanceData }) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
 
@@ -167,6 +168,9 @@ export function MembersPanel({ members }: { members: MemberRow[] }) {
                 </div>
                 {member.answer ? (
                   <p className="mt-2 border-l border-gold-400/30 pl-3 text-[13.5px] leading-relaxed text-[#d6d0c0]">{member.answer}</p>
+                ) : null}
+                {allowance && member.hasAccess ? (
+                  <MemberAllowance email={member.email.toLowerCase()} balance={allowance.balances[member.email.toLowerCase()]} settings={allowance.settings} />
                 ) : null}
               </div>
             </div>
