@@ -48,6 +48,19 @@ async function notifyWebhook(lead: Record<string, unknown>) {
   });
 }
 
+/**
+ * Records "consider me for beta access" (migration 0063). Kept apart from the sign-up itself so a
+ * database without those columns still signs people up; a failure here is only logged.
+ * The first time counts: a repeat tick never moves beta_interest_at.
+ */
+async function recordBetaInterest(db: ReturnType<typeof createAdminClient>, id: string) {
+  const { error } = await db.from('inner_circle_waitlist')
+    .update({ beta_interest: true, beta_interest_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('beta_interest', false);
+  if (error) console.warn('Inner Circle beta interest not saved:', error.message);
+}
+
 /** What an existing address sees: never their link, which only goes to their inbox. */
 const ALREADY_SIGNED_UP = {
   ok: true,
@@ -87,7 +100,7 @@ export async function POST(request: Request) {
     const hasKit = await kitAvailable(db);
 
     const { data: existing, error: existingError } = await db.from('inner_circle_waitlist')
-      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in, beta_interest')
+      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in')
       .eq('email', email)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
@@ -101,11 +114,7 @@ export async function POST(request: Request) {
           wording_version: CONSENT_WORDING_VERSION, source_page: INNER_CIRCLE_PATH, ip_address: ipAddress,
         });
       }
-      if (input.betaInterest && !existing.beta_interest) {
-        await db.from('inner_circle_waitlist')
-          .update({ beta_interest: true, beta_interest_at: new Date().toISOString() })
-          .eq('id', existing.id);
-      }
+      if (input.betaInterest) await recordBetaInterest(db, existing.id);
       await emailExistingLinks(db, { ...existing, email }, base)
         .catch((error) => console.warn('Inner Circle email failed:', error instanceof Error ? error.message : error));
       return NextResponse.json(ALREADY_SIGNED_UP);
@@ -120,8 +129,6 @@ export async function POST(request: Request) {
       canonical_email: canonicalEmail(email),
       ai_tool: input.aiTool ?? null,
       newsletter_opt_in: input.newsletter,
-      beta_interest: input.betaInterest,
-      beta_interest_at: input.betaInterest ? new Date().toISOString() : null,
       source_page: INNER_CIRCLE_PATH,
       ip_address: ipAddress,
       cohort: 'Story Builder',
@@ -135,6 +142,7 @@ export async function POST(request: Request) {
       if (insertError?.code === '23505') return NextResponse.json(ALREADY_SIGNED_UP);
       throw new Error(insertError?.message || 'Insert failed');
     }
+    if (input.betaInterest) await recordBetaInterest(db, created.id);
 
     const consents = consentRecords({
       terms: input.acceptTerms, licence: input.acceptLicence, newsletter: input.newsletter,
