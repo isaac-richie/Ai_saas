@@ -30,7 +30,7 @@ export type MimicActions = {
   release: typeof releaseUnconfirmedMimic
   remove: typeof deleteMimicTask
   saveToVideos: typeof saveMimicToVideos
-  uploadFile: (file: File) => Promise<string>
+  uploadFile: (file: File, onProgress?: (fraction: number) => void) => Promise<string>
   libraryVideos: () => Promise<{ id: string; url: string; name: string }[]>
 }
 
@@ -44,11 +44,22 @@ export const DEFAULT_MIMIC_ACTIONS: MimicActions = {
 }
 
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"]
+/** Some phones and Windows PCs give a video no type (or an odd one), so the extension decides then. */
+const VIDEO_EXTENSIONS: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", qt: "video/quicktime", webm: "video/webm" }
+const VIDEO_ACCEPT = [...VIDEO_TYPES, ...Object.keys(VIDEO_EXTENSIONS).map(ext => `.${ext}`)].join(",")
+
+/** The file as an upload with a type we accept, or null if it isn't an MP4, MOV or WebM video. */
+export function asMimicVideo(file: File): File | null {
+  if (VIDEO_TYPES.includes(file.type)) return file
+  const type = VIDEO_EXTENSIONS[file.name.split(".").pop()?.toLowerCase() ?? ""]
+  if (!type || (file.type && !file.type.startsWith("video/") && file.type !== "application/octet-stream")) return null
+  return new File([file], file.name, { type, lastModified: file.lastModified })
+}
 const MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 
 type Draft = { trimStartMs: number; trimEndMs: number; assignments: MimicAssignment[]; instructions: string; audioPolicy: MimicAudioPolicy; resolution: MimicResolution }
 type TaskResult = { data?: MimicTaskView; error?: string }
-type SourceState = { state: "idle" } | { state: "uploading" | "preparing"; name: string } | { state: "failed"; text: string; retry?: () => void }
+type SourceState = { state: "idle" } | { state: "uploading"; name: string; progress: number | null } | { state: "preparing"; name: string } | { state: "failed"; text: string; retry?: () => void }
 
 const draftOf = (task: MimicTaskView): Draft => ({
   trimStartMs: task.trimStartMs, trimEndMs: task.trimEndMs, assignments: task.assignments, instructions: task.instructions, audioPolicy: task.audioPolicy, resolution: task.resolution,
@@ -142,13 +153,14 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
   }
 
   /** A recording or upload becomes a take only after the server has prepared it. */
-  async function addSource(file: File, origin: "recorded" | "uploaded") {
-    if (!VIDEO_TYPES.includes(file.type)) { setSource({ state: "failed", text: `${file.name} isn't an MP4, MOV or WebM video.` }); return }
+  async function addSource(picked: File, origin: "recorded" | "uploaded") {
+    const file = asMimicVideo(picked)
+    if (!file) { setSource({ state: "failed", text: `${picked.name} isn't an MP4, MOV or WebM video.` }); return }
     if (!file.size || file.size > MAX_UPLOAD_BYTES) { setSource({ state: "failed", text: `${file.name} is ${(file.size / 1024 / 1024).toFixed(0)} MB. Takes must be under 80 MB.` }); return }
     const retry = () => void addSource(file, origin)
-    setSource({ state: "uploading", name: file.name })
+    setSource({ state: "uploading", name: file.name, progress: null })
     try {
-      const url = await actions.uploadFile(file)
+      const url = await actions.uploadFile(file, fraction => setSource(current => current.state === "uploading" ? { ...current, progress: fraction } : current))
       await prepare(url, file.name, origin, retry)
     } catch (cause) {
       setSource({ state: "failed", text: cause instanceof Error ? cause.message : "The upload did not finish.", retry })
@@ -161,6 +173,11 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
     setSource({ state: "idle" })
     put(result.data)
     select(result.data)
+  }
+  /** Upload opens the device's file picker straight away (it must run inside the click). */
+  function chooseFile() {
+    setSourceTab("upload")
+    if (!busySource) fileInput.current?.click()
   }
   async function openLibrary() {
     setSourceTab("library")
@@ -263,7 +280,12 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
               className={`lux-glass space-y-4 rounded-[28px] p-4 sm:p-5 ${dropping ? styles.drop : ""}`}
               onDragOver={e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDropping(true) } }}
               onDragLeave={() => setDropping(false)}
-              onDrop={e => { e.preventDefault(); setDropping(false); const file = [...e.dataTransfer.files].find(f => f.type.startsWith("video/")); if (file && !busySource) void addSource(file, "uploaded") }}
+              onDrop={e => {
+                e.preventDefault(); setDropping(false)
+                const files = [...e.dataTransfer.files]
+                if (!files.length || busySource) return
+                void addSource(files.find(f => asMimicVideo(f)) ?? files[0], "uploaded")
+              }}
             >
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
@@ -275,14 +297,14 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
               <div className="grid grid-cols-3 rounded-full border border-white/[0.08] bg-black/30 p-1" role="radiogroup" aria-label="Where the take comes from">
                 {([["record", "Record", "With this camera"], ["upload", "Upload", "A file you have"], ["library", "My videos", "Something you made"]] as const).map(([id, title, hint]) => (
                   <button key={id} type="button" role="radio" aria-checked={sourceTab === id} disabled={busySource} title={hint}
-                    onClick={() => id === "library" ? void openLibrary() : setSourceTab(id)}
+                    onClick={() => id === "library" ? void openLibrary() : id === "upload" ? chooseFile() : setSourceTab(id)}
                     className={`whitespace-nowrap rounded-full py-2 text-[13px] transition-colors duration-300 ${sourceTab === id ? "bg-white/[0.09] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" : "text-white/50 hover:text-white/80"}`}>
                     {title}
                   </button>
                 ))}
               </div>
 
-              {sourceTab === "record" && <MimicRecorder disabled={busySource} onUse={file => void addSource(file, "recorded")} onUploadInstead={() => setSourceTab("upload")} />}
+              {sourceTab === "record" && <MimicRecorder disabled={busySource} onUse={file => void addSource(file, "recorded")} onUploadInstead={chooseFile} />}
               {sourceTab === "upload" && (
                 <button type="button" disabled={busySource} onClick={() => fileInput.current?.click()} className={`${styles.monitor} grid aspect-[4/5] w-full place-items-center p-6 text-center transition-colors hover:border-gold-300/40 sm:aspect-video`}>
                   <span className="relative z-10">
@@ -291,7 +313,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                   </span>
                 </button>
               )}
-              <input ref={fileInput} type="file" accept={VIDEO_TYPES.join(",")} hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addSource(file, "uploaded") }} />
+              <input ref={fileInput} type="file" accept={VIDEO_ACCEPT} hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addSource(file, "uploaded") }} />
               {sourceTab === "library" && (
                 library === null ? <p className="flex items-center gap-2 py-10 text-sm text-white/60"><Loader2 className="size-4 animate-spin" aria-hidden />Loading your videos…</p>
                   : library.length === 0 ? <p className={`${styles.monitor} grid aspect-[4/5] place-items-center p-6 text-center text-sm text-white/60 sm:aspect-video`}><span className="relative z-10">Nothing in My videos yet. Record or upload a take instead.</span></p>
@@ -312,7 +334,12 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
               {busySource && (
                 <div role="status" className="flex items-center gap-3 rounded-2xl border border-gold-300/20 bg-gold-300/[0.05] px-4 py-3 text-sm text-gold-50">
                   <Loader2 className="size-4 animate-spin text-gold-200" aria-hidden />
-                  <span className="min-w-0 truncate">{source.state === "uploading" ? `Uploading ${source.name}…` : `Preparing ${source.name} for the model…`}</span>
+                  <span className="min-w-0 truncate">{source.state === "uploading" ? `Uploading ${source.name}…${source.progress != null ? ` ${Math.round(source.progress * 100)}%` : ""}` : `Preparing ${source.name} for the model…`}</span>
+                  {source.state === "uploading" && source.progress != null && (
+                    <span className="ml-auto h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(source.progress * 100)}>
+                      <span className="block h-full rounded-full bg-gold-200 transition-[width] duration-200" style={{ width: `${Math.round(source.progress * 100)}%` }} />
+                    </span>
+                  )}
                 </div>
               )}
               {source.state === "failed" && (

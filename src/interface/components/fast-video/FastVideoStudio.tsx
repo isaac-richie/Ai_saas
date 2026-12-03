@@ -93,12 +93,13 @@ import { ShotFramesPanel } from "./ShotFramesPanel"
 import { MotionAdCard } from "./MotionAdCard"
 import { MOTION_AD_ENABLED } from "@/core/config/feature-flags"
 import { CampaignReferencesPanel, type CampaignOutputSettings } from "./CampaignReferencesPanel"
+import { CampaignBriefInput, type CampaignBriefInputHandle } from "./CampaignBriefInput"
 import { CampaignAssetMeta } from "./CampaignAssetMeta"
 import { FAST_TRACK_HANDOFF_KEY } from "@/core/config/handoff"
 import { captureVideoFrame, uploadFrameImage } from "./frame-capture"
 import { continueFromShot, insertAfter, laterShotsUsing, needsCharacter } from "./storyboard-continuity"
 import { generationPrompt, needsEnhancement, referenceClassificationSchema } from "@/core/validation/storyboard-direction"
-import { EMPTY_CAMPAIGN_REFERENCES, brandSafetyReviewed, type CampaignProvenance, campaignMode, campaignPlanSummary, campaignReferenceIssues, campaignReferencesSchema, recommendedCampaignModel, type CampaignReferences } from "@/core/validation/campaign-references"
+import { EMPTY_CAMPAIGN_REFERENCES, campaignCharacters, campaignProducts, labelledCampaignReferences, missingReferenceMentions, missingReferenceMessage, brandSafetyReviewed, type CampaignProvenance, campaignMode, campaignPlanSummary, campaignReferenceIssues, campaignReferencesSchema, recommendedCampaignModel, type CampaignReferences } from "@/core/validation/campaign-references"
 import { EMPTY_SHOT_FRAMES, frameDirective, frameIssues, hasShotFrames, shotFramesSchema, type ShotFrames } from "@/core/validation/shot-frames"
 import { ReferenceLibrarySync } from "./ReferenceLibrarySync"
 import { MAX_REFERENCES, labelReferences, referenceRoles, mediaReferenceSchema, mediaReferencesSchema, referenceCompatibility, referenceIsInContext, fitReferencePrompt, referencePromptBudget, resolveLockedRoles, type MediaReference } from "@/core/validation/media-reference"
@@ -211,6 +212,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [isSceneShotsLoading, setIsSceneShotsLoading] = useState(false)
   const [isRoutingOutput, setIsRoutingOutput] = useState(false)
   const [campaignBrief, setCampaignBrief] = useState("")
+  const campaignBriefInput = useRef<CampaignBriefInputHandle>(null)
   // Optional Character / Product references; empty keeps generic UGC unchanged.
   const [campaignReferences, setCampaignReferences] = useState<CampaignReferences>(EMPTY_CAMPAIGN_REFERENCES)
   const [isCampaignReferenceBusy, setIsCampaignReferenceBusy] = useState(false)
@@ -1013,6 +1015,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     }
 
     const activeReferences = campaignMode(campaignReferences) === "generic" ? null : campaignReferences
+    const missingTags = missingReferenceMentions(brief, campaignReferences)
+    if (missingTags.length) { toast.error(missingReferenceMessage(missingTags), { id: "campaign-references" }); return }
     if (activeReferences) {
       // Explain rights or model limits before planning, never drop a reference silently.
       const issues = campaignReferenceIssues(activeReferences, campaignModel)
@@ -1098,8 +1102,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
   const provenanceFor = (item: CampaignBatchItem): CampaignProvenance | null => campaignHasReferences ? {
     campaignId, campaignItemId: item.dbId || item.id,
-    characterReferenceId: campaignReferences.character?.id ?? null, productReferenceId: campaignReferences.product?.id ?? null,
-    style: campaignReferences.style, relationship: campaignReferences.character && campaignReferences.product ? campaignReferences.relationship : null,
+    characterReferenceId: campaignCharacters(campaignReferences)[0]?.id ?? null, productReferenceId: campaignProducts(campaignReferences)[0]?.id ?? null,
+    style: campaignReferences.style, relationship: campaignMode(campaignReferences) === "character_product" ? campaignReferences.relationship : null,
     model: item.generationModel ?? campaignModel,
   } : null
 
@@ -1129,6 +1133,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     const itemFamily = (activeReferences ? recommendedCampaignModel(activeReferences, campaignSettings.modelOverride) : campaignSettings.modelOverride) ?? item.modelFamilyId
     if (activeReferences) {
       const issues = campaignReferenceIssues(activeReferences, itemFamily)
+      const missingTags = missingReferenceMentions(item.masterPrompt, activeReferences)
+      if (missingTags.length) issues.push(missingReferenceMessage(missingTags))
       if (issues.length) {
         updateCampaignItem(item.id, { status: "failed", error: issues.join(" ") })
         return
@@ -1258,9 +1264,10 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         ...(item.productInteraction ? { productInteraction: item.productInteraction } : {}),
         ...(item.callToAction ? { callToAction: item.callToAction } : {}),
         ...(refs ? {
-          style: refs.style, relationship: refs.character && refs.product ? refs.relationship : null,
-          character: refs.character ? { id: refs.character.id, name: refs.character.name, role: refs.character.role, locks: refs.character.locks } : null,
-          product: refs.product ? { id: refs.product.id, name: refs.product.name, variant: refs.product.variant ?? null, locks: refs.product.locks } : null,
+          style: refs.style, relationship: campaignMode(refs) === "character_product" ? refs.relationship : null,
+          references: labelledCampaignReferences(refs).map(({ label, ref }) => ref.type === "character"
+            ? { label, id: ref.id, name: ref.name, role: ref.role, locks: ref.locks }
+            : { label, id: ref.id, name: ref.name, variant: ref.variant ?? null, locks: ref.locks }),
         } : {}),
       }
       await navigator.clipboard.writeText(`${item.masterPrompt}\n\n${JSON.stringify(settings, null, 2)}`)
@@ -2773,10 +2780,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 </div>
               </div>
             ) : null}
-            <Textarea
+            <CampaignBriefInput
+              ref={campaignBriefInput}
               value={campaignBrief}
-              onChange={(event) => setCampaignBrief(event.target.value)}
-              placeholder="Create 3 ads for..."
+              onChange={setCampaignBrief}
+              references={campaignReferences}
+              placeholder="Create 3 ads for... (type @ to tag Character 1, Product 1…)"
               className="studio-field min-h-20 resize-none rounded-xl text-white placeholder:text-white/35"
             />
             <CampaignReferencesPanel
@@ -2788,6 +2797,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               modelLabel={campaignModel ? getKieVideoModelFamily(campaignModel).label : "Auto"}
               prompt={campaignBrief || subject}
               onBusy={setIsCampaignReferenceBusy}
+              onInsertTag={(tag) => campaignBriefInput.current?.insertTag(tag)}
               disabled={isPlanningCampaign || isGeneratingCampaign}
             />
             <div className="space-y-3">

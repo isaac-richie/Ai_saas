@@ -1,7 +1,7 @@
 "use client"
 
 import { Check, Flag, Lock, Package, ShieldAlert, UserRound } from "@/interface/components/ui/icons"
-import { applicableQualityChecks, type CampaignReferences, type QualityFlags } from "@/core/validation/campaign-references"
+import { applicableQualityChecks, labelledCampaignReferences, type CampaignReferences, type QualityFlags } from "@/core/validation/campaign-references"
 
 /**
  * Per-asset campaign details: which locks were active, the generation
@@ -20,27 +20,37 @@ export function CampaignAssetMeta({ references, characterReferenceId, productRef
   onApproveBrandSafety?: () => void
 }) {
   const brandSafe = flags.no_competitor_logos === "pass" && flags.no_unapproved_claims === "pass"
-  const characterActive = Boolean(references.character && (!characterReferenceId || characterReferenceId === references.character.id))
-  const productActive = Boolean(references.product && (!productReferenceId || productReferenceId === references.product.id))
-  const characterLocked = characterActive && Boolean(references.character?.locks.identity)
-  const productLocked = productActive && Boolean(references.product && references.product.locks.shape && references.product.locks.logoText)
-  const checks = applicableQualityChecks({ ...references, character: characterActive ? references.character : null, product: productActive ? references.product : null })
+  // An asset records its first character and product; if those changed since, its badges would mislead.
+  const characterActive = Boolean(references.character || references.character2) && (!characterReferenceId || characterReferenceId === (references.character ?? references.character2)?.id)
+  const productActive = Boolean(references.product || references.product2) && (!productReferenceId || productReferenceId === (references.product ?? references.product2)?.id)
+  const badges = labelledCampaignReferences(references).filter(({ ref }) => ref.type === "character" ? characterActive : productActive)
+  const checks = applicableQualityChecks({
+    ...references,
+    character: characterActive ? references.character : null, character2: characterActive ? references.character2 : null,
+    product: productActive ? references.product : null, product2: productActive ? references.product2 : null,
+  })
   const flagged = checks.filter((check) => flags[check.id] === "flag").length
   const reviewed = checks.filter((check) => flags[check.id]).length
 
   return (
     <div className="mt-2.5 space-y-2">
       <div className="flex flex-wrap items-center gap-1 empty:hidden">
-        {characterActive ? (
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${characterLocked ? "bg-gold-400/15 text-gold-100" : "border border-line text-[#a3a59a]"}`}>
-            <UserRound className="h-2.5 w-2.5" />{references.character?.name}{characterLocked ? <Lock className="h-2.5 w-2.5" /> : null}
-          </span>
-        ) : null}
-        {productActive ? (
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${productLocked ? "bg-gold-400/15 text-gold-100" : "border border-amber-300/30 text-amber-100"}`}>
-            <Package className="h-2.5 w-2.5" />{references.product?.name}{productLocked ? <Lock className="h-2.5 w-2.5" /> : " · unlocked"}
-          </span>
-        ) : null}
+        {badges.map(({ label, ref }) => {
+          if (ref.type === "character") {
+            const locked = ref.locks.identity
+            return (
+              <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-line text-[#a3a59a]"}`}>
+                <UserRound className="h-2.5 w-2.5" />{label} · {ref.name}{locked ? <Lock className="h-2.5 w-2.5" /> : null}
+              </span>
+            )
+          }
+          const locked = ref.locks.shape && ref.locks.logoText
+          return (
+            <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-amber-300/30 text-amber-100"}`}>
+              <Package className="h-2.5 w-2.5" />{label} · {ref.name}{locked ? <Lock className="h-2.5 w-2.5" /> : " · unlocked"}
+            </span>
+          )
+        })}
       </div>
       {completed && requireBrandSafety && !brandSafe ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/[0.06] px-2.5 py-1.5 text-[10.5px] text-amber-100">

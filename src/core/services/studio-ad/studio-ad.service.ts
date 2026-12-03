@@ -8,7 +8,7 @@ import {
   studioAdPacketSchema,
 } from '@/core/validation/studio-ad';
 import { enforcePromptCompliance } from '@/core/utils/ai/prompt-compliance';
-import { CAMPAIGN_MODE_LABELS, campaignLockDirective, campaignLockNegatives, campaignMode } from '@/core/validation/campaign-references';
+import { CAMPAIGN_MODE_LABELS, campaignLockDirective, campaignLockNegatives, campaignMode, canonicalReferenceMentions, labelledCampaignReferences, referenceMapDirective } from '@/core/validation/campaign-references';
 
 const MODEL = process.env.STUDIO_AD_MODEL || 'gpt-5.5';
 const REFINER_MODEL = process.env.STUDIO_AD_REFINER_MODEL || MODEL;
@@ -244,34 +244,36 @@ function buildUserPrompt(input: StudioAdRequest): string {
 function campaignReferenceBrief(input: StudioAdCampaignRequest) {
   const refs = input.references
   if (!refs || campaignMode(refs) === 'generic') return null
-  const character = refs.character ? {
-    name: refs.character.name, role: refs.character.role, ageRange: refs.character.ageRange || null,
-    appearance: refs.character.appearance || null, wardrobe: refs.character.wardrobe || null,
-    voice: refs.character.voice || null, expressionAction: refs.character.expressionAction || null,
-    locks: refs.character.locks, influence: refs.character.influence,
-  } : null
-  const product = refs.product ? {
-    name: refs.product.name, variant: refs.product.variant || null, logoText: refs.product.logoText || null,
-    colourMaterial: refs.product.colourMaterial || null, packaging: refs.product.packaging || null,
-    keyFeatures: refs.product.keyFeatures || null, forbiddenChanges: refs.product.forbiddenChanges,
-    locks: refs.product.locks, influence: refs.product.influence,
-  } : null
+  const references = labelledCampaignReferences(refs).map(({ label, ref }) => ref.type === 'character' ? {
+    label, type: 'character', name: ref.name, role: ref.role, ageRange: ref.ageRange || null,
+    appearance: ref.appearance || null, wardrobe: ref.wardrobe || null,
+    voice: ref.voice || null, expressionAction: ref.expressionAction || null,
+    locks: ref.locks, influence: ref.influence,
+  } : {
+    label, type: 'product', name: ref.name, variant: ref.variant || null, logoText: ref.logoText || null,
+    colourMaterial: ref.colourMaterial || null, packaging: ref.packaging || null,
+    keyFeatures: ref.keyFeatures || null, forbiddenChanges: ref.forbiddenChanges,
+    locks: ref.locks, influence: ref.influence,
+  })
+  const labels = references.map((item) => item.label)
   return {
     mode: CAMPAIGN_MODE_LABELS[campaignMode(refs)],
-    character,
-    product,
+    references,
+    referenceMap: referenceMapDirective(refs),
     style: refs.style,
     relationship: refs.relationship,
     lockDirective: campaignLockDirective(refs),
     negativeConstraints: campaignLockNegatives(refs),
     rules: [
-      'The same character and the same product must appear in every deliverable; the video model receives their reference images.',
+      `Refer to each reference only by its label (${labels.join(', ')}), exactly as written, in every masterPrompt. The brief may use tags like @${labels[0].replace(' ', '')}; they mean the same label.`,
+      'Every deliverable uses the same people and products as the brief asks; the video model receives their reference images in label order.',
+      labels.length > 2 ? 'With two characters or two products, say which one does what in each shot so they are never swapped.' : null,
       'Describe the character and product by their locked attributes; never redesign the face, wardrobe, logo, label text, colour, shape or packaging.',
       'Keep the product clearly visible during the chosen interaction; hands must not hide the label.',
       'Vary hook, setting and camera across deliverables, not the identities.',
       'Do not invent product claims (medical, financial or performance) or on-screen captions beyond the brief.',
       'Fill productInteraction, shotSequence and callToAction for every deliverable.',
-    ],
+    ].filter(Boolean),
   }
 }
 
@@ -281,7 +283,8 @@ function buildCampaignUserPrompt(input: StudioAdCampaignRequest): string {
     {
       task: 'Create a reviewable multi-video campaign plan for batch video generation.',
       qualityBar: 'state_of_the_art_campaign_director',
-      input: { ...input, references: undefined },
+      // Tags like @Product2 reach the planner as the label it must use: "Product 2".
+      input: { ...input, userIntent: referenceBrief ? canonicalReferenceMentions(input.userIntent) : input.userIntent, references: undefined },
       campaignReferences: referenceBrief,
       // Only an explicit style narrows the formats; "mixed" keeps generic variety.
       campaignStyle: input.campaignStyle && input.campaignStyle !== 'mixed'

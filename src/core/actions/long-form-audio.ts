@@ -14,7 +14,7 @@ import { fetchPublicBytes } from "@/core/utils/security/safe-fetch"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 import { productionPlanSchema } from "@/core/validation/production-crew"
 import {
-  AI_AUDIO_CAPABILITIES, AUDIO_PLAYBACK, AUDIO_PURPOSES, buildAiAudioTask, defaultPlacement, parseAiAudioRecord,
+  AI_AUDIO_CAPABILITIES, AI_VOICES_COMING_SOON, AUDIO_PLAYBACK, AUDIO_PURPOSES, buildAiAudioTask, defaultPlacement, parseAiAudioRecord,
   type AudioAsset, type AudioPurpose, type FilmAudioData, type FilmShotIndex,
 } from "@/core/services/long-form-audio"
 import {
@@ -22,7 +22,7 @@ import {
   downloadAudio, filmShotIndex, loadFilmAudio, loadFilmsAudio, sha256Hex, toAudioAsset,
 } from "@/core/services/long-form-audio-store"
 import { isMissingLocksTable, loadFilmLocks } from "@/core/services/long-form-lock-store"
-import { LONG_FORM_AI_AUDIO_ENABLED, LONG_FORM_AUDIO_ENABLED } from "@/core/config/feature-flags"
+import { AI_VOICES_ENABLED, LONG_FORM_AI_AUDIO_ENABLED, LONG_FORM_AUDIO_ENABLED } from "@/core/config/feature-flags"
 
 type Db = Awaited<ReturnType<typeof createClient>>
 type Result<T> = { data?: T; error?: string; stale?: boolean }
@@ -127,6 +127,7 @@ export async function createAiAudio(input: unknown): Promise<Result<AudioAsset>>
   const parsed = aiSchema.safeParse(input)
   if (!parsed.success) return { error: "Check the audio details and try again." }
   const request = parsed.data
+  if (request.purpose === "dialogue" && !AI_VOICES_ENABLED) return { error: AI_VOICES_COMING_SOON }
   const task = buildAiAudioTask(request)
   if (!task.ok) return { error: task.error }
   const { db, user } = await session()

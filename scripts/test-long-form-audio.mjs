@@ -509,3 +509,19 @@ describe('Editor preview uses the export planner (spec §6: preview mix)', () =>
     assert.match(player, /video\.muted = Boolean\(videoTrack\?\.muted\) \|\| mutedByLock\.has\(current\.id\)/);
   });
 });
+
+describe('Generated voices stay "Coming soon" (beta brief, section 3)', () => {
+  const action = src('../src/core/actions/long-form-audio.ts');
+  const create = action.slice(action.indexOf('export async function createAiAudio'));
+  it('are off unless switched on', () => {
+    assert.match(src('../src/core/config/feature-flags.ts'), /AI_VOICES_ENABLED = toBool\(process\.env\.NEXT_PUBLIC_AI_VOICES, false\)/);
+  });
+  it('the server refuses a generated voice before any allowance or provider call', () => {
+    const guard = create.indexOf('request.purpose === "dialogue" && !AI_VOICES_ENABLED');
+    assert.ok(guard > 0);
+    for (const later of ['buildAiAudioTask(', 'reserveUsageQuota(', 'createKieAudioTask(']) assert.ok(create.indexOf(later) > guard, later);
+  });
+  it('the picker shows Dialogue as coming soon when voices are off', () => {
+    assert.match(src('../src/interface/components/fast-video/LockedAudio.tsx'), /comingSoon=\{view\.audio\.aiVoices \? \[\] : \["dialogue"\]\}/);
+  });
+});
