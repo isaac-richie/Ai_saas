@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { AudioLines, Loader2, Mic, Music2, Sparkles, Upload, Waves, X, Zap } from "@/interface/components/ui/icons"
 import { createClient } from "@/infrastructure/supabase/client"
 import {
-  AI_AUDIO_CAPABILITIES, AUDIO_PURPOSES, AUDIO_PURPOSE_LABELS, defaultPlacement, voicePreviewUrl,
+  AI_AUDIO_CAPABILITIES, AI_VOICES_COMING_SOON, AUDIO_PURPOSES, AUDIO_PURPOSE_LABELS, defaultPlacement, voicePreviewUrl,
   type AudioAsset, type AudioBinding, type AudioPurpose,
 } from "@/core/services/long-form-audio"
 import {
@@ -219,24 +219,28 @@ function UploadAudioForm({ productionId, actions, onAdded, onError }: { producti
   )
 }
 
-function PurposePicker({ value, onChange }: { value: AudioPurpose; onChange: (p: AudioPurpose) => void }) {
+function PurposePicker({ value, onChange, comingSoon = [] }: { value: AudioPurpose; onChange: (p: AudioPurpose) => void; comingSoon?: AudioPurpose[] }) {
   return (
     <fieldset>
       <legend className="mb-1.5 text-xs text-white/55">Purpose</legend>
       <div className="grid grid-cols-2 gap-1.5">
-        {AUDIO_PURPOSES.map(p => (
-          <button key={p} type="button" aria-pressed={value === p} onClick={() => onChange(p)}
-            className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs ${value === p ? "border-gold-300/70 bg-gold-200/10 text-gold-50" : "border-white/10 text-white/70 hover:border-white/25"}`}>
-            <PurposeIcon purpose={p} className="size-3.5 shrink-0" />{AUDIO_PURPOSE_LABELS[p]}
-          </button>
-        ))}
+        {AUDIO_PURPOSES.map(p => {
+          const soon = comingSoon.includes(p)
+          return (
+            <button key={p} type="button" aria-pressed={value === p} disabled={soon} onClick={() => onChange(p)} title={soon ? AI_VOICES_COMING_SOON : undefined} aria-label={soon ? `${AUDIO_PURPOSE_LABELS[p]}, coming soon` : undefined}
+              className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs ${soon ? "cursor-not-allowed border-white/[0.06] text-white/35" : value === p ? "border-gold-300/70 bg-gold-200/10 text-gold-50" : "border-white/10 text-white/70 hover:border-white/25"}`}>
+              <PurposeIcon purpose={p} className="size-3.5 shrink-0" />{AUDIO_PURPOSE_LABELS[p]}
+              {soon && <span className="ml-auto rounded-full border border-gold-300/25 px-1.5 py-px text-[10px] text-gold-200/80">Coming soon</span>}
+            </button>
+          )
+        })}
       </div>
     </fieldset>
   )
 }
 
 function CreateAudioForm({ productionId, view, actions, onAdded, onError }: { productionId: string; view: View; actions: AudioActions; onAdded: (a: AudioAsset) => void; onError: (text: string) => void }) {
-  const [purpose, setPurpose] = useState<AudioPurpose>("dialogue")
+  const [purpose, setPurpose] = useState<AudioPurpose>(view.audio.aiVoices ? "dialogue" : "music")
   const [text, setText] = useState("")
   const [voiceId, setVoiceId] = useState(view.audio.voices[0]?.id ?? "")
   const [targetSec, setTargetSec] = useState(30)
@@ -258,7 +262,8 @@ function CreateAudioForm({ productionId, view, actions, onAdded, onError }: { pr
   }
   return (
     <div className="space-y-3 text-sm">
-      <PurposePicker value={purpose} onChange={p => { setPurpose(p); setLoop(p === "ambience") }} />
+      <PurposePicker value={purpose} onChange={p => { setPurpose(p); setLoop(p === "ambience") }} comingSoon={view.audio.aiVoices ? [] : ["dialogue"]} />
+      {!view.audio.aiVoices && <p className="text-xs text-white/50">{AI_VOICES_COMING_SOON}</p>}
       {purpose === "dialogue" && (
         <label className="block text-xs text-white/55">Voice
           <select value={voiceId} onChange={e => setVoiceId(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-sm text-white">

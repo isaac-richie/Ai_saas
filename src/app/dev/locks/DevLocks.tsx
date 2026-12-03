@@ -79,7 +79,7 @@ export function DevLocks() {
         2: [videoRef(1, '00000000-0000-4000-8000-0000000000b2', 'shot', 0, 4000, 'subject_movement')],
       },
     },
-    audio: { enabled: true, aiEnabled: true, available: true, assets: readyAssets, bindings, voices: DIALOGUE_VOICES.map((v) => ({ ...v })), issues },
+    audio: { enabled: true, aiEnabled: true, aiVoices: false, available: true, assets: readyAssets, bindings, voices: DIALOGUE_VOICES.map((v) => ({ ...v })), issues },
   };
   const videoActions: VideoRefActions = {
     ...DEFAULT_VIDEO_ACTIONS,

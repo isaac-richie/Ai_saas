@@ -8,6 +8,8 @@
  */
 
 export const AUDIO_PURPOSES = ["dialogue", "music", "sound_effect", "ambience"] as const
+/** Shown while generated voices are off (AI_VOICES_ENABLED). Uploaded voice audio always works. */
+export const AI_VOICES_COMING_SOON = "Generated voices are coming soon. For now, upload a voice recording instead."
 export type AudioPurpose = (typeof AUDIO_PURPOSES)[number]
 export const AUDIO_PURPOSE_LABELS: Record<AudioPurpose, string> = {
   dialogue: "Dialogue / voice-over", music: "Music", sound_effect: "Sound effect", ambience: "Ambience",

@@ -325,3 +325,21 @@ describe('Several changes in one take', () => {
     assert.match(src('../src/core/config/feature-flags.ts'), /NEXT_PUBLIC_MIMIC_MULTI_SUBJECT, true\)/);
   });
 });
+
+describe('Step 1 upload (beta brief, section 3)', () => {
+  const page = src('../src/interface/components/mimic/MimicStudio.tsx');
+  it('Upload and "Upload a video instead" open the file picker in the same click', () => {
+    assert.match(page, /id === "upload" \? chooseFile\(\)/);
+    assert.match(page, /onUploadInstead=\{chooseFile\}/);
+    assert.match(page, /function chooseFile\(\) \{\s*setSourceTab\("upload"\)\s*if \(!busySource\) fileInput\.current\?\.click\(\)/);
+  });
+  it('videos without a type are accepted by extension, and the picker lists the extensions', () => {
+    assert.match(page, /mov: "video\/quicktime"/);
+    assert.match(page, /accept=\{VIDEO_ACCEPT\}/);
+    assert.doesNotMatch(page, /f\.type\.startsWith\("video\/"\)/);
+  });
+  it('uploads report progress', () => {
+    assert.match(page, /actions\.uploadFile\(file, fraction =>/);
+    assert.match(src('../src/interface/components/fast-video/upload-reference.ts'), /xhr\.upload\.onprogress/);
+  });
+});

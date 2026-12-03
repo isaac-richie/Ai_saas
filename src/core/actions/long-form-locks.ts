@@ -12,7 +12,7 @@ import { loadFilmAudio } from "@/core/services/long-form-audio-store"
 import { MAX_BINDINGS_PER_SCOPE, fetchImage, isMissingLocksTable, loadFilmLocks, type FilmLocks } from "@/core/services/long-form-lock-store"
 import { MAX_VIDEO_REFS_PER_SCOPE, MAX_VIDEO_REF_CLIP_MS, resolveVideoRefs, type VideoRefBinding } from "@/core/services/long-form-video-refs"
 import { loadFilmVideoRefs, type FilmVideoRefs } from "@/core/services/long-form-video-store"
-import { LONG_FORM_AI_AUDIO_ENABLED, LONG_FORM_AUDIO_ENABLED, LONG_FORM_LOCKS_ENABLED, LONG_FORM_VIDEO_REFS_ENABLED } from "@/core/config/feature-flags"
+import { AI_VOICES_ENABLED, LONG_FORM_AI_AUDIO_ENABLED, LONG_FORM_AUDIO_ENABLED, LONG_FORM_LOCKS_ENABLED, LONG_FORM_VIDEO_REFS_ENABLED } from "@/core/config/feature-flags"
 
 const bindingInput = z.object({
   assetId: z.string().uuid(),
@@ -89,6 +89,8 @@ export type FilmLockView = {
   audio: {
     enabled: boolean
     aiEnabled: boolean
+    /** Generated voices; false shows Dialogue as "Coming soon" in Create with AI. */
+    aiVoices: boolean
     available: boolean
     assets: AudioAsset[]
     bindings: AudioBinding[]
@@ -122,7 +124,7 @@ export async function getFilmLocks(productionId: string): Promise<{ data?: FilmL
           limitPerScope: MAX_VIDEO_REFS_PER_SCOPE, maxClipSeconds: MAX_VIDEO_REF_CLIP_MS / 1000,
         },
         audio: {
-          enabled: LONG_FORM_AUDIO_ENABLED, aiEnabled: LONG_FORM_AUDIO_ENABLED && LONG_FORM_AI_AUDIO_ENABLED, available: audio.available,
+          enabled: LONG_FORM_AUDIO_ENABLED, aiEnabled: LONG_FORM_AUDIO_ENABLED && LONG_FORM_AI_AUDIO_ENABLED, aiVoices: AI_VOICES_ENABLED, available: audio.available,
           assets: audio.assets, bindings: audio.bindings, voices: DIALOGUE_VOICES.map(v => ({ ...v })), issues,
         },
       },
