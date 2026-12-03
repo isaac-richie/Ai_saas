@@ -82,7 +82,7 @@ export function DevMimic() {
         return { data: { id: taskId } };
       }) as MimicActions['remove'],
       saveToVideos: (async (input: unknown) => ({ data: { id: (input as { taskId: string }).taskId } })) as MimicActions['saveToVideos'],
-      uploadFile: async (file: File) => { await wait(400); return URL.createObjectURL(file); },
+      uploadFile: async (file: File, onProgress?: (fraction: number) => void) => { for (let i = 1; i <= 5; i += 1) { await wait(250); onProgress?.(i / 5); } return URL.createObjectURL(file); },
       libraryVideos: async () => [
         { id: 'lib-1', url: '/landing-720.mp4', name: 'Opening shot' },
         { id: 'lib-2', url: '/landing.mp4', name: 'Rooftop take' },
