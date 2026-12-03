@@ -16,7 +16,7 @@ import {
 } from "@/core/config/fast-video-presets"
 import * as ShotRepo from "@/infrastructure/repositories/shot.repository"
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
-import { reserveUsageQuota, settleUsageQuota } from "@/core/services/billing"
+import { attachReservationToTask, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
 import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
@@ -747,8 +747,14 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     }
 
     if (quota.reservationId) {
-      const committed = await settleUsageQuota(user.id, quota.reservationId, true)
-      debug.push("quota.accepted_job_committed", { committed })
+      // Still running at the provider: keep the units reserved until the status check sees how
+      // it ended, so a task that fails later is refunded. Finished already, or not trackable: commit.
+      const taskId = result.provider_check_id || result.id || null
+      const held = result.status !== "completed" && taskId
+        ? await attachReservationToTask(user.id, quota.reservationId, taskId)
+        : false
+      const committed = held ? false : await settleUsageQuota(user.id, quota.reservationId, true)
+      debug.push(held ? "quota.held_until_task_ends" : "quota.accepted_job_committed", { committed })
     }
 
     const stableUrl = await persistRemoteMedia(supabase, {
@@ -835,6 +841,9 @@ export async function pollFastVideoStatus(taskId: string, traceId?: string) {
       providerDebug: result.debug || null,
     })
     if (result.status === "failed") {
+      // The provider doesn't charge for failed tasks, so neither do we. A failed status check (a
+      // network blip) says nothing about the task, so its units stay held for the next check.
+      if (!result.transient) await settleReservationForTask(user.id, taskId, false)
       const normalizedError = normalizeGenerationError(result.error, "Generation failed")
       return {
         data: {
@@ -845,6 +854,9 @@ export async function pollFastVideoStatus(taskId: string, traceId?: string) {
         },
       }
     }
+
+    // Finished at the provider (it charged for it): the reservation becomes a spent generation.
+    if (result.status === "completed") await settleReservationForTask(user.id, taskId, true)
 
     if (result.status === "completed" && !result.url) {
       debug.push("poll.waiting_for_url")

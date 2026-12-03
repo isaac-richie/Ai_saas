@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { createAdminClient, hasSupabaseAdminEnv } from "@/infrastructure/supabase/admin"
-import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
+import { BETA_LOCKED_MESSAGE, hasBetaAccess, isAdminEmail } from "@/core/services/beta-access"
+import { DEFAULT_BETA_SETTINGS, parseDenialReason, quotaDeniedMessage, unitsGiven, unitsLeft, type BetaSettings } from "@/core/services/beta-allowance"
 
 type SupabaseLike = SupabaseClient
 
@@ -24,6 +25,15 @@ export type BillingSnapshot = {
   maxFastVideoGenerations: number | null
   studioGenerationsUsed: number
   fastVideoGenerationsUsed: number
+  /** The beta balance for video generations; null when it isn't set up on this server yet. */
+  beta: {
+    unlimited: boolean
+    unitsLeft: number
+    unitsGiven: number
+    todayCount: number
+    dailyCap: number | null
+    paused: boolean
+  } | null
 }
 
 const FEATURE_NAME: Record<BillingFeature, string> = {
@@ -105,6 +115,8 @@ export async function reserveUsageQuota(
     allowed: false, usedCount: 0, maxCount: null, remaining: null, message: BETA_LOCKED_MESSAGE,
   }
   const wholeUnits = Math.max(1, Math.floor(units))
+  // The people who run the studio are never held back by the beta balance or daily cap.
+  if (isAdminEmail(viewer?.email)) await markUnlimited(viewer!.email!)
   let { data, error } = await supabase.rpc("reserve_usage_quota", {
     p_user_id: userId,
     p_feature: feature,
@@ -131,13 +143,92 @@ export async function reserveUsageQuota(
   const remaining = row?.remaining == null ? null : Number(row.remaining)
   if (row?.allowed !== true || !row?.reservation_id) return {
     allowed: false, usedCount, maxCount, remaining,
-    message: maxCount == null
-      ? `Unable to reserve your ${FEATURE_NAME[feature]} generations right now. Please try again.`
-      : remaining != null && remaining > 0 && remaining < wholeUnits
-        ? `This clip uses ${wholeUnits} ${FEATURE_NAME[feature]} generations and you have ${remaining} left. Choose a shorter length.`
-        : `You've used all your ${FEATURE_NAME[feature]} generations (${usedCount}/${maxCount}).`,
+    message: quotaDeniedMessage({
+      reason: parseDenialReason(row?.reason), featureName: FEATURE_NAME[feature], usedCount, maxCount, remaining, units: wholeUnits,
+    }),
   }
   return { allowed: true, usedCount, maxCount, remaining, reservationId: String(row.reservation_id) }
+}
+
+/** Admins: no beta balance or daily cap. Best effort; before migration 0061 there is nothing to mark. */
+async function markUnlimited(email: string) {
+  try {
+    await createAdminClient().rpc("adjust_beta_allowance", { p_email: email, p_add_units: 0, p_unlimited: true })
+  } catch {
+    // The reservation below still runs; at worst an admin uses the normal balance.
+  }
+}
+
+/**
+ * Keeps a reservation open while the provider works on the task, so a task that fails later
+ * gives its units back. False when it can't be linked (before migration 0061): commit instead.
+ */
+export async function attachReservationToTask(userId: string, reservationId: string, taskId: string): Promise<boolean> {
+  if (!hasSupabaseAdminEnv()) return false
+  try {
+    const { data, error } = await createAdminClient()
+      .from("usage_reservations")
+      .update({ provider_task_id: taskId, updated_at: new Date().toISOString() })
+      .eq("id", reservationId)
+      .eq("user_id", userId)
+      .eq("status", "reserved")
+      .select("id")
+    return !error && (data?.length ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
+/** When a provider task finishes: commit its open reservation, or give the units back if it failed. */
+export async function settleReservationForTask(userId: string, taskId: string, commit: boolean): Promise<void> {
+  if (!hasSupabaseAdminEnv() || !taskId) return
+  try {
+    const { data } = await createAdminClient()
+      .from("usage_reservations")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("provider_task_id", taskId)
+      .eq("status", "reserved")
+    for (const row of data || []) await settleUsageQuota(userId, String(row.id), commit)
+  } catch {
+    // Settling is retried on the next status check.
+  }
+}
+
+/** The beta balance for the settings page. Null before migration 0061 is applied. */
+async function readBetaSnapshot(userId: string): Promise<BillingSnapshot["beta"]> {
+  if (!hasSupabaseAdminEnv()) return null
+  try {
+    const admin = createAdminClient()
+    const [{ data: settingsRow, error: settingsError }, { data: balance }, { count }] = await Promise.all([
+      admin.from("beta_settings").select("starting_units, daily_generation_cap, generation_paused").maybeSingle(),
+      admin.from("beta_balances").select("bonus_units, units_used, unlimited").eq("user_id", userId).maybeSingle(),
+      admin.from("usage_reservations").select("id", { count: "exact", head: true })
+        .eq("user_id", userId).eq("feature", "fast_video").neq("status", "released").gt("beta_units", 0)
+        .gte("created_at", utcDayStart().toISOString()),
+    ])
+    if (settingsError) return null
+    const settings: BetaSettings = settingsRow ? {
+      startingUnits: Number(settingsRow.starting_units),
+      dailyGenerationCap: settingsRow.daily_generation_cap == null ? null : Number(settingsRow.daily_generation_cap),
+      generationPaused: Boolean(settingsRow.generation_paused),
+    } : DEFAULT_BETA_SETTINGS
+    const mine = { bonusUnits: Number(balance?.bonus_units ?? 0), unitsUsed: Number(balance?.units_used ?? 0) }
+    return {
+      unlimited: Boolean(balance?.unlimited),
+      unitsLeft: unitsLeft(settings, mine),
+      unitsGiven: unitsGiven(settings, mine),
+      todayCount: count ?? 0,
+      dailyCap: settings.dailyGenerationCap,
+      paused: settings.generationPaused,
+    }
+  } catch {
+    return null
+  }
+}
+
+function utcDayStart(now = new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 }
 
 /** Commit accepted jobs, or release a reservation after a definite rejection. */
@@ -248,5 +339,6 @@ export async function getBillingSnapshotForUser(
       entitlement?.max_fast_video_generations == null ? null : Number(entitlement.max_fast_video_generations),
     studioGenerationsUsed: Number(usage?.studio_generations_used ?? 0),
     fastVideoGenerationsUsed: Number(usage?.fast_video_generations_used ?? 0),
+    beta: await readBetaSnapshot(userId),
   }
 }

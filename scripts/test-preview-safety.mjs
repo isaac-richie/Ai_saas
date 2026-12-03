@@ -39,6 +39,12 @@ function loadFunctions(path, names, globals = {}) {
   return module.exports
 }
 
+// reserveUsageQuota's helpers: the beta-allowance wording, and no admin viewer.
+const betaHelpers = () => ({
+  ...loadFunctions("../src/core/services/beta-allowance.ts", ["REASONS", "PAUSED_MESSAGE", "DAILY_LIMIT_MESSAGE", "plural", "parseDenialReason", "quotaDeniedMessage"]),
+  isAdminEmail: () => false,
+})
+
 test("database quota denial is authoritative even below the former 50-use override", async () => {
   const { consumeUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "consumeUsageQuota"])
   const denied = await consumeUsageQuota({ rpc: async () => ({ data: { allowed: false, used_count: 5, max_count: 5, remaining: 0 }, error: null }) }, "user", "fast_video")
@@ -60,6 +66,7 @@ test("allowance reservations carry an ID and failed jobs request an idempotent r
     hasSupabaseAdminEnv: () => true,
     hasBetaAccess: async () => true,
     createAdminClient: () => db,
+    ...betaHelpers(),
   })
   const reserved = await reserveUsageQuota(db, "user", "fast_video", "request-id")
   assert.equal(reserved.allowed, true)
@@ -81,7 +88,7 @@ test("Fast Track reserves one unit per 10 seconds started and explains a clip th
     remaining -= args.p_units
     return { data: { allowed: true, used_count: 20 - remaining, max_count: 20, remaining, reservation_id: args.p_reservation_id }, error: null }
   } }
-  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota"], { hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, console })
+  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota"], { hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, console, ...betaHelpers() })
   const ok = await reserveUsageQuota(db, "user", "fast_video", "clip-a", 2)
   assert.equal(ok.allowed, true)
   assert.equal(calls[0].args.p_units, 2)
@@ -97,7 +104,7 @@ test("before migration 0042 the one-unit reserve function is still used instead 
     if ("p_units" in args) return { data: null, error: { code: "PGRST202", message: "Could not find the function" } }
     return { data: { allowed: true, used_count: 1, max_count: null, remaining: null, reservation_id: args.p_reservation_id }, error: null }
   } }
-  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota"], { hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, console: { warn() {} } })
+  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota"], { hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, console: { warn() {} }, ...betaHelpers() })
   const reserved = await reserveUsageQuota(db, "user", "fast_video", "clip", 3)
   assert.equal(reserved.allowed, true)
   assert.equal(calls.length, 2)
@@ -253,4 +260,31 @@ test("Kie readiness checks the balance response instead of accepting a fake task
   assert.equal(empty.status, "unavailable")
   const fakeTask = await makeValidator({ ok: false, status: 404 })("kie", "test-key")
   assert.equal(fakeTask.ok, false)
+})
+
+test("beta: the database's reason for a refusal reaches the tester in plain words", async () => {
+  const db = { auth: { getUser: async () => ({ data: { user: { email: "tester@example.com" } } }) }, rpc: async () => ({
+    data: { allowed: false, used_count: 2, max_count: 8, remaining: 6, reservation_id: null, reason: "daily_limit" }, error: null,
+  }) }
+  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota"], { hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, console, ...betaHelpers() })
+  const denied = await reserveUsageQuota(db, "user", "fast_video", "clip", 1)
+  assert.equal(denied.allowed, false)
+  assert.equal(denied.message, "Daily beta generation limit reached. Resets at midnight UTC.")
+})
+
+test("beta: admins are made unlimited on the server before their reservation", async () => {
+  const calls = []
+  const admin = { rpc: async (name, args) => { calls.push({ name, args }); return { data: [], error: null } } }
+  const db = { auth: { getUser: async () => ({ data: { user: { email: "owner@example.com" } } }) }, rpc: async (name, args) => {
+    calls.push({ name, args })
+    return { data: { allowed: true, used_count: 1, max_count: null, remaining: null, reservation_id: args.p_reservation_id }, error: null }
+  } }
+  const { reserveUsageQuota } = loadFunctions("../src/core/services/billing.ts", ["FEATURE_NAME", "reserveUsageQuota", "markUnlimited"], {
+    hasSupabaseAdminEnv: () => true, hasBetaAccess: async () => true, createAdminClient: () => admin, console,
+    ...betaHelpers(), isAdminEmail: (email) => email === "owner@example.com",
+  })
+  const reserved = await reserveUsageQuota(db, "user", "fast_video", "clip", 1)
+  assert.equal(reserved.allowed, true)
+  assert.deepEqual(calls.map(c => c.name), ["adjust_beta_allowance", "reserve_usage_quota"])
+  assert.deepEqual({ ...calls[0].args }, { p_email: "owner@example.com", p_add_units: 0, p_unlimited: true })
 })

@@ -39,6 +39,8 @@ export interface GenerationResult {
     status: 'pending' | 'processing' | 'completed' | 'failed';
     error?: string;
     provider_check_id?: string; // ID to poll status if async
+    /** The status check itself failed (network, timeout): the task's real outcome is unknown. */
+    transient?: boolean;
     debug?: Record<string, unknown>;
 }
 

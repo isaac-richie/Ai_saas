@@ -724,6 +724,7 @@ export class KieProvider extends BaseProvider {
                 return {
                     content_type: "video",
                     status: "failed",
+                    transient: true,
                     error: normalizeGenerationError(lastTransportError, "Generation failed"),
                     debug: {
                         originalTaskId: taskId,
@@ -751,6 +752,7 @@ export class KieProvider extends BaseProvider {
             return {
                 content_type: "video",
                 status: "failed",
+                transient: true,
                 error: normalizeGenerationError(message, "Kie.ai status check failed"),
                 debug: {
                     stage: "checkStatus",
