@@ -12,6 +12,7 @@ const FILTERS = [
   { id: "all", label: "All" },
   { id: "invited", label: "Invited" },
   { id: "waiting", label: "Waiting" },
+  { id: "beta", label: "Asked for beta" },
   { id: "access", label: "Has access" },
 ] as const
 type Filter = (typeof FILTERS)[number]["id"]
@@ -75,6 +76,7 @@ export function MembersPanel({ members, allowance = null }: { members: MemberRow
     all: members.length,
     invited: members.filter((member) => member.invitedBy).length,
     waiting: members.filter((member) => !member.hasAccess).length,
+    beta: members.filter((member) => member.wantsBeta && !member.hasAccess).length,
     access: members.filter((member) => member.hasAccess).length,
   }), [members])
 
@@ -83,6 +85,7 @@ export function MembersPanel({ members, allowance = null }: { members: MemberRow
     return members.filter((member) => {
       if (filter === "invited" && !member.invitedBy) return false
       if (filter === "waiting" && member.hasAccess) return false
+      if (filter === "beta" && (!member.wantsBeta || member.hasAccess)) return false
       if (filter === "access" && !member.hasAccess) return false
       if (!needle) return true
       return [member.name, member.email, member.handle, member.answer, member.invitedBy?.name]
@@ -143,6 +146,9 @@ export function MembersPanel({ members, allowance = null }: { members: MemberRow
                   ) : (
                     <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-[11.5px] text-[#b0b8c4]">Waiting</span>
                   )}
+                  {member.wantsBeta && !member.hasAccess ? (
+                    <span className="rounded-full bg-gold-300/10 px-2 py-0.5 text-[11.5px] text-gold-100">Asked for beta</span>
+                  ) : null}
                 </div>
                 <p className="mt-0.5 truncate text-[13px] text-[#b0b8c4]">
                   {member.email}

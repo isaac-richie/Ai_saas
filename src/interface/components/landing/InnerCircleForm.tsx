@@ -61,6 +61,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [acceptLicence, setAcceptLicence] = useState(false);
   const [newsletter, setNewsletter] = useState(false);
+  const [betaInterest, setBetaInterest] = useState(false);
   const [website, setWebsite] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [joined, setJoined] = useState<Joined | null>(null);
@@ -111,7 +112,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           firstName: firstName.trim(), email: email.trim(), aiTool: aiTool || null,
-          acceptTerms, acceptLicence, newsletter, referredByCode, website,
+          acceptTerms, acceptLicence, newsletter, betaInterest, referredByCode, website,
         }),
       });
       const payload = (await response.json().catch(() => null)) as
@@ -237,6 +238,9 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
           <Tick checked={newsletter} onChange={setNewsletter} id="newsletter">
             Add me to the Visiowave mailing list for news and new kit versions. Optional, and separate from beta access. Unsubscribe at any time.
           </Tick>
+          <Tick checked={betaInterest} onChange={setBetaInterest} id="beta-interest">
+            I&apos;d also like to be considered for beta access. Optional. Places are limited, so this doesn&apos;t guarantee one.
+          </Tick>
         </fieldset>
 
         <div aria-live="polite">
@@ -257,7 +261,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
           {submitting ? 'SIGNING YOU UP…' : 'GET THE STARTER KIT'}
         </button>
         <p className="mt-4 text-center text-[13px] leading-relaxed text-white/60">
-          The kit is free. It is not beta access, and it does not make video by itself.
+          The kit is free. On its own it isn&apos;t beta access, and it does not make video by itself.
         </p>
       </form>
 
