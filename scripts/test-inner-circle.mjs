@@ -43,7 +43,21 @@ test("each invited sign-up names its inviter, and inviters rank by the people th
   assert.equal(byId[stray.id].unknownInviteCode, "NOPE9999")
   assert.equal(JSON.stringify(leaderboard.map((m) => [m.name, m.invitees.length])), JSON.stringify([["@maya.films", 2], ["user2", 1]]))
   assert.equal(leaderboard[0].invitees.find((i) => i.id === b.id).hasAccess, true)
-  assert.equal(JSON.stringify(stats), JSON.stringify({ total: 6, invited: 3, withAccess: 1, answered: 0 }))
+  assert.equal(JSON.stringify(stats), JSON.stringify({ total: 6, invited: 3, withAccess: 1, wantsBeta: 0, answered: 0 }))
+})
+
+test("beta interest is read only from a ticked box, and older rows without the column count as no", () => {
+  const asked = row({ beta_interest: true })
+  const declined = row({ beta_interest: false })
+  const legacy = row()
+  delete legacy.beta_interest
+  const nulled = row({ beta_interest: null })
+  const { members, stats } = buildInsights([asked, declined, legacy, nulled])
+  const byId = Object.fromEntries(members.map((m) => [m.id, m]))
+  assert.equal(byId[asked.id].wantsBeta, true)
+  assert.equal(byId[asked.id].hasAccess, false, "asking never grants access")
+  assert.equal([declined, legacy, nulled].some((r) => byId[r.id].wantsBeta), false)
+  assert.equal(stats.wantsBeta, 1)
 })
 
 test("problem chips are counted and written answers become quotes without the chips", () => {

@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, KeyRound, MessageSquareQuote, Sparkles, Users } from '@/interface/components/ui/icons';
+import { ArrowUpRight, ChevronDown, KeyRound, MessageSquareQuote, Sparkles, Star, Users } from '@/interface/components/ui/icons';
 import { buildInsights, type WaitlistRow } from '@/core/utils/inner-circle/insights';
 import { AccessButton, CopyButton, MembersPanel, Monogram, type MemberRow } from '@/interface/components/admin/InnerCircleAdmin';
 import { BetaAllowancePanel, type AllowanceData } from '@/interface/components/admin/BetaAllowanceAdmin';
@@ -42,6 +42,7 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
     { label: 'Members', value: stats.total, note: 'on the waitlist', icon: Users },
     { label: 'Joined by invite', value: stats.invited, note: `${percent(stats.invited)}% of members`, icon: Sparkles },
     { label: 'Studio access', value: stats.withAccess, note: `${stats.total - stats.withAccess} waiting`, icon: KeyRound },
+    { label: 'Asked for beta', value: stats.wantsBeta, note: `${percent(stats.wantsBeta)}% of members`, icon: Star },
     { label: 'Shared a problem', value: stats.answered, note: `${percent(stats.answered)}% answered`, icon: MessageSquareQuote },
   ];
 
@@ -75,7 +76,7 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
           </div>
         </div>
 
-        <dl className="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <dl className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {tiles.map(({ label, value, note, icon: Icon }) => (
             <div key={label} className="rounded-2xl border border-white/[0.07] bg-black/25 p-4">
               <dt className="flex items-start justify-between gap-2 text-[12.5px] leading-snug text-[#b0b8c4]">

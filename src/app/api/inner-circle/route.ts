@@ -20,6 +20,8 @@ const payloadSchema = z.object({
   acceptTerms: z.literal(true, { message: 'Please accept the Terms and Privacy Policy.' }),
   acceptLicence: z.literal(true, { message: 'Please accept the Story Builder licence.' }),
   newsletter: z.boolean().optional().default(false),
+  // Interest only: asking never grants beta access.
+  betaInterest: z.boolean().optional().default(false),
   referredByCode: z.string().max(64).nullable().optional(),
   // Honeypot: people never see this field, so anything in it is a bot.
   website: z.string().max(200).optional().default(''),
@@ -85,7 +87,7 @@ export async function POST(request: Request) {
     const hasKit = await kitAvailable(db);
 
     const { data: existing, error: existingError } = await db.from('inner_circle_waitlist')
-      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in')
+      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in, beta_interest')
       .eq('email', email)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
@@ -98,6 +100,11 @@ export async function POST(request: Request) {
           waitlist_id: existing.id, kind: 'newsletter', granted: true,
           wording_version: CONSENT_WORDING_VERSION, source_page: INNER_CIRCLE_PATH, ip_address: ipAddress,
         });
+      }
+      if (input.betaInterest && !existing.beta_interest) {
+        await db.from('inner_circle_waitlist')
+          .update({ beta_interest: true, beta_interest_at: new Date().toISOString() })
+          .eq('id', existing.id);
       }
       await emailExistingLinks(db, { ...existing, email }, base)
         .catch((error) => console.warn('Inner Circle email failed:', error instanceof Error ? error.message : error));
@@ -113,6 +120,8 @@ export async function POST(request: Request) {
       canonical_email: canonicalEmail(email),
       ai_tool: input.aiTool ?? null,
       newsletter_opt_in: input.newsletter,
+      beta_interest: input.betaInterest,
+      beta_interest_at: input.betaInterest ? new Date().toISOString() : null,
       source_page: INNER_CIRCLE_PATH,
       ip_address: ipAddress,
       cohort: 'Story Builder',
@@ -156,7 +165,7 @@ export async function POST(request: Request) {
         })
         : Promise.resolve(),
       notifyWebhook({
-        email, first_name: firstName, ai_tool: input.aiTool ?? null, newsletter: input.newsletter,
+        email, first_name: firstName, ai_tool: input.aiTool ?? null, newsletter: input.newsletter, beta_interest: input.betaInterest,
         referred_by_code: referredByCode, cohort: 'Story Builder', is_new: true, created_at: new Date().toISOString(),
       }),
     ]);

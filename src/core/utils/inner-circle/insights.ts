@@ -12,6 +12,8 @@ export type WaitlistRow = {
   referred_by_code: string | null
   referral_count: number | null
   created_at: string
+  /** Ticked "consider me for beta access" (migration 0063). Missing on older databases. */
+  beta_interest?: boolean | null
 }
 
 export type Member = {
@@ -22,6 +24,8 @@ export type Member = {
   code: string
   answer: string | null
   hasAccess: boolean
+  /** Asked to be considered for beta access. Interest only, never access. */
+  wantsBeta: boolean
   joinedAt: string
   invitedBy: { id: string; name: string } | null
   /** Code from an invite link that matches no member (mistyped or shared outside the list). */
@@ -56,6 +60,7 @@ export function buildInsights(rows: WaitlistRow[]) {
       code: row.referral_code,
       answer: row.feedback_text?.trim() || null,
       hasAccess: row.status === "active",
+      wantsBeta: row.beta_interest === true,
       joinedAt: row.created_at,
       invitedBy: inviter && inviter.id !== row.id ? { id: inviter.id, name: displayName(inviter) } : null,
       unknownInviteCode: row.referred_by_code && !inviter ? row.referred_by_code : null,
@@ -106,6 +111,7 @@ export function buildInsights(rows: WaitlistRow[]) {
       total: members.length,
       invited,
       withAccess: members.filter((member) => member.hasAccess).length,
+      wantsBeta: members.filter((member) => member.wantsBeta).length,
       answered: answers.length,
     },
   }

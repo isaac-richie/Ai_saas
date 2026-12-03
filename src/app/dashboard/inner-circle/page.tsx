@@ -11,7 +11,17 @@ import type { BetaBalance } from '@/core/services/beta-allowance';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Inner Circle' };
 
-const COLUMNS = 'id, full_name, instagram_handle, social_handle, feedback_text, status, email, referral_code, referred_by_code, referral_count, created_at';
+const BASE_COLUMNS = 'id, full_name, instagram_handle, social_handle, feedback_text, status, email, referral_code, referred_by_code, referral_count, created_at';
+
+/** Every member, newest first. Falls back to the older columns until migration 0063 adds beta_interest. */
+async function loadWaitlist(): Promise<WaitlistRow[]> {
+  const admin = createAdminClient();
+  const query = (columns: string) => admin.from('inner_circle_waitlist').select(columns).order('created_at', { ascending: false }).limit(5000);
+  let { data, error } = await query(`${BASE_COLUMNS}, beta_interest`);
+  if (error?.code === '42703') ({ data, error } = await query(BASE_COLUMNS));
+  if (error) throw new Error(error.message);
+  return (data || []) as unknown as WaitlistRow[];
+}
 
 type OverviewRow = { email: string; bonus_units: number; units_used: number; unlimited: boolean; today_count: number };
 
@@ -52,15 +62,7 @@ export default async function InnerCircleDashboardPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!isAdminEmail(user?.email)) redirect('/dashboard');
 
-  const [{ data, error }, allowance] = await Promise.all([
-    createAdminClient()
-      .from('inner_circle_waitlist')
-      .select(COLUMNS)
-      .order('created_at', { ascending: false })
-      .limit(5000),
-    loadAllowance(),
-  ]);
-  if (error) throw new Error(error.message);
+  const [rows, allowance] = await Promise.all([loadWaitlist(), loadAllowance()]);
 
-  return <InnerCircleAdminView rows={(data || []) as WaitlistRow[]} now={requestTime()} siteBaseUrl={getAppBaseUrl()} allowance={allowance} />;
+  return <InnerCircleAdminView rows={rows} now={requestTime()} siteBaseUrl={getAppBaseUrl()} allowance={allowance} />;
 }
