@@ -1,0 +1,73 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { STORY_BUILDER_GUIDE_VIDEO_URL, STORY_BUILDER_KIT, STORY_BUILDER_SUPPORT_EMAIL } from '@/core/config/story-builder';
+import { InnerCircleShell } from '@/interface/components/landing/InnerCircleShell';
+
+export const metadata: Metadata = { title: 'Story Builder install guide · Visiowave', robots: { index: false, follow: false } };
+
+/** Only embeds from these hosts are shown, so a typo in the config can't frame another site. */
+function embedUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.hostname.endsWith('youtube.com') && url.searchParams.get('v')) return `https://www.youtube-nocookie.com/embed/${url.searchParams.get('v')}`;
+    if (url.hostname === 'youtu.be') return `https://www.youtube-nocookie.com/embed${url.pathname}`;
+    if (url.hostname.endsWith('vimeo.com')) return `https://player.vimeo.com/video/${url.pathname.split('/').filter(Boolean).pop()}`;
+    if (url.hostname.endsWith('loom.com')) return `https://www.loom.com/embed/${url.pathname.split('/').filter(Boolean).pop()}`;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+const STEPS = [
+  { title: 'Unzip the kit', body: `Open ${STORY_BUILDER_KIT.fileName} and keep the folder somewhere you can find it.` },
+  { title: 'Add it to your AI tool', body: 'In ChatGPT or Claude, start a new project and upload the kit files as instructions or knowledge.' },
+  { title: 'Start your story', body: 'Tell it your idea. It writes the story, locks one visual style and makes a character sheet for each person.' },
+  { title: 'Get a prompt for every shot', body: 'It gives you optional scene images and a video prompt for each shot, ready for the video tool you use.' },
+];
+
+export default function StoryBuilderGuidePage() {
+  const video = STORY_BUILDER_GUIDE_VIDEO_URL ? embedUrl(STORY_BUILDER_GUIDE_VIDEO_URL) : null;
+  return (
+    <InnerCircleShell eyebrow={`Story Builder v${STORY_BUILDER_KIT.version}`} title="Install guide" wide>
+      {video ? (
+        <div className="aspect-video overflow-hidden rounded-2xl border border-[var(--ic-line)] bg-black">
+          <iframe src={video} title="How to install Story Builder" className="size-full" allow="fullscreen; picture-in-picture" loading="lazy" />
+        </div>
+      ) : null}
+      <p className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-[14px]">
+        The full step-by-step guide is being finalised. These are the basics.
+      </p>
+      <ol className="space-y-4">
+        {STEPS.map((step, index) => (
+          <li key={step.title} className="flex gap-4">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[var(--ic-line)] text-[13px] text-[var(--ic-gold)]">{index + 1}</span>
+            <span>
+              <span className="block font-medium text-[var(--ic-paper)]">{step.title}</span>
+              <span className="mt-1 block">{step.body}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p>The kit is a free starter. It does not make video by itself and it is not beta access.</p>
+      {STORY_BUILDER_SUPPORT_EMAIL ? (
+        <p>Stuck? Email <a href={`mailto:${STORY_BUILDER_SUPPORT_EMAIL}`} className="text-[var(--ic-gold-soft)] underline underline-offset-4">{STORY_BUILDER_SUPPORT_EMAIL}</a>.</p>
+      ) : null}
+
+      <h2 className="pt-4 text-[18px] font-medium text-[var(--ic-paper)]">Versions</h2>
+      <ul className="space-y-3">
+        {STORY_BUILDER_KIT.changelog.map((entry) => (
+          <li key={entry.version}>
+            <span className="font-medium text-[var(--ic-paper)]">v{entry.version}</span>{' '}
+            <span className="text-white/50">· {entry.date}{entry.version === STORY_BUILDER_KIT.version ? ' · latest' : ''}</span>
+            <span className="mt-1 block">{entry.notes}</span>
+          </li>
+        ))}
+        {STORY_BUILDER_KIT.superseded.map((entry) => (
+          <li key={entry.version} className="text-white/50">v{entry.version} · {entry.date} · superseded by v{STORY_BUILDER_KIT.version}</li>
+        ))}
+      </ul>
+      <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Get the latest version</Link></p>
+    </InnerCircleShell>
+  );
+}
