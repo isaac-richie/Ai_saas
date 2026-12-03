@@ -7,8 +7,8 @@ import { createClient } from "@/infrastructure/supabase/client"
 import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
 import {
   CAMPAIGN_STYLES, CHARACTER_ROLES, DEFAULT_PRODUCT_FORBIDDEN_CHANGES, PRODUCT_RELATIONSHIPS, REFERENCE_INFLUENCES,
-  campaignLockNegatives, campaignMode, campaignReferenceIssues, inferRelationship,
-  type CampaignReferences, type CharacterReference, type ProductReference,
+  CAMPAIGN_SLOTS, campaignLockNegatives, campaignMode, campaignReferenceIssues, inferRelationship, labelledCampaignReferences,
+  type CampaignReferences, type CampaignSlot, type CampaignSlotKey, type CharacterReference, type ProductReference,
 } from "@/core/validation/campaign-references"
 import { listSavedCampaignReferences } from "@/core/actions/studio-ad-campaigns"
 import { uploadFrameImage, fetchImageBlob } from "./frame-capture"
@@ -23,12 +23,17 @@ export type CampaignOutputSettings = {
 
 type Kind = "character" | "product"
 
-const newCharacter = (paths: string[]): CharacterReference => ({
-  id: crypto.randomUUID(), type: "character", name: "Character 01", assetPaths: paths, role: "presenter",
+const slotOf = (key: CampaignSlotKey) => CAMPAIGN_SLOTS.find((slot) => slot.key === key)!
+/** Slot 2 of a kind appears once slot 1 is filled (or if it already holds something). */
+const slotVisible = (value: CampaignReferences, slot: CampaignSlot) =>
+  slot.key === "character" || slot.key === "product" || Boolean(value[slot.key]) || Boolean(value[slot.type])
+
+const newCharacter = (paths: string[], name = "Character 1"): CharacterReference => ({
+  id: crypto.randomUUID(), type: "character", name, assetPaths: paths, role: "presenter",
   locks: { identity: true, wardrobe: true, expression: false, movement: false }, influence: "medium", rightsConfirmed: false,
 })
-const newProduct = (paths: string[]): ProductReference => ({
-  id: crypto.randomUUID(), type: "product", name: "Product 01", assetPaths: paths, forbiddenChanges: DEFAULT_PRODUCT_FORBIDDEN_CHANGES,
+const newProduct = (paths: string[], name = "Product 1"): ProductReference => ({
+  id: crypto.randomUUID(), type: "product", name, assetPaths: paths, forbiddenChanges: DEFAULT_PRODUCT_FORBIDDEN_CHANGES,
   locks: { shape: true, logoText: true, colour: true, packaging: true }, influence: "medium", rightsConfirmed: false,
 })
 
@@ -37,7 +42,7 @@ const newProduct = (paths: string[]): ProductReference => ({
  * technical (locks, influence, model, output) lives under Advanced. Leaving
  * both slots empty keeps the existing generic UGC workflow unchanged.
  */
-export function CampaignReferencesPanel({ value, onChange, settings, onSettingsChange, effectiveModel, modelLabel, prompt, disabled = false, onBusy }: {
+export function CampaignReferencesPanel({ value, onChange, settings, onSettingsChange, effectiveModel, modelLabel, prompt, disabled = false, onBusy, onInsertTag }: {
   value: CampaignReferences
   onChange: (next: CampaignReferences) => void
   settings: CampaignOutputSettings
@@ -48,18 +53,20 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
   prompt: string
   disabled?: boolean
   onBusy?: (busy: boolean) => void
+  /** Clicking a reference's thumbnail puts its tag (e.g. @Character1) into the brief. */
+  onInsertTag?: (tag: string) => void
 }) {
-  const [busy, setBusy] = useState<Kind | null>(null)
+  const [busy, setBusy] = useState<CampaignSlotKey | null>(null)
   const [error, setError] = useState("")
-  const [picker, setPicker] = useState<{ kind: Kind; source: "gallery" | "saved" } | null>(null)
+  const [picker, setPicker] = useState<{ slot: CampaignSlotKey; source: "gallery" | "saved" } | null>(null)
   const [relationshipTouched, setRelationshipTouched] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const pendingKind = useRef<Kind>("character")
+  const pendingSlot = useRef<CampaignSlotKey>("character")
   useEffect(() => { onBusy?.(Boolean(busy)); return () => onBusy?.(false) }, [busy, onBusy])
 
   const mode = campaignMode(value)
   const issues = campaignReferenceIssues(value, effectiveModel)
-  const both = Boolean(value.character && value.product)
+  const both = mode === "character_product"
 
   // A sensible interaction from the prompt until the creator picks one.
   const suggested = inferRelationship(prompt)
@@ -67,17 +74,20 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
     if (both && !relationshipTouched && value.relationship !== suggested) onChange({ ...value, relationship: suggested })
   }, [both, relationshipTouched, suggested, value, onChange])
 
-  async function attach(kind: Kind, blobs: Blob[]) {
-    const current = value[kind]
+  async function attach(key: CampaignSlotKey, blobs: Blob[]) {
+    const slot = slotOf(key)
+    const current = value[key]
     const room = 4 - (current?.assetPaths.length ?? 0)
     if (room <= 0) { setError("Each reference holds up to 4 images. Remove one to add another."); return }
-    setBusy(kind)
+    setBusy(key)
     setError("")
     try {
       const paths: string[] = []
       for (const blob of blobs.slice(0, room)) paths.push(await uploadFrameImage(blob))
-      if (kind === "character") onChange({ ...value, character: current?.type === "character" ? { ...current, assetPaths: [...current.assetPaths, ...paths] } : newCharacter(paths) })
-      else onChange({ ...value, product: current?.type === "product" ? { ...current, assetPaths: [...current.assetPaths, ...paths] } : newProduct(paths) })
+      const next = current
+        ? { ...current, assetPaths: [...current.assetPaths, ...paths] }
+        : slot.type === "character" ? newCharacter(paths, slot.label) : newProduct(paths, slot.label)
+      onChange({ ...value, [key]: next })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add those images.")
     } finally {
@@ -85,28 +95,29 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
     }
   }
 
-  const removeImage = (kind: Kind, path: string) => {
-    const ref = value[kind]
+  const removeImage = (key: CampaignSlotKey, path: string) => {
+    const ref = value[key]
     if (!ref) return
-    onChange({ ...value, [kind]: ref.assetPaths.length > 1 ? { ...ref, assetPaths: ref.assetPaths.filter((item) => item !== path) } : null })
+    onChange({ ...value, [key]: ref.assetPaths.length > 1 ? { ...ref, assetPaths: ref.assetPaths.filter((item) => item !== path) } : null })
   }
 
   return (
     <section aria-label="Campaign references" className="space-y-3">
       <div className="grid gap-2">
-        {(["character", "product"] as const).map((kind) => (
+        {CAMPAIGN_SLOTS.filter((slot) => slotVisible(value, slot)).map((slot) => (
           <ReferenceSlot
-            key={kind}
-            kind={kind}
-            reference={value[kind] ?? null}
-            busy={busy === kind}
+            key={slot.key}
+            slot={slot}
+            reference={value[slot.key] ?? null}
+            busy={busy === slot.key}
             disabled={disabled || Boolean(busy)}
-            onUpload={() => { pendingKind.current = kind; fileInput.current?.click() }}
-            onGallery={() => setPicker({ kind, source: "gallery" })}
-            onSaved={() => setPicker({ kind, source: "saved" })}
-            onRemove={() => onChange({ ...value, [kind]: null })}
-            onRemoveImage={(path) => removeImage(kind, path)}
-            onRights={(rightsConfirmed) => { const ref = value[kind]; if (ref) onChange({ ...value, [kind]: { ...ref, rightsConfirmed } }) }}
+            onUpload={() => { pendingSlot.current = slot.key; fileInput.current?.click() }}
+            onGallery={() => setPicker({ slot: slot.key, source: "gallery" })}
+            onSaved={() => setPicker({ slot: slot.key, source: "saved" })}
+            onRemove={() => onChange({ ...value, [slot.key]: null })}
+            onRemoveImage={(path) => removeImage(slot.key, path)}
+            onRights={(rightsConfirmed) => { const ref = value[slot.key]; if (ref) onChange({ ...value, [slot.key]: { ...ref, rightsConfirmed } }) }}
+            onInsertTag={onInsertTag}
           />
         ))}
       </div>
@@ -150,34 +161,41 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
         onChange={(event) => {
           const files = Array.from(event.target.files || [])
           event.target.value = ""
-          if (files.length) void attach(pendingKind.current, files)
+          if (files.length) void attach(pendingSlot.current, files)
         }}
       />
       <GalleryPicker
-        key={picker?.source === "gallery" ? picker.kind : "closed"}
+        key={picker?.source === "gallery" ? picker.slot : "closed"}
         open={picker?.source === "gallery"}
         imagesOnly
-        title={`Choose a ${picker?.kind ?? "reference"} image`}
+        title={`Choose an image for ${picker ? slotOf(picker.slot).label : "this reference"}`}
         description="Pick an image from your gallery."
         onClose={() => setPicker(null)}
         onPick={async (asset) => {
-          const kind = picker?.kind
+          const key = picker?.slot
           setPicker(null)
-          if (!kind) return
-          try { await attach(kind, [await fetchImageBlob(asset.url)]) } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not use that image.") }
+          if (!key) return
+          try { await attach(key, [await fetchImageBlob(asset.url)]) } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not use that image.") }
         }}
       />
       <SavedReferencePicker
-        kind={picker?.source === "saved" ? picker.kind : null}
+        kind={picker?.source === "saved" ? slotOf(picker.slot).type : null}
         onClose={() => setPicker(null)}
-        onPick={(reference) => { setPicker(null); onChange({ ...value, [reference.type]: reference }) }}
+        onPick={(reference) => {
+          const key = picker?.slot
+          setPicker(null)
+          if (!key || reference.type !== slotOf(key).type) return
+          const elsewhere = labelledCampaignReferences(value).find((item) => item.ref.id === reference.id && item.slot.key !== key)
+          if (elsewhere) { setError(`${reference.name} is already ${elsewhere.label}.`); return }
+          onChange({ ...value, [key]: reference })
+        }}
       />
     </section>
   )
 }
 
-function ReferenceSlot({ kind, reference, busy, disabled, onUpload, onGallery, onSaved, onRemove, onRemoveImage, onRights }: {
-  kind: Kind
+function ReferenceSlot({ slot, reference, busy, disabled, onUpload, onGallery, onSaved, onRemove, onRemoveImage, onRights, onInsertTag }: {
+  slot: CampaignSlot
   reference: CharacterReference | ProductReference | null
   busy: boolean
   disabled: boolean
@@ -187,23 +205,35 @@ function ReferenceSlot({ kind, reference, busy, disabled, onUpload, onGallery, o
   onRemove: () => void
   onRemoveImage: (path: string) => void
   onRights: (confirmed: boolean) => void
+  onInsertTag?: (tag: string) => void
 }) {
+  const kind = slot.type
   const Icon = kind === "character" ? UserRound : Package
-  const label = kind === "character" ? "Character" : "Product"
+  const label = slot.label
   return (
     <div className={`rounded-2xl border p-3 transition-colors ${reference ? "border-gold-300/40 bg-[linear-gradient(180deg,rgba(217,192,138,0.07),rgba(217,192,138,0.02))]" : "border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01))]"}`}>
       <div className="flex items-center justify-between">
-        <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-[#ece6d6]"><span className="grid size-7 shrink-0 place-items-center rounded-lg bg-gold-400/[0.1] text-gold-300"><Icon className="size-3.5" /></span>{label}</span>
+        <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-[#ece6d6]"><span className="grid size-7 shrink-0 place-items-center rounded-lg bg-gold-400/[0.1] text-gold-300"><Icon className="size-3.5" /></span>{label}
+          {reference && reference.name !== label ? <span className="truncate text-[11.5px] font-normal text-[#9aa1ab]">· {reference.name}</span> : null}
+          {reference && onInsertTag ? (
+            <button type="button" onClick={() => onInsertTag(slot.tag)} disabled={disabled} title={`Add ${slot.tag} to the brief`}
+              className="shrink-0 rounded-full border border-gold-300/30 px-1.5 py-px text-[10px] font-normal text-gold-200 transition hover:bg-gold-400/15">{slot.tag}</button>
+          ) : null}</span>
         {reference
           ? <button type="button" onClick={onRemove} disabled={disabled} className="text-[10.5px] text-[#8f9086] hover:text-red-200">Remove</button>
           : <span className="ml-2 shrink-0 rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] text-[#9aa1ab]">Optional</span>}
       </div>
       {reference ? (
         <div className="mt-2 flex gap-1.5">
-          {reference.assetPaths.map((path) => (
+          {reference.assetPaths.map((path, index) => (
             <div key={path} className="group relative size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-obsidian-900">
-              <ReferenceThumb assetPath={path} alt={`${reference.name} reference`} />
-              <button type="button" onClick={() => onRemoveImage(path)} disabled={disabled} aria-label={`Remove image from ${reference.name}`} className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"><X className="h-2.5 w-2.5" /></button>
+              {onInsertTag ? (
+                <button type="button" onClick={() => onInsertTag(slot.tag)} disabled={disabled} aria-label={`Add ${slot.tag} (${reference.name}) to the brief`} title={`${label}: click to add ${slot.tag} to the brief`} className="block size-full">
+                  <ReferenceThumb assetPath={path} alt={`${label} reference`} />
+                </button>
+              ) : <ReferenceThumb assetPath={path} alt={`${label} reference`} />}
+              {index === 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/70 px-0.5 text-center text-[8.5px] leading-[13px] text-gold-100">{label.replace("Character", "Char")}</span> : null}
+              <button type="button" onClick={() => onRemoveImage(path)} disabled={disabled} aria-label={`Remove image from ${label}`} className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"><X className="h-2.5 w-2.5" /></button>
             </div>
           ))}
           {reference.assetPaths.length < 4 ? (
@@ -298,52 +328,57 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
   modelLabel: string
   disabled: boolean
 }) {
-  const character = value.character
-  const product = value.product
-  const setCharacter = (patch: Partial<CharacterReference>) => character && onChange({ ...value, character: { ...character, ...patch } })
-  const setProduct = (patch: Partial<ProductReference>) => product && onChange({ ...value, product: { ...product, ...patch } })
   const negatives = campaignLockNegatives(value)
+  const references = labelledCampaignReferences(value)
   return (
     <details className="group rounded-xl border border-line bg-black/10">
       <summary className="flex cursor-pointer select-none list-none items-center justify-between px-3 py-2 text-[11.5px] text-[#c8c3b3] [&::-webkit-details-marker]:hidden">
         Advanced <span className="flex items-center gap-1 text-[10px] text-[#77796f]">{modelLabel} · {settings.aspectRatio} · {settings.durationSeconds}s<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" /></span>
       </summary>
       <div className="space-y-4 border-t border-line p-3">
-        {character ? (
-          <fieldset className="space-y-2" disabled={disabled}>
-            <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">Character</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              <label><span className={labelClass}>Name</span><input aria-label="Character name" value={character.name} maxLength={80} onChange={(event) => setCharacter({ name: event.target.value })} className={inputClass} /></label>
-              <label><span className={labelClass}>Role</span><select aria-label="Character role" value={character.role} onChange={(event) => setCharacter({ role: event.target.value as CharacterReference["role"] })} className={`${inputClass} capitalize`}>{CHARACTER_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
-            </div>
-            <input aria-label="Wardrobe" placeholder="Wardrobe notes" value={character.wardrobe ?? ""} maxLength={300} onChange={(event) => setCharacter({ wardrobe: event.target.value })} className={inputClass} />
-            <input aria-label="Expression and performance" placeholder="Expression / performance notes" value={character.expressionAction ?? ""} maxLength={200} onChange={(event) => setCharacter({ expressionAction: event.target.value })} className={inputClass} />
-            <div className="flex flex-wrap gap-1">
-              <LockChip label="Identity" active={character.locks.identity} onToggle={() => setCharacter({ locks: { ...character.locks, identity: !character.locks.identity } })} />
-              <LockChip label="Wardrobe" active={character.locks.wardrobe} onToggle={() => setCharacter({ locks: { ...character.locks, wardrobe: !character.locks.wardrobe } })} />
-              <LockChip label="Expression" active={character.locks.expression} onToggle={() => setCharacter({ locks: { ...character.locks, expression: !character.locks.expression } })} />
-            </div>
-            <Influence label="Character reference strength" value={character.influence} onChange={(influence) => setCharacter({ influence })} />
-          </fieldset>
-        ) : null}
-        {product ? (
-          <fieldset className="space-y-2" disabled={disabled}>
-            <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">Product</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              <label><span className={labelClass}>Name</span><input aria-label="Product name" value={product.name} maxLength={80} onChange={(event) => setProduct({ name: event.target.value })} className={inputClass} /></label>
-              <label><span className={labelClass}>Variant</span><input aria-label="Product variant" placeholder="e.g. 50 ml" value={product.variant ?? ""} maxLength={120} onChange={(event) => setProduct({ variant: event.target.value })} className={inputClass} /></label>
-            </div>
-            <input aria-label="Logo and label text" placeholder="Exact logo / label text" value={product.logoText ?? ""} maxLength={160} onChange={(event) => setProduct({ logoText: event.target.value })} className={inputClass} />
-            <div className="flex flex-wrap gap-1">
-              <LockChip label="Product identity" active={product.locks.shape} onToggle={() => setProduct({ locks: { ...product.locks, shape: !product.locks.shape } })} />
-              <LockChip label="Logo & label" active={product.locks.logoText} onToggle={() => setProduct({ locks: { ...product.locks, logoText: !product.locks.logoText } })} />
-              <LockChip label="Packaging" active={product.locks.packaging} onToggle={() => setProduct({ locks: { ...product.locks, packaging: !product.locks.packaging } })} />
-              <LockChip label="Colour & material" active={product.locks.colour} onToggle={() => setProduct({ locks: { ...product.locks, colour: !product.locks.colour } })} />
-            </div>
-            {!(product.locks.shape && product.locks.logoText) ? <p role="status" className="flex items-start gap-1.5 text-[10.5px] text-amber-100"><Unlock className="mt-0.5 h-3 w-3 shrink-0" />Product lock is off: product shape and label consistency are no longer guaranteed.</p> : null}
-            <Influence label="Product reference strength" value={product.influence} onChange={(influence) => setProduct({ influence })} />
-          </fieldset>
-        ) : null}
+        {references.map(({ slot, label, ref }) => {
+          if (ref.type === "character") {
+            const character = ref
+            const setCharacter = (patch: Partial<CharacterReference>) => onChange({ ...value, [slot.key]: { ...character, ...patch } })
+            return (
+              <fieldset key={slot.key} className="space-y-2" disabled={disabled}>
+                <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">{label}</legend>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label><span className={labelClass}>Name</span><input aria-label={`${label} name`} value={character.name} maxLength={80} onChange={(event) => setCharacter({ name: event.target.value })} className={inputClass} /></label>
+                  <label><span className={labelClass}>Role</span><select aria-label={`${label} role`} value={character.role} onChange={(event) => setCharacter({ role: event.target.value as CharacterReference["role"] })} className={`${inputClass} capitalize`}>{CHARACTER_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
+                </div>
+                <input aria-label={`${label} wardrobe`} placeholder="Wardrobe notes" value={character.wardrobe ?? ""} maxLength={300} onChange={(event) => setCharacter({ wardrobe: event.target.value })} className={inputClass} />
+                <input aria-label={`${label} expression and performance`} placeholder="Expression / performance notes" value={character.expressionAction ?? ""} maxLength={200} onChange={(event) => setCharacter({ expressionAction: event.target.value })} className={inputClass} />
+                <div className="flex flex-wrap gap-1">
+                  <LockChip label="Identity" active={character.locks.identity} onToggle={() => setCharacter({ locks: { ...character.locks, identity: !character.locks.identity } })} />
+                  <LockChip label="Wardrobe" active={character.locks.wardrobe} onToggle={() => setCharacter({ locks: { ...character.locks, wardrobe: !character.locks.wardrobe } })} />
+                  <LockChip label="Expression" active={character.locks.expression} onToggle={() => setCharacter({ locks: { ...character.locks, expression: !character.locks.expression } })} />
+                </div>
+                <Influence label={`${label} reference strength`} value={character.influence} onChange={(influence) => setCharacter({ influence })} />
+              </fieldset>
+            )
+          }
+          const product = ref
+          const setProduct = (patch: Partial<ProductReference>) => onChange({ ...value, [slot.key]: { ...product, ...patch } })
+          return (
+            <fieldset key={slot.key} className="space-y-2" disabled={disabled}>
+              <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">{label}</legend>
+              <div className="grid grid-cols-2 gap-1.5">
+                <label><span className={labelClass}>Name</span><input aria-label={`${label} name`} value={product.name} maxLength={80} onChange={(event) => setProduct({ name: event.target.value })} className={inputClass} /></label>
+                <label><span className={labelClass}>Variant</span><input aria-label={`${label} variant`} placeholder="e.g. 50 ml" value={product.variant ?? ""} maxLength={120} onChange={(event) => setProduct({ variant: event.target.value })} className={inputClass} /></label>
+              </div>
+              <input aria-label={`${label} logo and label text`} placeholder="Exact logo / label text" value={product.logoText ?? ""} maxLength={160} onChange={(event) => setProduct({ logoText: event.target.value })} className={inputClass} />
+              <div className="flex flex-wrap gap-1">
+                <LockChip label="Product identity" active={product.locks.shape} onToggle={() => setProduct({ locks: { ...product.locks, shape: !product.locks.shape } })} />
+                <LockChip label="Logo & label" active={product.locks.logoText} onToggle={() => setProduct({ locks: { ...product.locks, logoText: !product.locks.logoText } })} />
+                <LockChip label="Packaging" active={product.locks.packaging} onToggle={() => setProduct({ locks: { ...product.locks, packaging: !product.locks.packaging } })} />
+                <LockChip label="Colour & material" active={product.locks.colour} onToggle={() => setProduct({ locks: { ...product.locks, colour: !product.locks.colour } })} />
+              </div>
+              {!(product.locks.shape && product.locks.logoText) ? <p role="status" className="flex items-start gap-1.5 text-[10.5px] text-amber-100"><Unlock className="mt-0.5 h-3 w-3 shrink-0" />{label} lock is off: its shape and label consistency are no longer guaranteed.</p> : null}
+              <Influence label={`${label} reference strength`} value={product.influence} onChange={(influence) => setProduct({ influence })} />
+            </fieldset>
+          )
+        })}
         <fieldset className="space-y-2" disabled={disabled}>
           <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">Output</legend>
           <div className="grid grid-cols-2 gap-1.5">
@@ -353,7 +388,7 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
               <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option><option value="kling">Kling</option><option value="seedance">Seedance</option>
             </select></label>
           </div>
-          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[10.5px] text-[#a3a59a]">Kling needs 2 to 4 JPG/PNG images per reference and opens on the first one.</p> : null}
+          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[10.5px] text-[#a3a59a]">Kling needs 2 to 4 JPG/PNG images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}
           {negatives.length ? <p className="text-[10px] leading-relaxed text-[#77796f]">Always avoided: {negatives.join(", ")}.</p> : null}
         </fieldset>
       </div>

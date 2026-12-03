@@ -22,6 +22,7 @@ vm.runInNewContext(transpile(read("../src/core/validation/campaign-references.ts
 const {
   campaignReferencesSchema, campaignMode, campaignReferenceIssues, campaignLockDirective, campaignLockNegatives,
   validateOwnedCampaignReferences, applicableQualityChecks, referenceCapability, EMPTY_CAMPAIGN_REFERENCES, lockSummary,
+  labelledCampaignReferences, buildReferenceMap, referenceMentions, canonicalReferenceMentions, missingReferenceMentions, referenceMapDirective, klingElementName,
 } = refsModule.exports
 
 const user = "123e4567-e89b-42d3-a456-426614174000"
@@ -95,8 +96,8 @@ test("schema rejects oversized or malformed references", () => {
 // ─── Locks reach the model ────────────────────────────────────────────────
 test("the lock directive names locks, interaction and style", () => {
   const directive = campaignLockDirective(refs({ character: character(), product: product(), relationship: "demonstrating", style: "demo_tutorial" }))
-  assert.match(directive, /Character Maya \(presenter\) from the character reference images, locked: identity, wardrobe/)
-  assert.match(directive, /Product Glow Serum \(30 ml\) from the product reference images, locked: shape, logo and label text, colour, packaging/)
+  assert.match(directive, /Character 1: Maya \(presenter\), locked: identity, wardrobe/)
+  assert.match(directive, /Product 1: Glow Serum \(30 ml\), locked: shape, logo and label text, colour, packaging/)
   assert.match(directive, /Interaction: Demonstrating product/)
   assert.match(directive, /Style: Demo \/ how-to/)
   assert.doesNotMatch(campaignLockDirective(refs({ product: product() })), /Interaction/, "interaction only applies with both references")
@@ -172,18 +173,18 @@ test("references are validated, rights-checked and signed before credits are res
 
 test("both references go into every request, by model", () => {
   assert.match(generate, /for \(const ref of ordered\) for \(const path of ref\.assetPaths\) referenceImageUrls\.push/)
-  assert.match(generate, /reference_elements = await Promise\.all\(ordered\.map/)
+  assert.match(generate, /reference_elements = await Promise\.all\(labelled\.map/)
   assert.match(generate, /payload\.prompt_inputs\.reference_image = payload\.prompt_inputs\.reference_elements\[0\]\.image_urls\[0\]/, "Kling opens on the lead reference")
   assert.match(generate, /reference_image_urls: locked\?\.reference_image_urls\?\.length \? locked\.reference_image_urls : referenceImageUrls/)
   assert.match(generate, /campaignLockDirective\(campaign\)/)
   assert.match(generate, /campaignLockNegatives\(campaignRefs\)/)
-  assert.match(generate, /characterReferenceId: campaignRefs\?\.character\?\.id \|\| null/)
-  assert.match(generate, /productReferenceId: campaignRefs\?\.product\?\.id \|\| null/)
+  assert.match(generate, /characterReferenceId: campaignCharacters\(campaignRefs\)\[0\]\?\.id \|\| null/)
+  assert.match(generate, /productReferenceId: campaignProducts\(campaignRefs\)\[0\]\?\.id \|\| null/)
 })
 
 test("planning sees reference details but never image paths, and rights are checked first", () => {
   const service = read("../src/core/services/studio-ad/studio-ad.service.ts")
-  assert.match(service, /input: \{ \.\.\.input, references: undefined \}/)
+  assert.match(service, /input: \{ \.\.\.input, userIntent: [^}]*, references: undefined \}/)
   assert.doesNotMatch(service.slice(service.indexOf("function campaignReferenceBrief"), service.indexOf("function buildCampaignUserPrompt")), /assetPaths/)
   assert.match(service, /Fill productInteraction, shotSequence and callToAction/)
   const route = read("../src/app/api/ad/direct-campaign/route.ts")
@@ -234,7 +235,7 @@ test("references, plan fields and review flags persist; a missing migration degr
 // ─── UI is additive ──────────────────────────────────────────────────────
 test("Campaign References sits between the brief and the asset controls; actions keep references", () => {
   const studio = read("../src/interface/components/fast-video/FastVideoStudio.tsx")
-  const brief = studio.indexOf('placeholder="Create 3 ads for..."')
+  const brief = studio.indexOf('placeholder="Create 3 ads for...')
   const panel = studio.indexOf("<CampaignReferencesPanel")
   const assets = studio.indexOf("[2, 3, 4, 5].map((count)")
   assert.ok(brief > 0 && brief < panel && panel < assets)
@@ -245,7 +246,7 @@ test("Campaign References sits between the brief and the asset controls; actions
   assert.match(studio, /Prompt and ad settings copied/)
   assert.match(studio, /Review likeness, product details and any claims before publishing/)
   const panelSource = read("../src/interface/components/fast-video/CampaignReferencesPanel.tsx")
-  assert.match(panelSource, /Product lock is off: product shape and label consistency are no longer guaranteed/)
+  assert.match(panelSource, /\{label\} lock is off: its shape and label consistency are no longer guaranteed/)
   assert.match(panelSource, /I have permission to use this person's likeness/)
   assert.match(panelSource, /I own or am authorised to use these product images and branding/)
 })
@@ -293,7 +294,7 @@ test("brand safety needs both checks passed by a person", () => {
 test("technical controls live only under Advanced; the default view stays simple", () => {
   const panel = read("../src/interface/components/fast-video/CampaignReferencesPanel.tsx")
   const visible = panel.slice(panel.indexOf("export function CampaignReferencesPanel"), panel.indexOf("function ReferenceSlot"))
-  for (const advancedOnly of ["<LockChip", "<Influence", "Campaign model", "Campaign aspect ratio", "Character role"]) {
+  for (const advancedOnly of ["<LockChip", "<Influence", "Campaign model", "Campaign aspect ratio", "role`}"]) {
     assert.ok(!visible.includes(advancedOnly), `${advancedOnly} must not be on the default screen`)
     assert.ok(panel.slice(panel.indexOf("function AdvancedSettings")).includes(advancedOnly.replace("<", "<").trim()) || panel.includes(advancedOnly), advancedOnly)
   }
@@ -325,4 +326,83 @@ test("campaigns default to 9:16 and 5 seconds and use the campaign model", () =>
   assert.match(studio, /useState<CampaignOutputSettings>\(\{ aspectRatio: "9:16", durationSeconds: 5, modelOverride: null \}\)/)
   assert.match(studio, /aspectRatio: campaignSettings\.aspectRatio,\s+durationSeconds: campaignSettings\.durationSeconds,\s+campaignStyle: campaignReferences\.style/)
   assert.match(studio, /recommendedCampaignModel\(activeReferences, campaignSettings\.modelOverride\)/)
+})
+
+// ─── Numbered references: Character 1-2, Product 1-2 (beta brief, section 3) ──
+const id = (n) => `123e4567-e89b-42d3-a456-4266141740${String(n).padStart(2, "0")}`
+const four = () => refs({
+  character: character({ id: id(1), assetPaths: [path(1), path(2)] }),
+  character2: character({ id: id(2), name: "Leo", assetPaths: [path(3)] }),
+  product: product({ id: id(3), assetPaths: [path(4)] }),
+  product2: product({ id: id(4), name: "Night Cream", assetPaths: [path(5), path(6)] }),
+})
+
+test("references get fixed labels, characters first, and old single-reference sets still load", () => {
+  assert.equal(labelledCampaignReferences(four()).map((item) => `${item.label}=${item.ref.name}`).join(", "), "Character 1=Maya, Character 2=Leo, Product 1=Glow Serum, Product 2=Night Cream")
+  const old = campaignReferencesSchema.parse({ character: character(), product: product(), style: "mixed", relationship: "holding" })
+  assert.equal(labelledCampaignReferences(old).map((item) => item.label).join(","), "Character 1,Product 1")
+  assert.equal(campaignMode(refs({ character2: character() })), "character", "a Character 2 alone still counts")
+})
+
+test("tags and plain words map to the same label; other numbers never match", () => {
+  const text = "@Character1 hands #product2 to character 2, then Product-1 and PRODUCT_2 again. Not product 12 or character 3."
+  assert.equal(referenceMentions(text).join(","), "Character 1,Product 2,Character 2,Product 1")
+  assert.equal(canonicalReferenceMentions("@Character1 hands #product2 over"), "Character 1 hands Product 2 over")
+  assert.equal(canonicalReferenceMentions("email me@character1.com"), "email me@character1.com", "an @ inside a word is not a tag")
+  assert.equal(missingReferenceMentions("@Character1 holds @Product2", refs({ character: character(), product: product() })).join(","), "Product 2")
+  assert.equal(missingReferenceMentions("no tags here", refs()).length, 0)
+  assert.equal(missingReferenceMentions("Ads for our product 1 launch", refs()).length, 0, "plain words never block a set with no references")
+  assert.equal(missingReferenceMentions("Ads with @Product1", refs()).join(","), "Product 1", "a real tag with nothing attached is flagged")
+})
+
+test("the reference map numbers Seedance images in send order and names Kling elements", () => {
+  const all = four()
+  assert.equal(referenceMapDirective(all, "seedance"),
+    "Reference map: Character 1 = Maya (reference images 1-2); Character 2 = Leo (reference image 3); Product 1 = Glow Serum (reference image 4); Product 2 = Night Cream (reference images 5-6)")
+  assert.match(referenceMapDirective(all, "kling"), /Character 2 = Leo \(element character_2\)/)
+  assert.equal(klingElementName("Product 2"), "product_2")
+  const map = buildReferenceMap(all)
+  assert.equal(JSON.stringify(map.map((entry) => [entry.label, entry.referenceId, entry.assetPaths.length])), JSON.stringify([["Character 1", id(1), 2], ["Character 2", id(2), 1], ["Product 1", id(3), 1], ["Product 2", id(4), 2]]))
+})
+
+test("four references need Seedance; Kling's three-reference limit is explained, never dropped", () => {
+  const kling = campaignReferenceIssues(refs({
+    character: character({ assetPaths: [path(1), path(2)] }), character2: character({ id: id(2), assetPaths: [path(3), path(4)] }),
+    product: product({ assetPaths: [path(5), path(6)] }), product2: product({ id: id(4), assetPaths: [path(7), path(8)] }),
+  }), "kling")
+  assert.ok(kling.some((issue) => /takes up to 3 references and you have 4/.test(issue)), kling.join(" | "))
+  assert.equal(campaignReferenceIssues(four(), "seedance").length, 0)
+  const tooMany = refs({
+    character: character({ assetPaths: [path(1), path(2), path(3), path(4)] }), character2: character({ id: id(2), assetPaths: [path(5), path(6), path(7)] }),
+    product: product({ assetPaths: [path(8), path(9), path(10)] }),
+  })
+  assert.ok(campaignReferenceIssues(tooMany, "seedance").some((issue) => /up to 9 reference images in all and these references have 10/.test(issue)))
+})
+
+test("validation checks every slot, rejects a reference used twice, and rebuilds the saved map", () => {
+  const stranger = refs({ character: character(), product2: product({ assetPaths: ["123e4567-e89b-42d3-a456-426614179999/123e4567-e89b-42d3-a456-426614174501.jpg"] }) })
+  assert.throws(() => validateOwnedCampaignReferences(stranger, user), /another account/)
+  const twice = refs({ character: character({ id: id(1) }), character2: character({ id: id(1) }) })
+  assert.throws(() => validateOwnedCampaignReferences(twice, user), /two slots/)
+  const forged = { ...four(), referenceMap: [{ label: "Product 1", referenceId: id(9), type: "product", name: "Forged", assetPaths: [] }] }
+  const saved = validateOwnedCampaignReferences(forged, user)
+  assert.equal(saved.referenceMap.map((entry) => entry.label).join(","), "Character 1,Character 2,Product 1,Product 2")
+  assert.ok(!saved.referenceMap.some((entry) => entry.name === "Forged"))
+})
+
+test("negatives, locks and review checks cover second references too", () => {
+  const onlySecond = refs({ product2: product() })
+  assert.ok(campaignLockNegatives(onlySecond).includes("changed product label"))
+  assert.equal(lockSummary(onlySecond).productLock, true)
+  assert.ok(applicableQualityChecks(onlySecond).some((check) => check.id === "product_shape"))
+  assert.ok(campaignLockNegatives(four()).includes("characters swapping faces"))
+})
+
+test("generation sends the map and labelled prompt, and blocks tags with no image before charging", () => {
+  assert.match(generate, /missingReferenceMentions\(payload\.prompt_inputs\.text_subject, campaign\)/)
+  assert.ok(generate.indexOf("missingReferenceMentions(") < generate.indexOf("reserveUsageQuota("), "checked before any allowance is reserved")
+  assert.match(generate, /referenceMapDirective\(campaign, family!\.id\)\}\. \$\{campaignLockDirective\(campaign\)\}\. \$\{canonicalReferenceMentions\(/)
+  assert.match(generate, /name: klingElementName\(label\)/)
+  const route = read("../src/app/api/ad/direct-campaign/route.ts")
+  assert.ok(route.indexOf("missingReferenceMentions(") < route.indexOf("const resolvedKey = resolveStudioAdOpenAIKey()"), "planning refuses missing tags before calling the planner")
 })

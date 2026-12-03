@@ -24,7 +24,7 @@ import { promptBudgetFor } from "@/core/config/prompt-limits"
 import { NO_SCREEN_TEXT_DIRECTIVE, SCREEN_TEXT_NEGATIVES, speechDirective, wantsOnScreenText } from "@/core/utils/ai/screen-text"
 import { condensePrompt } from "@/core/services/prompt-condenser"
 import { frameCapability, frameDirective, frameIssues, hasShotFrames, validateOwnedFrames, type ShotFrames } from "@/core/validation/shot-frames"
-import { campaignLockDirective, campaignLockNegatives, campaignMode, campaignReferenceIssues, validateOwnedCampaignReferences, type CampaignReferences } from "@/core/validation/campaign-references"
+import { campaignCharacters, campaignLockDirective, campaignProducts, campaignLockNegatives, campaignMode, campaignReferenceIssues, canonicalReferenceMentions, klingElementName, labelledCampaignReferences, missingReferenceMentions, missingReferenceMessage, referenceMapDirective, validateOwnedCampaignReferences, type CampaignReferences } from "@/core/validation/campaign-references"
 import { trimPromptBySegments } from "@/core/utils/ai/prompt-budget"
 import { ownsAssetUrl, ownsInspectionFrameUrl } from "@/core/validation/production-assets"
 import { findLightingPreset } from "@/core/config/lighting-presets"
@@ -523,13 +523,17 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
       const family = KIE_VIDEO_MODEL_FAMILIES.find((item) => item.i2vModel === requestedModel || item.t2vModel === requestedModel)
       const issues = campaignReferenceIssues(campaign, family?.id)
       if (!family) issues.push("Character and product references need Kling or Seedance.")
+      // "Product 2" in the prompt must point at a real Product 2, or the model guesses.
+      const missing = missingReferenceMentions(payload.prompt_inputs.text_subject, campaign)
+      if (missing.length) issues.push(missingReferenceMessage(missing))
       if (issues.length) return { error: `${issues.join(" ")} Nothing was charged.` }
       const signReference = async (assetPath: string) => {
         const { data, error } = await supabase.storage.from(REFERENCE_BUCKET).createSignedUrl(assetPath, 3600)
         if (error || !data) throw new Error("A campaign reference image is unavailable. Re-add it, then retry; nothing was charged.")
         return data.signedUrl
       }
-      const ordered = [campaign.character, campaign.product].filter((ref): ref is NonNullable<typeof ref> => Boolean(ref))
+      const labelled = labelledCampaignReferences(campaign)
+      const ordered = labelled.map((item) => item.ref)
       if (family!.id === "seedance") {
         if (payload.prompt_inputs.reference_image || hasShotFrames(frames)) {
           return { error: "Seedance cannot combine character / product references with a starting image or Start / End Frames. Remove the frame, or switch to Kling. Nothing was charged." }
@@ -538,17 +542,18 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
         for (const ref of ordered) for (const path of ref.assetPaths) referenceImageUrls.push(await signReference(path))
       } else {
         if (requestedModel !== family!.i2vModel) return { error: "Kling references need its image-to-video model. Retry; nothing was charged." }
-        payload.prompt_inputs.reference_elements = await Promise.all(ordered.map(async (ref, index) => ({
-          name: `reference_set_${index + 1}`,
-          description: `${ref.type}: ${ref.name}`.slice(0, 500),
+        payload.prompt_inputs.reference_elements = await Promise.all(labelled.map(async ({ label, ref }) => ({
+          name: klingElementName(label),
+          description: `${label}: ${ref.name}`.slice(0, 500),
           image_urls: await Promise.all(ref.assetPaths.map(signReference)),
         })))
         // Kling elements require an opening image: keep a Start Frame, else open on the lead reference.
         if (!payload.prompt_inputs.reference_image) payload.prompt_inputs.reference_image = payload.prompt_inputs.reference_elements[0].image_urls[0]
       }
-      payload.prompt_inputs.text_subject = `${campaignLockDirective(campaign)}. ${payload.prompt_inputs.text_subject}`
+      // The model gets the explicit map (label = reference = files) and the prompt in those same labels.
+      payload.prompt_inputs.text_subject = `${referenceMapDirective(campaign, family!.id)}. ${campaignLockDirective(campaign)}. ${canonicalReferenceMentions(payload.prompt_inputs.text_subject)}`
       campaignRefs = campaign
-      debug.push("campaign.references", { mode: campaignMode(campaign), family: family!.id, images: ordered.reduce((sum, ref) => sum + ref.assetPaths.length, 0) })
+      debug.push("campaign.references", { mode: campaignMode(campaign), family: family!.id, labels: labelled.map((item) => item.label), images: ordered.reduce((sum, ref) => sum + ref.assetPaths.length, 0) })
     }
     // Fit instead of refusing: condense directions first, the creator's prompt last.
     // Only the provider text changes; saved takes keep every attached reference.
@@ -792,8 +797,8 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
         referenceDelivery: delivery,
         promptCondensed,
         endFrameId: shotFrames?.end?.id || null,
-        characterReferenceId: campaignRefs?.character?.id || null,
-        productReferenceId: campaignRefs?.product?.id || null,
+        characterReferenceId: campaignCharacters(campaignRefs)[0]?.id || null,
+        productReferenceId: campaignProducts(campaignRefs)[0]?.id || null,
         debug: {
           traceId: debug.traceId,
           events: debug.events,

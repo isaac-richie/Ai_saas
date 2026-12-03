@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { StudioAdService } from '@/core/services/studio-ad/studio-ad.service';
 import { checkStudioAdRateLimit } from '@/core/services/studio-ad/rate-limit';
 import { studioAdCampaignRequestSchema } from '@/core/validation/studio-ad';
+import { labelledCampaignReferences, missingReferenceMentions, missingReferenceMessage } from '@/core/validation/campaign-references';
 import { createClient } from '@/infrastructure/supabase/server';
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 
@@ -52,8 +53,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const input = studioAdCampaignRequestSchema.parse(body);
     // Rights are confirmed before any reference reaches the planner.
-    for (const ref of [input.references?.character, input.references?.product]) {
-      if (!ref) continue;
+    for (const { ref } of labelledCampaignReferences(input.references)) {
       if (ref.assetPaths.some((path) => !path.startsWith(`${user.id}/`))) {
         return NextResponse.json({ ok: false, error: 'A campaign reference belongs to another account.' }, { status: 403 });
       }
@@ -63,6 +63,9 @@ export async function POST(request: Request) {
           : `Confirm you own or are authorised to use the ${ref.name} images and branding before planning.` }, { status: 400 });
       }
     }
+    // A tag like "Product 2" with no Product 2 attached would leave the planner guessing.
+    const missing = missingReferenceMentions(input.userIntent, input.references);
+    if (missing.length) return NextResponse.json({ ok: false, error: missingReferenceMessage(missing) }, { status: 400 });
     const resolvedKey = resolveStudioAdOpenAIKey();
 
     if (!resolvedKey.apiKey) {

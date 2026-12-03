@@ -83,22 +83,125 @@ export const productReferenceSchema = z.object({
 })
 export type ProductReference = z.infer<typeof productReferenceSchema>
 
+/** One line of the saved reference map: which label points at which reference and files. */
+export const referenceMapEntrySchema = z.object({
+  label: z.string().max(20),
+  referenceId: z.string().uuid(),
+  type: z.enum(CAMPAIGN_REFERENCE_TYPES),
+  name: z.string().max(80),
+  assetPaths: z.array(z.string().max(200)).max(4),
+})
+export type ReferenceMapEntry = z.infer<typeof referenceMapEntrySchema>
+
 export const campaignReferencesSchema = z.object({
+  // Slot 1 of each kind keeps its original key, so ad sets saved before numbering still load.
   character: characterReferenceSchema.nullish(),
+  character2: characterReferenceSchema.nullish(),
   product: productReferenceSchema.nullish(),
+  product2: productReferenceSchema.nullish(),
   style: z.enum(CAMPAIGN_STYLES.map((style) => style.id) as [string, ...string[]]).default("mixed"),
   relationship: z.enum(PRODUCT_RELATIONSHIPS.map((item) => item.id) as [string, ...string[]]).default("testimonial_visible"),
+  /** Saved with the ad set: label -> reference and files, as sent to the video model. */
+  referenceMap: z.array(referenceMapEntrySchema).max(4).nullish(),
 })
 export type CampaignReferences = z.infer<typeof campaignReferencesSchema>
 
-export const EMPTY_CAMPAIGN_REFERENCES: CampaignReferences = { character: null, product: null, style: "mixed", relationship: "testimonial_visible" }
+export const EMPTY_CAMPAIGN_REFERENCES: CampaignReferences = { character: null, character2: null, product: null, product2: null, style: "mixed", relationship: "testimonial_visible" }
+
+// ── Numbered references (Character 1-2, Product 1-2) ─────────────────────────
+
+/** Each slot's label never changes, so a tag in a prompt always means the same file. */
+export const CAMPAIGN_SLOTS = [
+  { key: "character", type: "character", label: "Character 1", tag: "@Character1" },
+  { key: "character2", type: "character", label: "Character 2", tag: "@Character2" },
+  { key: "product", type: "product", label: "Product 1", tag: "@Product1" },
+  { key: "product2", type: "product", label: "Product 2", tag: "@Product2" },
+] as const
+export type CampaignSlot = (typeof CAMPAIGN_SLOTS)[number]
+export type CampaignSlotKey = CampaignSlot["key"]
+
+export type LabelledCampaignReference = { slot: CampaignSlot; label: string; tag: string; ref: CharacterReference | ProductReference }
+
+/** The references that are present, in model order: characters first, then products. */
+export function labelledCampaignReferences(refs: CampaignReferences | null | undefined): LabelledCampaignReference[] {
+  if (!refs) return []
+  return CAMPAIGN_SLOTS.flatMap((slot) => {
+    const ref = refs[slot.key]
+    return ref ? [{ slot, label: slot.label, tag: slot.tag, ref }] : []
+  })
+}
+
+export const campaignCharacters = (refs: CampaignReferences | null | undefined) => labelledCampaignReferences(refs).filter((item) => item.ref.type === "character").map((item) => item.ref as CharacterReference)
+export const campaignProducts = (refs: CampaignReferences | null | undefined) => labelledCampaignReferences(refs).filter((item) => item.ref.type === "product").map((item) => item.ref as ProductReference)
+
+/** The explicit label -> files map sent with every generation and saved with the ad set. */
+export function buildReferenceMap(refs: CampaignReferences | null | undefined): ReferenceMapEntry[] {
+  return labelledCampaignReferences(refs).map(({ label, ref }) => ({ label, referenceId: ref.id, type: ref.type, name: ref.name, assetPaths: [...ref.assetPaths] }))
+}
+
+/**
+ * "@Character1", "#product2", "Character 1", "character-2", "PRODUCT 1": every way a creator might
+ * name a slot. The number must be 1 or 2 and stand alone (so "product 12" is not Product 1).
+ */
+const MENTION = /(^|[^\p{L}\p{N}_@#.])([@#]?)(character|product)[\s_-]?([12])(?![\p{N}])/giu
+
+/** Every label a text refers to, in first-seen order. */
+export function referenceMentions(text: string, options: { tagsOnly?: boolean } = {}): string[] {
+  const found: string[] = []
+  for (const match of text.matchAll(MENTION)) {
+    if (options.tagsOnly && !match[2]) continue
+    const label = `${match[3][0].toUpperCase()}${match[3].slice(1).toLowerCase()} ${match[4]}`
+    if (!found.includes(label)) found.push(label)
+  }
+  return found
+}
+
+/** Rewrites every tag or plain mention to its canonical label ("@product2" -> "Product 2"). */
+export function canonicalReferenceMentions(text: string): string {
+  return text.replace(MENTION, (_all, before: string, _sigil: string, kind: string, number: string) => `${before}${kind[0].toUpperCase()}${kind.slice(1).toLowerCase()} ${number}`)
+}
+
+/** Labels the text names that have no image attached: these must be fixed before spending. */
+export function missingReferenceMentions(text: string, refs: CampaignReferences | null | undefined): string[] {
+  const present = new Set(labelledCampaignReferences(refs).map((item) => item.label))
+  // With nothing attached, plain words ("our product 1 launch") are just words; only @ or # tags count.
+  return referenceMentions(text, { tagsOnly: present.size === 0 }).filter((label) => !present.has(label))
+}
+
+export function missingReferenceMessage(missing: string[]): string {
+  return `Your prompt mentions ${missing.join(" and ")}, but ${missing.length === 1 ? "that reference has" : "those references have"} no image. Add ${missing.length === 1 ? "it" : "them"} or remove the tag.`
+}
+
+/**
+ * Model-facing map, e.g. "Character 1 = Maya (reference images 1-2); Product 1 = Glow serum
+ * (reference images 3-4)". Seedance numbers the images in the order they are sent; Kling gets one
+ * named element per reference.
+ */
+export function referenceMapDirective(refs: CampaignReferences | null | undefined, familyId?: string | null): string {
+  const items = labelledCampaignReferences(refs)
+  if (!items.length) return ""
+  let next = 1
+  const parts = items.map(({ label, ref }) => {
+    if (familyId === "kling") return `${label} = ${ref.name} (element ${klingElementName(label)})`
+    const first = next
+    next += ref.assetPaths.length
+    const range = ref.assetPaths.length === 1 ? `reference image ${first}` : `reference images ${first}-${next - 1}`
+    return `${label} = ${ref.name} (${range})`
+  })
+  return `Reference map: ${parts.join("; ")}`
+}
+
+/** Kling element names: "character_1", "product_2". */
+export const klingElementName = (label: string) => label.toLowerCase().replace(/\s+/g, "_")
 
 export type CampaignMode = "generic" | "character" | "product" | "character_product"
 
 export function campaignMode(refs: CampaignReferences | null | undefined): CampaignMode {
-  if (refs?.character && refs?.product) return "character_product"
-  if (refs?.character) return "character"
-  if (refs?.product) return "product"
+  const character = Boolean(refs?.character || refs?.character2)
+  const product = Boolean(refs?.product || refs?.product2)
+  if (character && product) return "character_product"
+  if (character) return "character"
+  if (product) return "product"
   return "generic"
 }
 
@@ -153,7 +256,7 @@ export function referenceCapability(familyId: string | null | undefined): Refere
 
 /** Problems that must be fixed before planning or spending credits. Never drops references silently. */
 export function campaignReferenceIssues(refs: CampaignReferences | null | undefined, familyId: string | null | undefined): string[] {
-  const active = [refs?.character, refs?.product].filter((ref): ref is CharacterReference | ProductReference => Boolean(ref))
+  const active = labelledCampaignReferences(refs).map((item) => item.ref)
   if (!active.length) return []
   const issues: string[] = []
   const capability = referenceCapability(familyId)
@@ -165,6 +268,13 @@ export function campaignReferenceIssues(refs: CampaignReferences | null | undefi
   if (!capability.supported) {
     issues.push(`${capability.note} Choose Kling or Seedance, or remove the references.`)
     return issues
+  }
+  if (active.length > capability.maxReferences) {
+    issues.push(`${familyId === "kling" ? "Kling" : "This model"} takes up to ${capability.maxReferences} references and you have ${active.length}. Switch to Seedance or remove one.`)
+  }
+  const images = active.reduce((sum, ref) => sum + ref.assetPaths.length, 0)
+  if (familyId === "seedance" && images > capability.maxReferences) {
+    issues.push(`Seedance takes up to ${capability.maxReferences} reference images in all and these references have ${images}. Remove ${images - capability.maxReferences}.`)
   }
   for (const ref of active) {
     if (ref.assetPaths.length < capability.minImagesPerReference) {
@@ -185,17 +295,16 @@ export function campaignLockDirective(refs: CampaignReferences | null | undefine
   const mode = campaignMode(refs)
   if (mode === "generic") return ""
   const parts: string[] = []
-  const character = refs?.character
-  const product = refs?.product
-  if (character) {
-    const locked = [character.locks.identity && "identity", character.locks.wardrobe && "wardrobe", character.locks.expression && "expression", character.locks.movement && "movement"].filter(Boolean)
-    parts.push(`Character ${character.name} (${character.role}) from the character reference images${locked.length ? `, locked: ${locked.join(", ")}` : ""}`)
+  for (const { label, ref } of labelledCampaignReferences(refs)) {
+    if (ref.type === "character") {
+      const locked = [ref.locks.identity && "identity", ref.locks.wardrobe && "wardrobe", ref.locks.expression && "expression", ref.locks.movement && "movement"].filter(Boolean)
+      parts.push(`${label}: ${ref.name} (${ref.role})${locked.length ? `, locked: ${locked.join(", ")}` : ""}`)
+    } else {
+      const locked = [ref.locks.shape && "shape", ref.locks.logoText && "logo and label text", ref.locks.colour && "colour", ref.locks.packaging && "packaging"].filter(Boolean)
+      parts.push(`${label}: ${ref.name}${ref.variant ? ` (${ref.variant})` : ""}${locked.length ? `, locked: ${locked.join(", ")}` : ""}`)
+    }
   }
-  if (product) {
-    const locked = [product.locks.shape && "shape", product.locks.logoText && "logo and label text", product.locks.colour && "colour", product.locks.packaging && "packaging"].filter(Boolean)
-    parts.push(`Product ${product.name}${product.variant ? ` (${product.variant})` : ""} from the product reference images${locked.length ? `, locked: ${locked.join(", ")}` : ""}`)
-  }
-  if (character && product) parts.push(`Interaction: ${RELATIONSHIP_LABEL[refs!.relationship] ?? refs!.relationship}`)
+  if (mode === "character_product") parts.push(`Interaction: ${RELATIONSHIP_LABEL[refs!.relationship] ?? refs!.relationship}`)
   if (refs!.style !== "mixed") parts.push(`Style: ${STYLE_LABEL[refs!.style] ?? refs!.style}`)
   return parts.join(". ")
 }
@@ -203,32 +312,39 @@ export function campaignLockDirective(refs: CampaignReferences | null | undefine
 /** Negative constraints implied by the active locks. */
 export function campaignLockNegatives(refs: CampaignReferences | null | undefined): string[] {
   const negatives: string[] = []
-  if (refs?.character?.locks.identity) negatives.push("face drift", "different person")
-  if (refs?.character?.locks.wardrobe) negatives.push("wardrobe change")
-  if (refs?.product) {
-    if (refs.product.locks.logoText) negatives.push("changed product label", "invented logos", "unreadable text")
-    if (refs.product.locks.shape) negatives.push("distorted product shape")
-    if (refs.product.locks.colour) negatives.push("wrong product colour")
-    if (refs.product.locks.packaging) negatives.push("changed packaging")
-    negatives.push("product replaced by another object", "competitor logos", ...refs.product.forbiddenChanges)
+  for (const character of campaignCharacters(refs)) {
+    if (character.locks.identity) negatives.push("face drift", "different person")
+    if (character.locks.wardrobe) negatives.push("wardrobe change")
   }
+  for (const product of campaignProducts(refs)) {
+    if (product.locks.logoText) negatives.push("changed product label", "invented logos", "unreadable text")
+    if (product.locks.shape) negatives.push("distorted product shape")
+    if (product.locks.colour) negatives.push("wrong product colour")
+    if (product.locks.packaging) negatives.push("changed packaging")
+    negatives.push("product replaced by another object", "competitor logos", ...product.forbiddenChanges)
+  }
+  if (campaignCharacters(refs).length > 1) negatives.push("characters swapping faces")
+  if (campaignProducts(refs).length > 1) negatives.push("products swapping labels")
   return [...new Set(negatives)]
 }
 
 export function validateOwnedCampaignReferences(input: unknown, userId: string): CampaignReferences {
   const refs = campaignReferencesSchema.parse(input ?? EMPTY_CAMPAIGN_REFERENCES)
-  for (const ref of [refs.character, refs.product]) {
-    if (ref && ref.assetPaths.some((path) => !path.startsWith(`${userId}/`))) throw new Error("A campaign reference belongs to another account. Re-add it from your library.")
+  for (const { ref } of labelledCampaignReferences(refs)) {
+    if (ref.assetPaths.some((path) => !path.startsWith(`${userId}/`))) throw new Error("A campaign reference belongs to another account. Re-add it from your library.")
   }
-  return refs
+  const ids = labelledCampaignReferences(refs).map((item) => item.ref.id)
+  if (new Set(ids).size !== ids.length) throw new Error("The same reference is in two slots. Remove one, then try again.")
+  // The saved map is always rebuilt from the references, never trusted from the browser.
+  return { ...refs, referenceMap: buildReferenceMap(refs) }
 }
 
 /** Short lock summary for asset cards, e.g. "Character lock · Product lock". */
 export function lockSummary(refs: CampaignReferences | null | undefined) {
   return {
-    characterLock: Boolean(refs?.character?.locks.identity),
+    characterLock: campaignCharacters(refs).some((character) => character.locks.identity),
     // Same rule as the card badge: the product is locked only when shape and logo/text both are.
-    productLock: Boolean(refs?.product && refs.product.locks.shape && refs.product.locks.logoText),
+    productLock: campaignProducts(refs).some((product) => product.locks.shape && product.locks.logoText),
   }
 }
 
@@ -251,7 +367,7 @@ export const qualityFlagsSchema = z.record(z.string(), z.enum(["pass", "flag"]))
 export type QualityFlags = z.infer<typeof qualityFlagsSchema>
 
 export function applicableQualityChecks(refs: CampaignReferences | null | undefined) {
-  return QUALITY_CHECKS.filter((check) => check.needs === null || (check.needs === "character" ? Boolean(refs?.character) : Boolean(refs?.product)))
+  return QUALITY_CHECKS.filter((check) => check.needs === null || (check.needs === "character" ? campaignCharacters(refs).length > 0 : campaignProducts(refs).length > 0))
 }
 
 /**
@@ -290,12 +406,14 @@ export function campaignPlanSummary(input: {
   const orientation = input.aspectRatio === "9:16" ? "vertical" : input.aspectRatio === "1:1" ? "square" : input.aspectRatio === "16:9" ? "widescreen" : input.aspectRatio
   return [
     { label: "Campaign", value: input.title },
-    { label: "Character", value: input.refs?.character ? "Attached" : "None" },
-    { label: "Product", value: input.refs?.product ? "Attached" : "None" },
+    { label: "Character", value: attachedCount(campaignCharacters(input.refs).length) },
+    { label: "Product", value: attachedCount(campaignProducts(input.refs).length) },
     { label: "Assets", value: `${input.assetCount} ${orientation} video${input.assetCount === 1 ? "" : "s"}` },
     { label: "Style", value: CAMPAIGN_STYLES.find((style) => style.id === input.refs?.style)?.label ?? "Mixed formats" },
   ]
 }
+
+const attachedCount = (count: number) => count === 0 ? "None" : count === 1 ? "Attached" : `${count} attached`
 
 /** Brand-safety checks that need a human review before an asset is used. */
 export const BRAND_SAFETY_CHECKS = ["no_competitor_logos", "no_unapproved_claims"] as const

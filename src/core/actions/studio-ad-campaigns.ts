@@ -5,7 +5,7 @@ import { createClient } from "@/infrastructure/supabase/server"
 import { Database, Json } from "@/core/types/db"
 import type { StudioAdCampaignPlan } from "@/core/validation/studio-ad"
 import { frameCapability } from "@/core/validation/shot-frames"
-import { campaignMode, characterReferenceSchema, referenceCapability, productReferenceSchema, qualityFlagsSchema, validateOwnedCampaignReferences, type CampaignReferences, type CharacterReference, type ProductReference, type QualityFlags } from "@/core/validation/campaign-references"
+import { campaignMode, campaignCharacters, campaignProducts, characterReferenceSchema, labelledCampaignReferences, referenceCapability, productReferenceSchema, qualityFlagsSchema, validateOwnedCampaignReferences, type CampaignReferences, type CharacterReference, type ProductReference, type QualityFlags } from "@/core/validation/campaign-references"
 
 const MISSING_COLUMN = ["42703", "PGRST204", "42P01", "PGRST205"]
 
@@ -155,7 +155,7 @@ async function recordCampaignReferences(
     console.warn("Campaign reference snapshot skipped; apply migration 0035.", { code: snapshot.error.code })
     return
   }
-  const rows = [refs.character, refs.product].flatMap((ref) => ref ? [{
+  const rows = labelledCampaignReferences(refs).map(({ ref }) => ({
     user_id: userId, reference_id: ref.id, campaign_id: campaignId, reference_type: ref.type, asset_paths: ref.assetPaths, name: ref.name,
     description: ref.type === "character"
       ? { role: ref.role, ageRange: ref.ageRange, appearance: ref.appearance, wardrobe: ref.wardrobe, voice: ref.voice, expressionAction: ref.expressionAction }
@@ -163,13 +163,14 @@ async function recordCampaignReferences(
     lock_identity: ref.type === "character" ? ref.locks.identity : ref.locks.shape && ref.locks.logoText,
     lock_appearance: ref.type === "character" ? ref.locks.wardrobe : ref.locks.colour && ref.locks.packaging,
     locks: ref.locks, influence_strength: ref.influence, rights_confirmed: ref.rightsConfirmed,
-  }] : [])
+  }))
   const inserted = await db.from("campaign_references").insert(rows)
   if (inserted.error) console.warn("Campaign reference rows skipped.", { code: inserted.error.code })
   await Promise.all(items.map((item, index) => db.from("studio_ad_campaign_items").update({
-    character_reference_id: refs.character?.id ?? null,
-    product_reference_id: refs.product?.id ?? null,
-    relationship_type: refs.character && refs.product ? refs.relationship : null,
+    // These columns hold one id each: the first character and product. The full set is in the snapshot.
+    character_reference_id: campaignCharacters(refs)[0]?.id ?? null,
+    product_reference_id: campaignProducts(refs)[0]?.id ?? null,
+    relationship_type: campaignMode(refs) === "character_product" ? refs.relationship : null,
     product_interaction: plan.deliverables[index]?.productInteraction ?? null,
     shot_sequence: plan.deliverables[index]?.shotSequence ?? null,
     call_to_action: plan.deliverables[index]?.callToAction ?? null,
