@@ -1,18 +1,19 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Clapperboard, Film, MessageSquareQuote, Sparkles } from '@/interface/components/ui/icons';
 import { AnimatedBrandMark } from '@/interface/components/branding/AnimatedBrandMark';
 import { InnerCircleForm } from '@/interface/components/landing/InnerCircleForm';
 import { InnerCircleShowcase } from '@/interface/components/landing/InnerCircleShowcase';
+import { InnerCircleNotices } from '@/interface/components/landing/InnerCircleShell';
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { getAppBaseUrl } from '@/core/utils/app-url';
+import { normalizeReferralCode } from '@/core/services/story-builder';
 import styles from './inner-circle.module.css';
 
 export const dynamic = 'force-dynamic';
 
-const TITLE = 'The Inner Circle: Beta Access';
+const TITLE = 'Free Story Builder starter kit';
 const DESCRIPTION =
-  'Limited spots available. Direct cinematic multi-shot films with true character continuity and 1:1 acoustic lip-sync.';
+  'Turn an idea into a story, one locked visual style, character sheets and a video prompt for every shot. Free from the Visiowave Inner Circle.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(getAppBaseUrl()),
@@ -48,24 +49,24 @@ async function waitlistSize(): Promise<number | null> {
 const PERKS = [
   {
     icon: Clapperboard,
-    title: 'First into the studio',
-    body: 'Selected members create in Visiowave before anyone else.',
-  },
-  {
-    icon: MessageSquareQuote,
-    title: 'Shape what we build',
-    body: 'Your answer goes straight to the founding team.',
+    title: 'Works with the AI you already use',
+    body: 'Install it in ChatGPT or Claude and plan a whole film, shot by shot.',
   },
   {
     icon: Film,
-    title: 'Films, not clips',
-    body: 'Multi-shot scenes, the same characters in every cut, lip-sync to your own audio.',
+    title: 'The same look in every shot',
+    body: 'One locked visual style and character sheets keep your story consistent.',
+  },
+  {
+    icon: MessageSquareQuote,
+    title: 'Refer friends, win beta access',
+    body: 'The person with the most confirmed referrals will be given beta access to Visiowave.',
   },
 ];
 
 export default async function InnerCirclePage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const params = await searchParams;
-  const referredByCode = params.ref?.trim().toUpperCase().slice(0, 32) || null;
+  const referredByCode = normalizeReferralCode(params.ref);
   const size = await waitlistSize();
   const showSize = size !== null && size >= SHOW_COUNT_FROM;
 
@@ -89,21 +90,21 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
           </div>
           <span className="inline-flex items-center gap-2.5 rounded-full border border-[var(--ic-line)] bg-black/30 px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] text-[var(--ic-gold-soft)] backdrop-blur">
             <span className={styles.live} aria-hidden="true" />
-            Applications open
+            Free starter kit
           </span>
         </header>
 
         <div className="grid flex-1 items-center gap-10 py-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-12">
           <section className="min-w-0 max-w-xl">
             <p className={`${styles.rise} text-[11px] uppercase tracking-[0.28em] text-[var(--ic-gold)]`} style={{ ['--i' as string]: 1 }}>
-              Private access
+              Visiowave Inner Circle
             </p>
             <h1
               className={`${styles.rise} mt-4 text-[44px] font-medium leading-[0.98] tracking-[-0.02em] sm:text-6xl lg:text-7xl`}
               style={{ ['--i' as string]: 2 }}
             >
-              The Inner Circle:
-              <span className={`${styles.serif} mt-1 block text-[var(--ic-gold-soft)]`}>Beta access.</span>
+              Free Story Builder
+              <span className={`${styles.serif} mt-1 block text-[var(--ic-gold-soft)]`}>starter kit.</span>
             </h1>
             <p className={`${styles.rise} mt-6 max-w-md text-[16px] leading-relaxed text-[var(--ic-muted)] sm:text-[17px]`} style={{ ['--i' as string]: 3 }}>
               {DESCRIPTION}
@@ -145,13 +146,7 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
 
         <InnerCircleShowcase />
 
-        <footer className="mt-auto flex flex-col gap-3 border-t border-white/[0.07] py-8 text-[13px] text-white/50 sm:flex-row sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} Visiowave Studios</span>
-          <nav aria-label="Legal" className="flex gap-5">
-            <Link href="/privacy" className="hover:text-white">Privacy</Link>
-            <Link href="/terms" className="hover:text-white">Terms</Link>
-          </nav>
-        </footer>
+        <InnerCircleNotices />
       </div>
     </main>
   );

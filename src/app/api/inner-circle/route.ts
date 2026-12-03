@@ -1,172 +1,37 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/core/utils/security/rate-limit';
+import { getAppBaseUrl } from '@/core/utils/app-url';
+import { hasEmailEnv, sendEmail } from '@/infrastructure/email/resend';
+import { AI_TOOLS, CONSENT_WORDING_VERSION, INNER_CIRCLE_PATH } from '@/core/config/story-builder';
+import {
+  canonicalEmail, consentRecords, innerCircleLinks, newReferralCode, normalizeReferralCode, signupEmail,
+} from '@/core/services/story-builder';
+import { emailExistingLinks, issueToken, kitAvailable } from '@/core/services/story-builder-store';
 
 export const runtime = 'nodejs';
 
-// One optional handle on any platform: "@name", "name", or a pasted profile URL.
-const handleSchema = z.string().trim().max(120)
-  .transform((value) => normalizeHandle(value))
-  .pipe(z.union([z.literal(''), z.string().min(2).max(80).regex(/^[a-z0-9._]+$/, 'Enter a handle like @yourname.')]));
-
+/** The Story Builder sign-up form (developer brief, section 4). */
 const payloadSchema = z.object({
+  firstName: z.string().trim().min(1, 'Enter your first name.').max(80, 'Keep your first name under 80 characters.'),
   email: z.string().trim().email('Enter a valid email address.').max(160),
-  socialHandle: handleSchema.optional().default(''),
-  feedback: z.string().trim().max(1000, 'Keep it under 1,000 characters.').optional().default(''),
-  referredByCode: z.string().min(4).max(32).optional().nullable(),
+  aiTool: z.enum(AI_TOOLS.map((tool) => tool.id) as [string, ...string[]], { message: 'Choose an AI tool from the list.' }).nullable().optional(),
+  acceptTerms: z.literal(true, { message: 'Please accept the Terms and Privacy Policy.' }),
+  acceptLicence: z.literal(true, { message: 'Please accept the Story Builder licence.' }),
+  newsletter: z.boolean().optional().default(false),
+  referredByCode: z.string().max(64).nullable().optional(),
+  // Honeypot: people never see this field, so anything in it is a bot.
+  website: z.string().max(200).optional().default(''),
 });
 
-function normalizeHandle(value: string): string {
-  const trimmed = value.trim()
-    // Keep only the handle from a pasted profile link (instagram.com/name, x.com/name, tiktok.com/@name).
-    .replace(/^https?:\/\/(www\.)?[^/]+\/(@)?/i, '')
-    .replace(/[/?#].*$/, '');
-  return trimmed.replace(/^@+/, '').toLowerCase();
-}
-
-function normalizeReferralCode(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const code = value.trim().toUpperCase();
-  return code.length ? code : null;
-}
-
-function generateReferralCode(length = 8): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < length; i += 1) {
-    out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return out;
-}
-
-async function createUniqueCode(admin: ReturnType<typeof createAdminClient>): Promise<string> {
-  for (let tries = 0; tries < 8; tries += 1) {
-    const candidate = generateReferralCode(8);
-    const { data } = await admin
-      .from('inner_circle_waitlist')
-      .select('id')
-      .eq('referral_code', candidate)
-      .limit(1)
-      .maybeSingle();
-
+async function uniqueReferralCode(db: ReturnType<typeof createAdminClient>): Promise<string> {
+  for (let tries = 0; tries < 6; tries += 1) {
+    const candidate = newReferralCode();
+    const { data } = await db.from('inner_circle_waitlist').select('id').eq('referral_code', candidate).maybeSingle();
     if (!data) return candidate;
   }
-
-  return `${generateReferralCode(6)}${Date.now().toString().slice(-2)}`;
-}
-
-type InnerCircleInput = {
-  email: string;
-  fullName: string;
-  socialHandle: string | null;
-  feedback: string | null;
-  ipAddress: string | null;
-  referredByCode: string | null;
-};
-
-function createPublicSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url || !anonKey) {
-    throw new Error('Missing public Supabase environment variables.');
-  }
-
-  return createClient(url, anonKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
-}
-
-function getReferralCodeFromRpc(data: unknown): string | null {
-  if (!data || typeof data !== 'object') return null;
-  const value = (data as { referralCode?: unknown; referral_code?: unknown }).referralCode
-    || (data as { referralCode?: unknown; referral_code?: unknown }).referral_code;
-  return typeof value === 'string' && value.trim().length ? value.trim().toUpperCase() : null;
-}
-
-async function submitWithAdmin(input: InnerCircleInput) {
-  const admin = createAdminClient();
-
-  const { data: existing, error: existingError } = await admin
-    .from('inner_circle_waitlist')
-    .select('id, referral_code')
-    .eq('email', input.email)
-    .maybeSingle();
-
-  if (existingError) {
-    return { error: existingError.message };
-  }
-
-  let referralCode = existing?.referral_code || null;
-
-  if (existing) {
-    const { error: updateError } = await admin
-      .from('inner_circle_waitlist')
-      .update({
-        full_name: input.fullName,
-        // Keep an earlier handle or answer when this submission leaves them blank.
-        ...(input.socialHandle ? { social_handle: input.socialHandle } : {}),
-        ...(input.feedback ? { feedback_text: input.feedback } : {}),
-        ip_address: input.ipAddress,
-      })
-      .eq('id', existing.id);
-
-    if (updateError) {
-      return { error: updateError.message };
-    }
-  } else {
-    referralCode = await createUniqueCode(admin);
-
-    const { error: insertError } = await admin.from('inner_circle_waitlist').insert({
-      full_name: input.fullName,
-      social_handle: input.socialHandle,
-      feedback_text: input.feedback,
-      ip_address: input.ipAddress,
-      cohort: 'Beta Waitlist',
-      status: 'pending',
-      email: input.email,
-      referral_code: referralCode,
-      referred_by_code: input.referredByCode,
-    });
-
-    if (insertError) {
-      return { error: insertError.message };
-    }
-
-    if (input.referredByCode) {
-      try {
-        await admin.rpc('increment_referral_count_inner_circle', {
-          code_input: input.referredByCode,
-        });
-      } catch {
-        // non-blocking: signup should still succeed even if referral increment fails
-      }
-    }
-  }
-
-  return { referralCode, isNew: !existing };
-}
-
-async function submitWithPublicRpc(input: InnerCircleInput) {
-  const supabase = createPublicSupabaseClient();
-  const { data, error } = await supabase.rpc('join_inner_circle_waitlist', {
-    p_email: input.email,
-    p_full_name: input.fullName,
-    p_instagram_handle: null,
-    p_referred_by_code: input.referredByCode,
-    p_social_handle: input.socialHandle,
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  return { referralCode: getReferralCodeFromRpc(data), isNew: true };
+  throw new Error('Could not make a unique referral code.');
 }
 
 /** Optional real-time lead alert (Zapier, Make or a Google Apps Script URL). */
@@ -181,77 +46,119 @@ async function notifyWebhook(lead: Record<string, unknown>) {
   });
 }
 
-/** Optional welcome email through Resend's HTTP API. */
-async function sendWelcomeEmail(email: string) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.INNER_CIRCLE_FROM_EMAIL;
-  if (!apiKey || !from) return;
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: [email],
-      subject: 'You are on the Visiowave Inner Circle waitlist',
-      text: [
-        'You are on the Inner Circle waitlist for Visiowave Studios.',
-        '',
-        'Spots are limited. We will contact you at this address if you are selected for the beta.',
-        '',
-        'Visiowave Studios',
-      ].join('\n'),
-    }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) throw new Error(`Resend responded ${response.status}`);
-}
+/** What an existing address sees: never their link, which only goes to their inbox. */
+const ALREADY_SIGNED_UP = {
+  ok: true,
+  isNew: false,
+  message: "You're already signed up. We've emailed your referral link and a fresh download link to that address.",
+};
 
 export async function POST(request: Request) {
   try {
-    const throttle = checkRateLimit(`inner-circle:${getClientIp(request)}`, {
-      max: 5,
-      windowMs: 60_000,
-    });
+    const ip = getClientIp(request);
+    const throttle = checkRateLimit(`inner-circle:${ip}`, { max: 5, windowMs: 60_000 });
     if (!throttle.allowed) {
       return NextResponse.json(
         { error: 'Too many requests. Please wait a moment and try again.' },
-        { status: 429, headers: { 'X-RateLimit-Reset': String(throttle.resetAt) } }
+        { status: 429, headers: { 'X-RateLimit-Reset': String(throttle.resetAt) } },
       );
     }
 
     const body = await request.json().catch(() => null);
     const parsed = payloadSchema.safeParse(body);
-
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Check the form and try again.', issues: parsed.error.flatten() },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Check the form and try again.' }, { status: 400 });
+    }
+    const input = parsed.data;
+    // A bot filled the hidden field: answer as if it worked and store nothing.
+    if (input.website.trim()) return NextResponse.json({ ok: true, isNew: true, referralCode: null, downloadUrl: null });
+
+    if (!hasSupabaseAdminEnv()) {
+      return NextResponse.json({ error: 'Inner Circle is not configured for this deployment yet.' }, { status: 503 });
     }
 
-    const email = parsed.data.email.trim().toLowerCase();
-    const socialHandle = parsed.data.socialHandle ? `@${parsed.data.socialHandle}` : null;
-    const feedback = parsed.data.feedback || null;
-    // The admin list labels each person by handle, or by email when no handle was given.
-    const fullName = socialHandle || email;
-    const ipAddress = getClientIp(request);
-    const referredByCode = normalizeReferralCode(parsed.data.referredByCode);
-    const input = { email, fullName, socialHandle, feedback, ipAddress: ipAddress === 'unknown' ? null : ipAddress, referredByCode };
-    const result = hasSupabaseAdminEnv() ? await submitWithAdmin(input) : await submitWithPublicRpc(input);
+    const db = createAdminClient();
+    const email = input.email.toLowerCase();
+    const firstName = input.firstName.replace(/\s+/g, ' ');
+    const ipAddress = ip === 'unknown' ? null : ip;
+    const base = getAppBaseUrl();
+    const hasKit = await kitAvailable(db);
 
-    if (result.error) {
-      return NextResponse.json({ error: 'Could not join Inner Circle right now. Please try again.' }, { status: 500 });
+    const { data: existing, error: existingError } = await db.from('inner_circle_waitlist')
+      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in')
+      .eq('email', email)
+      .maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+
+    if (existing) {
+      // Same address again: email the links (never show them here), and record only new opt-ins.
+      if (input.newsletter && !existing.newsletter_opt_in) {
+        await db.from('inner_circle_waitlist').update({ newsletter_opt_in: true }).eq('id', existing.id);
+        await db.from('inner_circle_consents').insert({
+          waitlist_id: existing.id, kind: 'newsletter', granted: true,
+          wording_version: CONSENT_WORDING_VERSION, source_page: INNER_CIRCLE_PATH, ip_address: ipAddress,
+        });
+      }
+      await emailExistingLinks(db, { ...existing, email }, base)
+        .catch((error) => console.warn('Inner Circle email failed:', error instanceof Error ? error.message : error));
+      return NextResponse.json(ALREADY_SIGNED_UP);
     }
 
-    if (!result.referralCode) {
-      return NextResponse.json({ error: 'Unable to resolve referral code.' }, { status: 500 });
+    const referralCode = await uniqueReferralCode(db);
+    const referredByCode = normalizeReferralCode(input.referredByCode);
+    const { data: created, error: insertError } = await db.from('inner_circle_waitlist').insert({
+      full_name: firstName,
+      first_name: firstName,
+      email,
+      canonical_email: canonicalEmail(email),
+      ai_tool: input.aiTool ?? null,
+      newsletter_opt_in: input.newsletter,
+      source_page: INNER_CIRCLE_PATH,
+      ip_address: ipAddress,
+      cohort: 'Story Builder',
+      status: 'pending',
+      referral_code: referralCode,
+      // Recorded now, counted only when this person confirms their email (brief, section 8).
+      referred_by_code: referredByCode,
+    }).select('id').single();
+    if (insertError || !created) {
+      // Two submits at once for a new address: the second hits the unique email.
+      if (insertError?.code === '23505') return NextResponse.json(ALREADY_SIGNED_UP);
+      throw new Error(insertError?.message || 'Insert failed');
     }
 
-    // Alerts and the welcome email never block a sign-up; they finish before the response so the
-    // serverless function is not frozen mid-request. Only first-time sign-ups get the email.
+    const consents = consentRecords({
+      terms: input.acceptTerms, licence: input.acceptLicence, newsletter: input.newsletter,
+      wordingVersion: CONSENT_WORDING_VERSION, sourcePage: INNER_CIRCLE_PATH,
+    }).map((record) => ({ ...record, waitlist_id: created.id, ip_address: ipAddress }));
+    const { error: consentError } = await db.from('inner_circle_consents').insert(consents);
+    if (consentError) {
+      // Without a consent record the sign-up can't stand: remove it so the person can try again.
+      await db.from('inner_circle_waitlist').delete().eq('id', created.id);
+      throw new Error(consentError.message);
+    }
+
+    const [downloadToken, confirmToken, accountToken] = await Promise.all([
+      hasKit ? issueToken(db, created.id, 'download') : Promise.resolve(null),
+      issueToken(db, created.id, 'confirm'),
+      issueToken(db, created.id, 'account'),
+    ]);
+    const links = innerCircleLinks(base, { referralCode, downloadToken, confirmToken, accountToken });
+
+    // The email and lead alert never block a sign-up; they finish before the response so the
+    // serverless function isn't frozen mid-request.
     const followUps = await Promise.allSettled([
-      notifyWebhook({ email, social_handle: socialHandle, feedback_text: feedback, referred_by_code: referredByCode, cohort: 'Beta Waitlist', status: 'pending', is_new: Boolean(result.isNew), created_at: new Date().toISOString() }),
-      result.isNew ? sendWelcomeEmail(email) : Promise.resolve(),
+      hasEmailEnv()
+        ? sendEmail({
+          to: email,
+          ...signupEmail({ firstName, links, newsletter: input.newsletter, kitAvailable: hasKit }),
+          unsubscribeUrl: input.newsletter ? links.unsubscribeOneClick : null,
+        })
+        : Promise.resolve(),
+      notifyWebhook({
+        email, first_name: firstName, ai_tool: input.aiTool ?? null, newsletter: input.newsletter,
+        referred_by_code: referredByCode, cohort: 'Story Builder', is_new: true, created_at: new Date().toISOString(),
+      }),
     ]);
     for (const outcome of followUps) {
       if (outcome.status === 'rejected') console.warn('Inner Circle follow-up failed:', outcome.reason instanceof Error ? outcome.reason.message : outcome.reason);
@@ -259,14 +166,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      referralCode: result.referralCode,
-      isNew: Boolean(result.isNew),
+      isNew: true,
+      referralCode,
+      referralUrl: links.referral,
+      downloadUrl: links.download,
+      emailSent: hasEmailEnv() && followUps[0].status === 'fulfilled',
     });
   } catch (error) {
-    const isEnvError = error instanceof Error && error.message.toLowerCase().includes('supabase');
-    return NextResponse.json(
-      { error: isEnvError ? 'Inner Circle is not configured for this deployment yet.' : 'Unexpected server error.' },
-      { status: 500 }
-    );
+    console.error('Inner Circle sign-up failed:', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'Could not sign you up right now. Please try again.' }, { status: 500 });
   }
 }
