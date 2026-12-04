@@ -1,8 +1,7 @@
 import { createAdminClient } from "@/infrastructure/supabase/admin"
 import { CONSENT_WORDING_VERSION, INNER_CIRCLE_PATH, STORY_BUILDER_KIT } from "@/core/config/story-builder"
-import { hasEmailEnv, sendEmail } from "@/infrastructure/email/resend"
 import {
-  canonicalEmail, decideReferral, findMyLinkEmail, hashToken, innerCircleLinks, newToken, tokenExpiry, type TokenPurpose,
+  canonicalEmail, decideReferral, hashToken, newToken, tokenExpiry, type TokenPurpose,
 } from "@/core/services/story-builder"
 
 /** Server-only reads and writes for the Story Builder sign-up. Every call uses the service role. */
@@ -117,27 +116,6 @@ export async function referralStanding(db: Admin, person: Pick<Signup, "id" | "r
       : Promise.resolve({ count: 0 }),
   ])
   return { referrals: person.referral_count, rank: (more ?? 0) + (tiedEarlier ?? 0) + 1 }
-}
-
-/**
- * "Find my referral link" and repeat sign-ups: emails the person their links (with a fresh
- * download link and, if still unconfirmed, a confirm link). Nothing is ever shown on screen.
- */
-export async function emailExistingLinks(
-  db: Admin,
-  person: Pick<Signup, "id" | "email" | "first_name" | "full_name" | "referral_code" | "email_confirmed_at" | "newsletter_opt_in">,
-  base: string,
-): Promise<void> {
-  if (!hasEmailEnv()) return
-  const hasKit = await kitAvailable(db)
-  const [downloadToken, confirmToken, accountToken] = await Promise.all([
-    hasKit ? issueToken(db, person.id, "download") : Promise.resolve(null),
-    person.email_confirmed_at ? Promise.resolve(null) : issueToken(db, person.id, "confirm"),
-    issueToken(db, person.id, "account"),
-  ])
-  const links = innerCircleLinks(base, { referralCode: person.referral_code, downloadToken, confirmToken, accountToken })
-  const message = findMyLinkEmail({ firstName: person.first_name || person.full_name, links, kitAvailable: hasKit })
-  await sendEmail({ to: person.email, ...message, unsubscribeUrl: person.newsletter_opt_in ? links.unsubscribeOneClick : null })
 }
 
 /** Takes someone off the mailing list and records it as a new consent row (the old ones stay). */

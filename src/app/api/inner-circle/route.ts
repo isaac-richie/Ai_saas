@@ -8,7 +8,7 @@ import { AI_TOOLS, CONSENT_WORDING_VERSION, INNER_CIRCLE_PATH } from '@/core/con
 import {
   canonicalEmail, consentRecords, innerCircleLinks, newReferralCode, normalizeReferralCode, signupEmail,
 } from '@/core/services/story-builder';
-import { emailExistingLinks, issueToken, kitAvailable } from '@/core/services/story-builder-store';
+import { issueToken, kitAvailable } from '@/core/services/story-builder-store';
 
 export const runtime = 'nodejs';
 
@@ -61,12 +61,12 @@ async function recordBetaInterest(db: ReturnType<typeof createAdminClient>, id: 
   if (error) console.warn('Inner Circle beta interest not saved:', error.message);
 }
 
-/** What an existing address sees: never their link, which only goes to their inbox. */
-const ALREADY_SIGNED_UP = {
-  ok: true,
-  isNew: false,
-  message: "You're already signed up. We've emailed your referral link and a fresh download link to that address.",
-};
+/**
+ * What an address that is already signed up sees. An email address alone is not proof of who is
+ * asking, so the referral link is never shown here; the free kit is (change request, sections 03-04).
+ */
+const ALREADY_SIGNED_UP_MESSAGE = 'You can download the free starter kit below. Referral link recovery is currently unavailable.';
+const alreadySignedUp = (downloadUrl: string | null) => ({ ok: true, isNew: false, message: ALREADY_SIGNED_UP_MESSAGE, downloadUrl });
 
 export async function POST(request: Request) {
   try {
@@ -98,9 +98,12 @@ export async function POST(request: Request) {
     const ipAddress = ip === 'unknown' ? null : ip;
     const base = getAppBaseUrl();
     const hasKit = await kitAvailable(db);
+    // The download link is always issued: if the ZIP is missing, the download route shows a clear
+    // "not available" page instead of a dead button, and the link is not used up.
+    const downloadLink = async (waitlistId: string) => innerCircleLinks(base, { referralCode: '', downloadToken: await issueToken(db, waitlistId, 'download') }).download;
 
     const { data: existing, error: existingError } = await db.from('inner_circle_waitlist')
-      .select('id, first_name, full_name, referral_code, email_confirmed_at, newsletter_opt_in')
+      .select('id, newsletter_opt_in')
       .eq('email', email)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
@@ -115,9 +118,7 @@ export async function POST(request: Request) {
         });
       }
       if (input.betaInterest) await recordBetaInterest(db, existing.id);
-      await emailExistingLinks(db, { ...existing, email }, base)
-        .catch((error) => console.warn('Inner Circle email failed:', error instanceof Error ? error.message : error));
-      return NextResponse.json(ALREADY_SIGNED_UP);
+      return NextResponse.json(alreadySignedUp(await downloadLink(existing.id)));
     }
 
     const referralCode = await uniqueReferralCode(db);
@@ -139,7 +140,10 @@ export async function POST(request: Request) {
     }).select('id').single();
     if (insertError || !created) {
       // Two submits at once for a new address: the second hits the unique email.
-      if (insertError?.code === '23505') return NextResponse.json(ALREADY_SIGNED_UP);
+      if (insertError?.code === '23505') {
+        const { data: twin } = await db.from('inner_circle_waitlist').select('id').eq('email', email).maybeSingle();
+        return NextResponse.json(alreadySignedUp(twin ? await downloadLink(twin.id) : null));
+      }
       throw new Error(insertError?.message || 'Insert failed');
     }
     if (input.betaInterest) await recordBetaInterest(db, created.id);
@@ -156,7 +160,7 @@ export async function POST(request: Request) {
     }
 
     const [downloadToken, confirmToken, accountToken] = await Promise.all([
-      hasKit ? issueToken(db, created.id, 'download') : Promise.resolve(null),
+      issueToken(db, created.id, 'download'),
       issueToken(db, created.id, 'confirm'),
       issueToken(db, created.id, 'account'),
     ]);

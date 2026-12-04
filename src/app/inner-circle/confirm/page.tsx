@@ -44,9 +44,9 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
       <p>
         {outcome === 'unavailable'
           ? 'Please try the link again in a few minutes.'
-          : 'It may have expired or been copied incompletely. Ask for a new one and we will email it to you.'}
+          : 'It may have expired or been copied incompletely.'}
       </p>
-      <p><Link href="/inner-circle#find-my-link" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Email me a new link</Link></p>
+      <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Back to the Inner Circle</Link></p>
     </InnerCircleShell>
   );
 }

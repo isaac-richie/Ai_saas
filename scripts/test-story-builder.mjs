@@ -134,10 +134,38 @@ test("sign-up API: consents required, honeypot, no referral counted at sign-up, 
   assert.ok(!route.includes("increment_referral_count_inner_circle"), "referrals count at confirmation only")
   assert.ok(!route.includes("Math.random"))
   const repeat = route.slice(route.indexOf("if (existing) {"), route.indexOf("const referralCode = await uniqueReferralCode"))
-  assert.ok(!/referralCode|referralUrl|downloadUrl/.test(repeat.replace("emailExistingLinks", "")), "a repeat email only gets a generic answer")
-  const resend = read("../src/app/api/inner-circle/resend/route.ts")
-  assert.match(resend, /return NextResponse\.json\(GENERIC\)/)
-  assert.ok(!/referral_code|referralUrl/.test(resend.replace("SIGNUP_COLUMNS", "")))
+  assert.ok(!/referralCode|referralUrl|referral_code/.test(repeat), "a repeat email never gets the referral link")
+  assert.match(repeat, /alreadySignedUp\(await downloadLink\(existing\.id\)\)/, "but it does get the free kit")
+})
+
+// ─── Change request, section 04: no email recovery, download on the success screen ──
+test("no email recovery: the form, its endpoint and every email promise are gone", () => {
+  const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
+  assert.ok(!form.includes("EMAIL IT") && !form.includes("FindMyLink") && !form.includes("/api/inner-circle/resend"))
+  assert.ok(!/inbox|emailed|we'll email|we send you|emailSent/i.test(form), "no claim that anything was emailed")
+  assert.match(form, /Referral link recovery isn&apos;t available yet/)
+  assert.throws(() => read("../src/app/api/inner-circle/resend/route.ts"), "the email lookup endpoint is removed")
+  for (const page of ["link-expired", "referrals", "confirm"]) assert.ok(!read(`../src/app/inner-circle/${page}/page.tsx`).includes("find-my-link"), page)
+  const route = read("../src/app/api/inner-circle/route.ts")
+  assert.ok(!/emailed/.test(route))
+})
+
+test("success screen: download, referral link and install guide straight away", () => {
+  const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
+  const panel = form.slice(form.indexOf("export function SignedUp"))
+  const at = ["DOWNLOAD STARTER KIT (.ZIP)", "Your personal referral link", "Copy link", "Save your link somewhere safe. Referral recovery is not currently available.", "View install guide", "does not grant beta access or generate video by itself"].map((text) => panel.indexOf(text))
+  assert.ok(at.every((i) => i > 0), JSON.stringify(at))
+  assert.match(panel, /Your starter kit is ready\./)
+  assert.match(panel, /selectAllChildren\(code\)/, "manual selection when the clipboard is blocked")
+  const route = read("../src/app/api/inner-circle/route.ts")
+  assert.match(route, /issueToken\(db, created\.id, 'download'\),/, "every new sign-up gets a download link")
+})
+
+test("emails stay off until switched on, and optional boxes start unticked", () => {
+  assert.match(read("../src/infrastructure/email/resend.ts"), /process\.env\.INNER_CIRCLE_EMAILS_ENABLED === "true" &&/)
+  const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
+  assert.match(form, /const \[newsletter, setNewsletter\] = useState\(false\)/)
+  assert.match(form, /const \[betaInterest, setBetaInterest\] = useState\(false\)/)
 })
 
 test("migration: atomic download use, one counted referral per person, private kit bucket, service role only", () => {

@@ -42,8 +42,8 @@ function editDistance(a: string, b: string): number {
 }
 
 export type Joined =
-  | { isNew: true; referralUrl: string | null; downloadUrl: string | null; emailSent: boolean }
-  | { isNew: false; message: string };
+  | { isNew: true; referralUrl: string | null; downloadUrl: string | null }
+  | { isNew: false; message: string; downloadUrl: string | null };
 
 function readJoined(): Joined | null {
   try {
@@ -116,7 +116,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { ok: true; isNew: boolean; referralUrl?: string | null; downloadUrl?: string | null; emailSent?: boolean; message?: string }
+        | { ok: true; isNew: boolean; referralUrl?: string | null; downloadUrl?: string | null; message?: string }
         | { error?: string }
         | null;
       if (!response.ok || !payload || !('ok' in payload)) {
@@ -124,8 +124,8 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
         return;
       }
       const next: Joined = payload.isNew
-        ? { isNew: true, referralUrl: payload.referralUrl ?? null, downloadUrl: payload.downloadUrl ?? null, emailSent: Boolean(payload.emailSent) }
-        : { isNew: false, message: payload.message || "You're already signed up. We've emailed your links to that address." };
+        ? { isNew: true, referralUrl: payload.referralUrl ?? null, downloadUrl: payload.downloadUrl ?? null }
+        : { isNew: false, message: payload.message || 'You can download the free starter kit below. Referral link recovery is currently unavailable.', downloadUrl: payload.downloadUrl ?? null };
       try {
         window.sessionStorage.setItem(JOINED_KEY, JSON.stringify(next));
       } catch { /* storage blocked: the message still shows until closed */ }
@@ -265,7 +265,9 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
         </p>
       </form>
 
-      <FindMyLink />
+      <p className="rounded-2xl border border-white/10 bg-black/30 p-4 text-[13.5px] leading-relaxed text-[var(--ic-muted)]">
+        Already signed up? Enter the same email above to download the kit again. Referral link recovery isn&apos;t available yet, so keep your link somewhere safe.
+      </p>
     </div>
   );
 }
@@ -291,81 +293,12 @@ function Tick({ id, checked, onChange, required = false, children }: {
   );
 }
 
-/** Emails a lost referral link; the answer is the same whether or not the address is signed up. */
-function FindMyLink() {
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'done' | 'error'; text: string }>({ kind: 'idle' });
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened by a link to #find-my-link.
-    if (window.location.hash === '#find-my-link') setOpen(true);
-  }, []);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!EMAIL_PATTERN.test(email.trim())) {
-      setState({ kind: 'error', text: 'Enter a valid email address.' });
-      return;
-    }
-    setState({ kind: 'sending' });
-    try {
-      const response = await fetch('/api/inner-circle/resend', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const payload = (await response.json().catch(() => null)) as { message?: string; error?: string } | null;
-      setState(response.ok
-        ? { kind: 'done', text: payload?.message || "If that email is signed up, we've sent its referral link." }
-        : { kind: 'error', text: payload?.error || 'Something went wrong. Please try again.' });
-    } catch {
-      setState({ kind: 'error', text: 'We could not reach Visiowave. Check your connection and try again.' });
-    }
-  }
-
-  return (
-    <div id="find-my-link" className="rounded-2xl border border-white/10 bg-black/30 p-4 text-[14px] text-[var(--ic-muted)]">
-      {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className="w-full text-left text-[var(--ic-paper)] underline decoration-[var(--ic-line)] underline-offset-4">
-          Already signed up? Find my referral link
-        </button>
-      ) : state.kind === 'done' ? (
-        <p role="status">{state.text}</p>
-      ) : (
-        <form onSubmit={submit} noValidate className="space-y-3">
-          <label htmlFor="find-link-email" className="block text-[13px] text-[var(--ic-paper)]">
-            Enter the email you signed up with. We&apos;ll email your link to it.
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="find-link-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              maxLength={160}
-              autoCapitalize="none"
-              spellCheck={false}
-              className={`${styles.field} h-11 min-w-0 flex-1 px-3`}
-            />
-            <button type="submit" disabled={state.kind === 'sending'} className={`${styles.cta} h-11 shrink-0 px-4 text-[12px]`}>
-              {state.kind === 'sending' ? 'SENDING…' : 'EMAIL IT'}
-            </button>
-          </div>
-          {state.kind === 'error' ? <p role="alert" className="text-red-200">{state.text}</p> : null}
-        </form>
-      )}
-    </div>
-  );
-}
-
 /** The sign-up message: stays until closed, with the referral link, the follow prompt and the download. */
 export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [followed, setFollowed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const linkRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -377,7 +310,9 @@ export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => v
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      /* Clipboard blocked; the link is on screen as plain text to copy by hand. */
+      // Clipboard blocked: select the link so it can be copied by hand. "Copied" is shown only on success.
+      const code = linkRef.current;
+      if (code) window.getSelection()?.selectAllChildren(code);
     }
   }
 
@@ -393,78 +328,73 @@ export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => v
       </button>
 
       <p className="text-[11px] uppercase tracking-[0.28em] text-[var(--ic-gold)]">
-        {joined.isNew ? 'You are signed up' : 'Already signed up'}
+        {joined.isNew ? 'Registration complete' : 'Already signed up'}
       </p>
       <h2 ref={headingRef} tabIndex={-1} className="mt-3 pr-10 text-[26px] font-medium leading-tight tracking-[-0.01em] outline-none sm:text-[30px]">
-        {joined.isNew ? 'Thank you for signing up.' : 'Check your inbox.'}
+        {joined.isNew ? 'Your starter kit is ready.' : 'Welcome back.'}
       </h2>
+      <p className="mt-4 text-[15px] leading-relaxed text-[var(--ic-muted)]">
+        {joined.isNew
+          ? `Download Story Builder v${STORY_BUILDER_KIT.version} and start planning your film.`
+          : joined.message}
+      </p>
 
-      {!joined.isNew ? (
-        <p className="mt-4 text-[15px] leading-relaxed text-[var(--ic-muted)]">{joined.message}</p>
+      {joined.downloadUrl ? (
+        <a
+          href={joined.downloadUrl}
+          className={`${styles.cta} mt-6 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 px-6 text-[13px]`}
+        >
+          <Download className="size-4" aria-hidden="true" /> DOWNLOAD STARTER KIT (.ZIP)
+        </a>
       ) : (
-        <>
-          <p className="mt-4 text-[15px] leading-relaxed text-[var(--ic-muted)]">
-            {joined.emailSent
-              ? "We've emailed you a link to confirm your address. Please confirm it so your sign-up counts."
-              : 'Please confirm your email from the message we send you, so your sign-up counts.'}
-          </p>
-
-          {joined.referralUrl ? (
-            <div className="mt-6 rounded-2xl border border-[var(--ic-line)] bg-black/30 p-4">
-              <p className="text-[15px] font-medium text-[var(--ic-paper)]">Your referral link</p>
-              <p className="mt-1 text-[14px] leading-relaxed text-[var(--ic-muted)]">
-                Copy this link and share it with friends. Every person who joins through it and confirms their email moves you up our referral leaderboard.
-                The person with the most referrals will be given beta access.{' '}
-                <Link href="/inner-circle/rules" className="text-[var(--ic-gold-soft)] underline underline-offset-2">Rules</Link>
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                <code className="min-w-0 flex-1 select-all break-all rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[13px] leading-snug text-[var(--ic-gold-soft)]">
-                  {joined.referralUrl}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => copy(joined.referralUrl!)}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--ic-line)] px-3 text-[13px] text-[var(--ic-paper)] transition hover:border-[var(--ic-gold)]"
-                >
-                  {copied ? <Check className="size-4 text-[var(--ic-gold)]" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {VISIOWAVE_SOCIALS.length ? (
-            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-[14px] text-[var(--ic-muted)]">
-              <p>{FOLLOW_PROMPT}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {VISIOWAVE_SOCIALS.map((social) => (
-                  <a key={social.href} href={social.href} target="_blank" rel="noopener noreferrer" className={styles.chip}>{social.label}</a>
-                ))}
-              </div>
-              <label className="mt-3 flex items-center gap-2.5">
-                <input type="checkbox" checked={followed} onChange={(event) => setFollowed(event.target.checked)} className="size-4 accent-[var(--ic-gold)]" />
-                I&apos;m following Visiowave Studios
-              </label>
-            </div>
-          ) : null}
-
-          {joined.downloadUrl ? (
-            <a
-              href={joined.downloadUrl}
-              className={`${styles.cta} mt-6 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 px-6 text-[13px]`}
-            >
-              <Download className="size-4" aria-hidden="true" /> DOWNLOAD STORY BUILDER v{STORY_BUILDER_KIT.version}
-            </a>
-          ) : (
-            <p className="mt-6 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-[14px] text-[var(--ic-muted)]">
-              The kit download isn&apos;t live yet. Once it is, use &ldquo;Find my referral link&rdquo; on this page and we&apos;ll email you a download link.
-            </p>
-          )}
-          <p className="mt-3 text-center text-[13px] text-white/55">
-            <Link href="/inner-circle/story-builder" className="underline underline-offset-2 hover:text-white">How to install the kit</Link>
-          </p>
-        </>
+        <p role="alert" className="mt-6 rounded-xl border border-red-300/25 bg-red-400/[0.07] px-4 py-3 text-[14px] text-red-200">
+          We couldn&apos;t prepare your download just now. Close this message and submit the form again with the same email to retry.
+        </p>
       )}
+
+      {joined.isNew && joined.referralUrl ? (
+        <div className="mt-6 rounded-2xl border border-[var(--ic-line)] bg-black/30 p-4">
+          <p className="text-[15px] font-medium text-[var(--ic-paper)]">Your personal referral link</p>
+          <p className="mt-1 text-[14px] leading-relaxed text-[var(--ic-muted)]">
+            Share it with friends. The person with the most referrals will be given beta access.{' '}
+            <Link href="/inner-circle/rules" className="text-[var(--ic-gold-soft)] underline underline-offset-2">Rules</Link>
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <code ref={linkRef} className="min-w-0 flex-1 select-all break-all rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[13px] leading-snug text-[var(--ic-gold-soft)]">
+              {joined.referralUrl}
+            </code>
+            <button
+              type="button"
+              onClick={() => copy(joined.referralUrl!)}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--ic-line)] px-3 text-[13px] text-[var(--ic-paper)] transition hover:border-[var(--ic-gold)]"
+            >
+              {copied ? <Check className="size-4 text-[var(--ic-gold)]" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
+          </div>
+          <p className="mt-2 text-[13px] text-white/55">Save your link somewhere safe. Referral recovery is not currently available.</p>
+        </div>
+      ) : null}
+
+      {joined.isNew && VISIOWAVE_SOCIALS.length ? (
+        <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-[14px] text-[var(--ic-muted)]">
+          <p>{FOLLOW_PROMPT}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {VISIOWAVE_SOCIALS.map((social) => (
+              <a key={social.href} href={social.href} target="_blank" rel="noopener noreferrer" className={styles.chip}>{social.label}</a>
+            ))}
+          </div>
+          <label className="mt-3 flex items-center gap-2.5">
+            <input type="checkbox" checked={followed} onChange={(event) => setFollowed(event.target.checked)} className="size-4 accent-[var(--ic-gold)]" />
+            I&apos;m following Visiowave Studios
+          </label>
+        </div>
+      ) : null}
+
+      <p className="mt-5 text-center text-[13px] text-white/55">
+        <Link href="/inner-circle/story-builder" className="underline underline-offset-2 hover:text-white">View install guide</Link>
+      </p>
+      <p className="mt-3 text-center text-[12.5px] text-white/45">The starter kit is free and does not grant beta access or generate video by itself.</p>
     </div>
   );
 }
