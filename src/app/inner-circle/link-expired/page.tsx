@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { DOWNLOAD_LINK_DAYS, DOWNLOAD_LINK_MAX_USES } from '@/core/config/story-builder';
+import { DOWNLOAD_LINK_DAYS, DOWNLOAD_LINK_MAX_USES, LATEST_KIT_PATH } from '@/core/config/story-builder';
 import { InnerCircleShell } from '@/interface/components/landing/InnerCircleShell';
 
 export const metadata: Metadata = { title: 'Download link · Visiowave', robots: { index: false, follow: false } };
@@ -18,8 +17,12 @@ export default async function LinkExpiredPage({ searchParams }: { searchParams: 
   return (
     <InnerCircleShell eyebrow="Story Builder download" title={copy.title}>
       <p>{copy.body}</p>
-      <p>To get a new download link, submit the sign-up form again with the same email address.</p>
-      <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Get a new download link</Link></p>
+      <p>If you signed up in this browser, the link below gets the latest kit. If not, you&apos;ll be asked to register with the same email address first.</p>
+      <p>
+        <a href={LATEST_KIT_PATH} className="text-[var(--ic-gold-soft)] underline underline-offset-4">
+          {r === 'unavailable' ? 'Try again' : 'Get the latest version'}
+        </a>
+      </p>
     </InnerCircleShell>
   );
 }

@@ -125,7 +125,7 @@ test("emails carry the right links and never promise the newsletter to someone w
   assert.ok(!find.text.includes("confirmed your email yet"))
 })
 
-test("sign-up API: consents required, honeypot, no referral counted at sign-up, link never shown to a repeat email", () => {
+test("sign-up API: consents required, honeypot, no referral counted at sign-up, link shown again only to the signing-up browser", () => {
   const route = read("../src/app/api/inner-circle/route.ts")
   assert.match(route, /acceptTerms: z\.literal\(true/)
   assert.match(route, /acceptLicence: z\.literal\(true/)
@@ -134,7 +134,12 @@ test("sign-up API: consents required, honeypot, no referral counted at sign-up, 
   assert.ok(!route.includes("increment_referral_count_inner_circle"), "referrals count at confirmation only")
   assert.ok(!route.includes("Math.random"))
   const repeat = route.slice(route.indexOf("if (existing) {"), route.indexOf("const referralCode = await uniqueReferralCode"))
-  assert.ok(!/referralCode|referralUrl|referral_code/.test(repeat), "a repeat email never gets the referral link")
+  // The referral link comes back only inside the branch where this browser's cookie is the same sign-up.
+  const authorised = repeat.slice(repeat.indexOf("if (session?.id === existing.id) {"), repeat.indexOf("return NextResponse.json(alreadySignedUp("))
+  assert.ok(authorised.length > 0 && /referral_code/.test(authorised), "the signing-up browser gets its link back")
+  const outside = repeat.replace(authorised, "")
+  assert.ok(!/referralCode|referralUrl|referral_code/.test(outside.replace(".select('id, newsletter_opt_in, referral_code')", "")), "an email address alone never gets the referral link")
+  assert.match(repeat, /sessionSignup\(db, \(await cookies\(\)\)\.get\(INNER_CIRCLE_SESSION_COOKIE\)\?\.value\)/)
   assert.match(repeat, /alreadySignedUp\(await downloadLink\(existing\.id\)\)/, "but it does get the free kit")
 })
 
@@ -143,7 +148,7 @@ test("no email recovery: the form, its endpoint and every email promise are gone
   const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
   assert.ok(!form.includes("EMAIL IT") && !form.includes("FindMyLink") && !form.includes("/api/inner-circle/resend"))
   assert.ok(!/inbox|emailed|we'll email|we send you|emailSent/i.test(form), "no claim that anything was emailed")
-  assert.match(form, /Referral link recovery isn&apos;t available yet/)
+  assert.match(form, /Your referral link only comes back in the browser you signed up in/)
   assert.throws(() => read("../src/app/api/inner-circle/resend/route.ts"), "the email lookup endpoint is removed")
   for (const page of ["link-expired", "referrals", "confirm"]) assert.ok(!read(`../src/app/inner-circle/${page}/page.tsx`).includes("find-my-link"), page)
   const route = read("../src/app/api/inner-circle/route.ts")
@@ -190,4 +195,111 @@ test("download makes the file link before using up a download, and confirming on
   assert.match(store, /if \(!confirmedNow \|\| !person\.referred_by_code\)/)
   const unsub = read("../src/app/inner-circle/unsubscribe/page.tsx")
   assert.ok(!unsub.includes("unsubscribe(db"), "opening the link never unsubscribes; the button posts")
+})
+
+// ─── Change request, sections 02, 03 and 05: browser session, latest version, restore ──
+const loadWith = (path, requireMap, globals = {}) => {
+  const module = { exports: {} }
+  vm.runInNewContext(ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    module, exports: module.exports, Date, JSON, Math, URL, Promise, console: { error() {}, warn() {} }, process: { env: { NODE_ENV: "production" } }, ...globals,
+    require: (name) => {
+      if (name in requireMap) return requireMap[name]
+      throw new Error(`Unexpected import ${name}`)
+    },
+  })
+  return module.exports
+}
+
+const sessionModule = (findByToken) => loadWith("../src/core/services/inner-circle-session.ts", {
+  "@/core/services/story-builder": sb,
+  "@/core/services/story-builder-store": { findByToken },
+  "@/infrastructure/supabase/admin": {},
+})
+
+test("session cookie: HttpOnly, Secure in production, Lax, whole site, a year", () => {
+  const session = sessionModule(async () => null)
+  const cookie = session.sessionCookie("x".repeat(32))
+  assert.equal(JSON.stringify(cookie), JSON.stringify({ name: "vw_inner_circle", value: "x".repeat(32), httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 31536000 }))
+})
+
+test("session lookup: only a well-formed account token is looked up, and a failed lookup is no session", async () => {
+  const calls = []
+  const person = { id: "p1", referral_code: "ABCDEFGHJK" }
+  const session = sessionModule(async (_db, token, purpose) => { calls.push([token, purpose]); return token === "a".repeat(32) ? person : null })
+  for (const bad of [undefined, null, "", "short", "a".repeat(33), "someone@example.com"]) assert.equal(await session.sessionSignup({}, bad), null, String(bad))
+  assert.equal(calls.length, 0, "malformed cookies never reach the database")
+  assert.equal(await session.sessionSignup({}, "a".repeat(32)), person)
+  assert.equal(JSON.stringify(calls), JSON.stringify([["a".repeat(32), "account"]]), "looked up as an account token, never a download token")
+  assert.equal(await session.sessionSignup({}, "b".repeat(32)), null)
+  const broken = sessionModule(async () => { throw new Error("db down") })
+  assert.equal(await broken.sessionSignup({}, "a".repeat(32)), null)
+})
+
+const latestRoute = ({ env = true, person = null, issue = async () => "T".repeat(32), allowed = true } = {}) => {
+  const issued = []
+  const route = loadWith("../src/app/api/story-builder/latest/route.ts", {
+    "next/headers": { cookies: async () => ({ get: (name) => (name === "vw_inner_circle" ? { value: "c".repeat(32) } : undefined) }) },
+    "next/server": { NextResponse: { redirect: (url, status) => ({ status, location: String(url), headers: new Map(), }) } },
+    "@/infrastructure/supabase/admin": { createAdminClient: () => ({}), hasSupabaseAdminEnv: () => env },
+    "@/core/utils/security/rate-limit": { checkRateLimit: () => ({ allowed }), getClientIp: () => "1.2.3.4" },
+    "@/core/config/story-builder": config,
+    "@/core/services/inner-circle-session": { INNER_CIRCLE_SESSION_COOKIE: "vw_inner_circle", sessionSignup: async () => (typeof person === "function" ? person() : person) },
+    "@/core/services/story-builder-store": { issueToken: async (...args) => { issued.push(args.slice(1)); return issue() } },
+  })
+  return { get: () => route.GET(new Request("https://visiowave.test/api/story-builder/latest")), issued }
+}
+
+test("get the latest version: the signed-up browser downloads, everyone else registers first", async () => {
+  const signedUp = latestRoute({ person: { id: "p1" } })
+  let res = await signedUp.get()
+  assert.equal(res.status, 303)
+  assert.equal(res.location, `https://visiowave.test/api/story-builder/download?t=${"T".repeat(32)}`)
+  assert.equal(JSON.stringify(signedUp.issued), JSON.stringify([["p1", "download"]]), "a fresh personal download link each time")
+  assert.equal(res.headers.get("Cache-Control"), "no-store")
+
+  const stranger = latestRoute()
+  res = await stranger.get()
+  assert.equal(res.location, "https://visiowave.test/inner-circle?next=download#get-kit")
+  assert.equal(stranger.issued.length, 0, "no download link without a sign-up")
+})
+
+test("get the latest version: every failure lands on a page with a retry, never a false success", async () => {
+  for (const options of [{ env: false }, { allowed: false }, { person: () => { throw new Error("db") } }, { person: { id: "p1" }, issue: async () => { throw new Error("insert failed") } }]) {
+    const res = await latestRoute(options).get()
+    assert.equal(res.status, 303)
+    assert.equal(res.location, "https://visiowave.test/inner-circle/link-expired?r=unavailable", JSON.stringify(Object.keys(options)))
+  }
+  const page = read("../src/app/inner-circle/link-expired/page.tsx")
+  assert.match(page, /href=\{LATEST_KIT_PATH\}/)
+  assert.match(page, /r === 'unavailable' \? 'Try again' : 'Get the latest version'/)
+})
+
+test("install guide: working latest-version link, approved description, version and date kept", () => {
+  const guide = read("../src/app/inner-circle/story-builder/page.tsx")
+  assert.match(guide, /<a href=\{LATEST_KIT_PATH\}[^>]*>Get the latest version<\/a>/)
+  assert.ok(!guide.includes('href="/inner-circle"'))
+  const latest = config.STORY_BUILDER_KIT.changelog.find((entry) => entry.version === config.STORY_BUILDER_KIT.version)
+  assert.equal(latest.notes, "The Visiowave Story Builder helps you develop your stories, create consistent character sheets and build scenes for each shot.")
+  assert.ok(latest.date && latest.version)
+  assert.match(guide, /v\{entry\.version\}/)
+  assert.match(guide, /\{entry\.date\}/)
+  assert.equal(config.LATEST_KIT_PATH, "/api/story-builder/latest")
+})
+
+test("sign-up sets the browser session, and the page restores the success screen from it", () => {
+  const route = read("../src/app/api/inner-circle/route.ts")
+  assert.match(route, /response\.cookies\.set\(sessionCookie\(accountToken\)\);\n\s+return response;/)
+  assert.match(route, /authorised: true, message: WELCOME_BACK_MESSAGE/)
+  assert.equal(config.WELCOME_BACK_MESSAGE, "Your starter kit is ready. Download the latest version or copy your referral link below.")
+  const page = read("../src/app/inner-circle/page.tsx")
+  assert.match(page, /sessionSignup\(createAdminClient\(\), \(await cookies\(\)\)\.get\(INNER_CIRCLE_SESSION_COOKIE\)\?\.value\)/)
+  assert.match(page, /downloadUrl: LATEST_KIT_PATH/, "download stays independent of the referral link")
+  assert.match(page, /id="get-kit"/)
+  assert.match(page, /autoDownload=\{params\.next === 'download'\}/)
+  const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
+  assert.match(form, /useState<Joined \| null>\(restored\)/)
+  assert.match(form, /joined\.referralUrl && \(joined\.isNew \|\| joined\.authorised\)/)
+  assert.match(form, /referralUrl: payload\.authorised === true \? payload\.referralUrl \?\? null : null/, "never shown unless the server says this browser is authorised")
+  assert.match(form, /if \(autoDownload && next\.downloadUrl\) window\.location\.assign\(next\.downloadUrl\)/)
+  assert.match(form, /'Welcome back\.'/)
 })

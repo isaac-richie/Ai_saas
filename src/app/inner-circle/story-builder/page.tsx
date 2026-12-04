@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { STORY_BUILDER_GUIDE_VIDEO_URL, STORY_BUILDER_KIT, STORY_BUILDER_SUPPORT_EMAIL } from '@/core/config/story-builder';
+import { LATEST_KIT_PATH, STORY_BUILDER_GUIDE_VIDEO_URL, STORY_BUILDER_KIT, STORY_BUILDER_SUPPORT_EMAIL } from '@/core/config/story-builder';
 import { InnerCircleShell } from '@/interface/components/landing/InnerCircleShell';
 
 export const metadata: Metadata = { title: 'Story Builder install guide · Visiowave', robots: { index: false, follow: false } };
@@ -67,7 +66,11 @@ export default function StoryBuilderGuidePage() {
           <li key={entry.version} className="text-white/50">v{entry.version} · {entry.date} · superseded by v{STORY_BUILDER_KIT.version}</li>
         ))}
       </ul>
-      <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Get the latest version</Link></p>
+      {/* A plain link: it's an API route that answers with the file or with the sign-up form. */}
+      <p>
+        <a href={LATEST_KIT_PATH} className="text-[var(--ic-gold-soft)] underline underline-offset-4">Get the latest version</a>
+        <span className="mt-1 block text-[13px] text-white/50">Signed up in this browser? The download starts straight away. If not, register first and it starts after.</span>
+      </p>
     </InnerCircleShell>
   );
 }

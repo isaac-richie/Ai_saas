@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { Clapperboard, Film, MessageSquareQuote, Sparkles } from '@/interface/components/ui/icons';
 import { AnimatedBrandMark } from '@/interface/components/branding/AnimatedBrandMark';
-import { InnerCircleForm } from '@/interface/components/landing/InnerCircleForm';
+import { InnerCircleForm, type Joined } from '@/interface/components/landing/InnerCircleForm';
 import { InnerCircleShowcase } from '@/interface/components/landing/InnerCircleShowcase';
 import { InnerCircleNotices } from '@/interface/components/landing/InnerCircleShell';
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { getAppBaseUrl } from '@/core/utils/app-url';
-import { normalizeReferralCode } from '@/core/services/story-builder';
+import { innerCircleLinks, normalizeReferralCode } from '@/core/services/story-builder';
+import { INNER_CIRCLE_SESSION_COOKIE, sessionSignup } from '@/core/services/inner-circle-session';
+import { LATEST_KIT_PATH, WELCOME_BACK_MESSAGE } from '@/core/config/story-builder';
 import styles from './inner-circle.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +49,27 @@ async function waitlistSize(): Promise<number | null> {
   }
 }
 
+/**
+ * The browser a person signed up in gets its success message back on any visit: their referral link
+ * and a download that always fetches the latest kit (change request, sections 03 and 05).
+ */
+async function restoredSignup(): Promise<Joined | null> {
+  if (!hasSupabaseAdminEnv()) return null;
+  try {
+    const person = await sessionSignup(createAdminClient(), (await cookies()).get(INNER_CIRCLE_SESSION_COOKIE)?.value);
+    if (!person) return null;
+    return {
+      isNew: false,
+      authorised: true,
+      message: WELCOME_BACK_MESSAGE,
+      referralUrl: innerCircleLinks(getAppBaseUrl(), { referralCode: person.referral_code }).referral,
+      downloadUrl: LATEST_KIT_PATH,
+    };
+  } catch {
+    return null;
+  }
+}
+
 const PERKS = [
   {
     icon: Clapperboard,
@@ -64,10 +88,10 @@ const PERKS = [
   },
 ];
 
-export default async function InnerCirclePage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
+export default async function InnerCirclePage({ searchParams }: { searchParams: Promise<{ ref?: string; next?: string }> }) {
   const params = await searchParams;
   const referredByCode = normalizeReferralCode(params.ref);
-  const size = await waitlistSize();
+  const [size, restored] = await Promise.all([waitlistSize(), restoredSignup()]);
   const showSize = size !== null && size >= SHOW_COUNT_FROM;
 
   return (
@@ -133,8 +157,8 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
           </section>
 
           {/* min-w-0: a long invite link must truncate instead of widening the column past the screen. */}
-          <div className={`${styles.rise} min-w-0`} style={{ ['--i' as string]: 4 }}>
-            <InnerCircleForm referredByCode={referredByCode} />
+          <div id="get-kit" className={`${styles.rise} min-w-0 scroll-mt-6`} style={{ ['--i' as string]: 4 }}>
+            <InnerCircleForm referredByCode={referredByCode} restored={restored} autoDownload={params.next === 'download'} />
           </div>
         </div>
 

@@ -10,6 +10,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'live.com', 'aol.com', 'proton.me'];
 /** The sign-up message survives a refresh in this tab until the person closes it. */
 const JOINED_KEY = 'inner-circle-joined';
+/** Set when the person closes a restored message, so a refresh in this tab shows the form. */
+const DISMISSED_KEY = 'inner-circle-dismissed';
 
 /** Catches "gmial.com" and "gmail.co" before they cost us a lead. */
 function suggestEmail(value: string): string | null {
@@ -43,7 +45,8 @@ function editDistance(a: string, b: string): number {
 
 export type Joined =
   | { isNew: true; referralUrl: string | null; downloadUrl: string | null }
-  | { isNew: false; message: string; downloadUrl: string | null };
+  /** authorised: this browser holds the person's sign-up cookie, so their referral link comes back. */
+  | { isNew: false; message: string; downloadUrl: string | null; authorised?: boolean; referralUrl?: string | null };
 
 function readJoined(): Joined | null {
   try {
@@ -54,7 +57,13 @@ function readJoined(): Joined | null {
   }
 }
 
-export function InnerCircleForm({ referredByCode }: { referredByCode: string | null }) {
+export function InnerCircleForm({ referredByCode, restored = null, autoDownload = false }: {
+  referredByCode: string | null
+  /** From the server: this browser's sign-up, restored on every visit until closed. */
+  restored?: Joined | null
+  /** Arrived from "Get the latest version" without a sign-up: download as soon as they register. */
+  autoDownload?: boolean
+}) {
   const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState('');
   const [aiTool, setAiTool] = useState('');
@@ -64,7 +73,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
   const [betaInterest, setBetaInterest] = useState(false);
   const [website, setWebsite] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [joined, setJoined] = useState<Joined | null>(null);
+  const [joined, setJoined] = useState<Joined | null>(restored);
   const [error, setError] = useState<string | null>(null);
   const [emailTouched, setEmailTouched] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -73,15 +82,21 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
   const suggestion = useMemo(() => (emailTouched ? suggestEmail(email) : null), [email, emailTouched]);
 
   useEffect(() => {
-    // Restore an open sign-up message after a refresh (sessionStorage is per tab).
+    // A message this tab already showed wins; otherwise the server's restored sign-up, unless closed here.
     const saved = readJoined();
+    let dismissed = false;
+    try {
+      dismissed = window.sessionStorage.getItem(DISMISSED_KEY) === '1';
+    } catch { /* storage blocked */ }
     if (saved) setJoined(saved);
-    else if (window.matchMedia('(pointer: fine)').matches) nameRef.current?.focus({ preventScroll: true });
-  }, []);
+    else if (restored && dismissed) setJoined(null);
+    if (!saved && (!restored || dismissed) && window.matchMedia('(pointer: fine)').matches) nameRef.current?.focus({ preventScroll: true });
+  }, [restored]);
 
   function close() {
     try {
       window.sessionStorage.removeItem(JOINED_KEY);
+      window.sessionStorage.setItem(DISMISSED_KEY, '1');
     } catch { /* storage blocked */ }
     setJoined(null);
   }
@@ -116,7 +131,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { ok: true; isNew: boolean; referralUrl?: string | null; downloadUrl?: string | null; message?: string }
+        | { ok: true; isNew: boolean; authorised?: boolean; referralUrl?: string | null; downloadUrl?: string | null; message?: string }
         | { error?: string }
         | null;
       if (!response.ok || !payload || !('ok' in payload)) {
@@ -125,11 +140,20 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
       }
       const next: Joined = payload.isNew
         ? { isNew: true, referralUrl: payload.referralUrl ?? null, downloadUrl: payload.downloadUrl ?? null }
-        : { isNew: false, message: payload.message || 'You can download the free starter kit below. Referral link recovery is currently unavailable.', downloadUrl: payload.downloadUrl ?? null };
+        : {
+          isNew: false,
+          message: payload.message || 'You can download the free starter kit below. Referral link recovery is currently unavailable.',
+          downloadUrl: payload.downloadUrl ?? null,
+          authorised: payload.authorised === true,
+          referralUrl: payload.authorised === true ? payload.referralUrl ?? null : null,
+        };
       try {
         window.sessionStorage.setItem(JOINED_KEY, JSON.stringify(next));
+        window.sessionStorage.removeItem(DISMISSED_KEY);
       } catch { /* storage blocked: the message still shows until closed */ }
       setJoined(next);
+      // They came from "Get the latest version": start the download they asked for.
+      if (autoDownload && next.downloadUrl) window.location.assign(next.downloadUrl);
     } catch {
       setError('We could not reach Visiowave. Check your connection and try again.');
     } finally {
@@ -266,7 +290,7 @@ export function InnerCircleForm({ referredByCode }: { referredByCode: string | n
       </form>
 
       <p className="rounded-2xl border border-white/10 bg-black/30 p-4 text-[13.5px] leading-relaxed text-[var(--ic-muted)]">
-        Already signed up? Enter the same email above to download the kit again. Referral link recovery isn&apos;t available yet, so keep your link somewhere safe.
+        Already signed up? Enter the same email above to download the kit again. Your referral link only comes back in the browser you signed up in, so keep it somewhere safe.
       </p>
     </div>
   );
@@ -352,7 +376,7 @@ export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => v
         </p>
       )}
 
-      {joined.isNew && joined.referralUrl ? (
+      {joined.referralUrl && (joined.isNew || joined.authorised) ? (
         <div className="mt-6 rounded-2xl border border-[var(--ic-line)] bg-black/30 p-4">
           <p className="text-[15px] font-medium text-[var(--ic-paper)]">Your personal referral link</p>
           <p className="mt-1 text-[14px] leading-relaxed text-[var(--ic-muted)]">
@@ -372,7 +396,11 @@ export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => v
               {copied ? 'Copied' : 'Copy link'}
             </button>
           </div>
-          <p className="mt-2 text-[13px] text-white/55">Save your link somewhere safe. Referral recovery is not currently available.</p>
+          <p className="mt-2 text-[13px] text-white/55">
+            {joined.isNew
+              ? 'Save your link somewhere safe. Referral recovery is not currently available.'
+              : 'Only this browser can show your link. Save it somewhere safe.'}
+          </p>
         </div>
       ) : null}
 
