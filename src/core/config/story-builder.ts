@@ -4,6 +4,15 @@
  * the page leaves that part out rather than showing a placeholder.
  */
 
+/** Shown to a returning person whose browser holds their sign-up cookie (change request, section 03). */
+export const WELCOME_BACK_MESSAGE = "Your starter kit is ready. Download the latest version or copy your referral link below."
+
+/**
+ * Downloads the current kit for a browser that signed up here (a fresh personal link each click);
+ * any other browser is sent to the sign-up form and returned to the download after it.
+ */
+export const LATEST_KIT_PATH = "/api/story-builder/latest"
+
 export const STORY_BUILDER_KIT = {
   version: "2.5",
   /** Shown on the page and used as the download's file name. A new version gets a new name. */
@@ -13,7 +22,7 @@ export const STORY_BUILDER_KIT = {
   storagePath: "visiowave-story-builder-v2.5.zip",
   releasedOn: "2026-12-02",
   changelog: [
-    { version: "2.5", date: "2026-12-02", notes: "First public starter kit: story, one locked visual style, character sheets, optional scene images and a video prompt for every shot." },
+    { version: "2.5", date: "2026-12-02", notes: "The Visiowave Story Builder helps you develop your stories, create consistent character sheets and build scenes for each shot." },
   ],
   /** Older versions, shown as superseded with a link to the latest. */
   superseded: [] as { version: string; date: string }[],

@@ -1,14 +1,16 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/core/utils/security/rate-limit';
 import { getAppBaseUrl } from '@/core/utils/app-url';
 import { hasEmailEnv, sendEmail } from '@/infrastructure/email/resend';
-import { AI_TOOLS, CONSENT_WORDING_VERSION, INNER_CIRCLE_PATH } from '@/core/config/story-builder';
+import { AI_TOOLS, CONSENT_WORDING_VERSION, INNER_CIRCLE_PATH, WELCOME_BACK_MESSAGE } from '@/core/config/story-builder';
 import {
   canonicalEmail, consentRecords, innerCircleLinks, newReferralCode, normalizeReferralCode, signupEmail,
 } from '@/core/services/story-builder';
 import { issueToken, kitAvailable } from '@/core/services/story-builder-store';
+import { INNER_CIRCLE_SESSION_COOKIE, sessionCookie, sessionSignup } from '@/core/services/inner-circle-session';
 
 export const runtime = 'nodejs';
 
@@ -103,13 +105,13 @@ export async function POST(request: Request) {
     const downloadLink = async (waitlistId: string) => innerCircleLinks(base, { referralCode: '', downloadToken: await issueToken(db, waitlistId, 'download') }).download;
 
     const { data: existing, error: existingError } = await db.from('inner_circle_waitlist')
-      .select('id, newsletter_opt_in')
+      .select('id, newsletter_opt_in, referral_code')
       .eq('email', email)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
 
     if (existing) {
-      // Same address again: email the links (never show them here), and record only new opt-ins.
+      // Same address again: record only new opt-ins. The email address alone never unlocks the referral link.
       if (input.newsletter && !existing.newsletter_opt_in) {
         await db.from('inner_circle_waitlist').update({ newsletter_opt_in: true }).eq('id', existing.id);
         await db.from('inner_circle_consents').insert({
@@ -118,6 +120,16 @@ export async function POST(request: Request) {
         });
       }
       if (input.betaInterest) await recordBetaInterest(db, existing.id);
+      // The browser that signed up (its HttpOnly cookie) gets its referral link back; anyone else
+      // who only knows the email address gets the free kit and nothing private.
+      const session = await sessionSignup(db, (await cookies()).get(INNER_CIRCLE_SESSION_COOKIE)?.value);
+      if (session?.id === existing.id) {
+        return NextResponse.json({
+          ok: true, isNew: false, authorised: true, message: WELCOME_BACK_MESSAGE,
+          referralUrl: innerCircleLinks(base, { referralCode: existing.referral_code }).referral,
+          downloadUrl: await downloadLink(existing.id),
+        });
+      }
       return NextResponse.json(alreadySignedUp(await downloadLink(existing.id)));
     }
 
@@ -185,7 +197,7 @@ export async function POST(request: Request) {
       if (outcome.status === 'rejected') console.warn('Inner Circle follow-up failed:', outcome.reason instanceof Error ? outcome.reason.message : outcome.reason);
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       isNew: true,
       referralCode,
@@ -193,6 +205,9 @@ export async function POST(request: Request) {
       downloadUrl: links.download,
       emailSent: hasEmailEnv() && followUps[0].status === 'fulfilled',
     });
+    // Remembers this browser so a refresh or a later visit restores the referral link (section 05).
+    response.cookies.set(sessionCookie(accountToken));
+    return response;
   } catch (error) {
     console.error('Inner Circle sign-up failed:', error instanceof Error ? error.message : error);
     return NextResponse.json({ error: 'Could not sign you up right now. Please try again.' }, { status: 500 });
