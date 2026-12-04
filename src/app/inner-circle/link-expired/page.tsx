@@ -18,8 +18,8 @@ export default async function LinkExpiredPage({ searchParams }: { searchParams: 
   return (
     <InnerCircleShell eyebrow="Story Builder download" title={copy.title}>
       <p>{copy.body}</p>
-      <p>We can email a new link to the address you signed up with.</p>
-      <p><Link href="/inner-circle#find-my-link" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Email me a new download link</Link></p>
+      <p>To get a new download link, submit the sign-up form again with the same email address.</p>
+      <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Get a new download link</Link></p>
     </InnerCircleShell>
   );
 }

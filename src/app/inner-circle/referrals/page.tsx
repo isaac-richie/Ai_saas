@@ -35,8 +35,8 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
   if (!data) {
     return (
       <InnerCircleShell eyebrow="My referrals" title="This link is not valid.">
-        <p>Use the &ldquo;See your referrals&rdquo; link in your most recent Inner Circle email, or ask for a new one.</p>
-        <p><Link href="/inner-circle#find-my-link" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Email me my links</Link></p>
+        <p>It may have been copied incompletely. Referral link recovery is not currently available.</p>
+        <p><Link href="/inner-circle" className="text-[var(--ic-gold-soft)] underline underline-offset-4">Back to the Inner Circle</Link></p>
       </InnerCircleShell>
     );
   }
