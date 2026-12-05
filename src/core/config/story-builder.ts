@@ -68,3 +68,13 @@ export type AiTool = (typeof AI_TOOLS)[number]["id"]
 export const STATUS_NOTICE = "Visiowave Studios is not live yet, and we are still in beta. We are not taking any payments for any service at present."
 export const LINK_SAFETY_NOTICE = "Please double-check all social links and emails before you interact with them. Only trust links on visiowaveai.com/inner-circle."
 export const FOLLOW_PROMPT = "Please make sure you are following Visiowave Studios before downloading, so you hear about updates and new versions."
+
+/** Shown on the sign-up message only to people who asked to be considered for the beta. It never says they are in. */
+export const BETA_THANKS = [
+  "Thank you for signing up for the Visiowave beta.",
+  "We’ll be in touch shortly to let you know if you’ve been selected.",
+] as const
+
+/** The page a successful kit download lands on. */
+export const DOWNLOAD_THANKS_PATH = "/inner-circle/downloaded"
+export const DOWNLOAD_THANKS = ["Thank you for downloading Story Builder!", "Follow Visiowave Studios for more updates."] as const

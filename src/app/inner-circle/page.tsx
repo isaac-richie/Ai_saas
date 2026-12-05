@@ -8,7 +8,7 @@ import { InnerCircleNotices } from '@/interface/components/landing/InnerCircleSh
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { getAppBaseUrl } from '@/core/utils/app-url';
 import { innerCircleLinks, normalizeReferralCode } from '@/core/services/story-builder';
-import { INNER_CIRCLE_SESSION_COOKIE, sessionSignup } from '@/core/services/inner-circle-session';
+import { hasBetaInterest, INNER_CIRCLE_SESSION_COOKIE, sessionSignup } from '@/core/services/inner-circle-session';
 import { LATEST_KIT_PATH, WELCOME_BACK_MESSAGE } from '@/core/config/story-builder';
 import styles from './inner-circle.module.css';
 
@@ -56,7 +56,8 @@ async function waitlistSize(): Promise<number | null> {
 async function restoredSignup(): Promise<Joined | null> {
   if (!hasSupabaseAdminEnv()) return null;
   try {
-    const person = await sessionSignup(createAdminClient(), (await cookies()).get(INNER_CIRCLE_SESSION_COOKIE)?.value);
+    const db = createAdminClient();
+    const person = await sessionSignup(db, (await cookies()).get(INNER_CIRCLE_SESSION_COOKIE)?.value);
     if (!person) return null;
     return {
       isNew: false,
@@ -64,6 +65,7 @@ async function restoredSignup(): Promise<Joined | null> {
       message: WELCOME_BACK_MESSAGE,
       referralUrl: innerCircleLinks(getAppBaseUrl(), { referralCode: person.referral_code }).referral,
       downloadUrl: LATEST_KIT_PATH,
+      betaInterest: await hasBetaInterest(db, person.id),
     };
   } catch {
     return null;

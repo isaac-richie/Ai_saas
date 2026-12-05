@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient, hasSupabaseAdminEnv } from '@/infrastructure/supabase/admin';
 import { checkRateLimit, getClientIp } from '@/core/utils/security/rate-limit';
-import { STORY_BUILDER_KIT } from '@/core/config/story-builder';
+import { DOWNLOAD_THANKS_PATH, STORY_BUILDER_KIT } from '@/core/config/story-builder';
 import { hashToken, isWellFormedToken } from '@/core/services/story-builder';
 
 export const runtime = 'nodejs';
@@ -13,7 +13,8 @@ function expired(request: Request, reason: string) {
 
 /**
  * The kit download (brief, section 7). The link is personal and works for 7 days or 3 downloads.
- * The ZIP lives in private storage; each valid use gets a one-minute signed link to it.
+ * The ZIP lives in private storage; each valid use gets a one-minute signed link to it, which the
+ * thank-you page opens. Failures go to the link-expired page, which offers a retry.
  */
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get('t');
@@ -45,7 +46,9 @@ export async function GET(request: Request) {
     });
     if (logError) console.warn('Story kit download log failed:', logError.message);
 
-    const response = NextResponse.redirect(signed.signedUrl, 303);
+    // The thank-you page starts the file. The signed link rides in the fragment, which browsers
+    // never send to a server, so it stays out of request logs.
+    const response = NextResponse.redirect(new URL(`${DOWNLOAD_THANKS_PATH}#${encodeURIComponent(signed.signedUrl)}`, request.url), 303);
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Referrer-Policy', 'no-referrer');
     return response;

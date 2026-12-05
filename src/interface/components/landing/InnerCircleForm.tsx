@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, Download, Loader2, Mail, X } from '@/interface/components/ui/icons';
 import styles from '@/app/inner-circle/inner-circle.module.css';
-import { AI_TOOLS, FOLLOW_PROMPT, STORY_BUILDER_KIT, VISIOWAVE_SOCIALS } from '@/core/config/story-builder';
+import { AI_TOOLS, BETA_THANKS, FOLLOW_PROMPT, STORY_BUILDER_KIT, VISIOWAVE_SOCIALS } from '@/core/config/story-builder';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'live.com', 'aol.com', 'proton.me'];
@@ -43,10 +43,14 @@ function editDistance(a: string, b: string): number {
   return row[b.length];
 }
 
-export type Joined =
+export type Joined = (
   | { isNew: true; referralUrl: string | null; downloadUrl: string | null }
   /** authorised: this browser holds the person's sign-up cookie, so their referral link comes back. */
-  | { isNew: false; message: string; downloadUrl: string | null; authorised?: boolean; referralUrl?: string | null };
+  | { isNew: false; message: string; downloadUrl: string | null; authorised?: boolean; referralUrl?: string | null }
+) & {
+  /** They ticked "consider me for beta access": thank them for it, without implying a place. */
+  betaInterest?: boolean
+};
 
 function readJoined(): Joined | null {
   try {
@@ -131,7 +135,7 @@ export function InnerCircleForm({ referredByCode, restored = null, autoDownload 
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { ok: true; isNew: boolean; authorised?: boolean; referralUrl?: string | null; downloadUrl?: string | null; message?: string }
+        | { ok: true; isNew: boolean; authorised?: boolean; betaInterest?: boolean; referralUrl?: string | null; downloadUrl?: string | null; message?: string }
         | { error?: string }
         | null;
       if (!response.ok || !payload || !('ok' in payload)) {
@@ -139,13 +143,14 @@ export function InnerCircleForm({ referredByCode, restored = null, autoDownload 
         return;
       }
       const next: Joined = payload.isNew
-        ? { isNew: true, referralUrl: payload.referralUrl ?? null, downloadUrl: payload.downloadUrl ?? null }
+        ? { isNew: true, referralUrl: payload.referralUrl ?? null, downloadUrl: payload.downloadUrl ?? null, betaInterest }
         : {
           isNew: false,
           message: payload.message || 'You can download the free starter kit below. Referral link recovery is currently unavailable.',
           downloadUrl: payload.downloadUrl ?? null,
           authorised: payload.authorised === true,
           referralUrl: payload.authorised === true ? payload.referralUrl ?? null : null,
+          betaInterest: betaInterest || payload.betaInterest === true,
         };
       try {
         window.sessionStorage.setItem(JOINED_KEY, JSON.stringify(next));
@@ -362,6 +367,13 @@ export function SignedUp({ joined, onClose }: { joined: Joined; onClose: () => v
           ? `Download Story Builder v${STORY_BUILDER_KIT.version} and start planning your film.`
           : joined.message}
       </p>
+      {joined.betaInterest ? (
+        <p className="mt-4 rounded-xl border border-[var(--ic-line)] bg-white/[0.02] px-4 py-3 text-[15px] leading-relaxed text-[var(--ic-paper)]">
+          {BETA_THANKS[0]}
+          <br />
+          <span className="text-[var(--ic-muted)]">{BETA_THANKS[1]}</span>
+        </p>
+      ) : null}
 
       {joined.downloadUrl ? (
         <a
