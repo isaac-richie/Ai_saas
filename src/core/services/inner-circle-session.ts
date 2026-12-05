@@ -27,3 +27,16 @@ export async function sessionSignup(db: ReturnType<typeof createAdminClient>, co
   if (!isWellFormedToken(cookieValue)) return null
   return findByToken(db, cookieValue, "account").catch(() => null)
 }
+
+/**
+ * Whether this sign-up asked to be considered for the beta (migration 0063). Read on its own and
+ * treated as "no" on any error, so a missing column can never break restoring a sign-up.
+ */
+export async function hasBetaInterest(db: ReturnType<typeof createAdminClient>, waitlistId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from("inner_circle_waitlist").select("beta_interest").eq("id", waitlistId).maybeSingle()
+    return !error && (data as { beta_interest?: boolean } | null)?.beta_interest === true
+  } catch {
+    return false
+  }
+}

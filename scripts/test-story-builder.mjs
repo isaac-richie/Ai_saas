@@ -292,7 +292,7 @@ test("sign-up sets the browser session, and the page restores the success screen
   assert.match(route, /authorised: true, message: WELCOME_BACK_MESSAGE/)
   assert.equal(config.WELCOME_BACK_MESSAGE, "Your starter kit is ready. Download the latest version or copy your referral link below.")
   const page = read("../src/app/inner-circle/page.tsx")
-  assert.match(page, /sessionSignup\(createAdminClient\(\), \(await cookies\(\)\)\.get\(INNER_CIRCLE_SESSION_COOKIE\)\?\.value\)/)
+  assert.match(page, /sessionSignup\(db, \(await cookies\(\)\)\.get\(INNER_CIRCLE_SESSION_COOKIE\)\?\.value\)/)
   assert.match(page, /downloadUrl: LATEST_KIT_PATH/, "download stays independent of the referral link")
   assert.match(page, /id="get-kit"/)
   assert.match(page, /autoDownload=\{params\.next === 'download'\}/)
@@ -394,4 +394,108 @@ test("admin delete: only admins, only real ids, and a second click says it is al
   const ui = read("../src/interface/components/admin/InnerCircleAdmin.tsx")
   assert.match(ui, /This can&apos;t be undone/, "asks before deleting")
   assert.match(ui, /<DeleteMemberButton id=\{member\.id\} name=\{member\.name\} \/>/)
+})
+
+// ─── Beta confirmation and download fixes (01 and 02) ──────────────────────
+
+test("beta thanks: exact wording, shown only to people who opted in, between the intro and the download", () => {
+  assert.deepEqual([...config.BETA_THANKS], [
+    "Thank you for signing up for the Visiowave beta.",
+    "We’ll be in touch shortly to let you know if you’ve been selected.",
+  ])
+  const form = read("../src/interface/components/landing/InnerCircleForm.tsx")
+  const intro = form.indexOf(": joined.message}")
+  const beta = form.indexOf("{joined.betaInterest ? (")
+  const button = form.indexOf("{joined.downloadUrl ? (")
+  assert.ok(intro > 0 && intro < beta && beta < button, "below the intro, above the download button")
+  assert.match(form, /downloadUrl: payload\.downloadUrl \?\? null, betaInterest \}/, "a new sign-up shows it only if they ticked the box")
+  assert.match(form, /betaInterest: betaInterest \|\| payload\.betaInterest === true/)
+  for (const kept of ["Your personal referral link", "/inner-circle/rules", "View install guide"]) assert.ok(form.includes(kept), kept)
+  for (const promise of ["You're in the beta", "beta access granted", "You have been selected"]) assert.ok(!form.includes(promise), promise)
+  const route = read("../src/app/api/inner-circle/route.ts")
+  assert.match(route, /betaInterest: input\.betaInterest \|\| await hasBetaInterest\(db, existing\.id\)/, "only inside the cookie-authorised reply")
+  assert.ok(route.indexOf("hasBetaInterest(db, existing.id)") < route.indexOf("return NextResponse.json(alreadySignedUp("), "an email alone never learns it")
+  assert.match(read("../src/app/inner-circle/page.tsx"), /betaInterest: await hasBetaInterest\(db, person\.id\)/)
+})
+
+test("beta interest lookup is true only for a stored yes, and never throws", async () => {
+  const session = (answer) => sessionModule(async () => null).hasBetaInterest({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => { if (answer instanceof Error) throw answer; return answer } }) }) }),
+  }, "p1")
+  assert.equal(await session({ data: { beta_interest: true }, error: null }), true)
+  assert.equal(await session({ data: { beta_interest: false }, error: null }), false)
+  assert.equal(await session({ data: null, error: null }), false)
+  assert.equal(await session({ data: null, error: { message: "column beta_interest does not exist" } }), false)
+  assert.equal(await session(new Error("network")), false)
+})
+
+const downloadRoute = ({ signed = { data: { signedUrl: "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x&download=v.zip" }, error: null }, use = { ok: true, reason: null, waitlist_id: "p1", token_id: "t1", kit_version: "2.5" }, rpcError = null } = {}) => {
+  const calls = []
+  const db = {
+    storage: { from: (bucket) => ({ createSignedUrl: async (path, secs, opts) => { calls.push(["sign", bucket, path, secs, opts.download]); return signed } }) },
+    rpc: async (name) => { calls.push([name]); return { data: rpcError ? null : [use], error: rpcError } },
+    from: (table) => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "a@b.co" } }) }) }),
+      insert: async () => { calls.push(["insert", table]); return { error: null } },
+    }),
+  }
+  const route = loadWith("../src/app/api/story-builder/download/route.ts", {
+    "next/server": { NextResponse: { redirect: (url, status) => ({ status, location: String(url), headers: new Map() }), json: (body, init) => ({ status: init?.status ?? 200, body }) } },
+    "@/infrastructure/supabase/admin": { createAdminClient: () => db, hasSupabaseAdminEnv: () => true },
+    "@/core/utils/security/rate-limit": { checkRateLimit: () => ({ allowed: true }), getClientIp: () => "1.2.3.4" },
+    "@/core/config/story-builder": config,
+    "@/core/services/story-builder": sb,
+  })
+  return { get: (t = "T".repeat(32)) => route.GET(new Request(`https://visiowave.test/api/story-builder/download?t=${t}`)), calls }
+}
+
+test("download: a served ZIP lands on the thank-you page, the file link only in the fragment", async () => {
+  const r = downloadRoute()
+  const res = await r.get()
+  assert.equal(res.status, 303)
+  const location = new URL(res.location)
+  assert.equal(location.origin + location.pathname, "https://visiowave.test/inner-circle/downloaded")
+  assert.equal(location.search, "", "the signed link is never in the query, so never in a server log")
+  assert.equal(decodeURIComponent(location.hash.slice(1)), "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x&download=v.zip")
+  assert.deepEqual(r.calls[0], ["sign", "story-kit", "visiowave-story-builder-v2.5.zip", 60, "visiowave-story-builder-v2.5.zip"])
+  assert.equal(res.headers.get("Cache-Control"), "no-store")
+})
+
+test("download: a missing ZIP or a refused link is a retryable error, never the thank-you", async () => {
+  const missing = downloadRoute({ signed: { data: null, error: { message: "Object not found" } } })
+  let res = await missing.get()
+  assert.equal(res.location, "https://visiowave.test/inner-circle/link-expired?r=unavailable")
+  assert.equal(missing.calls.length, 1, "a missing file never uses up a download")
+  for (const [reason, page] of [["used_up", "used_up"], ["expired", "expired"], ["nope", "invalid"]]) {
+    res = await downloadRoute({ use: { ok: false, reason } }).get()
+    assert.equal(res.location, `https://visiowave.test/inner-circle/link-expired?r=${page}`)
+  }
+  res = await downloadRoute({ rpcError: { message: "db down" } }).get()
+  assert.equal(res.location, "https://visiowave.test/inner-circle/link-expired?r=unavailable")
+  res = await downloadRoute().get("bad")
+  assert.equal(res.location, "https://visiowave.test/inner-circle/link-expired?r=invalid")
+})
+
+test("thank-you page follows only a signed link to our own kit file", () => {
+  const source = read("../src/interface/components/landing/DownloadStarted.tsx")
+  const module = { exports: {} }
+  vm.runInNewContext(ts.transpileModule(source, { fileName: "x.tsx", compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
+    module, exports: module.exports, URL, decodeURIComponent,
+    require: (name) => ({ "@/core/config/story-builder": config }[name] ?? {}),
+  })
+  const { kitFileUrl } = module.exports
+  const own = "https://abc.supabase.co"
+  const good = "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x"
+  assert.equal(kitFileUrl(`#${encodeURIComponent(good)}`, own), good)
+  for (const bad of [
+    "", "#", "#not a url", `#${encodeURIComponent("https://evil.test/storage/v1/object/sign/story-kit/x.zip")}`,
+    `#${encodeURIComponent("http://abc.supabase.co/storage/v1/object/sign/story-kit/x.zip")}`,
+    `#${encodeURIComponent("https://abc.supabase.co/storage/v1/object/sign/other-bucket/x.zip")}`,
+    `#${encodeURIComponent("https://abc.supabase.co.evil.test/storage/v1/object/sign/story-kit/x.zip")}`,
+    "#javascript:alert(1)", "#%E0%A4%A",
+  ]) assert.equal(kitFileUrl(bad, own), null, bad)
+  assert.equal(kitFileUrl(`#${encodeURIComponent(good)}`, undefined), null)
+  assert.deepEqual([...config.DOWNLOAD_THANKS], ["Thank you for downloading Story Builder!", "Follow Visiowave Studios for more updates."])
+  assert.ok(!/link has not been used|not available|downloads\b.*days/i.test(source), "no unavailable or link-usage wording on the success path")
+  assert.match(source, /href=\{LATEST_KIT_PATH\}[^>]*>\s*TRY AGAIN/, "no file link means a retry, not a thank-you")
 })

@@ -10,7 +10,7 @@ import {
   canonicalEmail, consentRecords, innerCircleLinks, newReferralCode, normalizeReferralCode, signupEmail,
 } from '@/core/services/story-builder';
 import { issueToken, kitAvailable } from '@/core/services/story-builder-store';
-import { INNER_CIRCLE_SESSION_COOKIE, sessionCookie, sessionSignup } from '@/core/services/inner-circle-session';
+import { hasBetaInterest, INNER_CIRCLE_SESSION_COOKIE, sessionCookie, sessionSignup } from '@/core/services/inner-circle-session';
 
 export const runtime = 'nodejs';
 
@@ -136,6 +136,8 @@ export async function POST(request: Request) {
       if (session?.id === existing.id) {
         return NextResponse.json({
           ok: true, isNew: false, authorised: true, message: WELCOME_BACK_MESSAGE,
+          // Their own browser: say so if they asked for the beta before, not only on this visit.
+          betaInterest: input.betaInterest || await hasBetaInterest(db, existing.id),
           referralUrl: innerCircleLinks(base, { referralCode: existing.referral_code }).referral,
           downloadUrl: await downloadLink(existing.id),
         });
