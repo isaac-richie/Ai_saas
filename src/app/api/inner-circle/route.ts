@@ -15,9 +15,13 @@ import { INNER_CIRCLE_SESSION_COOKIE, sessionCookie, sessionSignup } from '@/cor
 export const runtime = 'nodejs';
 
 /** The Story Builder sign-up form (developer brief, section 4). */
+/** Only the fields people fill in explain themselves; anything else gets the generic message. */
+const FIELDS_WITH_OWN_MESSAGE = new Set(['firstName', 'email', 'aiTool', 'acceptTerms', 'acceptLicence']);
+const CHECK_THE_FORM = 'Something in the form was not sent correctly. Please check it and try again.';
+
 const payloadSchema = z.object({
-  firstName: z.string().trim().min(1, 'Enter your first name.').max(80, 'Keep your first name under 80 characters.'),
-  email: z.string().trim().email('Enter a valid email address.').max(160),
+  firstName: z.string({ error: 'Enter your first name.' }).trim().min(1, 'Enter your first name.').max(80, 'Keep your first name under 80 characters.'),
+  email: z.string({ error: 'Enter a valid email address.' }).trim().email('Enter a valid email address.').max(160, 'Keep your email address under 160 characters.'),
   aiTool: z.enum(AI_TOOLS.map((tool) => tool.id) as [string, ...string[]], { message: 'Choose an AI tool from the list.' }).nullable().optional(),
   acceptTerms: z.literal(true, { message: 'Please accept the Terms and Privacy Policy.' }),
   acceptLicence: z.literal(true, { message: 'Please accept the Story Builder licence.' }),
@@ -82,9 +86,15 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: CHECK_THE_FORM }, { status: 400 });
+    }
     const parsed = payloadSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Check the form and try again.' }, { status: 400 });
+      // Never pass the validator's own wording ("Invalid input: expected…") to people.
+      const issue = parsed.error.issues[0];
+      const field = String(issue?.path[0] ?? '');
+      return NextResponse.json({ error: FIELDS_WITH_OWN_MESSAGE.has(field) && issue?.message ? issue.message : CHECK_THE_FORM }, { status: 400 });
     }
     const input = parsed.data;
     // A bot filled the hidden field: answer as if it worked and store nothing.

@@ -303,3 +303,12 @@ test("sign-up sets the browser session, and the page restores the success screen
   assert.match(form, /if \(autoDownload && next\.downloadUrl\) window\.location\.assign\(next\.downloadUrl\)/)
   assert.match(form, /'Welcome back\.'/)
 })
+
+test("sign-up errors are always our own words, never the validator's", () => {
+  const route = read("../src/app/api/inner-circle/route.ts")
+  assert.ok(!route.includes("parsed.error.issues[0]?.message ||"), "raw validator text is never passed straight through")
+  assert.match(route, /if \(!body \|\| typeof body !== 'object' \|\| Array\.isArray\(body\)\) \{\n\s+return NextResponse\.json\(\{ error: CHECK_THE_FORM \}/)
+  assert.match(route, /FIELDS_WITH_OWN_MESSAGE\.has\(field\) && issue\?\.message \? issue\.message : CHECK_THE_FORM/)
+  assert.match(route, /firstName: z\.string\(\{ error: 'Enter your first name\.' \}\)/)
+  assert.match(route, /email: z\.string\(\{ error: 'Enter a valid email address\.' \}\)/)
+})
