@@ -312,3 +312,86 @@ test("sign-up errors are always our own words, never the validator's", () => {
   assert.match(route, /firstName: z\.string\(\{ error: 'Enter your first name\.' \}\)/)
   assert.match(route, /email: z\.string\(\{ error: 'Enter a valid email address\.' \}\)/)
 })
+
+// ─── Admin: delete a duplicate or fake sign-up ──
+const fakeDb = (tables) => {
+  const log = []
+  const from = (table) => {
+    const filters = []
+    let op = "select", patch = null, returning = false
+    const rows = () => (tables[table] ?? []).filter((row) => filters.every(([k, v]) => row[k] === v))
+    const run = () => {
+      if (op === "delete") { const gone = rows(); tables[table] = (tables[table] ?? []).filter((row) => !gone.includes(row)); log.push(["delete", table, gone.map((r) => r.id)]); return { data: returning ? gone : null, error: null } }
+      if (op === "update") { for (const row of rows()) Object.assign(row, patch); log.push(["update", table, patch]); return { data: null, error: null } }
+      return { data: rows(), error: null }
+    }
+    const q = {
+      select() { if (op !== "select") returning = true; return q },
+      delete() { op = "delete"; return q },
+      update(p) { op = "update"; patch = p; return q },
+      eq(k, v) { filters.push([k, v]); return q },
+      maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+      then(resolve, reject) { return Promise.resolve(run()).then(resolve, reject) },
+    }
+    return q
+  }
+  return { db: { from }, log }
+}
+
+const deleteAction = ({ admin = true, tables }) => {
+  const { db, log } = fakeDb(tables)
+  const revalidated = []
+  const actions = loadWith("../src/core/actions/inner-circle.ts", {
+    "next/cache": { revalidatePath: (p) => revalidated.push(p) },
+    "@/infrastructure/supabase/admin": { createAdminClient: () => db },
+    "@/infrastructure/supabase/server": { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { email: admin ? "boss@example.com" : "someone@example.com" } } }) } }) },
+    "@/core/services/beta-access": { isAdminEmail: (email) => email === "boss@example.com" },
+    "@/core/services/beta-allowance": {},
+  })
+  const form = (id) => ({ get: (key) => (key === "id" ? id : null) })
+  return { run: (id) => actions.deleteInnerCircleMember(null, form(id)), tables, log, revalidated }
+}
+
+const FAKE = "11111111-1111-1111-1111-111111111111"
+const REFERRER = "22222222-2222-2222-2222-222222222222"
+
+test("admin delete: removes the sign-up and takes back the referral it counted for", async () => {
+  const t = deleteAction({ tables: {
+    inner_circle_waitlist: [{ id: FAKE, referral_count: 0 }, { id: REFERRER, referral_count: 2 }],
+    inner_circle_referral_events: [{ referred_id: FAKE, referrer_id: REFERRER, outcome: "counted" }],
+  } })
+  assert.equal(JSON.stringify(await t.run(FAKE)), JSON.stringify({ ok: "Deleted." }))
+  assert.equal(JSON.stringify(t.tables.inner_circle_waitlist), JSON.stringify([{ id: REFERRER, referral_count: 1 }]))
+  assert.equal(JSON.stringify(t.revalidated), JSON.stringify(["/dashboard/inner-circle"]))
+})
+
+test("admin delete: never below zero, not-counted referrals leave the referrer alone", async () => {
+  const zero = deleteAction({ tables: {
+    inner_circle_waitlist: [{ id: FAKE }, { id: REFERRER, referral_count: 0 }],
+    inner_circle_referral_events: [{ referred_id: FAKE, referrer_id: REFERRER, outcome: "counted" }],
+  } })
+  await zero.run(FAKE)
+  assert.equal(zero.tables.inner_circle_waitlist[0].referral_count, 0)
+  const notCounted = deleteAction({ tables: {
+    inner_circle_waitlist: [{ id: FAKE }, { id: REFERRER, referral_count: 3 }],
+    inner_circle_referral_events: [{ referred_id: FAKE, referrer_id: REFERRER, outcome: "not_counted" }],
+  } })
+  await notCounted.run(FAKE)
+  assert.equal(notCounted.tables.inner_circle_waitlist[0].referral_count, 3)
+  assert.ok(!notCounted.log.some(([op]) => op === "update"))
+})
+
+test("admin delete: only admins, only real ids, and a second click says it is already gone", async () => {
+  const outsider = deleteAction({ admin: false, tables: { inner_circle_waitlist: [{ id: FAKE }] } })
+  assert.equal(JSON.stringify(await outsider.run(FAKE)), JSON.stringify({ error: "Only admins can delete members." }))
+  assert.equal(outsider.tables.inner_circle_waitlist.length, 1)
+  assert.equal(outsider.log.length, 0)
+  const t = deleteAction({ tables: { inner_circle_waitlist: [{ id: FAKE }] } })
+  for (const bad of ["", "1; drop table", "not-a-uuid"]) assert.equal((await t.run(bad)).error, "Missing member.")
+  assert.equal(t.log.length, 0)
+  await t.run(FAKE)
+  assert.equal((await t.run(FAKE)).error, "This member was already deleted.")
+  const ui = read("../src/interface/components/admin/InnerCircleAdmin.tsx")
+  assert.match(ui, /This can&apos;t be undone/, "asks before deleting")
+  assert.match(ui, /<DeleteMemberButton id=\{member\.id\} name=\{member\.name\} \/>/)
+})

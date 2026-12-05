@@ -1,8 +1,8 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Check, Copy, Search, Sparkles } from "@/interface/components/ui/icons"
-import { setInnerCircleAccess } from "@/core/actions/inner-circle"
+import { useActionState, useMemo, useState } from "react"
+import { Check, Copy, Loader2, Search, Sparkles, Trash2 } from "@/interface/components/ui/icons"
+import { deleteInnerCircleMember, setInnerCircleAccess } from "@/core/actions/inner-circle"
 import type { Member } from "@/core/utils/inner-circle/insights"
 import { MemberAllowance, type AllowanceData } from "@/interface/components/admin/BetaAllowanceAdmin"
 
@@ -64,6 +64,56 @@ export function AccessButton({ id, hasAccess }: { id: string; hasAccess: boolean
       >
         {hasAccess ? "Remove access" : "Grant access"}
       </button>
+    </form>
+  )
+}
+
+/** Delete a duplicate or fake sign-up. Asks first, because it can't be undone. */
+export function DeleteMemberButton({ id, name }: { id: string; name: string }) {
+  const [confirming, setConfirming] = useState(false)
+  const [state, remove, deleting] = useActionState(deleteInnerCircleMember, null)
+
+  if (!confirming) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          aria-label={`Delete ${name}`}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/10 px-3 text-[12.5px] text-white/55 transition hover:border-red-300/50 hover:text-red-200"
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" /> Delete
+        </button>
+        {state?.error ? <p role="alert" className="text-[12px] text-red-200">{state.error}</p> : null}
+      </div>
+    )
+  }
+
+  return (
+    <form action={remove} className="flex flex-col items-end gap-2 rounded-2xl border border-red-300/25 bg-red-400/[0.06] p-3 sm:w-64">
+      <input type="hidden" name="id" value={id} />
+      <p className="text-right text-[12.5px] leading-snug text-red-100">
+        Delete {name} for good? Their sign-up, links and any referral they counted for are removed. This can&apos;t be undone.
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          disabled={deleting}
+          className="h-8 rounded-full border border-white/15 px-3 text-[12.5px] text-white/75 transition hover:text-white disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={deleting}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-red-500/85 px-3 text-[12.5px] font-semibold text-white transition hover:bg-red-500 disabled:opacity-60"
+        >
+          {deleting ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
+          {deleting ? "Deleting" : "Delete"}
+        </button>
+      </div>
+      {state?.error ? <p role="alert" className="text-[12px] text-red-200">{state.error}</p> : null}
     </form>
   )
 }
@@ -180,8 +230,9 @@ export function MembersPanel({ members, allowance = null }: { members: MemberRow
                 ) : null}
               </div>
             </div>
-            <div className="sm:pt-1">
+            <div className="flex flex-wrap items-start gap-2 sm:flex-col sm:items-end sm:pt-1">
               <AccessButton id={member.id} hasAccess={member.hasAccess} />
+              <DeleteMemberButton id={member.id} name={member.name} />
             </div>
           </li>
         ))}
