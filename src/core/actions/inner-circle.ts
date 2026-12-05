@@ -24,6 +24,40 @@ export async function setInnerCircleAccess(formData: FormData) {
 
 export type AllowanceActionState = { ok?: string; error?: string } | null
 
+/**
+ * Admin only: permanently delete a sign-up (a duplicate or a fake). Their tokens, consents and
+ * referral records go with it. If they were counted as someone's referral, that referrer's count
+ * drops by one so the leaderboard stays fair.
+ */
+export async function deleteInnerCircleMember(_prev: AllowanceActionState, formData: FormData): Promise<AllowanceActionState> {
+  if (!(await requireAdmin())) return { error: "Only admins can delete members." }
+  const id = String(formData.get("id") || "")
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Missing member." }
+
+  const db = createAdminClient()
+  // Read before deleting: the delete removes this person's referral records too.
+  const { data: counted } = await db.from("inner_circle_referral_events")
+    .select("referrer_id").eq("referred_id", id).eq("outcome", "counted").maybeSingle()
+
+  const { data: removed, error } = await db.from("inner_circle_waitlist").delete().eq("id", id).select("id")
+  if (error) return { error: "That didn't delete. Try again." }
+  if (!removed?.length) {
+    revalidatePath("/dashboard/inner-circle")
+    return { error: "This member was already deleted." }
+  }
+
+  if (counted?.referrer_id) {
+    const { data: referrer } = await db.from("inner_circle_waitlist").select("referral_count").eq("id", counted.referrer_id).maybeSingle()
+    if (referrer) {
+      await db.from("inner_circle_waitlist")
+        .update({ referral_count: Math.max(0, (referrer.referral_count ?? 0) - 1) })
+        .eq("id", counted.referrer_id)
+    }
+  }
+  revalidatePath("/dashboard/inner-circle")
+  return { ok: "Deleted." }
+}
+
 async function requireAdmin() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
