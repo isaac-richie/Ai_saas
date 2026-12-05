@@ -19,10 +19,11 @@ function embedUrl(raw: string): string | null {
 }
 
 const STEPS = [
-  { title: 'Unzip the kit', body: `Open ${STORY_BUILDER_KIT.fileName} and keep the folder somewhere you can find it.` },
-  { title: 'Add it to your AI tool', body: 'In ChatGPT or Claude, start a new project and upload the kit files as instructions or knowledge.' },
-  { title: 'Start your story', body: 'Tell it your idea. It writes the story, locks one visual style and makes a character sheet for each person.' },
-  { title: 'Get a prompt for every shot', body: 'It gives you optional scene images and a video prompt for each shot, ready for the video tool you use.' },
+  { title: 'Claude: upload the ZIP as a skill', body: `Don't unzip it. In Settings, open Capabilities, turn on code execution, then under Skills choose Upload skill and pick ${STORY_BUILDER_KIT.fileName}. Claude chats can't make images, so you get image prompts to paste instead.` },
+  { title: 'ChatGPT: upload START-HERE.md', body: 'Unzip the kit. Start a new chat, upload START-HERE.md and say: Read this entire file and start a new Visiowave Story Builder project.' },
+  { title: 'Start your story', body: 'In a new chat, give it your idea, length, format and genre. It offers three story ideas, writes the script and locks one visual style.' },
+  { title: 'Approve each reference', body: 'It makes one reference sheet at a time. Type Continue to approve and move on, or describe a change.' },
+  { title: 'Get a prompt for every scene', body: 'Optional scene images, then a creative brief with a video prompt for each scene, ready for the video tool you use.' },
 ];
 
 export default function StoryBuilderGuidePage() {

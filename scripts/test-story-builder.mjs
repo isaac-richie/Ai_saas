@@ -429,7 +429,7 @@ test("beta interest lookup is true only for a stored yes, and never throws", asy
   assert.equal(await session(new Error("network")), false)
 })
 
-const downloadRoute = ({ signed = { data: { signedUrl: "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x&download=v.zip" }, error: null }, use = { ok: true, reason: null, waitlist_id: "p1", token_id: "t1", kit_version: "2.5" }, rpcError = null } = {}) => {
+const downloadRoute = ({ signed = { data: { signedUrl: "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.6.zip?token=x&download=v.zip" }, error: null }, use = { ok: true, reason: null, waitlist_id: "p1", token_id: "t1", kit_version: "2.6" }, rpcError = null } = {}) => {
   const calls = []
   const db = {
     storage: { from: (bucket) => ({ createSignedUrl: async (path, secs, opts) => { calls.push(["sign", bucket, path, secs, opts.download]); return signed } }) },
@@ -456,8 +456,8 @@ test("download: a served ZIP lands on the thank-you page, the file link only in 
   const location = new URL(res.location)
   assert.equal(location.origin + location.pathname, "https://visiowave.test/inner-circle/downloaded")
   assert.equal(location.search, "", "the signed link is never in the query, so never in a server log")
-  assert.equal(decodeURIComponent(location.hash.slice(1)), "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x&download=v.zip")
-  assert.deepEqual(r.calls[0], ["sign", "story-kit", "visiowave-story-builder-v2.5.zip", 60, "visiowave-story-builder-v2.5.zip"])
+  assert.equal(decodeURIComponent(location.hash.slice(1)), "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.6.zip?token=x&download=v.zip")
+  assert.deepEqual(r.calls[0], ["sign", "story-kit", "visiowave-story-builder-v2.6.zip", 60, "visiowave-story-builder-v2.6.zip"])
   assert.equal(res.headers.get("Cache-Control"), "no-store")
 })
 
@@ -485,7 +485,7 @@ test("thank-you page follows only a signed link to our own kit file", () => {
   })
   const { kitFileUrl } = module.exports
   const own = "https://abc.supabase.co"
-  const good = "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.5.zip?token=x"
+  const good = "https://abc.supabase.co/storage/v1/object/sign/story-kit/visiowave-story-builder-v2.6.zip?token=x"
   assert.equal(kitFileUrl(`#${encodeURIComponent(good)}`, own), good)
   for (const bad of [
     "", "#", "#not a url", `#${encodeURIComponent("https://evil.test/storage/v1/object/sign/story-kit/x.zip")}`,

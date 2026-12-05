@@ -14,14 +14,15 @@ export const WELCOME_BACK_MESSAGE = "Your starter kit is ready. Download the lat
 export const LATEST_KIT_PATH = "/api/story-builder/latest"
 
 export const STORY_BUILDER_KIT = {
-  version: "2.5",
+  version: "2.6",
   /** Shown on the page and used as the download's file name. A new version gets a new name. */
-  fileName: "visiowave-story-builder-v2.5.zip",
+  fileName: "visiowave-story-builder-v2.6.zip",
   /** Private Supabase Storage bucket and path. Upload the supplied ZIP here; never a public bucket. */
   storageBucket: "story-kit",
-  storagePath: "visiowave-story-builder-v2.5.zip",
-  releasedOn: "2026-12-02",
+  storagePath: "visiowave-story-builder-v2.6.zip",
+  releasedOn: "2026-12-05",
   changelog: [
+    { version: "2.6", date: "2026-12-05", notes: "The Visiowave Story Builder helps you develop your stories, create consistent character sheets and build scenes for each shot." },
     { version: "2.5", date: "2026-12-02", notes: "The Visiowave Story Builder helps you develop your stories, create consistent character sheets and build scenes for each shot." },
   ],
   /** Older versions, shown as superseded with a link to the latest. */
