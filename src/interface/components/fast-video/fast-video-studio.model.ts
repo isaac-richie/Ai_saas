@@ -211,8 +211,25 @@ export function campaignRowReferences(row: StudioAdCampaignWithItems): CampaignR
   return parsed.success ? parsed.data : EMPTY_CAMPAIGN_REFERENCES
 }
 
+/** Shown on an ad whose start request never came back (tab closed, network drop or server timeout). */
+export const INTERRUPTED_START_MESSAGE = "We lost track of this render, so it can't finish here. Press Retry to make it again. A render that never started isn't charged."
+
+/**
+ * Ads are saved as "queued" just before the start request is sent and get a task id once the
+ * provider accepts them. A queued ad with no task id, loaded into a fresh page, belongs to a
+ * request that is no longer running: nothing will ever move it on, so it is marked failed with
+ * Retry available. A queued ad that did get a task id is polled like any rendering ad.
+ */
+export function recoverInterruptedItems(items: CampaignBatchItem[]): CampaignBatchItem[] {
+  return items.map((item) => {
+    if (item.status !== "queued") return item
+    if (item.taskId) return { ...item, status: "processing" }
+    return { ...item, status: "failed", error: INTERRUPTED_START_MESSAGE }
+  })
+}
+
 export function mapCampaignRowToItems(row: StudioAdCampaignWithItems): CampaignBatchItem[] {
-  return row.items.map((raw) => {
+  return recoverInterruptedItems(row.items.map((raw) => {
     // Columns from migration 0035 are optional on older databases.
     const item = raw as typeof raw & { character_reference_id?: string | null; product_reference_id?: string | null; generation_model?: string | null; quality_flags?: unknown; product_interaction?: string | null; shot_sequence?: string | null; call_to_action?: string | null }
     const flags = qualityFlagsSchema.safeParse(item.quality_flags ?? {})
@@ -245,5 +262,5 @@ export function mapCampaignRowToItems(row: StudioAdCampaignWithItems): CampaignB
     ...(item.shot_sequence ? { shotSequence: item.shot_sequence } : {}),
     ...(item.call_to_action ? { callToAction: item.call_to_action } : {}),
   }
-  })
+  }))
 }
