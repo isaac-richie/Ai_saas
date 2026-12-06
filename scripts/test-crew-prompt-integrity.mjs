@@ -327,7 +327,7 @@ for (const failedRole of [null, 'cinematographer', 'lighting-director', 'product
       assert.ok(Array.isArray(call.context.source.shots))
     } else {
       assert.equal(call.context.source.brief, job.brief)
-      assert.equal(JSON.stringify(call.context.shotSettings), JSON.stringify(job.planning_context.shotSettings))
+      assert.equal(JSON.stringify(call.context.shotSettings), JSON.stringify(crewShotSettings(job.planning_context.shotSettings)))
     }
   }
 })
@@ -563,7 +563,7 @@ test('shot settings frontend renders twelve editable shots with model-specific d
     module: result, exports: result.exports,
     require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film
       // Lighting has its own tests; here the pickers render as nothing so the timing markup is checked alone.
-      : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : name === '@/core/config/lighting-presets' ? lightingModule.exports : { productionShotSettingsSchema },
+      : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : name === '@/core/config/lighting-presets' ? lightingModule.exports : settingsModule.exports,
   })
   const render = (model, count = 24) => renderToStaticMarkup(React.createElement(result.exports.ProductionShotSettings, { value: Array.from({ length: count }, () => ({ model, durationSeconds: model === 'seedance' ? 15 : 10 })), onChange() {}, disabled: false }))
   const seedance = render('seedance')
@@ -589,7 +589,7 @@ test('sequence editor preserves other shots and keeps model timing valid', async
   const source = readFileSync(new URL('../src/interface/components/fast-video/ProductionShotSettings.tsx', import.meta.url), 'utf8')
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     module: result, exports: result.exports,
-    require: name => name === 'react' ? { useId: () => 'sequence', useRef: () => ({ current: [] }), useState: () => [selection, next => { selection = next }] } : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film : { productionShotSettingsSchema },
+    require: name => name === 'react' ? { useId: () => 'sequence', useRef: () => ({ current: [] }), useState: () => [selection, next => { selection = next }] } : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film : name === '@/core/config/lighting-presets' ? lightingModule.exports : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : settingsModule.exports,
   })
   let value = [{ model: 'seedance', durationSeconds: 15 }, { model: 'kling', durationSeconds: 10 }, { model: 'kling', durationSeconds: 5 }]
   function render() {

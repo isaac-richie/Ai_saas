@@ -162,7 +162,7 @@ test('re-planning shot 2 runs only the shot writer for shot 2, then the review',
   assert.equal(call.shotCount, 1);
   assert.equal(json(call.input.source.shotsToReplan.map((s) => s.shotNumber)), json([2]));
   assert.equal(json(call.input.source.readOnlyNeighbours.map((s) => s.shotNumber)), json([1, 3]));
-  assert.equal(json(call.input.shotSettings), json([{ model: 'seedance', durationSeconds: 5 }]), 'only shot 2’s model and timing');
+  assert.equal(json(call.input.shotSettings), json([{ model: 'seedance', durationSeconds: 5, aspectRatio: '16:9' }]), 'only shot 2’s model, timing and the film’s frame');
   assert.match(json(call.input.revision), /Make shot 2 rainy\./);
   const saved = h.job.planning_context.editor.shots;
   assert.equal(json(saved[0]), json(previousShots[0]), 'shot 1 is byte-for-byte the same');

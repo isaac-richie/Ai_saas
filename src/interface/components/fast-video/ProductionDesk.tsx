@@ -13,7 +13,7 @@ import { ProductionReferences } from "./ProductionReferences"
 import { labelProductionAssets, productionAssetsSchema, type ProductionAsset } from "@/core/validation/production-assets"
 import { isStaleServerActionError, recoverFromStaleServerAction } from "@/interface/lib/server-action-recovery"
 
-import { productionShotSettingsSchema } from "@/core/validation/production-settings"
+import { filmAspectRatio, productionShotSettingsSchema } from "@/core/validation/production-settings"
 import { ProductionShotSettings, ReviseProductionSettings, emptyShotSettings, type ShotSettingDraft } from "./ProductionShotSettings"
 
 import { latestFilms } from "@/core/utils/production/latest-films"
@@ -180,7 +180,7 @@ export function ProductionDesk() {
       </header>
       <div className={styles.toolbar}>
         <ProductionPicker
-          films={films.map(job => ({ id: job.id, title: job.plan?.crew?.bible.title || job.brief.replace(/\s+/g, " ").slice(0, 80), status: job.status, createdAt: job.created_at }))}
+          films={films.map(job => ({ id: job.id, title: job.plan?.crew?.bible.title || job.brief.replace(/\s+/g, " ").slice(0, 80), status: job.status, createdAt: job.created_at, aspectRatio: filmAspectRatio(job.planning_context?.shotSettings ?? job.plan?.deliverables) }))}
           selectedId={selected?.id ?? null}
           disabled={busy}
           onSelect={id => { const job = jobs.find(item => item.id === id); setSelectedId(job?.id || null); setFocusShot(null); setView(job ? (workspaceOf(job) ? "takes" : "direction") : "brief") }}
@@ -194,7 +194,7 @@ export function ProductionDesk() {
         {workspaceOf(selected)?.project_id && <Link href={`/dashboard/editor?project=${workspaceOf(selected)!.project_id}`} title="Open your finished takes in the AI editor"><Wand2 size={14} aria-hidden /> Edit with AI</Link>}
       </nav>
       <div className={styles.body}>
-      {view === "brief" && <div className={styles.briefGrid}><div><h3>Every film starts with a feeling.</h3><p>Tell us who we follow, where we are, and what changes. Your crew will develop connected shots with your chosen models and timing.</p><span className={styles.format}>{MIN_FILM_SHOTS}–{MAX_FILM_SHOTS} shots · your model and timing · 16:9</span></div>
+      {view === "brief" && <div className={styles.briefGrid}><div><h3>Every film starts with a feeling.</h3><p>Tell us who we follow, where we are, and what changes. Your crew will develop connected shots with your chosen models and timing.</p><span className={styles.format}>{MIN_FILM_SHOTS}–{MAX_FILM_SHOTS} shots · your model and timing · {filmAspectRatio(shotSettings)}</span></div>
       <form onSubmit={event => { event.preventDefault(); void run(async () => {
         if (uploading) return
         const settings = productionShotSettingsSchema.safeParse(shotSettings)
@@ -228,7 +228,7 @@ export function ProductionDesk() {
         {films.filter(job => job.id === selected?.id && view !== "brief").map(job => <article key={job.id} className={styles.production}>
           <p className="text-xs uppercase tracking-widest text-white/40">{job.status.replaceAll("_", " ")}</p>
           <h3 className={styles.productionTitle}>{job.plan?.crew?.bible.title || "Your film, in development."}</h3>
-          <ReviseProductionSettings key={job.id} disabled={busy} initial={job.planning_context?.shotSettings || job.plan?.deliverables.map(shot => ({ model: shot.modelFamilyId, durationSeconds: shot.durationSeconds })) || emptyShotSettings()} onSubmit={settings => void run(async () => {
+          <ReviseProductionSettings key={job.id} disabled={busy} initial={job.planning_context?.shotSettings || job.plan?.deliverables.map(shot => ({ model: shot.modelFamilyId, durationSeconds: shot.durationSeconds, ...(shot.aspectRatio === "9:16" || shot.aspectRatio === "1:1" ? { aspectRatio: shot.aspectRatio as "9:16" | "1:1" } : {}) })) || emptyShotSettings()} onSubmit={settings => void run(async () => {
             const result = await createProductionRevision({ productionId: job.id, direction: "Use the selected shot models, durations and lighting. Retime all action, dialogue and transitions to fit, relight shots to their chosen setups; preserve the concept.", shotSettings: settings })
             if (result.error || !result.data) throw new Error(result.error || "Could not save settings.")
             keep(result.data as Production)

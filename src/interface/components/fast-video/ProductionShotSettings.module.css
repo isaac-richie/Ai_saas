@@ -92,6 +92,8 @@
 
 /* ── Revamp: setup row, model cards, duration chips, proportional timeline ── */
 .setup { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px 28px; border-block: 1px solid #d9c08a14; background: #ffffff02; }
+.frame { display: grid; gap: 6px; padding: 16px 28px 0; }
+@media (max-width: 760px) { .frame { padding: 14px 16px 0; } }
 .lengths, .counter { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #0005; border: 1px solid #d9c08a1a; }
 .lengths button { flex: 1; border: 0; border-radius: 7px; padding: 8px 10px; font-size: 11.5px; color: #a7a99f; background: transparent; transition: background .3s, color .3s, box-shadow .3s; white-space: nowrap; }
 .lengths button[aria-pressed="true"] { background: linear-gradient(135deg, #f3e5c0, #d9c08a); color: #1a160e; font-weight: 600; box-shadow: 0 6px 16px -10px #d9c08ae6; }

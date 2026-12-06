@@ -12,7 +12,7 @@ import { resolveKieVideoModelByFamily, clampDurationForFamily, getKieVideoModelF
 import type { Json } from "@/core/types/db"
 import { labelProductionAssets, productionAssetsSchema, ownsAssetUrl, resolveReferenceTags, selectEndReference, selectOpeningReference, selectShotReferences, type ProductionAsset } from "@/core/validation/production-assets"
 import { buildRevisionContext, revisionSaveError } from "@/core/utils/production/revision-context"
-import { productionShotSettingsSchema } from "@/core/validation/production-settings"
+import { isFilmAspectRatio, productionShotSettingsSchema } from "@/core/validation/production-settings"
 import { movedLockIssues, planLockedRequest, resolveLocks } from "@/core/services/long-form-locks"
 import { isRetiredShot, livePlanShots } from "@/core/services/production-shots"
 import { isWholeFilm, normalizeShotScope } from "@/core/services/production-replan"
@@ -431,6 +431,10 @@ export async function materializeProduction(jobId: string) {
   const workspace = data as { projectId: string; sceneId: string; sequenceId: string; existing: boolean; updatedInPlace?: boolean }
   const plan = productionPlanSchema.safeParse(sourceJob?.plan)
   const parsedPlan = plan.success ? plan.data : null
+  // The database function always makes 16:9 projects; the film's own frame decides how Edit &
+  // deliver exports it. A plan without a ratio is a film made before the choice existed: 16:9.
+  const frame = parsedPlan?.deliverables[0]?.aspectRatio
+  if (isFilmAspectRatio(frame)) await db.from("projects").update({ aspect_ratio: frame }).eq("id", workspace.projectId).eq("user_id", user.id)
   const ledger = parsedPlan?.crew?.bible.continuityLedger
   if (ledger && parsedPlan) {
     const { data: sceneShots, error: shotsError } = await db.from("shots").select("id,sequence_order,generation_settings").eq("scene_id", workspace.sceneId).order("sequence_order")
