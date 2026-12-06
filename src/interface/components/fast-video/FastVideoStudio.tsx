@@ -118,6 +118,8 @@ import {
   mapRemoteStoryboardItem,
   mapCampaignRowToPlan,
   mapCampaignRowToItems,
+  recoverInterruptedItems,
+  INTERRUPTED_START_MESSAGE,
   campaignRowReferences,
 } from "./fast-video-studio.model"
 
@@ -508,7 +510,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       if (typeof parsed.campaignBrief === "string") setCampaignBrief(parsed.campaignBrief)
       if (typeof parsed.campaignAssetCount === "number") setCampaignAssetCount(Math.max(2, Math.min(5, parsed.campaignAssetCount)))
       if (parsed.campaignPlan) setCampaignPlan(parsed.campaignPlan)
-      if (Array.isArray(parsed.campaignItems)) setCampaignItems(parsed.campaignItems)
+      if (Array.isArray(parsed.campaignItems)) setCampaignItems(recoverInterruptedItems(parsed.campaignItems))
       if (typeof parsed.campaignEngineModel === "string" || parsed.campaignEngineModel === null) setCampaignEngineModel(parsed.campaignEngineModel ?? null)
       if (typeof parsed.campaignId === "string" || parsed.campaignId === null) setCampaignId(parsed.campaignId ?? null)
       if (parsed.generationSnapshot) {
@@ -1150,7 +1152,11 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       ? (item.aspectRatio as FastVideoAspectRatio)
       : aspectRatio
 
-    const res = await generateFastVideo({
+    // A start request that throws (network drop, server timeout) must not leave the ad "queued"
+    // forever: nothing polls an ad without a task id, and Retry is disabled while it is queued.
+    let res: Awaited<ReturnType<typeof generateFastVideo>>
+    try {
+      res = await generateFastVideo({
       request_type: "fast_video",
       project_id: selectedProjectId || null,
       prompt_inputs: {
@@ -1168,6 +1174,11 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         model: selectedModel,
       },
     })
+    } catch {
+      updateCampaignItem(item.id, { status: "failed", error: INTERRUPTED_START_MESSAGE })
+      void persistCampaignItem(item, { status: "failed", error: INTERRUPTED_START_MESSAGE })
+      return
+    }
 
     if (res.error || !res.data) {
       updateCampaignItem(item.id, { status: "failed", error: res.error || "Generation failed" })
