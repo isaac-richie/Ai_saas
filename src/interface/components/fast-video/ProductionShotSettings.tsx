@@ -1,14 +1,14 @@
 "use client"
 
 import { useId, useRef, useState } from "react"
-import { productionShotSettingsSchema, type ProductionShotSettings as Settings } from "@/core/validation/production-settings"
+import { FILM_ASPECT_RATIOS, filmAspectRatio, productionShotSettingsSchema, type FilmAspectRatio, type ProductionShotSettings as Settings } from "@/core/validation/production-settings"
 import { KIE_VIDEO_MODEL_FAMILIES } from "@/core/config/kie-video-models"
 import { MAX_FILM_SHOTS, MIN_FILM_SHOTS } from "@/core/config/film"
 import styles from "./ProductionShotSettings.module.css"
 import { LightingPicker, LightingSwatch } from "./lighting-visuals"
 import { findLightingPreset } from "@/core/config/lighting-presets"
 
-export type ShotSettingDraft = { model: string; durationSeconds: number; lighting?: string }
+export type ShotSettingDraft = { model: string; durationSeconds: number; lighting?: string; aspectRatio?: FilmAspectRatio }
 // New films start ready to go: Kling 3.0 Pro at 5 s per shot; every shot can be changed.
 export const emptyShotSettings = (): ShotSettingDraft[] => Array.from({ length: 3 }, () => ({ model: "kling", durationSeconds: 5 }))
 const modelName = (model: string) => model === "seedance" ? "Seedance 2.5" : model === "kling" ? "Kling 3.0 Pro" : "Pick a model"
@@ -31,6 +31,18 @@ export function retimeForModel(model: string, seconds: number) {
   return allowed.reduce((best, candidate) => Math.abs(candidate - seconds) < Math.abs(best - seconds) ? candidate : best, allowed[0])
 }
 
+const FRAMES: Record<FilmAspectRatio, { label: string; hint: string; w: number; h: number }> = {
+  "16:9": { label: "16:9", hint: "YouTube, trailers, ads", w: 16, h: 9 },
+  "9:16": { label: "9:16", hint: "TikTok, Reels, Shorts", w: 9, h: 16 },
+  "1:1": { label: "1:1", hint: "Feeds, square ads", w: 12, h: 12 },
+}
+
+/** A small outline of the frame's shape, drawn to scale inside a 16×16 box. */
+function FrameIcon({ ratio }: { ratio: FilmAspectRatio }) {
+  const { w, h } = FRAMES[ratio]
+  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flexShrink: 0 }}><rect x={(16 - w) / 2 + 0.75} y={(16 - h) / 2 + 0.75} width={w - 1.5} height={h - 1.5} rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+}
+
 const LENGTH_PRESETS = [
   { seconds: 30, label: "30 sec" },
   { seconds: 60, label: "1 min" },
@@ -48,6 +60,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
   const incomplete = value.filter(item => !item.model || !item.durationSeconds).length
   const durations = durationsFor(shot?.model ?? "")
   const sharedModel = value.every(item => item.model && item.model === value[0].model) ? value[0].model : ""
+  const frame = filmAspectRatio(value)
   const sharedLighting = value.every(item => (item.lighting || "") === (value[0].lighting || "")) ? value[0].lighting || "" : null
   function update(patch: Partial<ShotSettingDraft>) {
     if (!disabled) onChange(value.map((item, index) => index === selected ? { ...item, ...patch } : item))
@@ -57,6 +70,10 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
   }
   function setModelForAll(model: string) {
     if (!disabled) onChange(value.map(item => ({ ...item, model, durationSeconds: retimeForModel(model, item.durationSeconds || 10) })))
+  }
+  // The frame belongs to the whole film: every shot is made in the same shape.
+  function setFrame(aspectRatio: FilmAspectRatio) {
+    if (!disabled) onChange(value.map(item => ({ ...item, aspectRatio })))
   }
   // One lighting setup for every shot; each shot can still be changed on its own below.
   function setLightingForAll(lighting: string) {
@@ -82,12 +99,17 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       <div className={styles.runtime} aria-live="polite"><strong>{runtime(total)}</strong><span>{value.length} shots <i /> planned runtime</span></div>
     </div>
 
+    <div className={styles.frame}>
+      <span className={styles.label}>Aspect ratio</span>
+      <div role="group" aria-label="Aspect ratio for every shot" className={styles.lengths}>{FILM_ASPECT_RATIOS.map(ratio => <button key={ratio} type="button" aria-pressed={frame === ratio} title={FRAMES[ratio].hint} onClick={() => setFrame(ratio)}><span className="inline-flex items-center justify-center gap-1.5"><FrameIcon ratio={ratio} />{FRAMES[ratio].label}<small className="hidden opacity-70 xl:inline">· {FRAMES[ratio].hint}</small></span></button>)}</div>
+    </div>
+
     <div className={styles.setup}>
       <div>
         <span className={styles.label}>Film length</span>
         <div role="group" aria-label="Film length presets" className={styles.lengths}>{LENGTH_PRESETS.map(({ seconds, label }) => <button key={seconds} type="button" aria-pressed={total === seconds && value.length === seconds / 10 && value.every(item => item.durationSeconds === 10)} onClick={() => {
           setSelection(0)
-          onChange(Array.from({ length: seconds / 10 }, (_, index) => ({ model: value[index]?.model || value[0]?.model || "", durationSeconds: 10, ...(value[index]?.lighting ?? value[0]?.lighting ? { lighting: value[index]?.lighting ?? value[0]?.lighting } : {}) })))
+          onChange(Array.from({ length: seconds / 10 }, (_, index) => ({ model: value[index]?.model || value[0]?.model || "", durationSeconds: 10, aspectRatio: frame, ...(value[index]?.lighting ?? value[0]?.lighting ? { lighting: value[index]?.lighting ?? value[0]?.lighting } : {}) })))
         }}>{label}</button>)}</div>
       </div>
       <div>
@@ -153,9 +175,10 @@ export function ReviseProductionSettings({ initial, disabled, onSubmit }: { init
   const [value, setValue] = useState(initial)
   const parsed = productionShotSettingsSchema.safeParse(value)
   const changed = JSON.stringify(value) !== JSON.stringify(initial)
+  const frameChanged = filmAspectRatio(value) !== filmAspectRatio(initial)
   return <details className={styles.revision}><summary><span className={styles.summaryIcon} aria-hidden="true">＋</span><span>Sequence settings<small>Models, timing, lighting & film length</small></span><span className={styles.summaryAction}>Edit sequence</span></summary>
     <ProductionShotSettings value={value} onChange={setValue} disabled={disabled} />
-    <div className={styles.savebar}><div><strong>{changed ? "Ready for a new direction?" : "Your current sequence"}</strong><p>Rebuilding asks the AI to retime the plan. Existing takes stay in their workspace.</p></div><div className={styles.actions}>
+    <div className={styles.savebar}><div><strong>{changed ? "Ready for a new direction?" : "Your current sequence"}</strong><p>Rebuilding asks the AI to retime the plan. Existing takes stay in their workspace.</p>{frameChanged && <p role="alert" className="mt-1 text-amber-200">You changed the aspect ratio to {filmAspectRatio(value)}. Takes already made are {filmAspectRatio(initial)} and won&rsquo;t match: regenerate them after rebuilding.</p>}</div><div className={styles.actions}>
       {changed && <button type="button" disabled={disabled} className={styles.reset} onClick={() => setValue(initial)}>Reset changes</button>}
       <button type="button" disabled={disabled || !parsed.success || !changed} onClick={() => { if (!disabled && parsed.success && changed) onSubmit(parsed.data) }} className={styles.rebuild}>{disabled ? "Working…" : "Rebuild production plan"}<span aria-hidden="true">↗</span></button>
     </div></div>

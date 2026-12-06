@@ -458,7 +458,7 @@ test('a 24-shot film writes its prompts in two checkpointed batches that hand of
   assert.match(editorCalls[1].instruction, /Write only shots 13 to 24/)
   assert.match(editorCalls[1].instruction, /Shot 13 must begin at precedingShot's end state/)
   assert.equal(editorCalls[0].input.shotSettings.length, 12)
-  same(editorCalls[1].input.shotSettings, longSettings.slice(12), 'each batch sees only its own shot settings, in order')
+  same(editorCalls[1].input.shotSettings, longSettings.slice(12).map(shot => ({ ...shot, aspectRatio: '16:9' })), 'each batch sees only its own shot settings, in order, with the film\'s frame')
   assert.equal(editorCalls[1].input.source.precedingShot.continuity.endState, 'end 12', 'batch two starts from shot 12')
   assert.equal(harness.planInput.editor.shots.length, 24, 'the final plan has every shot')
   assert.equal(harness.job.planning_context.editorParts, undefined, 'partial batches are cleared once complete')

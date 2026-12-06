@@ -90,6 +90,12 @@ function aspectValue(aspect: string | null | undefined) {
  * different shape, the frame is centre-cropped (never stretched or letterboxed), so the ending frame
  * that anchors the next shot always has the film's shape.
  */
+/** The take player in the shot's own shape, at most 560px tall, so vertical takes aren't shown in a wide box. */
+export function takeFrameStyle(aspect: string | null | undefined) {
+  const value = aspectValue(aspect)
+  return { aspectRatio: String(value), width: `min(100%, ${Math.round(560 * value)}px)` }
+}
+
 async function captureTakeKeyframes(video: HTMLVideoElement, aspect: string | null | undefined): Promise<CapturedKeyframes> {
   if (video.readyState < 2) await waitForVideoReady(video)
   if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) {
@@ -341,7 +347,7 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
               {frames.end && frames.match && <span className={frames.match.passed ? "text-gold-300" : "text-amber-200"}>{frames.match.passed ? "Continuity handoff: Passed ✓" : `End frame not reached (match ${Math.round((frames.match.ssim ?? 0) * 100)}%, needs ${Math.round(frames.match.threshold * 100)}%)`}</span>}
             </div>
           })()}
-          {take.output_url && <video id={`take-video-${take.id}`} className="mt-3 aspect-video max-h-[560px] w-full rounded-xl bg-black object-contain" src={`/api/media/proxy?url=${encodeURIComponent(take.output_url)}`} controls playsInline preload="metadata" onLoadedMetadata={event => {
+          {take.output_url && <video id={`take-video-${take.id}`} className="mx-auto mt-3 block rounded-xl bg-black object-contain" style={takeFrameStyle(shot.aspect_ratio)} src={`/api/media/proxy?url=${encodeURIComponent(take.output_url)}`} controls playsInline preload="metadata" onLoadedMetadata={event => {
             if (take.media_inspection) return
             const video = event.currentTarget
             const safariVideo = video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
