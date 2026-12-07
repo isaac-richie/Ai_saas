@@ -1,7 +1,7 @@
 "use client"
 
 import type * as React from "react"
-import { Check, ChevronDown, Move3d } from "@/interface/components/ui/icons"
+import { Check, ChevronDown, Move3d, Sun } from "@/interface/components/ui/icons"
 import { KIE_VIDEO_MODEL_FAMILIES, type KieVideoModelFamilyId } from "@/core/config/kie-video-models"
 import { MOTION_PRESETS, STYLE_PRESETS, type MotionPreset, type StylePreset } from "@/core/config/fast-video-presets"
 import { PresetPicker } from "./PresetPicker"
@@ -9,6 +9,7 @@ import { MotionGlyph, PRESET_PREVIEW_VIDEOS, StyleSwatch } from "./preset-visual
 import { ModelPicker } from "./StudioPickers"
 import { QUICK_LOOKS } from "./fast-video-studio.model"
 import { LightingPicker } from "./lighting-visuals"
+import { findLightingPreset } from "@/core/config/lighting-presets"
 
 /** Everything one preset family's picker needs; owned by FastVideoStudio. */
 export type PresetFamilyState<T> = {
@@ -62,7 +63,23 @@ export function ShotLookSection({ className, style, motion, lighting, modelFamil
         onToggleExpanded={style.onToggleExpanded}
         totalCount={style.totalCount}
       />
-      {lighting ? <LightingPicker value={lighting.selectedId} onChange={lighting.onSelect} wide /> : null}
+      {/* Lighting and camera fold into rows that show the current pick, so the section isn't three rails deep. */}
+      <div className="space-y-1 border-t border-white/[0.06] pt-3">
+      {lighting ? (
+        <details className="group/light -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
+          <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><Sun className="size-4" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium text-[#ece6d6]">Lighting</span>
+              <span className={`block truncate text-[12.5px] ${findLightingPreset(lighting.selectedId) ? "text-gold-200" : "text-[#9aa1ab]"}`}>{findLightingPreset(lighting.selectedId)?.name ?? "From your idea"}</span>
+            </span>
+            <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/light:rotate-180" />
+          </summary>
+          <div className="px-2 pb-3 pt-1">
+            <LightingPicker value={lighting.selectedId} onChange={lighting.onSelect} wide hideLabel />
+          </div>
+        </details>
+      ) : null}
       <details className="group/camera -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
         <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><Move3d className="size-4" /></span>
@@ -132,6 +149,7 @@ export function ShotLookSection({ className, style, motion, lighting, modelFamil
           </div>
         </div>
       </details>
+      </div>
       {showModel ? <ModelPicker families={KIE_VIDEO_MODEL_FAMILIES} value={modelFamilyId} onChange={onModelChange} /> : null}
     </div>
   )

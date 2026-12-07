@@ -259,10 +259,12 @@ function LightingGallery({ open, value, onClose, onPick }: { open: boolean; valu
  * a larger preview on hover or long-press, and a gallery of everything. Clicking the chosen card
  * again clears it, so lighting is never required.
  */
-export function LightingPicker({ value, onChange, label = "Lighting", noneLabel = "From your idea", compact = false, wide = false, disabled = false }: {
+export function LightingPicker({ value, onChange, label = "Lighting", noneLabel = "From your idea", compact = false, wide = false, disabled = false, hideLabel = false }: {
   value: string
   onChange: (id: string) => void
   label?: string
+  /** The name and current pick are already shown by a folding row around the picker. */
+  hideLabel?: boolean
   noneLabel?: string
   compact?: boolean
   /** Wide cards that match the Style rail beside them (Create, the film console). */
@@ -304,10 +306,11 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
   return (
     <section className="space-y-2.5" aria-label={label}>
       <header className="flex items-center gap-2">
-        <div className="min-w-0 flex-1 truncate text-[13px]">
+        <div className={`min-w-0 flex-1 truncate text-[13px] ${hideLabel ? "sr-only" : ""}`}>
           <span className="font-medium text-[#ece6d6]">{label}</span>
           <span className={selected ? "text-gold-200" : "text-[#9aa1ab]"}> · {selected ? selected.name : noneLabel}</span>
         </div>
+        {hideLabel ? <span className="flex-1" /> : null}
         {selected && !disabled ? (
           <button type="button" onClick={() => onChange("")} aria-label={`Clear ${label.toLowerCase()}`} title="Clear" className="grid size-8 place-items-center rounded-full border border-line text-[#9aa1ab] transition hover:border-line-strong hover:text-white">
             <X className="h-3 w-3" />
