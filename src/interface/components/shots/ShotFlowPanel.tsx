@@ -14,7 +14,7 @@ import { createClient } from "@/infrastructure/supabase/client"
 import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
 import { captureVideoFrame, uploadFrameImage } from "@/interface/components/fast-video/frame-capture"
 
-export type FlowOption = { id: string; status: string; output_url?: string | null; prompt?: string | null; created_at: string }
+export type FlowOption = { id: string; status: string; output_url?: string | null; prompt?: string | null; created_at: string; parameters?: unknown }
 export type FlowShot = { id: string; name: string; description?: string | null; options?: FlowOption[] }
 export type FlowSequence = { id: string; name: string }
 
@@ -58,6 +58,14 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
   const approvedImage = options.find((opt) => opt.status === "approved" && !isVideo(opt.output_url))
   const video = [...options].filter((opt) => isVideo(opt.output_url)).sort((a, b) => (a.created_at > b.created_at ? -1 : 1))[0]
   const videoApproved = video?.status === "approved"
+  // One placeholder per image being made (one by default), never a fixed pair.
+  const pendingImages = Math.min(4, Math.max(1, options.filter((opt) => (opt.status === "processing" || opt.status === "pending") && !isMedia(opt.output_url)).length))
+  const failure = [...options].filter((opt) => opt.status === "failed").sort((a, b) => (a.created_at > b.created_at ? -1 : 1))[0]
+  const failureReason = (() => {
+    const params = failure?.parameters
+    const error = params && typeof params === "object" ? (params as { error?: unknown }).error : null
+    return typeof error === "string" && error.trim() ? error.trim() : null
+  })()
 
   // Bring each new stage into view so the next action is never hunted for.
   const firstStage = useRef(stage)
@@ -134,7 +142,7 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
 
   const stageTitle: Record<ShotStage, string> = {
     empty: "No images yet",
-    generating: "Generating your images…",
+    generating: pendingImages > 1 ? "Generating your images…" : "Generating your image…",
     choose: "Choose your image",
     next: "What next?",
     animating: "Animating your image…",
@@ -153,12 +161,12 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
       </header>
 
       {stage === "generating" ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {[0, 1].map((n) => <div key={n} className="aspect-video rounded-xl lux-shimmer" />)}
+        <div className={`mt-3 grid gap-2 ${pendingImages > 1 ? "grid-cols-2" : "grid-cols-1 sm:max-w-[70%]"}`}>
+          {Array.from({ length: pendingImages }, (_, n) => <div key={n} className="aspect-video rounded-xl lux-shimmer" />)}
         </div>
       ) : null}
 
-      {stage === "generating" ? <p className="mt-2 text-[11.5px] text-white/45">Usually under a minute. You can keep working; they appear here when ready.</p> : null}
+      {stage === "generating" ? <p className="mt-2 text-[11.5px] text-white/45">Usually under a minute. You can keep working; {pendingImages > 1 ? "they appear" : "it appears"} here when ready. If it takes more than 3 minutes it stops so you can try again.</p> : null}
 
       {stage === "empty" ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -171,7 +179,7 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
 
       {stage === "failed" ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="text-[12px] text-rose-200/90">The images didn&apos;t come through. Your prompt and references are kept.</p>
+          <p className="w-full text-[12px] text-rose-200/90">{failureReason ?? "The image didn\u2019t come through."} Your prompt and references are kept.</p>
           <Button type="button" variant="studio" size="sm" onClick={() => void run("regenerate", () => generateShot(shot.id))} disabled={Boolean(busy)} className="h-8">
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />Try again
           </Button>
