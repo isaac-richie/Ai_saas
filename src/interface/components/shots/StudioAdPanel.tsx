@@ -35,6 +35,10 @@ export function StudioAdPanel({
   embedded = false,
   showHistory = true,
   context,
+  initialOutputType = 'image',
+  outputType: controlledOutputType,
+  onOutputTypeChange,
+  onProviderChange,
 }: {
   promptPreview: string;
   onApplyPacket?: (payload: {
@@ -45,6 +49,12 @@ export function StudioAdPanel({
   }) => void;
   embedded?: boolean;
   showHistory?: boolean;
+  /** Quick video starts on Video; its main button follows this choice. */
+  initialOutputType?: 'image' | 'video';
+  /** When the host owns the choice (Quick video's main button), the select follows it. */
+  outputType?: 'image' | 'video';
+  onOutputTypeChange?: (outputType: 'image' | 'video') => void;
+  onProviderChange?: (provider: 'openai' | 'runway' | 'kie') => void;
   context?: {
     projectId?: string;
     sceneId?: string;
@@ -65,7 +75,8 @@ export function StudioAdPanel({
   const [intent, setIntent] = useState('');
   const [mode, setMode] = useState<(typeof MODES)[number]['value']>('cinematic_realism');
   const [providerTarget, setProviderTarget] = useState<(typeof PROVIDERS)[number]['value']>('openai');
-  const [outputType, setOutputType] = useState<'image' | 'video'>('image');
+  const [localOutputType, setOutputType] = useState<'image' | 'video'>(initialOutputType);
+  const outputType = controlledOutputType ?? localOutputType;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [packet, setPacket] = useState<StudioAdPacket | null>(null);
@@ -325,7 +336,7 @@ export function StudioAdPanel({
           <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Target Provider</p>
           <Select
             value={providerTarget}
-            onValueChange={(value) => setProviderTarget(value as (typeof PROVIDERS)[number]['value'])}
+            onValueChange={(value) => { setProviderTarget(value as (typeof PROVIDERS)[number]['value']); onProviderChange?.(value as (typeof PROVIDERS)[number]['value']); }}
           >
             <SelectTrigger className="studio-field min-w-0 rounded-xl text-white [&>span]:truncate">
               <SelectValue placeholder="Provider" />
@@ -346,7 +357,7 @@ export function StudioAdPanel({
 
         <div className="space-y-1.5 ">
           <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Output Type</p>
-          <Select value={outputType} onValueChange={(value) => setOutputType(value as 'image' | 'video')}>
+          <Select value={outputType} onValueChange={(value) => { setOutputType(value as 'image' | 'video'); onOutputTypeChange?.(value as 'image' | 'video'); }}>
             <SelectTrigger className="studio-field min-w-0 rounded-xl text-white [&>span]:truncate">
               <SelectValue placeholder="Output" />
             </SelectTrigger>

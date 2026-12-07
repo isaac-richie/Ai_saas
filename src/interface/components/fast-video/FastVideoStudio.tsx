@@ -73,6 +73,7 @@ import {
   Pencil,
   Check,
   X,
+  ImageIcon,
 } from "@/interface/components/ui/icons"
 import { buildMediaFilename } from "@/lib/download-filename"
 import { saveFastVideoClipToGallery } from "@/core/actions/fast-video"
@@ -96,7 +97,8 @@ import { CampaignReferencesPanel, type CampaignOutputSettings } from "./Campaign
 import { CampaignBriefInput, type CampaignBriefInputHandle } from "./CampaignBriefInput"
 import { CampaignAssetMeta } from "./CampaignAssetMeta"
 import { FAST_TRACK_HANDOFF_KEY } from "@/core/config/handoff"
-import { captureVideoFrame, uploadFrameImage } from "./frame-capture"
+import { captureVideoFrame, fetchImageBlob, uploadFrameImage } from "./frame-capture"
+import { QuickImageCard, useQuickImage } from "./QuickImage"
 import { continueFromShot, insertAfter, laterShotsUsing, needsCharacter } from "./storyboard-continuity"
 import { generationPrompt, needsEnhancement, referenceClassificationSchema } from "@/core/validation/storyboard-direction"
 import { EMPTY_CAMPAIGN_REFERENCES, campaignCharacters, campaignProducts, labelledCampaignReferences, missingReferenceMentions, missingReferenceMessage, brandSafetyReviewed, type CampaignProvenance, campaignMode, campaignPlanSummary, campaignReferenceIssues, campaignReferencesSchema, recommendedCampaignModel, type CampaignReferences } from "@/core/validation/campaign-references"
@@ -299,6 +301,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [isCondensing, setIsCondensing] = useState(false)
   const condenseApprovedRef = useRef(false)
   const [generateAfterCondense, setGenerateAfterCondense] = useState(0)
+  // "Generate image" (developer brief, issue 1): the Assistant Director's Output Type picks what the main button makes.
+  const [createKind, setCreateKind] = useState<"video" | "image">("video")
+  const [adProvider, setAdProvider] = useState<"openai" | "runway" | "kie">("openai")
+  const quickImage = useQuickImage()
+  const [animatingStill, setAnimatingStill] = useState(false)
+  const [generateAfterStill, setGenerateAfterStill] = useState(0)
 
   const filteredStyles = useMemo(() => {
     const q = styleSearch.trim().toLowerCase()
@@ -2048,6 +2056,10 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   useEffect(() => {
     if (generateAfterCondense) void handleGenerateRef.current()
   }, [generateAfterCondense])
+  // "Animate this image": generate once the image is the Start Frame.
+  useEffect(() => {
+    if (generateAfterStill) void handleGenerateRef.current()
+  }, [generateAfterStill])
   // "Generate shot" on a storyboard card loads the builder first; generate once that state has rendered.
   useEffect(() => {
     if (!storyboardGenerateRequest) return
@@ -2376,11 +2388,36 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     outputType: "image" | "video"
     promptOverride?: string
   }) => {
-    if (outputType === "image") {
-      toast.message("Tip: describe movement and action, since this makes a video.")
-    }
+    // The main button follows the Assistant Director: an image prompt gets "Generate image".
+    setCreateKind(outputType)
     setSubject(promptOverride || packet.masterPrompt)
-    toast.success("Your idea has been rewritten. Check it, then tap Create video.")
+    toast.success(`Your idea has been rewritten. Check it, then tap ${outputType === "image" ? "Generate image" : "Create video"}.`)
+  }
+
+  const handleGenerateImage = () => {
+    const idea = subject.trim()
+    if (idea.length < 2) { toast.error("Write your idea first."); return }
+    const style = STYLE_PRESETS.find((preset) => preset.id === stylePresetId)
+    void quickImage.start({ prompt: style ? `${idea}. ${style.styleTokens}` : idea, aspectRatio, provider: adProvider })
+    requestAnimationFrame(() => document.getElementById("quick-image")?.scrollIntoView({ behavior: "smooth", block: "nearest" }))
+  }
+
+  // The still becomes the clip's Start Frame (copied into the creator's private references), then the video starts.
+  const animateStill = async (url: string) => {
+    setAnimatingStill(true)
+    try {
+      const assetPath = await uploadFrameImage(await fetchImageBlob(url))
+      setShotFrames((frames) => ({
+        ...frames,
+        start: { id: crypto.randomUUID(), assetPath, name: "Generated image.jpg", sourceType: "upload", sourceShotId: null, sourceTimestampMs: null, sourceLabel: "Generated image", influence: "high" },
+      }))
+      setCreateKind("video")
+      setGenerateAfterStill((n) => n + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't use that image. Try again.")
+    } finally {
+      setAnimatingStill(false)
+    }
   }
 
   const renderStatusText = () => {
@@ -2539,6 +2576,10 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 <StudioAdPanel
                   promptPreview={subject}
                   onApplyPacket={handleApplyAdToFastTrack}
+                  initialOutputType="video"
+                  outputType={createKind}
+                  onOutputTypeChange={setCreateKind}
+                  onProviderChange={setAdProvider}
                   embedded={false}
                   showHistory={false}
                   context={{ generationModelHint: activeModelFamily.label }}
@@ -3036,22 +3077,50 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           {requestPreview && <details open className="rounded-lg border border-white/20 p-3 text-sm"><summary>Request preview · {requestPreview.model}</summary><p className="whitespace-pre-wrap">{requestPreview.prompt}</p><ul>{requestPreview.referenceDelivery.map((item, index) => <li key={index}>{item.label}: {item.as}</li>)}</ul><p className="text-xs text-white/60">Preview reflects settings when requested. Refresh after editing.</p></details>}
           <div className="workspace-generate-bar sticky bottom-0 z-10 rounded-2xl bg-obsidian-950/95 p-4 shadow-[0_-20px_40px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl">
             <span className={`block rounded-2xl ${isGenerating ? "" : "lux-ring-glow"}`}>
-              <Button
-                type="button"
-                variant="liquidMetalPrimary"
-                onClick={handleGenerate}
-                disabled={isGenerating}
-                className="h-14 w-full rounded-2xl text-sm tracking-wide"
-              >
-                {isGenerating || isCondensing ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
-                {isCondensing ? "Condensing your idea…" : "Create video"}
-              </Button>
+              {createKind === "image" ? (
+                <Button
+                  type="button"
+                  variant="liquidMetalPrimary"
+                  onClick={handleGenerateImage}
+                  disabled={quickImage.state.phase === "generating"}
+                  className="h-14 w-full rounded-2xl text-sm tracking-wide"
+                >
+                  {quickImage.state.phase === "generating" ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <ImageIcon className="mr-2 h-5 w-5" />}
+                  {quickImage.state.phase === "generating" ? "Generating your image…" : "Generate image"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="liquidMetalPrimary"
+                  onClick={handleGenerate}
+                  disabled={isGenerating}
+                  className="h-14 w-full rounded-2xl text-sm tracking-wide"
+                >
+                  {isGenerating || isCondensing ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
+                  {isCondensing ? "Condensing your idea…" : "Create video"}
+                </Button>
+              )}
             </span>
+            {createKind === "image" ? (
+              <p className="mt-2 text-center text-[12px] text-[#9aa1ab]">
+                Makes one still you can animate next.{" "}
+                <button type="button" onClick={() => setCreateKind("video")} className="text-gold-200 underline underline-offset-2 hover:text-gold-100">Make a video instead</button>
+              </p>
+            ) : null}
           </div>
         </CardContent>
       </Card>
 
       <div className="space-y-6">
+        <div id="quick-image" className="scroll-mt-20">
+          <QuickImageCard
+            state={quickImage.state}
+            animating={animatingStill || isGenerating}
+            onAnimate={(url) => void animateStill(url)}
+            onRetry={handleGenerateImage}
+            onDismiss={quickImage.reset}
+          />
+        </div>
         <Card id="create-preview" data-idle={!videoUrl && status !== "processing" ? "true" : undefined} className="workspace-preview-panel min-w-0 scroll-mt-20 overflow-hidden">
           <CardHeader className="px-6 pt-6 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
