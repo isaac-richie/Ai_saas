@@ -71,7 +71,7 @@ export default async function SequencePage(props: SequencePageProps) {
                 description,
                 shot_type,
                 camera_movement,
-                options:shot_generations (
+                options:shot_generations!shot_generations_shot_id_fkey (
                     id,
                     output_url,
                     status,

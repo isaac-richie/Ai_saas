@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import * as ShotRepo from "@/infrastructure/repositories/shot.repository";
 import { Database } from "@/core/types/db";
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization";
-import { reserveUsageQuota, settleUsageQuota } from "@/core/services/billing";
+import { attachReservationToTask, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing";
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance";
 import type { GenerationResult } from "@/infrastructure/ai/types";
 import { FALLBACK_KIE_IMAGE_MODEL } from "@/infrastructure/ai/providers/kie.models";
@@ -389,7 +389,12 @@ export async function generateShot(shotId: string) {
                         providerAccepted = true;
                         successfulProviderId = providerInfo.providerId || null;
                         if (quota.reservationId && !quotaSettled) {
-                            quotaSettled = await settleUsageQuota(user.id, quota.reservationId, true);
+                            // Still running: keep the generation reserved until the status check sees how it
+                            // ended, so an image that fails or times out gives it back. Otherwise commit now.
+                            const held = result.status === "processing" && result.provider_check_id
+                                ? await attachReservationToTask(user.id, quota.reservationId, result.provider_check_id)
+                                : false;
+                            quotaSettled = held || await settleUsageQuota(user.id, quota.reservationId, true);
                         }
                         break;
                     }
@@ -504,7 +509,7 @@ export async function generateVideoShot(
         .from("shot_generations")
         .select(`
             *,
-            shots (
+            shots!shot_generations_shot_id_fkey (
                 id,
                 scene_id
             )
@@ -654,6 +659,9 @@ export async function generateVideoShot(
     }
 }
 
+/** Kie images normally arrive in 15–60 seconds; past this a take is stopped and refunded. */
+const IMAGE_TIME_LIMIT_MINUTES = 3;
+
 export async function pollShotStatus(shotOptionId: string) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -674,12 +682,14 @@ export async function pollShotStatus(shotOptionId: string) {
             parameters, 
             provider_id,
             created_at,
-            shots ( scene_id )
+            shots!shot_generations_shot_id_fkey ( scene_id )
         `)
         .eq("id", shotOptionId)
         .single();
 
     if (error || !option) {
+        // Logged, so a broken query can't leave takes spinning unnoticed again.
+        if (error) console.error("Shot take lookup failed:", error.message);
         return { error: "Shot option not found" };
     }
 
@@ -690,6 +700,19 @@ export async function pollShotStatus(shotOptionId: string) {
 
     const parameters = (option.parameters as Record<string, unknown> | null) ?? null;
     const taskId = typeof parameters?.task_id === "string" ? parameters.task_id : null;
+    const outputType = typeof parameters?.output_type === "string" ? parameters.output_type : "image";
+    // The task the generation's reservation was linked to (a fallback retry gets a new task id).
+    const reservationTaskId = typeof parameters?.reservation_task_id === "string" ? parameters.reservation_task_id : taskId;
+    // A take the provider never finishes must not spin forever: images get 3 minutes, videos 20.
+    const startedAt = Date.parse(String((parameters?.fallback_started_at as string | undefined) || option.created_at || ""));
+    const limitMs = (outputType === "video" ? 20 : IMAGE_TIME_LIMIT_MINUTES) * 60_000;
+    const expired = Number.isFinite(startedAt) && Date.now() - startedAt > limitMs;
+    const giveUp = async () => {
+        const message = `The ${outputType === "video" ? "video" : "image"} service took too long on this take, so it was stopped. Try again; most ${outputType === "video" ? "videos finish in under 5 minutes" : "images finish in under a minute"}.`;
+        await supabase.from("shot_generations").update({ status: "failed", output_url: null, parameters: { ...(parameters || {}), error: message, timed_out: true } }).eq("id", option.id);
+        if (reservationTaskId) await settleReservationForTask(user.id, reservationTaskId, false);
+        return { data: { status: "failed", url: null, updated: true, error: message } };
+    };
     if (!taskId) {
         const updatePayload: ShotOptionUpdate = {
             status: "failed",
@@ -733,6 +756,7 @@ export async function pollShotStatus(shotOptionId: string) {
     }
 
     if (!apiKey) {
+        if (expired) return giveUp();
         return { error: "Provider API key missing during polling." };
     }
 
@@ -741,6 +765,7 @@ export async function pollShotStatus(shotOptionId: string) {
         const provider = ProviderFactory.create(slug, { apiKey: apiKey });
 
         if (!provider.checkStatus) {
+            if (expired) return giveUp();
             return { error: "Provider does not support async polling." };
         }
 
@@ -754,15 +779,7 @@ export async function pollShotStatus(shotOptionId: string) {
                 }
                 : rawResult;
 
-        const outputType = typeof parameters?.output_type === "string" ? parameters.output_type : "image";
-        // A task the provider never finishes must not spin forever: images get 8 minutes, videos 20.
-        const startedAt = Date.parse(String((parameters?.fallback_started_at as string | undefined) || option.created_at || ""));
-        const limitMs = (outputType === "video" ? 20 : 8) * 60_000;
-        if (result.status === "processing" && Number.isFinite(startedAt) && Date.now() - startedAt > limitMs) {
-            const message = `The ${outputType === "video" ? "video" : "image"} service took too long on this take, so it was stopped. Generate again; most takes finish in under ${outputType === "video" ? "5 minutes" : "2 minutes"}.`;
-            await supabase.from("shot_generations").update({ status: "failed", output_url: null, parameters: { ...(parameters || {}), error: message, timed_out: true } }).eq("id", option.id);
-            return { data: { status: "failed", url: null, updated: true, error: message } };
-        }
+        if (result.status === "processing" && expired) return giveUp();
         const shouldUpdate = result.status !== option.status || Boolean(result.url);
 
         // GPT Image can be rate-limited: retry that one take on Nano Banana Pro once, quietly.
@@ -784,6 +801,7 @@ export async function pollShotStatus(shotOptionId: string) {
                     parameters: {
                         ...(parameters || {}),
                         task_id: retry.provider_check_id,
+                        reservation_task_id: reservationTaskId,
                         image_model: FALLBACK_KIE_IMAGE_MODEL,
                         fallback_from: imageModel,
                         fallback_reason: normalizeGenerationError(result.error, "GPT Image failed"),
@@ -821,6 +839,12 @@ export async function pollShotStatus(shotOptionId: string) {
                 .from("shot_generations")
                 .update(updatePayload)
                 .eq("id", option.id);
+            if (updateError) console.error("Shot take status not saved:", updateError.message);
+
+            // A finished take keeps its generation; a failed one gives it back.
+            if (!updateError && reservationTaskId && (result.status === "completed" || result.status === "failed")) {
+                await settleReservationForTask(user.id, reservationTaskId, result.status === "completed");
+            }
 
             if (!updateError) {
                 const scene = getSceneFromJoin(option.shots);
@@ -853,6 +877,7 @@ export async function pollShotStatus(shotOptionId: string) {
         };
 
     } catch (err: unknown) {
+        if (expired) return giveUp();
         return {
             error: normalizeGenerationError(err instanceof Error ? err.message : undefined, "Polling failed"),
         };

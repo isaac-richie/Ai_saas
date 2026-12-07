@@ -285,7 +285,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
             providerSlug: "auto",
             quality: "standard",
             seedLocked: true,
-            variations: 2,
+            variations: 1,
         },
     })
 
@@ -337,7 +337,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
             seedLocked: true,
             cfgScale: undefined,
             steps: undefined,
-            variations: 2,
+            variations: 1,
         }
         form.reset(resetValues)
         setSelectedElementIds(new Set())
