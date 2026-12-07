@@ -225,10 +225,12 @@ export function ProductionDesk() {
       {busy && <div role="status" className={styles.progress}><span />{crewStatus || "Working on your production..."}<small>Completed stages are saved.</small></div>}
       {!ready && !error && <p role="status" className="mt-4 text-sm text-white/60">Loading your productions...</p>}
       <div aria-busy={busy}>
+        {/* Sibling keys below must differ: React can't remove a keyed child whose key a sibling repeats,
+            so a shared key left a stale screening room behind on every update (stacked panels). */}
         {films.filter(job => job.id === selected?.id && view !== "brief").map(job => <article key={job.id} className={styles.production}>
           <p className="text-xs uppercase tracking-widest text-white/40">{job.status.replaceAll("_", " ")}</p>
           <h3 className={styles.productionTitle}>{job.plan?.crew?.bible.title || "Your film, in development."}</h3>
-          <ReviseProductionSettings key={job.id} disabled={busy} initial={job.planning_context?.shotSettings || job.plan?.deliverables.map(shot => ({ model: shot.modelFamilyId, durationSeconds: shot.durationSeconds, ...(shot.aspectRatio === "9:16" || shot.aspectRatio === "1:1" ? { aspectRatio: shot.aspectRatio as "9:16" | "1:1" } : {}) })) || emptyShotSettings()} onSubmit={settings => void run(async () => {
+          <ReviseProductionSettings key={`settings-${job.id}`} disabled={busy} initial={job.planning_context?.shotSettings || job.plan?.deliverables.map(shot => ({ model: shot.modelFamilyId, durationSeconds: shot.durationSeconds, ...(shot.aspectRatio === "9:16" || shot.aspectRatio === "1:1" ? { aspectRatio: shot.aspectRatio as "9:16" | "1:1" } : {}) })) || emptyShotSettings()} onSubmit={settings => void run(async () => {
             const result = await createProductionRevision({ productionId: job.id, direction: "Use the selected shot models, durations and lighting. Retime all action, dialogue and transitions to fit, relight shots to their chosen setups; preserve the concept.", shotSettings: settings })
             if (result.error || !result.data) throw new Error(result.error || "Could not save settings.")
             keep(result.data as Production)
@@ -368,9 +370,9 @@ export function ProductionDesk() {
             {job.sequence_id && <Link className="rounded-full border border-gold-400/25 px-4 py-2 text-sm text-white" href={`/dashboard/sequences/${job.sequence_id}`}>Open first cut</Link>}
           </div>}
           {view === "takes" && workspaceOf(job) && workspaceOf(job)!.id !== job.id && job.status !== "approved" && <p role="status" className="mt-4 rounded-lg border border-gold-300/20 bg-gold-300/[0.04] p-3 text-xs text-white/70">A new plan is in progress in Creative direction. These are your current shots and Takes; they stay as they are until you apply the new plan.</p>}
-          {view === "takes" && workspaceOf(job) && <ProductionRunPanel key={workspaceOf(job)!.id} productionId={workspaceOf(job)!.id} projectId={workspaceOf(job)!.project_id!} sceneId={workspaceOf(job)!.scene_id!} sequenceId={workspaceOf(job)!.sequence_id} references={productionMentions(productionAssetsSchema.safeParse(workspaceOf(job)!.reference_assets).data ?? [])} onFocusShot={setFocusShot} />}
+          {view === "takes" && workspaceOf(job) && <ProductionRunPanel key={`takes-${workspaceOf(job)!.id}`} productionId={workspaceOf(job)!.id} projectId={workspaceOf(job)!.project_id!} sceneId={workspaceOf(job)!.scene_id!} sequenceId={workspaceOf(job)!.sequence_id} references={productionMentions(productionAssetsSchema.safeParse(workspaceOf(job)!.reference_assets).data ?? [])} onFocusShot={setFocusShot} />}
           {job.status !== "brief" && job.plan && <AdjustDirection
-            key={job.id}
+            key={`adjust-${job.id}`}
             shots={job.plan.deliverables.map(shot => shot.title)}
             focusShot={focusShot}
             openAt={adjustAt}
