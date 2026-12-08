@@ -2,10 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Download, Loader2, RotateCcw, Video, X } from "@/interface/components/ui/icons"
+import { Check, Download, Loader2, RotateCcw, Video, X } from "@/interface/components/ui/icons"
 import { Button } from "@/interface/components/ui/button"
 import { abandonQuickImage, pollQuickImage, startQuickImage } from "@/core/actions/quick-image"
 import { QUICK_IMAGE_POLL_MS, QUICK_IMAGE_TIME_LIMIT_MS } from "@/core/config/quick-image"
+import { QUICK_FLOW_STEPS, type QuickFlowStep } from "@/core/config/quick-flow"
 
 export type QuickImageState =
   | { phase: "idle" }
@@ -62,9 +63,11 @@ export function useQuickImage() {
 }
 
 /** The still in the canvas: shimmer while it's made, then Animate / Download / Try again. */
-export function QuickImageCard({ state, animating, onAnimate, onRetry, onDismiss }: {
+export function QuickImageCard({ state, animating, animated = false, onAnimate, onRetry, onDismiss }: {
   state: QuickImageState
   animating: boolean
+  /** A video has already been started from this still. */
+  animated?: boolean
   onAnimate: (url: string) => void
   onRetry: () => void
   onDismiss: () => void
@@ -76,7 +79,7 @@ export function QuickImageCard({ state, animating, onAnimate, onRetry, onDismiss
         <div>
           <h2 className="text-2xl font-light tracking-[-0.03em]">Your <span className="lux-serif text-gold-300">image</span></h2>
           <p className="mt-1.5 text-sm text-[#B0B8C4]">
-            {state.phase === "generating" ? "Usually under a minute." : state.phase === "ready" ? "Animate it into a video, or download it." : "Nothing was made."}
+            {state.phase === "generating" ? "Usually under a minute." : state.phase === "ready" ? (animated ? "Approved. It's the first frame of your video." : "Happy with it? Approve it and it becomes your video's first frame.") : "Nothing was made."}
           </p>
         </div>
         <button type="button" onClick={onDismiss} aria-label="Close the image" className="grid size-9 place-items-center rounded-full border border-white/10 text-white/60 transition hover:border-gold-400/40 hover:text-white">
@@ -101,7 +104,7 @@ export function QuickImageCard({ state, animating, onAnimate, onRetry, onDismiss
         {state.phase === "ready" ? (
           <>
             <Button type="button" variant="studio" onClick={() => onAnimate(state.url)} disabled={animating} className="h-11 px-5 font-semibold">
-              {animating ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Video className="mr-2 size-4" />}Animate this image
+              {animating ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Video className="mr-2 size-4" />}{animated ? "Animate again" : "Approve & animate"}
             </Button>
             <Button type="button" variant="studioSecondary" asChild className="h-11">
               <a href={`/api/media/proxy?url=${encodeURIComponent(state.url)}&filename=visiowave-image.jpg`} download="visiowave-image.jpg">
@@ -109,7 +112,7 @@ export function QuickImageCard({ state, animating, onAnimate, onRetry, onDismiss
               </a>
             </Button>
             <Button type="button" variant="studioGhost" onClick={onRetry} disabled={animating} className="h-11">
-              <RotateCcw className="mr-2 size-4" />Generate again
+              <RotateCcw className="mr-2 size-4" />Make another still
             </Button>
           </>
         ) : null}
@@ -120,5 +123,27 @@ export function QuickImageCard({ state, animating, onAnimate, onRetry, onDismiss
         ) : null}
       </div>
     </section>
+  )
+}
+
+/** Prompt · Still · Approve · Animate, with the current step lit and earlier ones ticked. */
+export function QuickFlowSteps({ step, done }: { step: QuickFlowStep; done: boolean }) {
+  return (
+    <ol aria-label="Steps" className="flex items-center gap-1.5 text-[11.5px]">
+      {QUICK_FLOW_STEPS.map((label, index) => {
+        const number = index + 1
+        const complete = number < step || (number === step && done)
+        const current = number === step && !done
+        return (
+          <li key={label} aria-current={current ? "step" : undefined} className="flex min-w-0 items-center gap-1.5">
+            {index ? <span aria-hidden className={`h-px w-3 sm:w-5 ${number <= step ? "bg-gold-400/50" : "bg-white/10"}`} /> : null}
+            <span className={`grid size-5 shrink-0 place-items-center rounded-full border text-[10.5px] ${complete ? "border-gold-400/60 bg-gold-400/20 text-gold-100" : current ? "border-gold-300 text-gold-100" : "border-white/15 text-white/40"}`}>
+              {complete ? <Check className="size-3" /> : number}
+            </span>
+            <span className={`truncate ${current ? "text-gold-100" : complete ? "text-[#c9c2b0]" : "text-white/40"}`}>{label}</span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
