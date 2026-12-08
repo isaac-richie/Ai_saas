@@ -155,7 +155,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [finalPrompt, setFinalPrompt] = useState<string>("")
   const [savedClips, setSavedClips] = useState<SavedFastClip[]>([])
   const [storyboardItems, setStoryboardItems] = useState<StoryboardItem[]>([])
-  const [activeTab, setActiveTab] = useState<"builder" | "storyboard">("builder")
+  const [activeTab, setActiveTab] = useState<"builder" | "ads" | "storyboard">("builder")
   const [continuityEnabled, setContinuityEnabled] = useState(false)
   const [continuityLocks, setContinuityLocks] = useState<Record<ContinuityKey, boolean>>({
     character: false,
@@ -448,7 +448,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         favoriteMotionIds?: string[]
         recentStyleIds?: string[]
         recentMotionIds?: string[]
-        activeTab?: "builder" | "storyboard"
+        activeTab?: "builder" | "ads" | "storyboard"
         selectedProjectId?: string
         selectedSceneId?: string
         campaignBrief?: string
@@ -507,7 +507,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       if (Array.isArray(parsed.favoriteMotionIds)) setFavoriteMotionIds(parsed.favoriteMotionIds.slice(0, 20))
       if (Array.isArray(parsed.recentStyleIds)) setRecentStyleIds(parsed.recentStyleIds.slice(0, 20))
       if (Array.isArray(parsed.recentMotionIds)) setRecentMotionIds(parsed.recentMotionIds.slice(0, 20))
-      if (parsed.activeTab === "builder" || parsed.activeTab === "storyboard") setActiveTab(parsed.activeTab)
+      if (parsed.activeTab === "builder" || parsed.activeTab === "ads" || parsed.activeTab === "storyboard") setActiveTab(parsed.activeTab)
       if (typeof parsed.selectedProjectId === "string" && projects.some((project) => project.id === parsed.selectedProjectId)) {
         setSelectedProjectId(parsed.selectedProjectId)
         const project = projects.find((entry) => entry.id === parsed.selectedProjectId)
@@ -1132,7 +1132,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     setDurationSeconds(item.durationSeconds)
     setAspectRatio(safeAspectRatio)
     if (campaignMode(campaignReferences) === "generic") setModelFamilyId(item.modelFamilyId)
-    toast.success("Ad prompt loaded into Shot Builder", {
+    // The ads live in their own tab; the prompt is used from Create.
+    setActiveTab("builder")
+    toast.success("Ad prompt loaded into Create", {
       description: "Review likeness, product details and any claims before publishing an ad.",
     })
   }
@@ -2519,7 +2521,6 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {activeTab === "storyboard" || storyboardItems.length > 0 ? (
       <div className="workspace-builder-tabs flex flex-wrap items-center gap-2" role="group" aria-label="Create view">
         <Button
           type="button"
@@ -2532,6 +2533,16 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         </Button>
         <Button
           type="button"
+          variant={activeTab === "ads" ? "liquidMetalCyan" : "liquidMetal"}
+          onClick={() => setActiveTab("ads")}
+          aria-pressed={activeTab === "ads"}
+          className="h-9 px-5 text-xs font-medium transition-all duration-200"
+        >
+          Ads &amp; UGC
+        </Button>
+        {activeTab === "storyboard" || storyboardItems.length > 0 ? (
+        <Button
+          type="button"
           variant={activeTab === "storyboard" ? "liquidMetalCyan" : "liquidMetal"}
           onClick={() => setActiveTab("storyboard")}
           aria-pressed={activeTab === "storyboard"}
@@ -2539,8 +2550,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         >
           Storyboard ({storyboardItems.length})
         </Button>
+        ) : null}
       </div>
-      ) : null}
 
       {activeTab === "builder" ? (
     <div className="workspace-builder-grid">
@@ -2775,303 +2786,6 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             ) : null}
           </div>
 
-          <details className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
-            <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium text-[#ece6d6]">Make a set of ads</span>
-                <span className="block text-[12.5px] text-[#9aa1ab]">UGC · Describe your product, get 2–5 social ads at once.</span>
-              </span>
-              <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/campaign:rotate-180" />
-            </summary>
-            <div className="space-y-4 px-2 pb-3 pt-1">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-[12px] font-medium text-[#B0B8C4]">Your product or brief</label>
-              <div className="flex items-center gap-1.5">
-                {isCampaignHistoryLoading ? <Loader2 className="h-3 w-3 animate-spin text-white/45" /> : null}
-                {campaignEngineModel ? (
-                  <span className="rounded-full border border-gold-300/20 bg-gold-500/10 px-2 py-0.5 text-[10px] text-gold-100">
-                    {campaignEngineModel}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            {campaignHistory.length > 0 ? (
-              <div className="space-y-1.5 rounded-xl border border-line bg-white/[0.03] p-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Recent ad sets</p>
-                  <span className="text-[10px] text-white/40">{campaignHistory.length}</span>
-                </div>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {campaignHistory.map((campaign) => (
-                    <div
-                      key={campaign.id}
-                      className={`min-w-[190px] rounded-xl border p-2.5 transition ${
-                        campaignId === campaign.id
-                          ? "border-gold-300/35 bg-gold-500/10"
-                          : "border-line bg-black/20"
-                      }`}
-                    >
-                      <button type="button" onClick={() => openCampaign(campaign)} className="block w-full text-left">
-                        <p className="truncate text-[11px] font-medium text-white/80">{campaign.name}</p>
-                        <p className="mt-1 text-[10px] text-white/45">{campaign.status} · {campaign.items.length} assets</p>
-                      </button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleDeleteCampaign(campaign.id)}
-                        className="mt-2 h-7 rounded-lg px-2 text-[11px] text-[#9aa1ab] hover:bg-rose-500/15 hover:text-rose-200"
-                      >
-                        <Trash2 className="mr-1 h-3 w-3" />
-                        Delete
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <CampaignBriefInput
-              ref={campaignBriefInput}
-              value={campaignBrief}
-              onChange={setCampaignBrief}
-              references={campaignReferences}
-              placeholder="Create 3 ads for... (type @ to tag Character 1, Product 1…)"
-              className="studio-field min-h-20 resize-none rounded-xl text-white placeholder:text-white/35"
-            />
-            <CampaignReferencesPanel
-              value={campaignReferences}
-              onChange={setCampaignReferences}
-              settings={campaignSettings}
-              onSettingsChange={setCampaignSettings}
-              effectiveModel={campaignModel ?? modelFamilyId}
-              modelLabel={campaignModel ? getKieVideoModelFamily(campaignModel).label : "Auto"}
-              prompt={campaignBrief || subject}
-              onBusy={setIsCampaignReferenceBusy}
-              onInsertTag={(tag) => campaignBriefInput.current?.insertTag(tag)}
-              disabled={isPlanningCampaign || isGeneratingCampaign}
-            />
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[12px] font-medium text-[#B0B8C4]">How many ads</p>
-                <div role="radiogroup" aria-label="How many ads" className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.07] bg-black/30 p-1">
-                  {[2, 3, 4, 5].map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      role="radio"
-                      aria-checked={campaignAssetCount === count}
-                      onClick={() => setCampaignAssetCount(count)}
-                      className={`h-8 min-w-10 rounded-lg text-[13px] font-medium transition ${
-                        campaignAssetCount === count
-                          ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] text-[#1a160e] shadow-[0_8px_20px_-12px_rgba(217,192,138,0.9)]"
-                          : "text-[#B0B8C4] hover:bg-white/[0.05] hover:text-white"
-                      }`}
-                    >
-                      {count}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="studio"
-                onClick={handlePlanCampaign}
-                disabled={isPlanningCampaign}
-                className="h-11 w-full rounded-xl text-[13.5px]"
-              >
-                {isPlanningCampaign ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ListChecks className="mr-2 size-4" />}
-                {isPlanningCampaign ? "Planning your ads…" : `Plan ${campaignAssetCount} ads`}
-              </Button>
-            </div>
-            {campaignPlan ? (
-              <div className="space-y-2 rounded-xl border border-line bg-white/[0.03] p-2.5">
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
-                  {campaignPlanSummary({
-                    title: campaignPlan.campaignSummary.split(/(?<=[.!?])\s/)[0].slice(0, 90),
-                    refs: campaignReferences,
-                    assetCount: campaignItems.length,
-                    aspectRatio: campaignItems[0]?.aspectRatio ?? campaignSettings.aspectRatio,
-                  }).map((row) => (
-                    <div key={row.label} className="contents">
-                      <dt className="text-[#8f9086]">{row.label}</dt>
-                      <dd className={`min-w-0 truncate ${row.value === "Attached" ? "text-gold-100" : "text-[#e8e2d2]"}`}>{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPlanDetailsOpen((open) => !open)} aria-expanded={planDetailsOpen} className="rounded-lg border border-gold-400/20 px-3 py-1.5 text-[11.5px] text-[#d4cfc0] transition hover:border-gold-400/45 hover:text-gold-50">{planDetailsOpen ? "Hide plan details" : "Edit plan"}</button>
-                  <Button type="button" variant="studio" size="sm" className="h-8 text-[11.5px]" onClick={handleGenerateCampaign} disabled={isGeneratingCampaign || campaignItems.every((item) => item.status === "completed")}>
-                    {isGeneratingCampaign ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}Generate campaign
-                  </Button>
-                </div>
-                {planDetailsOpen ? <p className="text-[11px] leading-relaxed text-white/50">{campaignPlan.creativeStrategy}</p> : null}
-                <div className="space-y-3">
-                  {campaignItems.map((item, index) => (
-                    <article key={item.id} className="group/ugc overflow-hidden rounded-2xl border border-line bg-gradient-to-b from-white/[0.035] to-black/30 shadow-[0_18px_40px_-28px_rgba(0,0,0,0.9)] transition hover:border-gold-300/30">
-                      <header className="flex items-center gap-2.5 px-3 pt-3">
-                        <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{index + 1}</span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.title}</p>
-                          <p className="truncate text-[10.5px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
-                        </div>
-                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] capitalize ${
-                          item.status === "completed" ? "bg-emerald-400/10 text-emerald-100"
-                            : item.status === "failed" ? "bg-rose-400/10 text-rose-100"
-                              : item.status === "processing" || item.status === "queued" ? "bg-gold-400/10 text-gold-100"
-                                : "bg-white/5 text-white/55"
-                        }`}>
-                          <span className={`size-1.5 rounded-full ${
-                            item.status === "completed" ? "bg-emerald-300"
-                              : item.status === "failed" ? "bg-rose-300"
-                                : item.status === "processing" || item.status === "queued" ? "animate-pulse bg-gold-300"
-                                  : "bg-white/35"
-                          }`} />
-                          {item.status}
-                        </span>
-                      </header>
-                      <div className="relative mx-3 mt-3 overflow-hidden rounded-xl border border-line bg-black/50">
-                        {item.url ? (
-                          <video src={`/api/media/proxy?url=${encodeURIComponent(item.url)}`} className="aspect-[4/5] w-full object-cover" controls playsInline preload="metadata" />
-                        ) : (
-                          <div className={`grid aspect-[4/5] w-full place-items-center text-center ${item.status === "processing" || item.status === "queued" ? "animate-pulse bg-gradient-to-br from-gold-400/[0.08] via-transparent to-gold-400/[0.05]" : ""}`}>
-                            <div className="space-y-1.5 px-6">
-                              {item.status === "processing" || item.status === "queued"
-                                ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-gold-300/70" />
-                                : <Clapperboard className="mx-auto h-5 w-5 text-gold-300/40" />}
-                              <p className="text-[11px] text-white/45">{item.status === "processing" || item.status === "queued" ? "Rendering your ad…" : item.status === "failed" ? "Generation failed. Retry below." : "Ready to generate"}</p>
-                            </div>
-                          </div>
-                        )}
-                        <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
-                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? (item.generationModel.includes("seedance") ? "seedance" : "kling") : campaignModel ?? item.modelFamilyId).label}</span>
-                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{item.durationSeconds}s · {item.aspectRatio}</span>
-                        </div>
-                      </div>
-                      <div className="px-3 pb-3">
-                        {planDetailsOpen ? <>
-                          <p className="mt-2 line-clamp-2 text-[11px] text-white/55">{item.hook}</p>
-                          {item.productInteraction ? <p className="mt-1 line-clamp-2 text-[10.5px] text-gold-100/70">Interaction: {item.productInteraction}</p> : null}
-                        </> : null}
-                        <CampaignAssetMeta
-                          references={campaignReferences}
-                          characterReferenceId={item.characterReferenceId}
-                          productReferenceId={item.productReferenceId}
-                          completed={item.status === "completed"}
-                          flags={item.qualityFlags ?? {}}
-                          requireBrandSafety={campaignHasReferences}
-                          onApproveBrandSafety={() => {
-                            const qualityFlags = { ...(item.qualityFlags ?? {}), no_competitor_logos: "pass" as const, no_unapproved_claims: "pass" as const }
-                            updateCampaignItem(item.id, { qualityFlags })
-                            void persistCampaignItem(item, { qualityFlags })
-                          }}
-                          onFlag={(checkId, value) => {
-                            const qualityFlags = { ...(item.qualityFlags ?? {}), [checkId]: value }
-                            updateCampaignItem(item.id, { qualityFlags })
-                            void persistCampaignItem(item, { qualityFlags })
-                          }}
-                        />
-
-                        {/* Editable prompt */}
-                        {editingCampaignItemId === item.id ? (
-                          <div className="mt-2 space-y-1.5">
-                            <Textarea
-                              value={editingPromptValue}
-                              onChange={(e) => setEditingPromptValue(e.target.value)}
-                              className="min-h-[80px] rounded-lg border-gold-400/25 bg-black/40 text-[11px] leading-relaxed text-white/85 placeholder:text-white/30"
-                              placeholder="Edit your prompt..."
-                            />
-                            <div className="flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => void handleSaveEditPrompt(item)}
-                                className="h-6 rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 text-[10px] text-emerald-100 hover:bg-emerald-500/25"
-                              >
-                                <Check className="mr-1 h-3 w-3" />
-                                Save
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleCancelEditPrompt}
-                                className="h-6 rounded-md border border-line bg-white/5 px-2 text-[10px] text-white/60 hover:bg-gold-400/[0.1]"
-                              >
-                                <X className="mr-1 h-3 w-3" />
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <p
-                            className="mt-2 line-clamp-2 cursor-text rounded-lg border border-transparent px-2 py-1.5 text-[11px] leading-relaxed text-white/45 transition hover:border-gold-400/[0.12] hover:bg-white/[0.03] hover:text-white/65"
-                            onClick={() => handleStartEditPrompt(item)}
-                            title="Click to edit prompt"
-                          >
-                            {item.masterPrompt}
-                          </p>
-                        )}
-                        {item.error ? <p className="mt-1 text-[11px] text-rose-200">{item.error}</p> : null}
-                        <Button
-                          type="button"
-                          onClick={() => handleAddCampaignItemToStoryboard(item)}
-                          disabled={!item.url}
-                          className="mt-2.5 h-9 w-full rounded-xl border border-gold-300/35 bg-gold-400/15 text-[11.5px] font-medium text-gold-50 hover:bg-gold-400/25"
-                        >
-                          <Clapperboard className="mr-1.5 h-3.5 w-3.5" />
-                          Add to storyboard
-                        </Button>
-                        <div className="mt-1.5 grid grid-cols-4 gap-1">
-                          {([
-                            { label: "Use", icon: Send, onClick: () => handleUseCampaignItem(item), disabled: false },
-                            { label: "Edit", icon: Pencil, onClick: () => handleStartEditPrompt(item), disabled: false },
-                            { label: "Copy", icon: Copy, onClick: () => void handleCopyCampaignPrompt(item), disabled: false },
-                            { label: "Retry", icon: RotateCcw, onClick: () => void handleRetryCampaignItem(item), disabled: isGeneratingCampaign || item.status === "processing" || item.status === "queued" },
-                          ] as const).map(({ label, icon: Icon, onClick, disabled }) => (
-                            <button
-                              key={label}
-                              type="button"
-                              onClick={onClick}
-                              disabled={disabled}
-                              className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] text-white/60 transition hover:bg-gold-400/[0.08] hover:text-gold-50 disabled:pointer-events-none disabled:opacity-35"
-                            >
-                              <Icon className="h-3.5 w-3.5" />
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Button
-                    type="button"
-                    onClick={handleGenerateCampaign}
-                    disabled={isGeneratingCampaign || campaignItems.every((item) => item.status !== "planned" && item.status !== "failed")}
-                    className="h-10 rounded-xl border border-gold-300/35 bg-gold-500/12 text-xs text-gold-100 hover:bg-gold-500/20 truncate"
-                  >
-                    {isGeneratingCampaign ? <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" /> : <Send className="mr-2 h-4 w-4 shrink-0" />}
-                    <span className="truncate">Generate ads</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={() => void handleAddCampaignToStoryboard()}
-                    disabled={isAddingCampaignToStoryboard || campaignItems.every((item) => !item.url)}
-                    className="h-10 rounded-xl border border-line bg-white/5 text-xs text-white/80 hover:bg-gold-400/[0.1]"
-                  >
-                    {isAddingCampaignToStoryboard ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Clapperboard className="mr-2 h-4 w-4" />}
-                    Add All
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-            </div>
-          </details>
-          {MOTION_AD_ENABLED && <MotionAdCard />}
 
           <button type="button" disabled={isGenerating} onClick={() => void handleGenerate(true)} className="flex items-center gap-1.5 text-[12.5px] text-[#B0B8C4] underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-100">See exactly what will be sent (free preview)</button>
           {requestPreview && <details open className="rounded-lg border border-white/20 p-3 text-sm"><summary>Request preview · {requestPreview.model}</summary><p className="whitespace-pre-wrap">{requestPreview.prompt}</p><ul>{requestPreview.referenceDelivery.map((item, index) => <li key={index}>{item.label}: {item.as}</li>)}</ul><p className="text-xs text-white/60">Preview reflects settings when requested. Refresh after editing.</p></details>}
@@ -3618,6 +3332,314 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
       </div>
     </div>
+      ) : activeTab === "ads" ? (
+    <section id="ads-ugc" aria-label="Ads and UGC" className="mx-auto w-full max-w-3xl">
+      <Card className={setupCardClass}>
+        <CardContent className="space-y-4 px-4 pb-5 pt-5 sm:px-5">
+          <div>
+            <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads <span className="lux-serif text-gold-300">&amp; UGC</span></h2>
+            <p className="mt-1 text-[13px] text-[#B0B8C4]">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
+          </div>
+          <details className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-medium text-[#ece6d6]">Make a set of ads</span>
+                <span className="block text-[12.5px] text-[#9aa1ab]">UGC · Describe your product, get 2–5 social ads at once.</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/campaign:rotate-180" />
+            </summary>
+            <div className="space-y-4 px-2 pb-3 pt-1">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12px] font-medium text-[#B0B8C4]">Your product or brief</label>
+              <div className="flex items-center gap-1.5">
+                {isCampaignHistoryLoading ? <Loader2 className="h-3 w-3 animate-spin text-white/45" /> : null}
+                {campaignEngineModel ? (
+                  <span className="rounded-full border border-gold-300/20 bg-gold-500/10 px-2 py-0.5 text-[10px] text-gold-100">
+                    {campaignEngineModel}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            {campaignHistory.length > 0 ? (
+              <div className="space-y-1.5 rounded-xl border border-line bg-white/[0.03] p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Recent ad sets</p>
+                  <span className="text-[10px] text-white/40">{campaignHistory.length}</span>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {campaignHistory.map((campaign) => (
+                    <div
+                      key={campaign.id}
+                      className={`min-w-[190px] rounded-xl border p-2.5 transition ${
+                        campaignId === campaign.id
+                          ? "border-gold-300/35 bg-gold-500/10"
+                          : "border-line bg-black/20"
+                      }`}
+                    >
+                      <button type="button" onClick={() => openCampaign(campaign)} className="block w-full text-left">
+                        <p className="truncate text-[11px] font-medium text-white/80">{campaign.name}</p>
+                        <p className="mt-1 text-[10px] text-white/45">{campaign.status} · {campaign.items.length} assets</p>
+                      </button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleDeleteCampaign(campaign.id)}
+                        className="mt-2 h-7 rounded-lg px-2 text-[11px] text-[#9aa1ab] hover:bg-rose-500/15 hover:text-rose-200"
+                      >
+                        <Trash2 className="mr-1 h-3 w-3" />
+                        Delete
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <CampaignBriefInput
+              ref={campaignBriefInput}
+              value={campaignBrief}
+              onChange={setCampaignBrief}
+              references={campaignReferences}
+              placeholder="Create 3 ads for... (type @ to tag Character 1, Product 1…)"
+              className="studio-field min-h-20 resize-none rounded-xl text-white placeholder:text-white/35"
+            />
+            <CampaignReferencesPanel
+              value={campaignReferences}
+              onChange={setCampaignReferences}
+              settings={campaignSettings}
+              onSettingsChange={setCampaignSettings}
+              effectiveModel={campaignModel ?? modelFamilyId}
+              modelLabel={campaignModel ? getKieVideoModelFamily(campaignModel).label : "Auto"}
+              prompt={campaignBrief || subject}
+              onBusy={setIsCampaignReferenceBusy}
+              onInsertTag={(tag) => campaignBriefInput.current?.insertTag(tag)}
+              disabled={isPlanningCampaign || isGeneratingCampaign}
+            />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[12px] font-medium text-[#B0B8C4]">How many ads</p>
+                <div role="radiogroup" aria-label="How many ads" className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.07] bg-black/30 p-1">
+                  {[2, 3, 4, 5].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      role="radio"
+                      aria-checked={campaignAssetCount === count}
+                      onClick={() => setCampaignAssetCount(count)}
+                      className={`h-8 min-w-10 rounded-lg text-[13px] font-medium transition ${
+                        campaignAssetCount === count
+                          ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] text-[#1a160e] shadow-[0_8px_20px_-12px_rgba(217,192,138,0.9)]"
+                          : "text-[#B0B8C4] hover:bg-white/[0.05] hover:text-white"
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="studio"
+                onClick={handlePlanCampaign}
+                disabled={isPlanningCampaign}
+                className="h-11 w-full rounded-xl text-[13.5px]"
+              >
+                {isPlanningCampaign ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ListChecks className="mr-2 size-4" />}
+                {isPlanningCampaign ? "Planning your ads…" : `Plan ${campaignAssetCount} ads`}
+              </Button>
+            </div>
+            {campaignPlan ? (
+              <div className="space-y-2 rounded-xl border border-line bg-white/[0.03] p-2.5">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
+                  {campaignPlanSummary({
+                    title: campaignPlan.campaignSummary.split(/(?<=[.!?])\s/)[0].slice(0, 90),
+                    refs: campaignReferences,
+                    assetCount: campaignItems.length,
+                    aspectRatio: campaignItems[0]?.aspectRatio ?? campaignSettings.aspectRatio,
+                  }).map((row) => (
+                    <div key={row.label} className="contents">
+                      <dt className="text-[#8f9086]">{row.label}</dt>
+                      <dd className={`min-w-0 truncate ${row.value === "Attached" ? "text-gold-100" : "text-[#e8e2d2]"}`}>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setPlanDetailsOpen((open) => !open)} aria-expanded={planDetailsOpen} className="rounded-lg border border-gold-400/20 px-3 py-1.5 text-[11.5px] text-[#d4cfc0] transition hover:border-gold-400/45 hover:text-gold-50">{planDetailsOpen ? "Hide plan details" : "Edit plan"}</button>
+                  <Button type="button" variant="studio" size="sm" className="h-8 text-[11.5px]" onClick={handleGenerateCampaign} disabled={isGeneratingCampaign || campaignItems.every((item) => item.status === "completed")}>
+                    {isGeneratingCampaign ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}Generate campaign
+                  </Button>
+                </div>
+                {planDetailsOpen ? <p className="text-[11px] leading-relaxed text-white/50">{campaignPlan.creativeStrategy}</p> : null}
+                <div className="space-y-3">
+                  {campaignItems.map((item, index) => (
+                    <article key={item.id} className="group/ugc overflow-hidden rounded-2xl border border-line bg-gradient-to-b from-white/[0.035] to-black/30 shadow-[0_18px_40px_-28px_rgba(0,0,0,0.9)] transition hover:border-gold-300/30">
+                      <header className="flex items-center gap-2.5 px-3 pt-3">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{index + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.title}</p>
+                          <p className="truncate text-[10.5px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
+                        </div>
+                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] capitalize ${
+                          item.status === "completed" ? "bg-emerald-400/10 text-emerald-100"
+                            : item.status === "failed" ? "bg-rose-400/10 text-rose-100"
+                              : item.status === "processing" || item.status === "queued" ? "bg-gold-400/10 text-gold-100"
+                                : "bg-white/5 text-white/55"
+                        }`}>
+                          <span className={`size-1.5 rounded-full ${
+                            item.status === "completed" ? "bg-emerald-300"
+                              : item.status === "failed" ? "bg-rose-300"
+                                : item.status === "processing" || item.status === "queued" ? "animate-pulse bg-gold-300"
+                                  : "bg-white/35"
+                          }`} />
+                          {item.status}
+                        </span>
+                      </header>
+                      <div className="relative mx-3 mt-3 overflow-hidden rounded-xl border border-line bg-black/50">
+                        {item.url ? (
+                          <video src={`/api/media/proxy?url=${encodeURIComponent(item.url)}`} className="aspect-[4/5] w-full object-cover" controls playsInline preload="metadata" />
+                        ) : (
+                          <div className={`grid aspect-[4/5] w-full place-items-center text-center ${item.status === "processing" || item.status === "queued" ? "animate-pulse bg-gradient-to-br from-gold-400/[0.08] via-transparent to-gold-400/[0.05]" : ""}`}>
+                            <div className="space-y-1.5 px-6">
+                              {item.status === "processing" || item.status === "queued"
+                                ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-gold-300/70" />
+                                : <Clapperboard className="mx-auto h-5 w-5 text-gold-300/40" />}
+                              <p className="text-[11px] text-white/45">{item.status === "processing" || item.status === "queued" ? "Rendering your ad…" : item.status === "failed" ? "Generation failed. Retry below." : "Ready to generate"}</p>
+                            </div>
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
+                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? (item.generationModel.includes("seedance") ? "seedance" : "kling") : campaignModel ?? item.modelFamilyId).label}</span>
+                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{item.durationSeconds}s · {item.aspectRatio}</span>
+                        </div>
+                      </div>
+                      <div className="px-3 pb-3">
+                        {planDetailsOpen ? <>
+                          <p className="mt-2 line-clamp-2 text-[11px] text-white/55">{item.hook}</p>
+                          {item.productInteraction ? <p className="mt-1 line-clamp-2 text-[10.5px] text-gold-100/70">Interaction: {item.productInteraction}</p> : null}
+                        </> : null}
+                        <CampaignAssetMeta
+                          references={campaignReferences}
+                          characterReferenceId={item.characterReferenceId}
+                          productReferenceId={item.productReferenceId}
+                          completed={item.status === "completed"}
+                          flags={item.qualityFlags ?? {}}
+                          requireBrandSafety={campaignHasReferences}
+                          onApproveBrandSafety={() => {
+                            const qualityFlags = { ...(item.qualityFlags ?? {}), no_competitor_logos: "pass" as const, no_unapproved_claims: "pass" as const }
+                            updateCampaignItem(item.id, { qualityFlags })
+                            void persistCampaignItem(item, { qualityFlags })
+                          }}
+                          onFlag={(checkId, value) => {
+                            const qualityFlags = { ...(item.qualityFlags ?? {}), [checkId]: value }
+                            updateCampaignItem(item.id, { qualityFlags })
+                            void persistCampaignItem(item, { qualityFlags })
+                          }}
+                        />
+
+                        {/* Editable prompt */}
+                        {editingCampaignItemId === item.id ? (
+                          <div className="mt-2 space-y-1.5">
+                            <Textarea
+                              value={editingPromptValue}
+                              onChange={(e) => setEditingPromptValue(e.target.value)}
+                              className="min-h-[80px] rounded-lg border-gold-400/25 bg-black/40 text-[11px] leading-relaxed text-white/85 placeholder:text-white/30"
+                              placeholder="Edit your prompt..."
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void handleSaveEditPrompt(item)}
+                                className="h-6 rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 text-[10px] text-emerald-100 hover:bg-emerald-500/25"
+                              >
+                                <Check className="mr-1 h-3 w-3" />
+                                Save
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleCancelEditPrompt}
+                                className="h-6 rounded-md border border-line bg-white/5 px-2 text-[10px] text-white/60 hover:bg-gold-400/[0.1]"
+                              >
+                                <X className="mr-1 h-3 w-3" />
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p
+                            className="mt-2 line-clamp-2 cursor-text rounded-lg border border-transparent px-2 py-1.5 text-[11px] leading-relaxed text-white/45 transition hover:border-gold-400/[0.12] hover:bg-white/[0.03] hover:text-white/65"
+                            onClick={() => handleStartEditPrompt(item)}
+                            title="Click to edit prompt"
+                          >
+                            {item.masterPrompt}
+                          </p>
+                        )}
+                        {item.error ? <p className="mt-1 text-[11px] text-rose-200">{item.error}</p> : null}
+                        <Button
+                          type="button"
+                          onClick={() => handleAddCampaignItemToStoryboard(item)}
+                          disabled={!item.url}
+                          className="mt-2.5 h-9 w-full rounded-xl border border-gold-300/35 bg-gold-400/15 text-[11.5px] font-medium text-gold-50 hover:bg-gold-400/25"
+                        >
+                          <Clapperboard className="mr-1.5 h-3.5 w-3.5" />
+                          Add to storyboard
+                        </Button>
+                        <div className="mt-1.5 grid grid-cols-4 gap-1">
+                          {([
+                            { label: "Use", icon: Send, onClick: () => handleUseCampaignItem(item), disabled: false },
+                            { label: "Edit", icon: Pencil, onClick: () => handleStartEditPrompt(item), disabled: false },
+                            { label: "Copy", icon: Copy, onClick: () => void handleCopyCampaignPrompt(item), disabled: false },
+                            { label: "Retry", icon: RotateCcw, onClick: () => void handleRetryCampaignItem(item), disabled: isGeneratingCampaign || item.status === "processing" || item.status === "queued" },
+                          ] as const).map(({ label, icon: Icon, onClick, disabled }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={onClick}
+                              disabled={disabled}
+                              className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] text-white/60 transition hover:bg-gold-400/[0.08] hover:text-gold-50 disabled:pointer-events-none disabled:opacity-35"
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    onClick={handleGenerateCampaign}
+                    disabled={isGeneratingCampaign || campaignItems.every((item) => item.status !== "planned" && item.status !== "failed")}
+                    className="h-10 rounded-xl border border-gold-300/35 bg-gold-500/12 text-xs text-gold-100 hover:bg-gold-500/20 truncate"
+                  >
+                    {isGeneratingCampaign ? <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" /> : <Send className="mr-2 h-4 w-4 shrink-0" />}
+                    <span className="truncate">Generate ads</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void handleAddCampaignToStoryboard()}
+                    disabled={isAddingCampaignToStoryboard || campaignItems.every((item) => !item.url)}
+                    className="h-10 rounded-xl border border-line bg-white/5 text-xs text-white/80 hover:bg-gold-400/[0.1]"
+                  >
+                    {isAddingCampaignToStoryboard ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Clapperboard className="mr-2 h-4 w-4" />}
+                    Add All
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+            </div>
+          </details>
+          {MOTION_AD_ENABLED && <MotionAdCard />}
+        </CardContent>
+      </Card>
+    </section>
       ) : (
         <StoryboardPanel
           items={storyboardItems}
