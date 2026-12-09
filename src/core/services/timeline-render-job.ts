@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { FfmpegFailedError, FfmpegTimeoutError, runFfmpeg } from '@/core/services/ffmpeg-run';
 import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
@@ -12,6 +11,7 @@ import {
   buildNormalizeArgs,
   effectiveDurationSec,
   clipFrames,
+  FINAL_VIDEO,
   parseResolution,
   renderFps,
   type MusicCue,
@@ -24,7 +24,6 @@ import { DEFAULT_FRAME_FIT, isFrameFit } from '@/core/services/video-format';
 import { buildLockedAudioMixArgs, remapCues } from '@/core/services/long-form-audio';
 import { AUDIO_BUCKET, MAX_AUDIO_BYTES, sha256Hex, videoClipFingerprint, type LockedAudioSnapshot } from '@/core/services/long-form-audio-store';
 
-const execFileAsync = promisify(execFile);
 const MAX_CLIPS = 60;
 const MAX_CLIP_BYTES = 300 * 1024 * 1024;
 const MAX_MUSIC_BYTES = 40 * 1024 * 1024;
@@ -32,6 +31,9 @@ export const CAPTION_FONTS_DIR = resolve(process.cwd(), 'assets/fonts');
 
 /** A message safe to show the creator; anything else is reported generically. */
 export class RenderError extends Error {}
+
+export const RENDER_TOO_LONG_MESSAGE =
+  "This export needs more than the 5 minutes a render can run, so it was stopped. Export a shorter edit, or fewer clips at a time, then try again.";
 
 export interface RenderContext {
   supabase: SupabaseClient;
@@ -43,6 +45,8 @@ export interface RenderContext {
   fetchClip?: (url: string) => Promise<Buffer>;
   /** Long Form locked audio, planned and checked when the export was requested. */
   lockedAudio?: LockedAudioSnapshot;
+  /** Absolute time (ms) the render must finish by, before the platform stops it. */
+  deadline?: number;
 }
 
 /** A transition set on the last shot means "end the film this way": a fade out. */
@@ -61,6 +65,23 @@ export function ownStoragePath(path: unknown, userId: string): string | null {
 
 export async function renderTimeline(ctx: RenderContext): Promise<{ url: string; storageKey: string; clips: number }> {
   const { supabase, ffmpeg } = ctx;
+  /** One ffmpeg step: stopped at the deadline, progress spread over [from, to], a plain message if it fails. */
+  const ff = async (args: string[], failure: string, progress?: { from: number; to: number; stage: string; expectedSec: number }) => {
+    try {
+      await runFfmpeg(ffmpeg, args, {
+        deadline: ctx.deadline,
+        expectedSec: progress?.expectedSec,
+        onProgress: progress ? (fraction) => ctx.onProgress(Math.round(progress.from + (progress.to - progress.from) * fraction), progress.stage) : undefined,
+      });
+    } catch (error) {
+      if (error instanceof FfmpegTimeoutError) throw new RenderError(RENDER_TOO_LONG_MESSAGE);
+      if (error instanceof FfmpegFailedError) {
+        console.error('Render step failed', { timelineId: ctx.timelineId, failure, stderr: error.stderrTail });
+        throw new RenderError(failure);
+      }
+      throw error;
+    }
+  };
   const { data: timeline } = await supabase
     .from('timeline_projects')
     .select('*')
@@ -102,7 +123,10 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     const durations: number[] = [];
 
     for (let i = 0; i < clips.length; i++) {
-      await ctx.onProgress(5 + Math.round((i / clips.length) * 55), `Preparing clip ${i + 1} of ${clips.length}`);
+      const stage = `Preparing clip ${i + 1} of ${clips.length}`;
+      const span = { from: 5 + (i / clips.length) * 55, to: 5 + ((i + 1) / clips.length) * 55 };
+      await ctx.onProgress(Math.round(span.from), stage);
+      if (ctx.deadline !== undefined && Date.now() >= ctx.deadline) throw new RenderError(RENDER_TOO_LONG_MESSAGE);
       const clip = clips[i];
       let url = clip.asset_url;
       if (!url && clip.take_id) {
@@ -112,9 +136,16 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       if (!url) throw new RenderError(`Clip ${i + 1} has no footage.`);
 
       const sourcePath = join(tmpDir, `clip-${i}`);
-      const fetchClip = ctx.fetchClip ?? ((u: string) => fetchPublicBytes(u, MAX_CLIP_BYTES, AbortSignal.timeout(60_000)));
-      await writeFile(sourcePath, await fetchClip(url));
-      const info = await probeMedia(ffmpeg, sourcePath);
+      const downloadMs = Math.max(1000, Math.min(60_000, (ctx.deadline ?? Infinity) - Date.now()));
+      const fetchClip = ctx.fetchClip ?? ((u: string) => fetchPublicBytes(u, MAX_CLIP_BYTES, AbortSignal.timeout(downloadMs)));
+      try {
+        await writeFile(sourcePath, await fetchClip(url));
+      } catch (error) {
+        if (error instanceof RenderError) throw error;
+        const reason = error instanceof Error && /too large/i.test(error.message) ? 'it is over 300 MB' : error instanceof Error && /abort|timeout/i.test(`${error.name} ${error.message}`) ? 'the download took too long' : "the file couldn't be reached";
+        throw new RenderError(`Clip ${i + 1}'s footage couldn't be downloaded (${reason}). Replace the clip or try again.`);
+      }
+      const info = await probeMedia(ffmpeg, sourcePath).catch(() => { throw new RenderError(`Clip ${i + 1} couldn't be read. Check it plays, or replace it.`); });
       if (!info.hasVideo) throw new RenderError(`Clip ${i + 1} is not a playable video.`);
       const trimStartSec = Math.max(0, clip.trim_start_ms) / 1000;
       // Footage plays at the clip's speed: a 2 s clip at 0.5× uses 1 s of footage.
@@ -126,7 +157,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
 
       const grade = getGradeById(clip.color_grade_id || timeline.color_grade_id || 'natural');
       const outPath = join(tmpDir, `norm-${i}.mov`);
-      await execFileAsync(ffmpeg, buildNormalizeArgs({
+      await ff(buildNormalizeArgs({
         input: sourcePath,
         output: outPath,
         trimStartSec,
@@ -141,7 +172,9 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
         fit,
         speed,
         fadeOut: i === clips.length - 1 ? endingFade(clip) : undefined,
-      }), { maxBuffer: 16 * 1024 * 1024 });
+        // A one-clip export is never re-encoded, so it gets the final settings straight away.
+        final: clips.length === 1,
+      }), `Clip ${i + 1} couldn't be prepared. Check it plays, or replace it, then export again.`, { ...span, stage, expectedSec: durationSec });
       normalized.push(outPath);
       durations.push(durationSec);
     }
@@ -151,7 +184,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     // Where each clip really starts in the output (transitions overlap clips), for placing locked audio.
     let outStartsSec: number[] = [0];
     if (normalized.length === 1) {
-      await execFileAsync(ffmpeg, ['-y', '-i', normalized[0], '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', current]);
+      await ff(['-y', '-i', normalized[0], '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', current], 'Saving the shot failed. Try again.');
     } else {
       const pairs: ClipTransitionPair[] = [];
       for (let i = 0; i < clips.length - 1; i++) {
@@ -167,11 +200,12 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       }
       const { inputArgs, filterComplex, maps, startsSec } = buildXfadeFilter(pairs, { fps });
       outStartsSec = startsSec;
-      await execFileAsync(ffmpeg, [
+      const joinedSec = durations.reduce((sum, d) => sum + d, 0) - pairs.reduce((sum, p) => sum + (p.transition === 'cut' ? 0 : p.duration_ms / 1000), 0);
+      await ff([
         '-y', ...inputArgs, '-filter_complex', filterComplex, ...maps,
-        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+        ...FINAL_VIDEO,
         '-c:a', 'aac', '-b:a', '192k', current,
-      ], { maxBuffer: 16 * 1024 * 1024 });
+      ], "Joining the shots failed. Try again, or change a transition.", { from: 62, to: 74, stage: 'Joining shots', expectedSec: Math.max(1, joinedSec) });
     }
     const totalSec = (await probeMedia(ffmpeg, current)).durationSec;
 
@@ -201,10 +235,10 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       }
       const mixed = join(tmpDir, 'mixed.mp4');
       if (cues.length) {
-        await execFileAsync(ffmpeg, buildMusicMixArgs({ video: current, output: mixed, totalSec, keepVideoAudio: !videoTrack.muted, music: cues }), { maxBuffer: 16 * 1024 * 1024 });
+        await ff(buildMusicMixArgs({ video: current, output: mixed, totalSec, keepVideoAudio: !videoTrack.muted, music: cues }), 'Mixing the music failed. Check the music file, or remove it, then export again.', { from: 75, to: 79, stage: 'Mixing music', expectedSec: totalSec });
         current = mixed;
       } else if (videoTrack.muted) {
-        await execFileAsync(ffmpeg, ['-y', '-i', current, '-c:v', 'copy', '-an', mixed]);
+        await ff(['-y', '-i', current, '-c:v', 'copy', '-an', mixed], 'Muting the video failed. Try again.');
         current = mixed;
       }
     }
@@ -225,7 +259,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       }
       const withLocked = join(tmpDir, 'locked.mp4');
       const baseHasAudio = (await probeMedia(ffmpeg, current)).hasAudio;
-      await execFileAsync(ffmpeg, buildLockedAudioMixArgs({ video: current, output: withLocked, totalSec, cues: prepared, baseHasAudio }), { maxBuffer: 16 * 1024 * 1024 });
+      await ff(buildLockedAudioMixArgs({ video: current, output: withLocked, totalSec, cues: prepared, baseHasAudio }), 'Adding the locked audio failed. Nothing was published. Try again.', { from: 80, to: 84, stage: 'Adding locked audio', expectedSec: totalSec });
       const check = await probeMedia(ffmpeg, withLocked);
       // The export must actually carry sound for its full length, or it isn't published.
       if (!check.hasAudio || check.durationSec < totalSec - 0.25) throw new RenderError('Locked audio could not be added to the full video. Nothing was published.');
@@ -251,13 +285,13 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       const assPath = join(tmpDir, 'captions.ass');
       await writeFile(assPath, segmentsToAss(captions, 'standard', width, height));
       const captioned = join(tmpDir, 'captioned.mp4');
-      await execFileAsync(ffmpeg, buildCaptionBurnInArgs(current, assPath, captioned, CAPTION_FONTS_DIR), { maxBuffer: 16 * 1024 * 1024 });
+      await ff(buildCaptionBurnInArgs(current, assPath, captioned, CAPTION_FONTS_DIR), 'Adding the captions failed. Try again, or hide the caption track.', { from: 85, to: 92, stage: 'Adding captions', expectedSec: totalSec });
       current = captioned;
     }
 
     await ctx.onProgress(93, 'Saving your video');
     const finalPath = join(tmpDir, 'final.mp4');
-    await execFileAsync(ffmpeg, ['-y', '-i', current, '-c', 'copy', '-movflags', '+faststart', finalPath]);
+    await ff(['-y', '-i', current, '-c', 'copy', '-movflags', '+faststart', finalPath], 'Saving your video failed. Try again.');
     const storageKey = `${ctx.userId}/timeline/${timeline.project_id}/${ctx.timelineId}/render-${Date.now()}.mp4`;
     const { error: uploadError } = await supabase.storage
       .from('renders')

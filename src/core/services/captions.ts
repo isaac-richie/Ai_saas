@@ -258,7 +258,7 @@ export function buildCaptionBurnInArgs(inputPath: string, assPath: string, outpu
   return [
     '-y', '-i', inputPath,
     '-vf', `ass=filename=${filterPath(assPath)}:fontsdir=${filterPath(fontsDir)}`,
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p',
     '-c:a', 'copy', '-movflags', '+faststart',
     outputPath,
   ];
