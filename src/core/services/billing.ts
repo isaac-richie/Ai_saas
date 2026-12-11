@@ -195,6 +195,25 @@ export async function settleReservationForTask(userId: string, taskId: string, c
   }
 }
 
+/** When the held reservation for a provider task was made, or null when none is held. */
+export async function reservationStartedAt(userId: string, taskId: string): Promise<string | null> {
+  if (!hasSupabaseAdminEnv() || !taskId) return null
+  try {
+    const { data } = await createAdminClient()
+      .from("usage_reservations")
+      .select("created_at")
+      .eq("user_id", userId)
+      .eq("provider_task_id", taskId)
+      .eq("status", "reserved")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    return data?.created_at ? String(data.created_at) : null
+  } catch {
+    return null
+  }
+}
+
 /** The beta balance for the settings page. Null before migration 0061 is applied. */
 async function readBetaSnapshot(userId: string): Promise<BillingSnapshot["beta"]> {
   if (!hasSupabaseAdminEnv()) return null

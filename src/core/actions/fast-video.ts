@@ -16,7 +16,8 @@ import {
 } from "@/core/config/fast-video-presets"
 import * as ShotRepo from "@/infrastructure/repositories/shot.repository"
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
-import { attachReservationToTask, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
+import { attachReservationToTask, reservationStartedAt, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
+import { LOST_TASK_MESSAGE, isLostTask } from "@/core/services/lost-task"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
 import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
@@ -858,6 +859,14 @@ export async function pollFastVideoStatus(taskId: string, traceId?: string) {
           debug: { traceId: activeTraceId, events: debug.events },
         },
       }
+    }
+
+    // Kie never recorded this task. Past the limit, stop waiting and give the units back.
+    const stateRaw = (result.debug as { stateRaw?: unknown } | undefined)?.stateRaw
+    if (result.status !== "completed" && stateRaw === "recordInfo_pending" && isLostTask(stateRaw, await reservationStartedAt(user.id, taskId))) {
+      await settleReservationForTask(user.id, taskId, false)
+      debug.push("poll.lost_task", { taskId })
+      return { data: { status: "failed", url: null, error: LOST_TASK_MESSAGE, debug: { traceId: activeTraceId, events: debug.events } } }
     }
 
     // Finished at the provider (it charged for it): the reservation becomes a spent generation.

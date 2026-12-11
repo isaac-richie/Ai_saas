@@ -223,3 +223,16 @@ test("genres: every genre has Director rules, its own look reaches the stills, a
   assert.equal(director.reelPlanSchema.safeParse({ ...p, format: "auto" }).success, false)
   assert.equal(director.validateReelPlan(p, brief({ format: "micro_drama" })).ok, true)
 })
+
+test("lost video tasks: Kie never recording a task stops after 10 minutes and gives the units back", async () => {
+  const lost = await loadTs("core/services/lost-task.ts")
+  const start = "2026-12-11T07:00:00.000Z", t0 = Date.parse(start)
+  assert.equal(lost.isLostTask("recordInfo_pending", start, t0 + 9 * 60_000), false)
+  assert.equal(lost.isLostTask("recordInfo_pending", start, t0 + 10 * 60_000), true)
+  assert.equal(lost.isLostTask("processing", start, t0 + 60 * 60_000), false, "a long real render is never cut off")
+  assert.equal(lost.isLostTask("recordInfo_pending", null, t0 + 60 * 60_000), false, "no held reservation, no verdict")
+  assert.equal(lost.isLostTask("recordInfo_pending", "not a date", t0), false)
+  const poll = read("../src/core/actions/fast-video.ts")
+  assert.match(poll, /isLostTask\(stateRaw, await reservationStartedAt\(user\.id, taskId\)\)/)
+  assert.match(poll, /poll\.lost_task[\s\S]{0,40}|settleReservationForTask\(user\.id, taskId, false\)\s*\n\s*debug\.push\("poll\.lost_task"/)
+})
