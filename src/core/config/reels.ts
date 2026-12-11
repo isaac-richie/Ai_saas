@@ -48,6 +48,25 @@ export type ReelLength = (typeof REEL_LENGTHS)[number]
 
 export const REEL_VIBES = ["Bold", "Funny", "Calm", "Luxury", "Hype", "Wholesome"] as const
 
+/** AI voiceover voices (OpenAI text-to-speech), for reels made without a voice note. */
+export const REEL_VOICES = [
+  { id: "nova", label: "Nova", hint: "Warm, bright" },
+  { id: "onyx", label: "Onyx", hint: "Deep, calm" },
+  { id: "coral", label: "Coral", hint: "Friendly, upbeat" },
+  { id: "ash", label: "Ash", hint: "Clear, steady" },
+] as const
+export type ReelVoiceId = (typeof REEL_VOICES)[number]["id"]
+export const REEL_VOICE_IDS = REEL_VOICES.map((v) => v.id) as [ReelVoiceId, ...ReelVoiceId[]]
+
+/** Average narration pace at normal speed, used to set the speaking speed so the voice fits the reel. */
+export const NARRATION_WORDS_PER_S = 2.6
+export function narrationSpeed(script: string, targetS: number) {
+  const words = script.trim().split(/\s+/).filter(Boolean).length
+  if (!words || !(targetS > 0)) return 1
+  const speed = words / NARRATION_WORDS_PER_S / targetS
+  return Math.round(Math.min(1.25, Math.max(0.85, speed)) * 100) / 100
+}
+
 /** Every reel is vertical 1080×1920. */
 export const REEL_ASPECT = "9:16" as const
 export const REEL_WIDTH = 1080
@@ -62,6 +81,11 @@ export const SAFE_ZONE = { left: 65, right: 890, top: 290, bottom: 1250 } as con
 export const MAX_REEL_IMAGES = 8
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024
 export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"] as const
+/** A reel to copy the format of: its hook, pacing, captions and look (never its words or people). */
+export const REFERENCE_VIDEO_EXTS = ["mp4", "mov", "webm", "m4v"] as const
+export const MAX_REFERENCE_VIDEO_BYTES = 60 * 1024 * 1024
+/** Only the first minute is studied: that's where a reel's format shows. */
+export const REFERENCE_STUDY_S = 60
 /** A voice note drives the reel's length, so it is capped at the longest reel plus a little room. */
 export const MAX_VOICE_SEC = 75
 /** The speech model takes files up to 25 MB. */

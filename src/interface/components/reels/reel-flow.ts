@@ -5,7 +5,7 @@
  */
 import { CLIP_SECONDS, reelUsage } from "@/core/config/reels"
 import { fastTrackUnitsForDuration } from "@/core/config/kie-video-models"
-import type { ReelPlan, ReelShot } from "@/core/services/reels/director"
+import { shotCast, type CastMember, type ReelPlan, type ReelShot } from "@/core/services/reels/director"
 
 export type Job = {
   status: "idle" | "working" | "ready" | "failed"
@@ -85,6 +85,28 @@ export function stepFor(state: { planned: boolean; runs: ShotRun[]; assembling: 
   if (state.assembling || state.runs.some((r) => r.clip.status !== "idle")) return "reel"
   if (state.runs.some((r) => r.still.status !== "idle")) return "stills"
   return "plan"
+}
+
+/** The cast members who appear in at least one generated still (shots using the creator's own image need no portrait). */
+export function castToPortray(plan: Pick<ReelPlan, "cast">, shots: Pick<ReelShot, "image" | "cast">[]): CastMember[] {
+  const seen = new Set<string>()
+  for (const s of shots) if (s.image === null) for (const c of shotCast(plan, s)) seen.add(c.name.toLowerCase())
+  return (plan.cast ?? []).filter((c) => seen.has(c.name.toLowerCase()))
+}
+
+export function portraitsReady(cast: Pick<CastMember, "name">[], portraits: Record<string, Job>) {
+  return cast.every((c) => { const j = portraits[c.name.toLowerCase()]; return j?.status === "ready" && Boolean(j.url) })
+}
+
+/** Portraits kept between visits, with the same rules as a shot's still. */
+export function sanitizePortraits(raw: unknown): Record<string, Job> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
+  const out: Record<string, Job> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 4)) {
+    if (k.length > 24) continue
+    out[k] = sanitizeRuns([{ still: v }])[0].still
+  }
+  return out
 }
 
 export function formatSeconds(s: number) {

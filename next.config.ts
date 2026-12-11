@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     "/api/timeline/music": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/timeline/captions": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/timeline/agent": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/reels/reference": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   images: {
     remotePatterns: [

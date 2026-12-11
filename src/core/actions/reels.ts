@@ -1,5 +1,6 @@
 "use server"
 
+import { randomUUID } from "crypto"
 import OpenAI, { toFile } from "openai"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
@@ -10,9 +11,11 @@ import { getOrCreateTimeline } from "@/core/actions/timeline"
 import { wordsToCaptionSegments, type CaptionWord } from "@/core/services/captions"
 import { directReel, type ReelBrief, type ReelPlan } from "@/core/services/reels/director"
 import { openAiDirectorModel } from "@/core/services/reels/openai-model"
+import { referenceNotesSchema } from "@/core/services/reels/reference-video"
 import { buildReelTimeline, ownsReelClipUrl, type ReelAssembly } from "@/core/services/reels/assemble"
 import {
-  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMAT_IDS, REEL_LENGTHS, VOICE_EXTS, isOwnReelUpload,
+  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMAT_IDS, REEL_LENGTHS, REEL_VOICE_IDS, REFERENCE_VIDEO_EXTS, VOICE_EXTS,
+  isOwnReelUpload, narrationSpeed,
 } from "@/core/config/reels"
 
 /**
@@ -43,9 +46,17 @@ const planSchema = z.object({
   vibe: z.string().trim().max(30).nullish(),
   imagePaths: z.array(z.string()).max(MAX_REEL_IMAGES).default([]),
   voicePath: z.string().nullish(),
+  /** A studied reference video (from /api/reels/reference). Only its notes reach the Director. */
+  reference: z.object({
+    path: z.string().max(200),
+    durationS: z.number().min(0).max(600),
+    cuts: z.number().int().min(0).max(2000),
+    cutRate: z.number().min(0).max(50),
+    notes: referenceNotesSchema,
+  }).nullish(),
 })
 
-export type ReelVoice = { path: string; url: string; durationS: number; transcript: string; words: CaptionWord[] }
+export type ReelVoice = { path: string; url: string; durationS: number; transcript: string; words: CaptionWord[]; /** Made by text-to-speech, not recorded. */ ai?: string }
 export type PlannedReel = { plan: ReelPlan; voice: ReelVoice | null; imageUrls: string[] }
 
 async function transcribe(db: Awaited<ReturnType<typeof createClient>>, path: string): Promise<{ error: string } | { voice: ReelVoice }> {
@@ -74,9 +85,10 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
   const parsed = planSchema.safeParse(input)
   if (!parsed.success) return { error: "Check your brief and settings." }
   const b = parsed.data
-  if (!b.brief && !b.imagePaths.length && !b.voicePath) return { error: "Describe your reel, add images or record your voice first." }
+  if (!b.brief && !b.imagePaths.length && !b.voicePath && !b.reference) return { error: "Describe your reel, add images or record your voice first." }
   if (b.imagePaths.some((p) => !isOwnReelUpload(p, g.user.id, IMAGE_EXTS))) return { error: "One of your images couldn't be verified. Upload it again." }
   if (b.voicePath && !isOwnReelUpload(b.voicePath, g.user.id, VOICE_EXTS)) return { error: "Your voice note couldn't be verified. Upload it again." }
+  if (b.reference && !isOwnReelUpload(b.reference.path, g.user.id, REFERENCE_VIDEO_EXTS)) return { error: "Your reference video couldn't be verified. Add it again." }
   if (!process.env.OPENAI_API_KEY) return { error: "The Reel Director isn't set up on this server yet." }
   if (!checkRateLimit(`reel-plan:${g.user.id}`, { max: 6, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before planning another reel." }
 
@@ -91,6 +103,7 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
     const brief: ReelBrief = {
       text: b.brief, format: b.format, lengthS: b.lengthS, vibe: b.vibe ?? null, imageCount: b.imagePaths.length,
       voice: voice ? { durationS: voice.durationS, transcript: voice.transcript, lines } : null,
+      reference: b.reference ?? null,
     }
     const imageUrls = b.imagePaths.map(publicElementsUrl)
     const result = await directReel(openAiDirectorModel(), brief, imageUrls)
@@ -100,6 +113,51 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
     const status = (error as { status?: number }).status
     if (status === 429) return { error: "The Director is busy right now. Try again in a minute. Nothing was charged." }
     return { error: "The Director couldn't plan this reel. Try again. Nothing was charged." }
+  }
+}
+
+// ── AI voiceover ─────────────────────────────────────────────────────────────────────────────────
+
+const narrateSchema = z.object({
+  script: z.string().trim().min(3).max(1500),
+  targetS: z.number().min(5).max(MAX_VOICE_SEC),
+  voice: z.enum(REEL_VOICE_IDS).default("nova"),
+})
+
+/**
+ * A reel without a voice note gets the Director's script read aloud, so it never comes out silent.
+ * The speech is stored in the creator's reels folder and transcribed like a voice note, so the shots
+ * are timed to it and the captions follow its words.
+ */
+export async function narrateReel(input: unknown): Promise<Result<ReelVoice>> {
+  const g = await gate(); if ("error" in g) return { error: g.error }
+  const parsed = narrateSchema.safeParse(input)
+  if (!parsed.success) return { error: "There's no script to read yet." }
+  if (!process.env.OPENAI_API_KEY) return { error: "AI voiceover isn't set up on this server yet." }
+  if (!checkRateLimit(`reel-narrate:${g.user.id}`, { max: 8, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before making another voiceover." }
+  const { script, targetS, voice } = parsed.data
+  try {
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 1 })
+    const speech = await client.audio.speech.create({
+      model: process.env.TTS_MODEL || "gpt-4o-mini-tts",
+      voice,
+      input: script,
+      instructions: "Narrate a short vertical social video. Natural, engaging and clear, with energy on the first line and a short pause between ideas.",
+      response_format: "mp3",
+      speed: narrationSpeed(script, targetS),
+    }, { signal: AbortSignal.timeout(90_000) })
+    const audio = Buffer.from(await speech.arrayBuffer())
+    if (!audio.length) return { error: "The voiceover came back empty. Try again." }
+    const path = `${g.user.id}/reels/${randomUUID()}.mp3`
+    const { error } = await g.db.storage.from("elements").upload(path, audio, { contentType: "audio/mpeg", upsert: false })
+    if (error) return { error: "Couldn't save the voiceover. Try again." }
+    const heard = await transcribe(g.db, path)
+    if ("error" in heard) return { error: heard.error }
+    return { data: { ...heard.voice, ai: voice } }
+  } catch (error) {
+    const status = (error as { status?: number }).status
+    if (status === 429) return { error: "The voice service is busy. Try again in a minute." }
+    return { error: "The voiceover couldn't be made. Try again." }
   }
 }
 
@@ -141,14 +199,19 @@ export async function assembleReel(input: unknown): Promise<Result<{ projectId: 
     .insert({ user_id: g.user.id, name: `Reel · ${a.title}`.slice(0, 100), description: "Made in Reels", aspect_ratio: "9:16" })
     .select("id").single()
   if (error || !project) return { error: "Couldn't save the reel. Try again." }
+  // A reel that can't be laid out leaves nothing behind: no empty "Reel ·" project in their list.
+  const discard = async (message: string) => {
+    await g.db.from("projects").delete().eq("id", project.id).eq("user_id", g.user.id)
+    return { error: message }
+  }
 
   const opened = await getOrCreateTimeline(project.id)
-  if ("error" in opened || !opened.timeline) return { error: "Couldn't set up the reel's edit. Try again." }
+  if ("error" in opened || !opened.timeline) return discard("Couldn't set up the reel's edit. Try again.")
   const timelineId = opened.timeline.id
   const { data: tracks } = await g.db.from("timeline_tracks").select("id, track_type").eq("timeline_id", timelineId).order("order_index")
   const videoTrack = tracks?.find((t) => t.track_type === "video")
   const audioTrack = tracks?.find((t) => t.track_type === "audio")
-  if (!videoTrack || !audioTrack) return { error: "Couldn't set up the reel's edit. Try again." }
+  if (!videoTrack || !audioTrack) return discard("Couldn't set up the reel's edit. Try again.")
   const { data: captionTrack } = a.captions
     ? await g.db.from("timeline_tracks").insert({ timeline_id: timelineId, name: "Captions", track_type: "caption", order_index: tracks!.length }).select("id").single()
     : { data: null }
@@ -157,8 +220,14 @@ export async function assembleReel(input: unknown): Promise<Result<{ projectId: 
     videoTrackId: videoTrack.id, audioTrackId: audioTrack.id, captionTrackId: captionTrack?.id ?? null,
     voiceUrl: a.voice ? publicElementsUrl(a.voice.path) : null,
   })
-  const { error: clipError } = await g.db.from("timeline_clips").insert([...built.video, ...built.audio, ...built.captions])
-  if (clipError) return { error: "Couldn't place the shots. Try again." }
+  // Video, voice and caption rows have different fields. In one bulk insert, a field missing from a
+  // row would be sent as NULL rather than the column default, so leave missing fields to the database.
+  const { error: clipError } = await g.db.from("timeline_clips")
+    .insert([...built.video, ...built.audio, ...built.captions], { defaultToNull: false })
+  if (clipError) {
+    console.error("[reels] placing clips failed", { code: clipError.code, message: clipError.message, details: clipError.details })
+    return discard("Couldn't place the shots. Try again.")
+  }
   // The generated clips' own sound would fight the voice, so the shots play silent.
   await g.db.from("timeline_tracks").update({ muted: true }).eq("id", videoTrack.id)
   await g.db.from("timeline_projects").update({ duration_ms: built.durationMs, resolution: "1080x1920", updated_at: new Date().toISOString() }).eq("id", timelineId)

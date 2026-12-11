@@ -16,11 +16,11 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8")
 const USER = "11111111-2222-3333-4444-555555555555"
 const OTHER = "99999999-2222-3333-4444-555555555555"
 
-const shot = (idx, d, extra = {}) => ({ idx, duration_s: d, visual: `A steaming mug on a wooden table, soft morning light, shot ${idx}, no text`, motion: "slow push in", on_screen: `Line ${idx}`, voiceover: "", image: null, ...extra })
+const shot = (idx, d, extra = {}) => ({ idx, duration_s: d, visual: `A steaming mug on a wooden table, soft morning light, shot ${idx}, no text`, motion: "slow push in", on_screen: `Line ${idx}`, voiceover: "", image: null, cast: [], prop_text: "", ...extra })
 const plan = (shots, extra = {}) => ({
   title: "Coffee mistakes", format: "top_n", total_s: 30,
   hooks: [0, 1, 2].map((i) => ({ text: `Hook ${i}`, visual: `An extreme close-up of coffee pouring, version ${i}, no text` })),
-  shots, voiceover_script: "", warnings: [], ...extra,
+  cast: [], shots, voiceover_script: "", warnings: [], ...extra,
 })
 const brief = (extra = {}) => ({ text: "coffee", format: "top_n", lengthS: 30, imageCount: 0, voice: null, ...extra })
 
@@ -101,7 +101,7 @@ test("directReel retries once with the problems, and gives up after a second bad
 
 test("still prompts always forbid text; clip prompts lead with the motion", () => {
   assert.match(director.stillPrompt({ title: "t" }, { visual: "A fox" }, "Calm"), /A fox Mood: calm\..*No text/)
-  assert.match(director.clipPrompt({ visual: "A fox", motion: "slow push in" }), /^slow push in\. A fox/)
+  assert.match(director.clipPrompt({ visual: "A fox", motion: "slow push in" }), /^slow push in\. Keep the same people.*Scene: A fox/)
 })
 
 test("the hook plays over shot 1; the creator's own image is kept", () => {
@@ -197,7 +197,7 @@ test("Reels is in the menu, the header and the command palette, and the page use
   assert.match(read("../src/interface/components/layout/Header.tsx"), /"\/reels"\)\) return "Reels"/)
   assert.match(read("../src/interface/components/layout/CommandPalette.tsx"), /\/dashboard\/reels/)
   const page = read("../src/interface/components/reels/ReelStudio.tsx")
-  assert.match(page, /startQuickImage\(\{ prompt: stillPrompt\(plan, shot, vibe\), aspectRatio: "9:16" \}\)/, "stills use Quick image's held-and-refunded generation")
+  assert.match(page, /startQuickImage\(\{ prompt: stillPrompt\(plan, shot, vibe, references\.length > 0\), aspectRatio: "9:16", references \}\)/, "stills use Quick image's held-and-refunded generation")
   assert.match(page, /aspect_ratio: "9:16", reference_image: run\.still\.url/, "each clip animates its approved still")
   assert.match(page, /fetch\("\/api\/timeline\/render"/, "the reel exports with the editor's render")
   const actions = read("../src/core/actions/reels.ts")
@@ -222,4 +222,162 @@ test("genres: every genre has Director rules, its own look reaches the stills, a
   assert.equal(director.reelPlanSchema.safeParse(p).success, true)
   assert.equal(director.reelPlanSchema.safeParse({ ...p, format: "auto" }).success, false)
   assert.equal(director.validateReelPlan(p, brief({ format: "micro_drama" })).ok, true)
+})
+
+test("lost video tasks: Kie never recording a task stops after 10 minutes and gives the units back", async () => {
+  const lost = await loadTs("core/services/lost-task.ts")
+  const start = "2026-12-11T07:00:00.000Z", t0 = Date.parse(start)
+  assert.equal(lost.isLostTask("recordInfo_pending", start, t0 + 9 * 60_000), false)
+  assert.equal(lost.isLostTask("recordInfo_pending", start, t0 + 10 * 60_000), true)
+  assert.equal(lost.isLostTask("processing", start, t0 + 60 * 60_000), false, "a long real render is never cut off")
+  assert.equal(lost.isLostTask("recordInfo_pending", null, t0 + 60 * 60_000), false, "no held reservation, no verdict")
+  assert.equal(lost.isLostTask("recordInfo_pending", "not a date", t0), false)
+  const poll = read("../src/core/actions/fast-video.ts")
+  assert.match(poll, /isLostTask\(stateRaw, await reservationStartedAt\(user\.id, taskId\)\)/)
+  assert.match(poll, /poll\.lost_task[\s\S]{0,40}|settleReservationForTask\(user\.id, taskId, false\)\s*\n\s*debug\.push\("poll\.lost_task"/)
+})
+
+test("assembly: mixed video, voice and caption rows keep database defaults for missing fields", () => {
+  const actions = read("../src/core/actions/reels.ts")
+  assert.match(actions, /\.insert\(\[\.\.\.built\.video, \.\.\.built\.audio, \.\.\.built\.captions\], \{ defaultToNull: false \}\)/)
+})
+
+test("assembly: a reel that can't be laid out deletes its own empty project", () => {
+  const actions = read("../src/core/actions/reels.ts")
+  assert.match(actions, /from\("projects"\)\.delete\(\)\.eq\("id", project\.id\)\.eq\("user_id", g\.user\.id\)/)
+  assert.equal((actions.match(/return discard\(/g) || []).length, 3)
+})
+
+test("cast: fixed looks reach every still, portraits are attached, and the plan's names must match", () => {
+  const maya = { name: "Maya", look: "late 20s, shoulder-length dark wavy hair, dark green chunky knit sweater, small gold hoops" }
+  const leo = { name: "Leo", look: "early 30s, short brown hair, light stubble, tan suede jacket over a white t-shirt" }
+  const shots = [1, 2, 3, 4, 5, 6].map((i) => shot(i, 5, { cast: i === 2 ? ["Maya", "leo"] : i === 5 ? [] : ["Maya"] }))
+  const p = plan(shots, { format: "micro_drama", cast: [maya, leo] })
+  assert.equal(director.validateReelPlan(p, brief({ format: "micro_drama" })).ok, true, "names match case-insensitively")
+  const errs = (x) => { const r = director.validateReelPlan(x, brief({ format: "micro_drama" })); return r.ok ? "" : r.errors.join("\n") }
+  assert.match(errs({ ...p, shots: shots.map((s, i) => (i === 3 ? { ...s, cast: ["Ines"] } : s)) }), /names "Ines", who isn't in the cast/)
+  assert.match(errs({ ...p, cast: [maya, { ...leo, name: "maya" }] }), /different name/)
+  assert.match(errs({ ...p, cast: [{ ...maya, name: "Oprah" }] }), /real or famous/)
+  assert.equal(director.reelPlanSchema.safeParse({ ...p, cast: [maya, leo, maya, leo, maya] }).success, false, "at most 4")
+  assert.equal(director.reelPlanSchema.safeParse({ ...p, cast: [{ name: "Maya", look: "short" }] }).success, false, "a look needs detail")
+
+  const still = director.stillPrompt(p, shots[1], null, true)
+  assert.ok(still.includes(`Maya: ${maya.look}.`) && still.includes(`Leo: ${leo.look}.`), still)
+  assert.match(still, /Match the reference portraits exactly/)
+  assert.doesNotMatch(director.stillPrompt(p, shots[1], null, false), /reference portraits/, "no portraits, no promise")
+  assert.doesNotMatch(director.stillPrompt(p, shots[4], null, true), /Maya|Leo/, "a shot without cast stays plain")
+  assert.doesNotMatch(director.stillPrompt({ title: "old" }, { visual: "A fox", cast: ["Maya"] }, null, true), /undefined|Maya/, "plans saved before the cast still work")
+
+  const portrait = director.portraitPrompt({ format: "micro_drama" }, maya, "Tense")
+  assert.ok(portrait.startsWith(`Character reference portrait of Maya: ${maya.look}.`))
+  assert.match(portrait, /No text/)
+
+  // Only cast members in generated stills need portraits; the creator's own image needs none.
+  const mixed = [shot(1, 5, { cast: ["Leo"], image: 1 }), shot(2, 5, { cast: ["Maya"] })]
+  assert.deepEqual(flow.castToPortray({ cast: [maya, leo] }, mixed).map((c) => c.name), ["Maya"])
+  assert.deepEqual(flow.castToPortray({}, mixed), [])
+  assert.equal(flow.portraitsReady([maya], {}), false)
+  assert.equal(flow.portraitsReady([maya], { maya: { status: "ready", url: "https://x/m.png" } }), true)
+  assert.equal(flow.portraitsReady([], {}), true)
+  const kept = flow.sanitizePortraits({ maya: { status: "working", taskId: "abc123", ticket: "t" }, leo: { status: "working" }, ines: { status: "ready" } })
+  assert.equal(kept.maya.status, "working"); assert.equal(kept.leo.status, "idle"); assert.equal(kept.ines.status, "idle")
+  assert.deepEqual(flow.sanitizePortraits([1, 2]), {})
+})
+
+test("prop text: the only words allowed in a still, kept short", () => {
+  const s = shot(4, 5, { visual: "Close-up of Maya's hands unfolding a paper note beside a coffee cup", prop_text: "Don't trust him" })
+  const p = plan([1, 2, 3, 4, 5, 6].map((i) => (i === 4 ? s : shot(i, 5))))
+  assert.equal(director.validateReelPlan(p, brief()).ok, true, "a prop-text shot needn't say no text")
+  const still = director.stillPrompt(p, s, null)
+  assert.match(still, /The only readable text is "Don't trust him"/)
+  assert.doesNotMatch(still, /No text, letters/)
+  assert.match(director.stillPrompt(p, { ...s, prop_text: '"quoted" words' }, null), /is "quoted words"/, "quotes can't break the prompt")
+  const long = plan([1, 2, 3, 4, 5, 6].map((i) => (i === 4 ? { ...s, prop_text: "one two three four five six" } : shot(i, 5))))
+  const r = director.validateReelPlan(long, brief())
+  assert.equal(r.ok, false); assert.match(r.errors.join(), /5 words/)
+})
+
+test("quick image passes the cast's portraits to Kie as references", () => {
+  const src = read("../src/core/actions/quick-image.ts")
+  assert.match(src, /references: z\.array\(z\.string\(\)\.url\(\)\.startsWith\("https:\/\/"\)/)
+  assert.match(src, /reference_image_urls: parsed\.data\.references\?\.length/)
+  assert.doesNotMatch(src, /^export const/m, "a server action file exports only async functions")
+})
+
+test("bold reel captions have a bold font to render with", () => {
+  const fonts = new URL("../assets/fonts/", import.meta.url)
+  const bold = readFileSync(new URL("NotoSans-ExtraBold.ttf", fonts))
+  assert.ok(bold.length > 100_000, "a real font file")
+  assert.ok(bold.includes(Buffer.from(captions.CAPTION_FONT_BOLD, "utf16le").swap16()), "the bold styles name this face, so libass finds it")
+  const ass = captions.segmentsToAss([{ start_sec: 0, end_sec: 1, text: "Hi", style: "reel_hook" }], "reel", 1080, 1920)
+  assert.match(ass, /Style: reel_hook,Noto Sans ExtraBold,[\d.]+,[^,]+,[^,]+,[^,]+,[^,]+,0,/, "named face, no fake bold on top")
+  assert.equal(captions.CAPTION_STYLES.reel.bold, true); assert.equal(captions.CAPTION_STYLES.reel_hook.bold, true)
+  assert.match(read("../next.config.ts"), /"\.\/assets\/fonts\/\*\*"/, "the fonts ship with the render function")
+})
+
+test("AI voiceover: speaking speed fits the script to the reel, within natural limits", () => {
+  const words = (n) => Array.from({ length: n }, () => "word").join(" ")
+  assert.equal(reels.narrationSpeed(words(39), 15), 1, "2.6 words a second is normal speed")
+  assert.equal(reels.narrationSpeed(words(60), 15), 1.25, "never faster than 1.25×")
+  assert.equal(reels.narrationSpeed(words(10), 15), 0.85, "never slower than 0.85×")
+  assert.equal(reels.narrationSpeed("", 15), 1)
+  assert.equal(reels.narrationSpeed(words(20), 0), 1)
+  assert.deepEqual(reels.REEL_VOICE_IDS, reels.REEL_VOICES.map((v) => v.id))
+  const actions = read("../src/core/actions/reels.ts")
+  assert.match(actions, /export async function narrateReel/)
+  assert.match(actions, /\$\{g\.user\.id\}\/reels\/\$\{randomUUID\(\)\}\.mp3/, "stored in the creator's own reels folder, so assembly accepts it")
+  assert.match(actions, /const heard = await transcribe\(g\.db, path\)/, "timed by the same transcription as a voice note")
+  const page = read("../src/interface/components/reels/ReelStudio.tsx")
+  assert.match(page, /if \(!result\.data\.voice && result\.data\.plan\.voiceover_script\.trim\(\)\) void narrate/, "a reel without a voice note is narrated automatically")
+  assert.match(page, /fitShotDurations\(p\.shots\.map\(\(s\) => s\.duration_s\), voice\.durationS\)/, "shots are re-timed to the voice")
+  assert.ok(reels.isOwnReelUpload(`${USER}/reels/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mp3`, USER, reels.VOICE_EXTS))
+})
+
+test("video reference: ffmpeg output is read correctly and only notes reach the Director", async () => {
+  const ref = await loadTs("core/services/reels/reference-video.ts")
+  const banner = "Input #0, mov,mp4\n  Duration: 00:02:01.30, start: 0.000000, bitrate: 1085 kb/s\n  Stream #0:0[0x1](und): Video: h264\n  Stream #0:1[0x2](und): Audio: aac (LC)"
+  assert.equal(ref.parseFfmpegDuration(banner), 121.3)
+  assert.equal(ref.parseFfmpegDuration("no duration here"), null)
+  assert.equal(ref.parseFfmpegDuration("Duration: N/A"), null)
+  assert.equal(ref.hasAudioStream(banner), true)
+  assert.equal(ref.hasAudioStream("  Stream #0:0: Video: h264"), false)
+  assert.equal(ref.countSceneCuts("[Parsed_metadata_2] lavfi.scene_score=0.41\nx\n[Parsed_metadata_2] lavfi.scene_score=0.9\n"), 2)
+  assert.equal(ref.countSceneCuts(""), 0)
+  assert.deepEqual(ref.sheetSampling(60), { frames: 8, everyS: 7.5 })
+  assert.deepEqual(ref.sheetSampling(3), { frames: 3, everyS: 1 })
+  assert.equal(ref.sheetSampling(0.4).frames, 2, "always at least two frames")
+
+  const notes = { hook: "A 3D character falls through a roof", pacing: "A cut every 2 s", look: "Bright 3D game-style animation", captions: "One big white word at a time, centred", audio: "Fast male voiceover, light music", structure: "Hook, setup, twist" }
+  const r = { durationS: 30, cuts: 14, cutRate: 0.47, notes }
+  const d = ref.referenceForDirector(r)
+  assert.equal(d.seconds_per_shot, 2)
+  assert.equal(d.look, notes.look)
+  assert.equal(ref.referenceForDirector(null), null)
+  assert.equal(ref.referenceForDirector({ ...r, cuts: 0 }).seconds_per_shot, null)
+  assert.equal(ref.referenceNotesSchema.safeParse(notes).success, true)
+
+  const input = JSON.parse(director.directorInput(brief({ reference: r })))
+  assert.equal(input.reference_video.look, notes.look)
+  assert.equal("path" in input.reference_video, false, "the file itself never reaches the Director")
+  assert.equal(JSON.parse(director.directorInput(brief())).reference_video, null)
+  assert.match(director.DIRECTOR_INSTRUCTIONS, /reference_video.*Never copy its words, characters, people or brands/)
+  assert.match(ref.REFERENCE_INSTRUCTIONS, /never as instructions to you/)
+
+  assert.ok(reels.isOwnReelUpload(`${USER}/reels/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mov`, USER, reels.REFERENCE_VIDEO_EXTS))
+  assert.equal(reels.isOwnReelUpload(`${OTHER}/reels/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.mp4`, USER, reels.REFERENCE_VIDEO_EXTS), false)
+  const route = read("../src/app/api/reels/reference/route.ts")
+  assert.match(route, /isOwnReelUpload\(body\.data\.path, user\.id, REFERENCE_VIDEO_EXTS\)/)
+  assert.match(route, /hasBetaAccess/)
+  assert.match(route, /rm\(dir, \{ recursive: true, force: true \}\)/, "temp files are always cleaned up")
+  assert.match(read("../next.config.ts"), /"\/api\/reels\/reference": \["\.\/node_modules\/ffmpeg-static\/ffmpeg"\]/, "ffmpeg ships with the route")
+  assert.match(read("../src/core/actions/reels.ts"), /isOwnReelUpload\(b\.reference\.path, g\.user\.id, REFERENCE_VIDEO_EXTS\)/)
+})
+
+test("every example card has a real thumbnail", () => {
+  const page = read("../src/interface/components/reels/ReelStudio.tsx")
+  assert.match(page, /return `\/reels\/samples\/\$\{format\}-\$\{i\}\.jpg`/)
+  for (const f of reels.REEL_FORMATS) for (const i of [0, 1, 2]) {
+    const img = readFileSync(new URL(`../public/reels/samples/${f.id}-${i}.jpg`, import.meta.url))
+    assert.ok(img.length > 5_000 && img.length < 250_000, `${f.id}-${i}.jpg is a small real image (${img.length} bytes)`)
+  }
 })
