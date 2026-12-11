@@ -498,8 +498,7 @@ export function ReelStudio() {
                     return (
                       <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
                         <span className={styles.genreCard} style={{ background: sample.tone }}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={sampleSrc(f.id, 1)} alt="" loading="lazy" decoding="async" className={styles.genreImg} />
+                          <GenreMotion format={f.id} />
                           <span className={styles.genreName}>{f.label}</span>
                         </span>
                       </button>
@@ -559,10 +558,10 @@ export function ReelStudio() {
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <button type="button" onClick={() => void toggleRecording()} disabled={uploading === "voice"} className={`inline-flex items-center gap-2 text-[14px] transition-colors ${recording ? "text-red-200" : "text-white/70 hover:text-white"}`}>
+                    <button type="button" onClick={() => void toggleRecording()} disabled={uploading === "voice"} className={`inline-flex min-h-10 items-center gap-2 text-[14px] transition-colors ${recording ? "text-red-200" : "text-white/70 hover:text-white"}`}>
                       {recording ? <><span className={styles.recDot} aria-hidden />Stop recording</> : <><Mic className="size-4" aria-hidden />Record</>}
                     </button>
-                    <button type="button" onClick={() => voiceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}>
+                    <button type="button" onClick={() => voiceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}>
                       <Upload className="size-4" aria-hidden />Upload a file
                     </button>
                     {uploading === "voice" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Uploading</span>}
@@ -587,7 +586,7 @@ export function ReelStudio() {
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <button type="button" onClick={() => referenceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}>
+                    <button type="button" onClick={() => referenceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}>
                       <Film className="size-4" aria-hidden />Add a video
                     </button>
                     {uploading === "reference" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Studying the video</span>}
@@ -854,7 +853,7 @@ export function ReelStudio() {
                 <>
                   <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
                     <button type="button" onClick={() => void download()} className={styles.primary}><Download className="size-4" aria-hidden />Download</button>
-                    {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
+                    {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
                   </div>
                   <PostingChecklist voiced={Boolean(planned?.voice)} />
                 </>
@@ -890,7 +889,7 @@ export function ReelStudio() {
 function Toggle({ on, onClick, children, title, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean }) {
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onClick} title={title} disabled={disabled}
-      className={`relative pb-1 text-[14px] transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-35 ${on ? "text-gold-100" : "text-white/50 hover:text-white"}`}>
+      className={`relative inline-flex min-h-10 items-end pb-1.5 text-[14px] transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-35 ${on ? "text-gold-100" : "text-white/50 hover:text-white"}`}>
       {children}
       <span className={`absolute inset-x-0 -bottom-px h-px origin-left bg-gold-200 transition-transform duration-300 ${on ? "scale-x-100" : "scale-x-0"}`} aria-hidden />
     </button>
@@ -970,6 +969,56 @@ const SAMPLES: Record<ReelFormat, { hook: string; line: string; tone: string }[]
 }
 
 /** A real still for each example reel, made with the same image model the reels use. */
+/**
+ * A genre card's picture that moves: a short muted loop over the still. It plays on hover with a mouse and,
+ * on touch screens, while the card is in view; with reduced motion it stays a still.
+ */
+function GenreMotion({ format }: { format: ReelFormat }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const video = ref.current
+    const card = video?.closest("button")
+    if (!video || !card) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const play = () => { video.play().catch(() => {}) }
+    const stop = () => { video.pause() }
+    if (window.matchMedia("(hover: hover)").matches) {
+      card.addEventListener("pointerenter", play)
+      card.addEventListener("pointerleave", stop)
+      card.addEventListener("focus", play)
+      card.addEventListener("blur", stop)
+      return () => {
+        card.removeEventListener("pointerenter", play)
+        card.removeEventListener("pointerleave", stop)
+        card.removeEventListener("focus", play)
+        card.removeEventListener("blur", stop)
+        stop()
+      }
+    }
+    const seen = new IntersectionObserver(([entry]) => { if (entry.intersectionRatio >= 0.6) play(); else stop() }, { threshold: [0, 0.6] })
+    seen.observe(card)
+    return () => { seen.disconnect(); stop() }
+  }, [])
+  return (
+    <video
+      ref={ref}
+      src={genreMotionSrc(format)}
+      poster={sampleSrc(format, 1)}
+      muted
+      loop
+      playsInline
+      preload="none"
+      aria-hidden
+      tabIndex={-1}
+      className={styles.genreImg}
+    />
+  )
+}
+
+function genreMotionSrc(format: ReelFormat) {
+  return `/reels/motion/${format}.mp4`
+}
+
 function sampleSrc(format: ReelFormat, i: number) {
   return `/reels/samples/${format}-${i}.jpg`
 }
