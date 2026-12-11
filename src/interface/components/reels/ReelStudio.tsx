@@ -499,12 +499,9 @@ export function ReelStudio() {
                       <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
                         <span className={styles.genreCard} style={{ background: sample.tone }}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={sampleSrc(f.id, 1)} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
-                          <span className="absolute inset-0 bg-black/30" aria-hidden />
-                          <span className="absolute inset-x-2 top-[16%] text-center text-[9px] font-extrabold leading-tight text-white [text-shadow:0_1px_3px_#000]">{f.id === "auto" ? "✦" : sample.hook}</span>
-                          <span className="absolute inset-x-2 bottom-[30%] text-center text-[8px] font-extrabold leading-tight text-[#ffe100] [text-shadow:0_1px_3px_#000]">{f.id === "auto" ? "" : sample.line}</span>
+                          <img src={sampleSrc(f.id, 1)} alt="" loading="lazy" decoding="async" className={styles.genreImg} />
+                          <span className={styles.genreName}>{f.label}</span>
                         </span>
-                        <span className="mt-1.5 block truncate text-[12px]">{f.label}</span>
                       </button>
                     )
                   })}

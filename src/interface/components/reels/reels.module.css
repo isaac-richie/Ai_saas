@@ -233,25 +233,49 @@
 }
 
 /* Genre picker: small reels in a row; the chosen one gets the accent ring. */
+/* Genre picker: picture cards with the name on a dark band; the chosen one gets the accent ring. */
 .genre {
-  width: 76px;
+  width: 148px;
   flex-shrink: 0;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.5);
+  text-align: left;
+  color: rgba(255, 255, 255, 0.75);
   transition: color 200ms ease;
 }
 .genre:hover { color: #fff; }
 .genreCard {
   position: relative;
   display: block;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 14px;
   outline: 1px solid rgba(255, 255, 255, 0.08);
   outline-offset: 0;
   transition: outline-color 200ms ease, outline-offset 200ms ease;
 }
-.genre:hover .genreCard { outline-color: rgba(255, 255, 255, 0.25); }
-.genreOn { color: #f3e5c0; }
+.genreImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms ease;
+}
+.genre:hover .genreImg { transform: scale(1.06); }
+.genreName {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  padding: 8px 10px 9px;
+}
+.genre:hover .genreCard { outline-color: rgba(255, 255, 255, 0.3); }
 .genreOn .genreCard,
 .genreOn:hover .genreCard { outline: 1.5px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .genreImg { transition: none; }
+  .genre:hover .genreImg { transform: none; }
+}
