@@ -466,15 +466,15 @@ export function ReelStudio() {
       <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
           {/* Where you are, said quietly */}
-          <ol className="mb-10 flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.16em]" aria-label="Steps">
+          <ol className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] sm:mb-10 sm:gap-3 sm:text-[11px] sm:tracking-[0.16em]" aria-label="Steps">
             {REEL_STEPS.map((s, i) => (
-              <li key={s.id} aria-current={i === at ? "step" : undefined} className="flex items-center gap-3">
+              <li key={s.id} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2 sm:gap-3">
                 <span className={i === at ? "text-gold-200" : i < at ? "text-white/55" : "text-white/25"}>{s.label}</span>
-                {i < REEL_STEPS.length - 1 && <span className="h-px w-6 bg-white/15" aria-hidden />}
+                {i < REEL_STEPS.length - 1 && <span className="h-px w-3 bg-white/15 sm:w-6" aria-hidden />}
               </li>
             ))}
             {step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && (
-              <li className="ml-auto"><button type="button" onClick={startOver} className={`${styles.link} normal-case tracking-normal`}>New reel</button></li>
+              <li className="ml-auto"><button type="button" onClick={startOver} className={`${styles.link} inline-flex min-h-9 items-center text-[12px] normal-case tracking-normal sm:text-[13px]`}>New reel</button></li>
             )}
           </ol>
 
@@ -488,7 +488,7 @@ export function ReelStudio() {
           {/* ── Brief: four plain questions, one button ── */}
           {step === "brief" && (
             <div className={styles.enter}>
-              <h2 className={`${styles.display} text-[40px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
+              <h2 className={`${styles.display} text-[32px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
               <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/50">Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve.</p>
 
               <Question n={1} title="Pick a genre">
@@ -644,7 +644,7 @@ export function ReelStudio() {
           {plan && step === "plan" && (
             <div className={styles.enter} data-testid="reel-plan">
               <p className="text-[13px] text-white/40">{REEL_FORMATS.find((f) => f.id === plan.format)?.label} · {plan.shots.length} shots · {Math.round(plan.total_s)} seconds</p>
-              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>{plan.title}</h2>
+              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>{plan.title}</h2>
 
               <h3 className={styles.label}>Pick the hook</h3>
               <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]" role="radiogroup" aria-label="Hooks">
@@ -686,11 +686,11 @@ export function ReelStudio() {
                           <p className="mt-2 text-[14px] font-medium text-white">{c.name}</p>
                           <p className="line-clamp-3 text-[12px] leading-snug text-white/40" title={c.look}>{c.look}</p>
                           {j.status !== "idle" && (
-                            <div className="mt-1.5 flex items-center justify-between text-[12px]">
-                              <button type="button" disabled={j.status === "working"} onClick={() => void startPortrait(c.name)} className={`${styles.link} inline-flex items-center gap-1`} title="Make this portrait again (1 image)">
+                            <div className="mt-0.5 flex items-center justify-between text-[12px]">
+                              <button type="button" disabled={j.status === "working"} onClick={() => void startPortrait(c.name)} className={`${styles.link} inline-flex min-h-9 items-center gap-1`} title="Make this portrait again (1 image)">
                                 <RefreshCw className="size-3" aria-hidden />Redo
                               </button>
-                              <label className={`${styles.link} inline-flex cursor-pointer items-center gap-1`}>
+                              <label className={`${styles.link} inline-flex min-h-9 cursor-pointer items-center gap-1`}>
                                 <Upload className="size-3" aria-hidden />Mine
                                 <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={j.status === "working"} onChange={(e) => { void replacePortrait(c.name, e.target.files?.[0] ?? null); e.target.value = "" }} />
                               </label>
@@ -768,7 +768,7 @@ export function ReelStudio() {
           {plan && step === "stills" && (
             <div className={styles.enter} data-testid="reel-stills">
               <p className="text-[13px] tabular-nums text-white/40">{stillsDone} of {runs.length} ready</p>
-              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>Check each frame</h2>
+              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>Check each frame</h2>
               <p className="mt-2 max-w-[56ch] text-[15px] text-white/45">Tap a frame to see it with its text. Redo any you don&apos;t like, or swap in your own photo.</p>
 
               <ul className="mt-8 grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
@@ -785,11 +785,11 @@ export function ReelStudio() {
                             : null}
                       <span className="absolute left-2 top-2 font-mono text-[10px] text-white/80 [text-shadow:0_1px_2px_#000]">{String(i + 1).padStart(2, "0")}</span>
                     </button>
-                    <div className="mt-2 flex items-center justify-between text-[12px]">
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className={`${styles.link} inline-flex items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
+                    <div className="mt-0.5 flex items-center justify-between text-[12px]">
+                      <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className={`${styles.link} inline-flex min-h-9 items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
                         <RefreshCw className="size-3" aria-hidden />{shots[i]?.image !== null ? "Reset" : "Redo"}
                       </button>
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className={`${styles.link} inline-flex items-center gap-1`}>
+                      <button type="button" disabled={r.still.status === "working"} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className={`${styles.link} inline-flex min-h-9 items-center gap-1`}>
                         <Upload className="size-3" aria-hidden />Mine
                       </button>
                     </div>
@@ -817,11 +817,11 @@ export function ReelStudio() {
               <p className="text-[13px] tabular-nums text-white/40">
                 {render.phase === "done" ? `${plan.title} · ${Math.round(plan.total_s)} seconds` : render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`}
               </p>
-              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>
+              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>
                 {render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : "Building your reel"}
               </h2>
 
-              <div className="mt-8 flex gap-1" aria-label="Shot progress">
+              <div className="mt-5 flex gap-1 sm:mt-8" aria-label="Shot progress">
                 {runs.map((r, i) => (
                   <span key={i} title={`Shot ${i + 1}: ${r.clip.status === "working" ? ((r.clip.attempts ?? 1) > 1 ? "retrying" : "animating") : r.clip.status}`} className={`h-[3px] flex-1 transition-colors duration-500 ${r.clip.status === "ready" ? "bg-gold-200" : r.clip.status === "working" ? `${styles.pulse} bg-gold-300/40` : r.clip.status === "failed" ? "bg-red-400/70" : "bg-white/10"}`} />
                 ))}
@@ -851,7 +851,11 @@ export function ReelStudio() {
 
               {render.phase === "done" ? (
                 <>
-                  <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+                  {/* Phones: the finished reel sits right under its title, not below the tips. */}
+                  <div className="mt-6 lg:hidden">
+                    <PhonePreview videoUrl={render.outputUrl ?? null} stillUrl={null} text={null} hook={false} empty={false} />
+                  </div>
+                  <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 lg:mt-8">
                     <button type="button" onClick={() => void download()} className={styles.primary}><Download className="size-4" aria-hidden />Download</button>
                     {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
                   </div>
@@ -865,7 +869,7 @@ export function ReelStudio() {
         </section>
 
         {/* ── The reel itself ── */}
-        <aside className="lg:sticky lg:top-20">
+        <aside className={`lg:sticky lg:top-20 ${render.phase === "done" && step === "reel" ? "hidden lg:block" : ""}`}>
           {step === "brief" ? <FormatSamples format={format} /> : <PhonePreview
             videoUrl={render.phase === "done" ? render.outputUrl ?? null : null}
             stillUrl={runs[previewIndex]?.still.url ?? null}
@@ -874,8 +878,8 @@ export function ReelStudio() {
             empty={!plan}
           />}
           {plan && runs.length > 1 && render.phase !== "done" && (
-            <div className="mt-4 flex justify-center gap-1.5">
-              {runs.map((_, i) => <button key={i} type="button" onClick={() => setPreviewIndex(i)} aria-label={`Show shot ${i + 1}`} className={`h-[3px] rounded-full transition-all duration-300 ${previewIndex === i ? "w-6 bg-gold-200" : "w-2 bg-white/20 hover:bg-white/45"}`} />)}
+            <div className="mt-2 flex justify-center gap-1">
+              {runs.map((_, i) => <button key={i} type="button" onClick={() => setPreviewIndex(i)} aria-label={`Show shot ${i + 1}`} className="group grid h-8 place-items-center"><span className={`h-[3px] rounded-full transition-all duration-300 ${previewIndex === i ? "w-6 bg-gold-200" : "w-2 bg-white/20 group-hover:bg-white/45"}`} /></button>)}
             </div>
           )}
         </aside>
