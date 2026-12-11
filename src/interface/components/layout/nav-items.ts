@@ -1,6 +1,6 @@
 // Phosphor duotone: an outline plus a soft filled accent, like the editor's own glyphs. Active items turn solid.
 import type { ComponentType } from "react"
-import { FilmReel, FilmSlate, GearSix, House, MaskHappy, Scissors, type IconWeight } from "@phosphor-icons/react"
+import { DeviceMobileCamera, FilmReel, FilmSlate, GearSix, House, MaskHappy, Scissors, type IconWeight } from "@phosphor-icons/react"
 import { CreateGlyph } from "@/interface/components/ui/icons"
 import { MIMIC_ENABLED, STUDIO_ENABLED } from "@/core/config/feature-flags"
 
@@ -22,8 +22,10 @@ export type NavItem = {
 
 /** One menu for every screen size: plain names that say what each page does. */
 export const NAV_ITEMS: NavItem[] = [
-    { name: "Home", href: "/dashboard", icon: House, tour: "nav-home", isActive: (pathname) => pathname === "/dashboard" },
+    // On phones the logo goes home, so the tab bar's slot goes to Reels.
+    { name: "Home", href: "/dashboard", icon: House, tour: "nav-home", desktopOnly: true, isActive: (pathname) => pathname === "/dashboard" },
     { name: "Create", href: "/dashboard/fast-video", icon: CreateGlyph, tour: "nav-create", primary: true, isActive: (pathname) => pathname.startsWith("/dashboard/fast-video") },
+    { name: "Reels", href: "/dashboard/reels", icon: DeviceMobileCamera, tour: "nav-reels", isActive: (pathname) => pathname.startsWith("/dashboard/reels") },
     // The phone tab bar has four slots beside Create, so Mimic is reached there from the Edit page.
     { name: "Mimic", badge: "Beta", href: "/dashboard/mimic", icon: MaskHappy, tour: "nav-mimic", disabled: !MIMIC_ENABLED, desktopOnly: true, isActive: (pathname) => pathname.startsWith("/dashboard/mimic") },
     { name: "Edit", href: "/dashboard/edit", icon: Scissors, tour: "nav-edit", isActive: (pathname) => pathname.startsWith("/dashboard/edit") },

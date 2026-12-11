@@ -1,0 +1,137 @@
+/**
+ * Reels (Phase 1): the fixed rules a reel is built to. Pure values and helpers, shared by the
+ * Reel Director, the server actions and the Reels page, so the page shows exactly what is built.
+ */
+
+/**
+ * Genres. `rule` tells the Director how this genre is paced and shot; `look` is added to every still
+ * prompt so all frames share the genre's visual style. Ids are stable (saved reels refer to them).
+ */
+export const REEL_FORMATS = [
+  { id: "auto", label: "Auto", hint: "The Director picks the best genre for your brief", rule: "", look: "" },
+  { id: "micro_drama", label: "Micro drama", hint: "A tense moment, a twist, a cliffhanger",
+    rule: "micro_drama: an original two-to-three character scene. Open mid-conflict, cut between tight close-ups and reactions every 1.5 to 2.5 seconds, escalate, and end on a twist or cliffhanger line. On-screen text reads like subtitles or an inner thought.",
+    look: "Cinematic drama still, moody contrast, shallow depth of field, close framing on faces and hands." },
+  { id: "short_film", label: "Trailer", hint: "Wide worlds, rising tension, a title card",
+    rule: "short_film: a trailer for an original story. Start with a wide establishing shot, build tension with faster cuts, show the stakes, and end on a title-card shot (empty frame for the title) with the title as on-screen text.",
+    look: "Anamorphic film still, epic composition, dramatic lighting, film grain." },
+  { id: "product_demo", label: "Product ad", hint: "Hero shots, benefits, a call to action",
+    rule: "product_demo: the problem in the first shot, then the product as the hero in clean shots and in use, one benefit per shot, and a call to action last. Keep the product identical in every shot.",
+    look: "Premium commercial product photography, clean set, soft studio light, crisp detail." },
+  { id: "brand_film", label: "Brand film", hint: "Slow, emotional, mood first",
+    rule: "brand_film: a mood piece about what the brand stands for. Longer, slower shots of 3 to 5 seconds, people and textures over product, few words on screen, ending on one line that sums up the feeling.",
+    look: "Warm documentary-style film still, natural light, candid moments, soft colour grade." },
+  { id: "explainer", label: "Explainer", hint: "Problem, three steps, the result",
+    rule: "explainer: state the problem, explain the idea in clear numbered steps with one visual metaphor per step, and finish with the result. On-screen text carries each step.",
+    look: "Clean, bright illustrative frame with simple shapes and a clear single subject." },
+  { id: "real_estate", label: "Real estate", hint: "Room by room, with the key features",
+    rule: "real_estate: a property tour. Exterior or best view first, then room by room with smooth gliding camera moves, one feature per shot on screen, and a closing shot for the call to action. Never invent a price or address.",
+    look: "Architectural interior photography, wide angle, bright natural light, styled and tidy." },
+  { id: "travel", label: "Travel", hint: "Places, moments, the feeling of being there",
+    rule: "travel: a sense-of-place montage. Mix wide landscapes, close details (food, hands, textures) and moving POV shots, with quick 1.5 to 3 second cuts and place names or tips on screen.",
+    look: "Vivid travel photography, golden-hour light, rich colour, sense of scale." },
+  { id: "top_n", label: "Top N", hint: "Numbered beats, best one last",
+    rule: "top_n: numbered beats counting toward the best item last; each number gets its own visual.", look: "" },
+  { id: "faceless_story", label: "Faceless story", hint: "Hook, B-roll under voiceover, payoff",
+    rule: "faceless_story: B-roll that illustrates a narrated story, with no presenter; hook, build-up, payoff.", look: "" },
+  { id: "slideshow", label: "Slideshow", hint: "Your photos, cut to the rhythm",
+    rule: "slideshow: the creator's photos in a sensible order.", look: "" },
+] as const
+export type ReelFormat = (typeof REEL_FORMATS)[number]["id"]
+export function reelGenre(id: string | null | undefined) {
+  return REEL_FORMATS.find((f) => f.id === id) ?? REEL_FORMATS[0]
+}
+export const REEL_FORMAT_IDS = REEL_FORMATS.map((f) => f.id) as [ReelFormat, ...ReelFormat[]]
+
+export const REEL_LENGTHS = [15, 30, 60] as const
+export type ReelLength = (typeof REEL_LENGTHS)[number]
+
+export const REEL_VIBES = ["Bold", "Funny", "Calm", "Luxury", "Hype", "Wholesome"] as const
+
+/** Every reel is vertical 1080×1920. */
+export const REEL_ASPECT = "9:16" as const
+export const REEL_WIDTH = 1080
+export const REEL_HEIGHT = 1920
+
+/**
+ * Where text can sit without TikTok, Shorts or Reels covering it: the strictest edge of the three
+ * (290 px top, 670 px bottom, 190 px right, 65 px left on 1080×1920).
+ */
+export const SAFE_ZONE = { left: 65, right: 890, top: 290, bottom: 1250 } as const
+
+export const MAX_REEL_IMAGES = 8
+export const MAX_IMAGE_BYTES = 12 * 1024 * 1024
+export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"] as const
+/** A voice note drives the reel's length, so it is capped at the longest reel plus a little room. */
+export const MAX_VOICE_SEC = 75
+/** The speech model takes files up to 25 MB. */
+export const MAX_VOICE_BYTES = 24 * 1024 * 1024
+export const VOICE_EXTS = ["mp3", "m4a", "wav", "webm", "ogg", "aac", "mp4"] as const
+export const MAX_BRIEF_CHARS = 2000
+
+/** Each shot animates as a 5 s clip and is cut to its own length, so a shot lasts at most 5 s. */
+export const CLIP_SECONDS = 5
+export const MIN_SHOT_S = 1.5
+export const MAX_SHOT_S = CLIP_SECONDS
+export const MIN_SHOTS = 3
+export const MAX_SHOTS = 16
+export const MAX_ON_SCREEN_CHARS = 60
+
+/** How many shots a reel of this length should have: a change about every 3–4 s, within the limits. */
+export function shotRange(totalS: number) {
+  const min = Math.max(MIN_SHOTS, Math.ceil(totalS / MAX_SHOT_S))
+  const max = Math.min(MAX_SHOTS, Math.max(min, Math.floor(totalS / 2.5)))
+  return { min, max }
+}
+
+/**
+ * Scales shot lengths so they add up to exactly `totalS` (the voice note's length, or the chosen
+ * length) while each stays within MIN_SHOT_S..MAX_SHOT_S. Rounded to 0.1 s; the last shot absorbs
+ * the rounding. Returns null when it can't be done with this many shots.
+ */
+export function fitShotDurations(durations: number[], totalS: number): number[] | null {
+  const n = durations.length
+  if (!n || !(totalS > 0)) return null
+  if (totalS < n * MIN_SHOT_S - 1e-9 || totalS > n * MAX_SHOT_S + 1e-9) return null
+  let out = durations.map((d) => (Number.isFinite(d) && d > 0 ? d : totalS / n))
+  // Scale, clamp, and spread what clamping took away over the shots that still have room.
+  for (let round = 0; round < 8; round++) {
+    const sum = out.reduce((a, b) => a + b, 0)
+    out = out.map((d) => Math.min(MAX_SHOT_S, Math.max(MIN_SHOT_S, (d * totalS) / sum)))
+    if (Math.abs(out.reduce((a, b) => a + b, 0) - totalS) < 0.001) break
+  }
+  const rounded = out.map((d) => Math.round(d * 10) / 10)
+  const head = rounded.slice(0, -1).reduce((a, b) => a + b, 0)
+  const last = Math.round((totalS - head) * 1000) / 1000
+  if (last < MIN_SHOT_S - 0.05 || last > MAX_SHOT_S + 0.05) return null
+  rounded[n - 1] = Math.min(MAX_SHOT_S, Math.max(MIN_SHOT_S, last))
+  return rounded
+}
+
+/** Start times (s) for consecutive shots. */
+export function shotStarts(durations: number[]) {
+  const starts: number[] = []
+  let t = 0
+  for (const d of durations) { starts.push(Math.round(t * 1000) / 1000); t += d }
+  return starts
+}
+
+/** What one reel uses up: one image generation per still, and one 5 s clip per shot. */
+export function reelUsage(shots: number, videoUnitsPerClip: number) {
+  return { images: shots, videoUnits: shots * videoUnitsPerClip }
+}
+
+export function fileExt(name: string) {
+  return (name.split(".").pop() ?? "").toLowerCase()
+}
+
+/** Uploads for reels live in the creator's own folder: {userId}/reels/{uuid}.{ext}. */
+export function reelUploadPath(userId: string, ext: string) {
+  return `${userId}/reels/${crypto.randomUUID()}.${ext}`
+}
+
+export function isOwnReelUpload(path: unknown, userId: string, exts: readonly string[]): path is string {
+  if (typeof path !== "string") return false
+  const m = path.match(/^([a-f0-9-]{36})\/reels\/[a-f0-9-]{36}\.([a-z0-9]{2,4})$/)
+  return Boolean(m && m[1] === userId && exts.includes(m[2]))
+}

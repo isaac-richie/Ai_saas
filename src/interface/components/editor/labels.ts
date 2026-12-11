@@ -33,6 +33,8 @@ export const CAPTION_PREVIEW_CLASS: Record<CaptionStyle, string> = {
   karaoke: 'bottom-[9%] text-[clamp(14px,4.2cqw,34px)] font-bold text-[#d9c08a] [text-shadow:0_0_4px_#000,0_1px_2px_#000]',
   cinematic_lower_third: 'bottom-[6%] text-[clamp(12px,3cqw,26px)] italic text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.8)]',
   bold_center: 'top-1/2 -translate-y-1/2 text-[clamp(18px,6.2cqw,56px)] font-extrabold text-white [text-shadow:0_0_5px_#000,0_2px_3px_#000]',
+  reel: 'bottom-[36%] px-[18%] text-[clamp(14px,7cqw,40px)] font-extrabold text-[#ffe100] [text-shadow:0_0_5px_#000,0_2px_3px_#000]',
+  reel_hook: 'top-[17%] px-[18%] text-[clamp(16px,8.5cqw,48px)] font-extrabold text-white [text-shadow:0_0_5px_#000,0_2px_3px_#000]',
 };
 
 /** Short clock time for rulers and badges: "0:05", or "0:05.2" with tenths. */

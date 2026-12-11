@@ -27,6 +27,7 @@ const BALANCED_ROLES = new Set([
   "timeline-editor",
   "post-writer",
   "motion-ad-director",
+  "reel-director",
 ])
 
 export function productionModelTier(role: string): ProductionModelTier {
