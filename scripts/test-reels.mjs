@@ -303,3 +303,12 @@ test("quick image passes the cast's portraits to Kie as references", () => {
   assert.match(src, /reference_image_urls: parsed\.data\.references\?\.length/)
   assert.doesNotMatch(src, /^export const/m, "a server action file exports only async functions")
 })
+
+test("bold reel captions have a bold font to render with", () => {
+  const fonts = new URL("../assets/fonts/", import.meta.url)
+  const bold = readFileSync(new URL("NotoSans-ExtraBold.ttf", fonts))
+  assert.ok(bold.length > 100_000, "a real font file")
+  assert.ok(bold.includes(Buffer.from("Noto Sans", "utf16le").swap16()), "named Noto Sans, so the styles find it")
+  assert.equal(captions.CAPTION_STYLES.reel.bold, true); assert.equal(captions.CAPTION_STYLES.reel_hook.bold, true)
+  assert.match(read("../next.config.ts"), /"\.\/assets\/fonts\/\*\*"/, "the fonts ship with the render function")
+})
