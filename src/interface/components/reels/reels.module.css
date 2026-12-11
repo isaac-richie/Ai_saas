@@ -285,3 +285,13 @@
   .genre { width: 112px; }
   .genreName { font-size: 12px; padding: 6px 8px 7px; }
 }
+
+/* Phones and tablets: the preview fits on screen above the bottom bar instead of filling the width. */
+@media (max-width: 1023px) {
+  .phone {
+    width: min(100%, calc((100svh - 330px) * 9 / 16));
+    min-width: 200px;
+    margin-inline: auto;
+    border-radius: 24px;
+  }
+}
