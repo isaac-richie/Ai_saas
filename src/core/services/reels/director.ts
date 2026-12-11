@@ -5,6 +5,7 @@
  * validated and retried once with the exact problems, and nothing is charged if both tries fail.
  */
 import { z } from "zod"
+import { referenceForDirector, type ReelReference } from "./reference-video"
 import {
   MAX_ON_SCREEN_CHARS, MAX_SHOT_S, MAX_SHOTS, MIN_SHOT_S, MIN_SHOTS, REEL_FORMAT_IDS, REEL_FORMATS, reelGenre, fitShotDurations, shotRange,
   type ReelFormat,
@@ -62,6 +63,8 @@ export type ReelBrief = {
   imageCount: number
   /** The voice note, transcribed. Its length wins over lengthS. */
   voice?: { durationS: number; transcript: string; lines?: { start_s: number; end_s: number; text: string }[] } | null
+  /** A video whose format to copy, already studied. */
+  reference?: Pick<ReelReference, "durationS" | "cuts" | "cutRate" | "notes"> | null
 }
 
 /** Returns the model's raw JSON reply (already parsed) for the given instructions and input. */
@@ -88,6 +91,7 @@ export const DIRECTOR_INSTRUCTIONS = [
   "When the creator supplied images, use them: set image to the image's number for the shots that should show it (for a slideshow, every shot uses one of their images, in a sensible order). Otherwise image is null.",
   "When a voice note is given, its transcript is the voiceover: split it across the shots in order, time the shots to its lines, and set total_s to the voice length. Without one, write a voiceover script of about 2.3 words per second the creator can record.",
   "Never invent statistics, reviews, prices, awards or guarantees the brief doesn't supply. Never depict real or famous people, real brands' logos, or anything unsafe. Note anything you left out in warnings.",
+  "When a reference_video is given, copy its format: the kind of hook, the shot length and cut rhythm, the camera moves, the look and art style (put it in every still prompt), the caption style, and the beat structure. Fit it to this reel's length. Never copy its words, characters, people or brands.",
   `Genres (the brief's format): ${REEL_FORMATS.filter((f) => f.rule).map((f) => f.rule).join(" ")} When the format is auto, choose the best one. Follow the chosen genre's pacing and shot rules.`,
 ].join(" ")
 
@@ -101,6 +105,7 @@ export function directorInput(brief: ReelBrief) {
     total_s: total,
     shots_between: [min, max],
     creator_images: brief.imageCount,
+    reference_video: referenceForDirector(brief.reference),
     voice: brief.voice ? { duration_s: brief.voice.durationS, transcript: brief.voice.transcript.slice(0, 4000), lines: (brief.voice.lines ?? []).slice(0, 80) } : null,
   })
 }

@@ -3,21 +3,22 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createClient } from "@/infrastructure/supabase/client"
-import { planReel, assembleReel, type PlannedReel } from "@/core/actions/reels"
+import { planReel, assembleReel, narrateReel, type PlannedReel } from "@/core/actions/reels"
 import { startQuickImage, pollQuickImage } from "@/core/actions/quick-image"
 import { generateFastVideo, pollFastVideoStatus } from "@/core/actions/fast-video"
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
 import { clipPrompt, portraitPrompt, shotCast, stillPrompt, type ReelPlan } from "@/core/services/reels/director"
 import {
-  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES,
-  VOICE_EXTS, fileExt, type ReelFormat, type ReelLength,
+  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES, REEL_VOICES, fitShotDurations, type ReelVoiceId,
+  VOICE_EXTS, MAX_REFERENCE_VIDEO_BYTES, REFERENCE_VIDEO_EXTS, fileExt, type ReelFormat, type ReelLength,
 } from "@/core/config/reels"
+import type { ReelReference } from "@/core/services/reels/reference-video"
 import {
   IDLE, REEL_STEPS, castToPortray, clipsReady, effectiveShots, portraitsReady, sanitizePortraits, sanitizeRuns, shouldRetryClip, stepFor, stillsReady, usageFor,
   type Job, type ShotRun,
 } from "./reel-flow"
 import {
-  ArrowRight, Download, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Upload, Wand2, X,
+  ArrowRight, Download, Film, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Upload, Wand2, X,
 } from "@/interface/components/ui/icons"
 import styles from "./reels.module.css"
 
@@ -67,6 +68,9 @@ export function ReelStudio() {
   const [vibe, setVibe] = useState<string | null>(null)
   const [images, setImages] = useState<Upload[]>([])
   const [voice, setVoice] = useState<Upload | null>(null)
+  /** A video whose format the Director copies, once studied. */
+  const [reference, setReference] = useState<(ReelReference & { name: string }) | null>(null)
+  const referenceInput = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState<string | null>(null)
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
@@ -83,6 +87,9 @@ export function ReelStudio() {
   const [runs, setRuns] = useState<ShotRun[]>([])
   /** The cast's reference portraits, keyed by lower-case name. */
   const [portraits, setPortraits] = useState<Record<string, Job>>({})
+  /** The AI voiceover for a reel without a voice note. */
+  const [voiceId, setVoiceId] = useState<ReelVoiceId>("nova")
+  const [narration, setNarration] = useState<{ status: "idle" | "working" | "failed"; error?: string }>({ status: "idle" })
   const [render, setRender] = useState<Render>({ phase: "idle" })
   const [captions, setCaptions] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -113,6 +120,7 @@ export function ReelStudio() {
       if (typeof saved.vibe === "string") setVibe(saved.vibe)
       if (Array.isArray(saved.images)) setImages((saved.images as Upload[]).slice(0, MAX_REEL_IMAGES))
       if (saved.voice && typeof saved.voice === "object") setVoice(saved.voice as Upload)
+      if (saved.reference && typeof saved.reference === "object" && typeof (saved.reference as ReelReference).path === "string") setReference(saved.reference as ReelReference & { name: string })
       if (saved.planned && saved.plan) { setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan) }
       if (typeof saved.hookIndex === "number") setHookIndex(Math.min(2, Math.max(0, saved.hookIndex)))
       setRuns(sanitizeRuns(saved.runs))
@@ -128,9 +136,9 @@ export function ReelStudio() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, portraits, captions, render])
+  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, hookIndex, runs, portraits, captions, render])
 
   const patchRun = useCallback((i: number, part: "still" | "clip", job: Partial<Job>) => {
     setRuns((prev) => prev.map((r, k) => (k === i ? { ...r, [part]: { ...r[part], ...job } } : r)))
@@ -158,6 +166,18 @@ export function ReelStudio() {
     try { setVoice(await uploadToReels(file, VOICE_EXTS, MAX_VOICE_BYTES, "an MP3, M4A, WAV or WebM voice note")) }
     catch (e) { setError(e instanceof Error ? e.message : "The upload didn't finish.") }
     finally { setUploading(null) }
+  }
+
+  async function addReference(file: File | null) {
+    if (!file) return
+    setError(null); setUploading("reference")
+    try {
+      const up = await uploadToReels(file, REFERENCE_VIDEO_EXTS, MAX_REFERENCE_VIDEO_BYTES, "an MP4, MOV or WebM video")
+      const res = await fetch("/api/reels/reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: up.path }) })
+      const json = (await res.json().catch(() => ({}))) as { reference?: ReelReference; error?: string }
+      if (!res.ok || !json.reference) throw new Error(json.error || "The video couldn't be studied. Try again.")
+      setReference({ ...json.reference, name: file.name })
+    } catch (e) { setError(e instanceof Error ? e.message : "The video couldn't be added.") } finally { setUploading(null) }
   }
 
   async function toggleRecording() {
@@ -188,13 +208,31 @@ export function ReelStudio() {
   // ── Plan ──
   async function runPlan() {
     setError(null); setPlanning(true)
-    const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), voicePath: voice?.path ?? null }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
+    const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), voicePath: voice?.path ?? null, reference: reference ? { path: reference.path, durationS: reference.durationS, cuts: reference.cuts, cutRate: reference.cutRate, notes: reference.notes } : null }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
     setPlanning(false)
     if (!("data" in result) || !result.data) { setError(result.error ?? "The Director couldn't plan this reel."); return }
     setPlanned(result.data); setPlan(result.data.plan); setHookIndex(0)
+    if (!result.data.voice && result.data.plan.voiceover_script.trim()) void narrate(result.data.plan, voiceId)
     setRuns(result.data.plan.shots.map(() => ({ still: IDLE, clip: IDLE, approved: false })))
     setPortraits({})
     setRender({ phase: "idle" }); setPreviewIndex(0)
+  }
+
+  /** Reads the script aloud and times the shots to it, like a recorded voice note. */
+  async function narrate(p: ReelPlan, id: ReelVoiceId) {
+    setNarration({ status: "working" })
+    const res = await narrateReel({ script: p.voiceover_script, targetS: p.total_s, voice: id }).catch(() => ({ error: "Couldn't reach the voice service. Try again." }))
+    if (!("data" in res) || !res.data) { setNarration({ status: "failed", error: res.error ?? "The voiceover couldn't be made." }); return }
+    const voice = res.data
+    const fitted = fitShotDurations(p.shots.map((s) => s.duration_s), voice.durationS)
+    if (!fitted) { setNarration({ status: "failed", error: "The voiceover runs longer than the shots can stretch. Pick a longer reel, or shorten the script." }); return }
+    setPlanned((pl) => (pl ? { ...pl, voice } : pl))
+    setPlan((pl) => (pl && pl.shots.length === fitted.length ? { ...pl, total_s: voice.durationS, shots: pl.shots.map((s, i) => ({ ...s, duration_s: fitted[i] })) } : pl))
+    setNarration({ status: "idle" })
+  }
+  function dropNarration() {
+    setPlanned((pl) => (pl?.voice?.ai ? { ...pl, voice: null } : pl))
+    setNarration({ status: "idle" })
   }
 
   function editShot(i: number, patch: Partial<ReelPlan["shots"][number]>) {
@@ -410,10 +448,10 @@ export function ReelStudio() {
   }
 
   function startOver() {
-    setPlanned(null); setPlan(null); setRuns([]); setPortraits({}); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
+    setPlanned(null); setPlan(null); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
   }
 
-  const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice))
+  const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice) || Boolean(reference))
   const stillsDone = runs.filter((r) => r.still.status === "ready").length
   const clipsDone = runs.filter((r) => r.clip.status === "ready").length
   const working = Object.values(portraits).some((j) => j.status === "working") || runs.some((r) => r.still.status === "working" || r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
@@ -460,8 +498,11 @@ export function ReelStudio() {
                     return (
                       <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
                         <span className={styles.genreCard} style={{ background: sample.tone }}>
-                          <span className="absolute inset-x-2 top-[16%] text-center text-[9px] font-extrabold leading-tight text-white">{f.id === "auto" ? "✦" : sample.hook}</span>
-                          <span className="absolute inset-x-2 bottom-[30%] text-center text-[8px] font-extrabold leading-tight text-[#ffe100]">{f.id === "auto" ? "" : sample.line}</span>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={sampleSrc(f.id, 1)} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+                          <span className="absolute inset-0 bg-black/30" aria-hidden />
+                          <span className="absolute inset-x-2 top-[16%] text-center text-[9px] font-extrabold leading-tight text-white [text-shadow:0_1px_3px_#000]">{f.id === "auto" ? "✦" : sample.hook}</span>
+                          <span className="absolute inset-x-2 bottom-[30%] text-center text-[8px] font-extrabold leading-tight text-[#ffe100] [text-shadow:0_1px_3px_#000]">{f.id === "auto" ? "" : sample.line}</span>
                         </span>
                         <span className="mt-1.5 block truncate text-[12px]">{f.label}</span>
                       </button>
@@ -532,7 +573,32 @@ export function ReelStudio() {
                 )}
               </Question>
 
-              <Question n={5} title="What's the vibe?">
+              <Question n={5} title="Copy a video" hint="A reel you like. The Director copies its hook, pacing, captions and look, never its words or people · optional">
+                {reference ? (
+                  <div className="max-w-[64ch]" data-testid="reel-reference">
+                    <div className="flex items-center gap-3 text-[14px] text-gold-100">
+                      <Film className="size-4 text-gold-200" aria-hidden />
+                      <span className="min-w-0 truncate">{reference.name}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-white/40">{Math.round(reference.durationS)} s · {reference.cuts} cuts</span>
+                      <button type="button" onClick={() => setReference(null)} className={`${styles.link} text-[13px]`}>Remove</button>
+                    </div>
+                    <dl className="mt-3 grid gap-1.5 border-l border-white/10 pl-4 text-[13px] leading-relaxed text-white/55">
+                      {(["hook", "pacing", "look", "captions", "audio"] as const).map((k) => reference.notes[k] && (
+                        <div key={k}><dt className="inline capitalize text-white/35">{k}: </dt><dd className="inline">{reference.notes[k]}</dd></div>
+                      ))}
+                    </dl>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <button type="button" onClick={() => referenceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}>
+                      <Film className="size-4" aria-hidden />Add a video
+                    </button>
+                    {uploading === "reference" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Studying the video</span>}
+                  </div>
+                )}
+              </Question>
+
+              <Question n={6} title="What's the vibe?">
                 <div className="flex flex-wrap gap-2">
                   {REEL_VIBES.map((v) => (
                     <button key={v} type="button" role="radio" aria-checked={vibe === v} onClick={() => setVibe(vibe === v ? null : v)} className={`${styles.pill} ${vibe === v ? styles.pillOn : ""}`}>{v}</button>
@@ -541,6 +607,7 @@ export function ReelStudio() {
               </Question>
 
               <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { void addImages(e.target.files); e.target.value = "" }} />
+              <input ref={referenceInput} type="file" accept="video/mp4,video/quicktime,video/webm,.m4v" hidden onChange={(e) => { void addReference(e.target.files?.[0] ?? null); e.target.value = "" }} />
               <input ref={voiceInput} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm" hidden onChange={(e) => { void setVoiceFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
               <div className="mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6">
@@ -660,11 +727,28 @@ export function ReelStudio() {
                 ))}
               </ol>
 
-              {!planned?.voice && plan.voiceover_script && (
-                <details className="group mt-6">
-                  <summary className={`${styles.link} cursor-pointer list-none text-[14px]`}>Voiceover script to record</summary>
-                  <p className="mt-3 max-w-[64ch] whitespace-pre-line border-l border-white/10 pl-4 text-[14px] leading-relaxed text-white/60">{plan.voiceover_script}</p>
-                </details>
+              {!(planned?.voice && !planned.voice.ai) && plan.voiceover_script && (
+                <section className="mt-2" data-testid="reel-voiceover">
+                  <h3 className={styles.label}>Voiceover <span className="normal-case tracking-normal text-white/25">· read by an AI voice, with word-by-word captions</span></h3>
+                  <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Voice">
+                    {REEL_VOICES.map((v) => {
+                      const on = planned?.voice?.ai === v.id || (!planned?.voice && narration.status === "working" && voiceId === v.id)
+                      return (
+                        <button key={v.id} type="button" role="radio" aria-checked={on} title={v.hint} disabled={narration.status === "working"}
+                          onClick={() => { setVoiceId(v.id); void narrate(plan, v.id) }} className={`${styles.pill} ${on ? styles.pillOn : ""}`}>{v.label}</button>
+                      )
+                    })}
+                    {narration.status === "working" && <span className="ml-1 inline-flex items-center gap-1.5 text-[13px] text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Recording the voiceover…</span>}
+                    {planned?.voice?.ai && narration.status !== "working" && (
+                      <>
+                        <audio controls src={planned.voice.url} className="h-8 max-w-[220px]" aria-label="Play the voiceover" />
+                        <button type="button" onClick={dropNarration} className={`${styles.link} text-[13px]`}>No voiceover</button>
+                      </>
+                    )}
+                  </div>
+                  {narration.status === "failed" && <p role="alert" className="mt-2 text-[13px] text-red-200/85">{narration.error}</p>}
+                  <p className="mt-3 max-w-[64ch] whitespace-pre-line border-l border-white/10 pl-4 text-[14px] leading-relaxed text-white/55">{plan.voiceover_script}</p>
+                </section>
               )}
               {plan.warnings.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-amber-200/75">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
 
@@ -888,6 +972,11 @@ const SAMPLES: Record<ReelFormat, { hook: string; line: string; tone: string }[]
   ],
 }
 
+/** A real still for each example reel, made with the same image model the reels use. */
+function sampleSrc(format: ReelFormat, i: number) {
+  return `/reels/samples/${format}-${i}.jpg`
+}
+
 function FormatSamples({ format }: { format: ReelFormat }) {
   const samples = SAMPLES[format]
   const [front, setFront] = useState(1)
@@ -900,9 +989,12 @@ function FormatSamples({ format }: { format: ReelFormat }) {
           return (
             <button key={`${format}-${idx}`} type="button" onClick={() => setFront(idx)} aria-label={`Example: ${s.hook}`}
               className={`${styles.fanCard} ${pos === 0 ? styles.fanLeft : pos === 2 ? styles.fanRight : styles.fanFront}`} style={{ background: s.tone }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={sampleSrc(format, idx)} alt="" decoding="async" className="absolute inset-0 size-full object-cover" />
+              <span className="absolute inset-0 bg-black/25" aria-hidden />
               <span className="absolute left-3 top-3 font-mono text-[9px] uppercase tracking-[0.16em] text-white/45">Example</span>
-              <span className="absolute inset-x-[14%] top-[17%] text-center text-[7.5cqw] font-extrabold leading-tight text-white">{s.hook}</span>
-              <span className="absolute inset-x-[14%] bottom-[34%] text-center text-[6cqw] font-extrabold leading-tight text-[#ffe100]">{s.line}</span>
+              <span className="absolute inset-x-[14%] top-[17%] text-center text-[7.5cqw] font-extrabold leading-tight text-white [text-shadow:0_2px_6px_#000]">{s.hook}</span>
+              <span className="absolute inset-x-[14%] bottom-[34%] text-center text-[6cqw] font-extrabold leading-tight text-[#ffe100] [text-shadow:0_2px_6px_#000]">{s.line}</span>
             </button>
           )
         })}
