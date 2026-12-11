@@ -206,3 +206,20 @@ test("Reels is in the menu, the header and the command palette, and the page use
   assert.match(actions, /hasBetaAccess/)
   assert.match(read("../src/core/config/production-model-routing.ts"), /"reel-director"/)
 })
+
+test("genres: every genre has Director rules, its own look reaches the stills, and plans accept it", () => {
+  const ids = reels.REEL_FORMATS.map((f) => f.id)
+  for (const g of ["micro_drama", "short_film", "product_demo", "brand_film", "explainer", "real_estate", "travel", "top_n", "faceless_story", "slideshow"]) assert.ok(ids.includes(g), g)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const f of reels.REEL_FORMATS.filter((f) => f.id !== "auto")) {
+    assert.ok(f.rule.startsWith(`${f.id}:`), `${f.id} rule names its id`)
+    assert.ok(director.DIRECTOR_INSTRUCTIONS.includes(f.rule), `${f.id} rule reaches the Director`)
+  }
+  assert.equal(reels.reelGenre("nope").id, "auto")
+  assert.match(director.stillPrompt({ title: "t", format: "real_estate" }, { visual: "A kitchen" }, null), /A kitchen Architectural interior.*No text/)
+  assert.doesNotMatch(director.stillPrompt({ title: "t", format: "top_n" }, { visual: "A kitchen" }, null), /undefined|  /)
+  const p = plan([1, 2, 3, 4, 5, 6].map((i) => shot(i, 5)), { format: "micro_drama" })
+  assert.equal(director.reelPlanSchema.safeParse(p).success, true)
+  assert.equal(director.reelPlanSchema.safeParse({ ...p, format: "auto" }).success, false)
+  assert.equal(director.validateReelPlan(p, brief({ format: "micro_drama" })).ok, true)
+})

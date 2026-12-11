@@ -231,3 +231,27 @@
 @media (prefers-reduced-motion: reduce) {
   .fanCard { transition: none; }
 }
+
+/* Genre picker: small reels in a row; the chosen one gets the accent ring. */
+.genre {
+  width: 76px;
+  flex-shrink: 0;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 200ms ease;
+}
+.genre:hover { color: #fff; }
+.genreCard {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 10px;
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: 0;
+  transition: outline-color 200ms ease, outline-offset 200ms ease;
+}
+.genre:hover .genreCard { outline-color: rgba(255, 255, 255, 0.25); }
+.genreOn { color: #f3e5c0; }
+.genreOn .genreCard,
+.genreOn:hover .genreCard { outline: 1.5px solid var(--accent); outline-offset: 3px; }

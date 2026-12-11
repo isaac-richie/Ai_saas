@@ -402,7 +402,24 @@ export function ReelStudio() {
               <h2 className={`${styles.display} text-[40px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
               <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/50">Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve.</p>
 
-              <Question n={1} title="What's it about?">
+              <Question n={1} title="Pick a genre">
+                <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none]" role="radiogroup" aria-label="Genre">
+                  {REEL_FORMATS.map((f) => {
+                    const sample = SAMPLES[f.id][1]
+                    return (
+                      <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
+                        <span className={styles.genreCard} style={{ background: sample.tone }}>
+                          <span className="absolute inset-x-2 top-[16%] text-center text-[9px] font-extrabold leading-tight text-white">{f.id === "auto" ? "✦" : sample.hook}</span>
+                          <span className="absolute inset-x-2 bottom-[30%] text-center text-[8px] font-extrabold leading-tight text-[#ffe100]">{f.id === "auto" ? "" : sample.line}</span>
+                        </span>
+                        <span className="mt-1.5 block truncate text-[12px]">{f.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </Question>
+
+              <Question n={2} title="What's it about?">
                 <div className={styles.composer}>
                   <textarea
                     value={brief}
@@ -421,7 +438,7 @@ export function ReelStudio() {
                 )}
               </Question>
 
-              <Question n={2} title="Who or what's in it?" hint="Your product, character or photos · optional">
+              <Question n={3} title="Who or what's in it?" hint="Your product, character or photos · optional">
                 <div
                   className="flex flex-wrap items-center gap-2.5"
                   onDragOver={(e) => e.preventDefault()}
@@ -444,7 +461,7 @@ export function ReelStudio() {
                 </div>
               </Question>
 
-              <Question n={3} title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
+              <Question n={4} title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
                 {voice ? (
                   <div className="flex items-center gap-3 text-[14px] text-gold-100">
                     <Mic className="size-4 text-gold-200" aria-hidden />
@@ -464,7 +481,7 @@ export function ReelStudio() {
                 )}
               </Question>
 
-              <Question n={4} title="What's the vibe?">
+              <Question n={5} title="What's the vibe?">
                 <div className="flex flex-wrap gap-2">
                   {REEL_VIBES.map((v) => (
                     <button key={v} type="button" role="radio" aria-checked={vibe === v} onClick={() => setVibe(vibe === v ? null : v)} className={`${styles.pill} ${vibe === v ? styles.pillOn : ""}`}>{v}</button>
@@ -477,10 +494,6 @@ export function ReelStudio() {
 
               <div className="mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6">
                 <dl className="space-y-3">
-                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
-                    <dt className="w-16 font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Format</dt>
-                    <dd className="flex flex-wrap gap-x-5 gap-y-2">{REEL_FORMATS.map((f) => <Toggle key={f.id} on={format === f.id} onClick={() => setFormat(f.id)} title={f.hint}>{f.label}</Toggle>)}</dd>
-                  </div>
                   <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
                     <dt className="w-16 font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Length</dt>
                     <dd className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
@@ -725,6 +738,36 @@ const SAMPLES: Record<ReelFormat, { hook: string; line: string; tone: string }[]
     { hook: "Nobody tells you this", line: "Wait for the last one", tone: "#1c1a16" },
     { hook: "3 things I wish I knew", line: "Number 2 changed everything", tone: "#141a1c" },
     { hook: "Watch this before you buy", line: "Here's the catch", tone: "#1a1416" },
+  ],
+  micro_drama: [
+    { hook: "She wasn't supposed to see that", line: "Who sent this?", tone: "#1a1214" },
+    { hook: "He lied about the ring", line: "I know what you did", tone: "#1c1416" },
+    { hook: "The call came at 3am", line: "Don't open the door", tone: "#12141c" },
+  ],
+  short_film: [
+    { hook: "The last lighthouse", line: "Coming soon", tone: "#10161c" },
+    { hook: "Some doors stay closed", line: "This winter", tone: "#161216" },
+    { hook: "One city. One night.", line: "Nobody sleeps", tone: "#14141a" },
+  ],
+  brand_film: [
+    { hook: "Made slowly, on purpose", line: "Since day one", tone: "#1c1914" },
+    { hook: "For the early risers", line: "This is for you", tone: "#181a16" },
+    { hook: "Every stitch, by hand", line: "Worth the wait", tone: "#1a1612" },
+  ],
+  explainer: [
+    { hook: "How compound interest works", line: "Step 1: start small", tone: "#121a1a" },
+    { hook: "Why bread rises", line: "It's the yeast", tone: "#1a1812" },
+    { hook: "Fix a slow laptop", line: "Step 2: clear startup", tone: "#14161c" },
+  ],
+  real_estate: [
+    { hook: "Sea views from every room", line: "3 bed · 2 bath", tone: "#121a1c" },
+    { hook: "The loft you've been waiting for", line: "Open-plan kitchen", tone: "#1a1814" },
+    { hook: "A garden made for summers", line: "South-facing", tone: "#141a14" },
+  ],
+  travel: [
+    { hook: "Kyoto before the crowds", line: "Go at 6am", tone: "#1a1416" },
+    { hook: "48 hours in Lisbon", line: "Eat here first", tone: "#1c1a14" },
+    { hook: "The quietest beach in Bali", line: "Worth the hike", tone: "#121a1a" },
   ],
   faceless_story: [
     { hook: "The town that vanished overnight", line: "Nobody saw it coming", tone: "#14181c" },

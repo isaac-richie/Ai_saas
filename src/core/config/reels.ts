@@ -3,14 +3,44 @@
  * Reel Director, the server actions and the Reels page, so the page shows exactly what is built.
  */
 
+/**
+ * Genres. `rule` tells the Director how this genre is paced and shot; `look` is added to every still
+ * prompt so all frames share the genre's visual style. Ids are stable (saved reels refer to them).
+ */
 export const REEL_FORMATS = [
-  { id: "auto", label: "Auto", hint: "The Director picks the best fit for your brief" },
-  { id: "faceless_story", label: "Faceless story", hint: "Hook, B-roll under voiceover, payoff" },
-  { id: "top_n", label: "Top N", hint: "Numbered beats, best one last" },
-  { id: "product_demo", label: "Product demo", hint: "Problem, product in use, benefits, call to action" },
-  { id: "slideshow", label: "Slideshow", hint: "Your photos, cut to the rhythm" },
+  { id: "auto", label: "Auto", hint: "The Director picks the best genre for your brief", rule: "", look: "" },
+  { id: "micro_drama", label: "Micro drama", hint: "A tense moment, a twist, a cliffhanger",
+    rule: "micro_drama: an original two-to-three character scene. Open mid-conflict, cut between tight close-ups and reactions every 1.5 to 2.5 seconds, escalate, and end on a twist or cliffhanger line. On-screen text reads like subtitles or an inner thought.",
+    look: "Cinematic drama still, moody contrast, shallow depth of field, close framing on faces and hands." },
+  { id: "short_film", label: "Trailer", hint: "Wide worlds, rising tension, a title card",
+    rule: "short_film: a trailer for an original story. Start with a wide establishing shot, build tension with faster cuts, show the stakes, and end on a title-card shot (empty frame for the title) with the title as on-screen text.",
+    look: "Anamorphic film still, epic composition, dramatic lighting, film grain." },
+  { id: "product_demo", label: "Product ad", hint: "Hero shots, benefits, a call to action",
+    rule: "product_demo: the problem in the first shot, then the product as the hero in clean shots and in use, one benefit per shot, and a call to action last. Keep the product identical in every shot.",
+    look: "Premium commercial product photography, clean set, soft studio light, crisp detail." },
+  { id: "brand_film", label: "Brand film", hint: "Slow, emotional, mood first",
+    rule: "brand_film: a mood piece about what the brand stands for. Longer, slower shots of 3 to 5 seconds, people and textures over product, few words on screen, ending on one line that sums up the feeling.",
+    look: "Warm documentary-style film still, natural light, candid moments, soft colour grade." },
+  { id: "explainer", label: "Explainer", hint: "Problem, three steps, the result",
+    rule: "explainer: state the problem, explain the idea in clear numbered steps with one visual metaphor per step, and finish with the result. On-screen text carries each step.",
+    look: "Clean, bright illustrative frame with simple shapes and a clear single subject." },
+  { id: "real_estate", label: "Real estate", hint: "Room by room, with the key features",
+    rule: "real_estate: a property tour. Exterior or best view first, then room by room with smooth gliding camera moves, one feature per shot on screen, and a closing shot for the call to action. Never invent a price or address.",
+    look: "Architectural interior photography, wide angle, bright natural light, styled and tidy." },
+  { id: "travel", label: "Travel", hint: "Places, moments, the feeling of being there",
+    rule: "travel: a sense-of-place montage. Mix wide landscapes, close details (food, hands, textures) and moving POV shots, with quick 1.5 to 3 second cuts and place names or tips on screen.",
+    look: "Vivid travel photography, golden-hour light, rich colour, sense of scale." },
+  { id: "top_n", label: "Top N", hint: "Numbered beats, best one last",
+    rule: "top_n: numbered beats counting toward the best item last; each number gets its own visual.", look: "" },
+  { id: "faceless_story", label: "Faceless story", hint: "Hook, B-roll under voiceover, payoff",
+    rule: "faceless_story: B-roll that illustrates a narrated story, with no presenter; hook, build-up, payoff.", look: "" },
+  { id: "slideshow", label: "Slideshow", hint: "Your photos, cut to the rhythm",
+    rule: "slideshow: the creator's photos in a sensible order.", look: "" },
 ] as const
 export type ReelFormat = (typeof REEL_FORMATS)[number]["id"]
+export function reelGenre(id: string | null | undefined) {
+  return REEL_FORMATS.find((f) => f.id === id) ?? REEL_FORMATS[0]
+}
 export const REEL_FORMAT_IDS = REEL_FORMATS.map((f) => f.id) as [ReelFormat, ...ReelFormat[]]
 
 export const REEL_LENGTHS = [15, 30, 60] as const

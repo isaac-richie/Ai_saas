@@ -6,7 +6,7 @@
  */
 import { z } from "zod"
 import {
-  MAX_ON_SCREEN_CHARS, MAX_SHOT_S, MAX_SHOTS, MIN_SHOT_S, MIN_SHOTS, REEL_FORMAT_IDS, fitShotDurations, shotRange,
+  MAX_ON_SCREEN_CHARS, MAX_SHOT_S, MAX_SHOTS, MIN_SHOT_S, MIN_SHOTS, REEL_FORMAT_IDS, REEL_FORMATS, reelGenre, fitShotDurations, shotRange,
   type ReelFormat,
 } from "@/core/config/reels"
 
@@ -72,7 +72,7 @@ export const DIRECTOR_INSTRUCTIONS = [
   "When the creator supplied images, use them: set image to the image's number for the shots that should show it (for a slideshow, every shot uses one of their images, in a sensible order). Otherwise image is null.",
   "When a voice note is given, its transcript is the voiceover: split it across the shots in order, time the shots to its lines, and set total_s to the voice length. Without one, write a voiceover script of about 2.3 words per second the creator can record.",
   "Never invent statistics, reviews, prices, awards or guarantees the brief doesn't supply. Never depict real or famous people, real brands' logos, or anything unsafe. Note anything you left out in warnings.",
-  "Formats: faceless_story (hook, B-roll under voiceover, payoff), top_n (numbered beats, best item last), product_demo (problem, product in use, benefits, call to action), slideshow (the creator's photos in order). When the format is auto, choose the best one.",
+  `Genres (the brief's format): ${REEL_FORMATS.filter((f) => f.rule).map((f) => f.rule).join(" ")} When the format is auto, choose the best one. Follow the chosen genre's pacing and shot rules.`,
 ].join(" ")
 
 export function directorInput(brief: ReelBrief) {
@@ -141,8 +141,9 @@ export async function directReel(model: DirectorModel, brief: ReelBrief, imageUr
 }
 
 /** The still and clip prompts for one shot, as sent to the image and video models. */
-export function stillPrompt(plan: Pick<ReelPlan, "title">, shot: Pick<ReelShot, "visual">, vibe?: string | null) {
-  return `${shot.visual}${vibe ? ` Mood: ${vibe.toLowerCase()}.` : ""} Vertical 9:16 frame for a short-form reel. No text, letters, captions, logos or watermarks.`
+export function stillPrompt(plan: Pick<ReelPlan, "title"> & { format?: string }, shot: Pick<ReelShot, "visual">, vibe?: string | null) {
+  const look = reelGenre(plan.format).look
+  return `${shot.visual}${look ? ` ${look}` : ""}${vibe ? ` Mood: ${vibe.toLowerCase()}.` : ""} Vertical 9:16 frame for a short-form reel. No text, letters, captions, logos or watermarks.`
 }
 export function clipPrompt(shot: Pick<ReelShot, "visual" | "motion">) {
   return `${shot.motion}. ${shot.visual}`.slice(0, 1200)
