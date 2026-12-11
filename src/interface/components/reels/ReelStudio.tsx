@@ -17,8 +17,9 @@ import {
   type Job, type ShotRun,
 } from "./reel-flow"
 import {
-  AlertCircle, Check, Download, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Sparkles, Square, Upload, Wand2, X,
+  ArrowRight, Download, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Upload, Wand2, X,
 } from "@/interface/components/ui/icons"
+import styles from "./reels.module.css"
 
 /**
  * Reels (Phase 1): one brief (words, images, a voice note) becomes a finished vertical reel.
@@ -366,217 +367,239 @@ export function ReelStudio() {
   const clipsDone = runs.filter((r) => r.clip.status === "ready").length
   const working = runs.some((r) => r.still.status === "working" || r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
 
-  if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/60"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p>
+  if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p>
+
+  const at = REEL_STEPS.findIndex((x) => x.id === step)
+  const previewText = plan ? shots[previewIndex]?.on_screen ?? null : null
 
   return (
-    <div className="space-y-6 pb-28 lg:pb-0" data-testid="reel-studio">
-      {/* Step tracker */}
-      <ol className="grid grid-cols-4 gap-2 sm:gap-3" aria-label="Steps">
-        {REEL_STEPS.map((s, i) => {
-          const at = REEL_STEPS.findIndex((x) => x.id === step)
-          return (
-            <li key={s.id} aria-current={i === at ? "step" : undefined} className="min-w-0">
-              <span className={`block h-[2px] rounded-full transition-colors duration-500 ${i < at ? "bg-gold-300/60" : i === at ? "bg-gold-200" : "bg-white/10"}`} aria-hidden />
-              <span className={`mt-2 flex items-baseline gap-1.5 truncate text-[12px] ${i === at ? "text-white" : i < at ? "text-white/60" : "text-white/35"}`}>
-                <span className="font-mono text-[10px] tabular-nums text-white/35">0{i + 1}</span>{s.label}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+    <div className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio">
+      <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="min-w-0">
+          {/* Where you are, said quietly */}
+          <ol className="mb-10 flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.16em]" aria-label="Steps">
+            {REEL_STEPS.map((s, i) => (
+              <li key={s.id} aria-current={i === at ? "step" : undefined} className="flex items-center gap-3">
+                <span className={i === at ? "text-gold-200" : i < at ? "text-white/55" : "text-white/25"}>{s.label}</span>
+                {i < REEL_STEPS.length - 1 && <span className="h-px w-6 bg-white/15" aria-hidden />}
+              </li>
+            ))}
+            {step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && (
+              <li className="ml-auto"><button type="button" onClick={startOver} className={`${styles.link} normal-case tracking-normal`}>New reel</button></li>
+            )}
+          </ol>
 
-      {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1">{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100"><X className="size-4" aria-hidden /></button>
-        </p>
-      )}
+          {error && (
+            <p role="alert" className="mb-8 flex items-start gap-3 border-l-2 border-red-400/70 pl-4 text-sm text-red-100">
+              <span className="min-w-0 flex-1">{error}</span>
+              <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-red-200/60 transition-colors hover:text-red-100"><X className="size-4" aria-hidden /></button>
+            </p>
+          )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,380px)]">
-        <section className="min-w-0 space-y-4">
-          {/* ── Brief ── */}
-          {step === "brief" ? (
-            <div className="lux-glass space-y-4 rounded-[24px] p-4 sm:p-5">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 1 · Brief</p>
-                <h2 className="mt-1 text-xl font-semibold text-white">What&apos;s the reel about?</h2>
-              </div>
-              <div
-                className="rounded-2xl border border-white/[0.08] bg-black/30 focus-within:border-gold-300/40"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); void addImages(e.dataTransfer.files) }}
-              >
-                <textarea
-                  value={brief}
-                  onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF_CHARS))}
-                  rows={4}
-                  placeholder="Describe it, drop images here, or record your voice…"
-                  aria-label="Describe your reel"
-                  className="w-full resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed text-white placeholder:text-white/35 focus:outline-none"
-                />
-                {(images.length > 0 || voice) && (
-                  <ul className="flex flex-wrap gap-2 px-3 pb-2" aria-label="Attachments">
-                    {images.map((img, i) => (
-                      <li key={img.path} className="group relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={img.url} alt={`Image ${i + 1}`} className="h-14 w-10 rounded-lg object-cover ring-1 ring-white/10" />
-                        <span className="absolute left-0.5 top-0.5 rounded bg-black/70 px-1 font-mono text-[9px] text-white">{i + 1}</span>
-                        <button type="button" onClick={() => setImages((p) => p.filter((x) => x.path !== img.path))} aria-label={`Remove image ${i + 1}`} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-black text-white/80 ring-1 ring-white/20 hover:text-white"><X className="size-3" aria-hidden /></button>
-                      </li>
-                    ))}
-                    {voice && (
-                      <li className="flex h-14 items-center gap-2 rounded-lg border border-gold-300/25 bg-gold-300/[0.06] px-3 text-xs text-gold-50">
-                        <Mic className="size-4 text-gold-200" aria-hidden />
-                        <span className="max-w-[140px] truncate">{voice.name}</span>
-                        <button type="button" onClick={() => setVoice(null)} aria-label="Remove voice note" className="text-white/60 hover:text-white"><X className="size-3.5" aria-hidden /></button>
-                      </li>
-                    )}
-                  </ul>
-                )}
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] px-2 py-2">
-                  <button type="button" onClick={() => imageInput.current?.click()} disabled={Boolean(uploading) || images.length >= MAX_REEL_IMAGES} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-white/75 hover:bg-white/[0.06] hover:text-white disabled:opacity-40">
-                    <ImagePlus className="size-4" aria-hidden />Images
-                  </button>
-                  <button type="button" onClick={() => void toggleRecording()} disabled={uploading === "voice"} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${recording ? "bg-red-500/15 text-red-100" : "text-white/75 hover:bg-white/[0.06] hover:text-white"}`}>
-                    {recording ? <Square className="size-3.5" aria-hidden /> : <Mic className="size-4" aria-hidden />}{recording ? "Stop recording" : "Record voice"}
-                  </button>
-                  <button type="button" onClick={() => voiceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-white/75 hover:bg-white/[0.06] hover:text-white disabled:opacity-40">
-                    <Upload className="size-4" aria-hidden />Voice file
-                  </button>
-                  {uploading && <span className="ml-1 inline-flex items-center gap-1.5 text-xs text-white/50"><Loader2 className="size-3.5 animate-spin" aria-hidden />Uploading…</span>}
-                  <span className="ml-auto pr-2 font-mono text-[10px] tabular-nums text-white/30">{brief.length}/{MAX_BRIEF_CHARS}</span>
+          {/* ── Brief: four plain questions, one button ── */}
+          {step === "brief" && (
+            <div className={styles.enter}>
+              <h2 className={`${styles.display} text-[40px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
+              <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/50">Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve.</p>
+
+              <Question n={1} title="What's it about?">
+                <div className={styles.composer}>
+                  <textarea
+                    value={brief}
+                    onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF_CHARS))}
+                    rows={3}
+                    placeholder="3 mistakes everyone makes with their morning coffee…"
+                    aria-label="What's the reel about?"
+                    className="w-full resize-none !bg-transparent px-4 pt-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/25 focus:outline-none"
+                  />
+                  <p className="px-4 pb-2.5 text-right font-mono text-[10px] tabular-nums text-white/25">{brief.length}/{MAX_BRIEF_CHARS}</p>
                 </div>
-              </div>
+                {!brief && (
+                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
+                    {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setBrief(ex)} className={`${styles.link} text-left text-[13px]`}>{ex.split(",")[0]}</button>)}
+                  </div>
+                )}
+              </Question>
+
+              <Question n={2} title="Who or what's in it?" hint="Your product, character or photos · optional">
+                <div
+                  className="flex flex-wrap items-center gap-2.5"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => { e.preventDefault(); void addImages(e.dataTransfer.files) }}
+                >
+                  {images.map((img, i) => (
+                    <div key={img.path} className="group relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={img.url} alt={`Image ${i + 1}`} className="h-[88px] w-[50px] rounded-md object-cover" />
+                      <span className="absolute bottom-1 left-1 font-mono text-[9px] text-white [text-shadow:0_1px_2px_#000]">{i + 1}</span>
+                      <button type="button" onClick={() => setImages((p) => p.filter((x) => x.path !== img.path))} aria-label={`Remove image ${i + 1}`} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-[#0b0c0b] text-white/70 opacity-0 ring-1 ring-white/20 transition-opacity group-hover:opacity-100 focus:opacity-100"><X className="size-3" aria-hidden /></button>
+                    </div>
+                  ))}
+                  {images.length < MAX_REEL_IMAGES && (
+                    <button type="button" onClick={() => imageInput.current?.click()} disabled={Boolean(uploading)} className={styles.dropTile}>
+                      {uploading === "images" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
+                      <span>{images.length ? "Add" : "Add or drop images"}</span>
+                    </button>
+                  )}
+                </div>
+              </Question>
+
+              <Question n={3} title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
+                {voice ? (
+                  <div className="flex items-center gap-3 text-[14px] text-gold-100">
+                    <Mic className="size-4 text-gold-200" aria-hidden />
+                    <span className="min-w-0 truncate">{voice.name}</span>
+                    <button type="button" onClick={() => setVoice(null)} className={`${styles.link} text-[13px]`}>Remove</button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <button type="button" onClick={() => void toggleRecording()} disabled={uploading === "voice"} className={`inline-flex items-center gap-2 text-[14px] transition-colors ${recording ? "text-red-200" : "text-white/70 hover:text-white"}`}>
+                      {recording ? <><span className={styles.recDot} aria-hidden />Stop recording</> : <><Mic className="size-4" aria-hidden />Record</>}
+                    </button>
+                    <button type="button" onClick={() => voiceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}>
+                      <Upload className="size-4" aria-hidden />Upload a file
+                    </button>
+                    {uploading === "voice" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Uploading</span>}
+                  </div>
+                )}
+              </Question>
+
+              <Question n={4} title="What's the vibe?">
+                <div className="flex flex-wrap gap-2">
+                  {REEL_VIBES.map((v) => (
+                    <button key={v} type="button" role="radio" aria-checked={vibe === v} onClick={() => setVibe(vibe === v ? null : v)} className={`${styles.pill} ${vibe === v ? styles.pillOn : ""}`}>{v}</button>
+                  ))}
+                </div>
+              </Question>
+
               <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { void addImages(e.target.files); e.target.value = "" }} />
               <input ref={voiceInput} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm" hidden onChange={(e) => { void setVoiceFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
-              {!brief && !images.length && !voice && (
-                <div className="flex flex-wrap gap-2">
-                  {EXAMPLES.map((ex) => (
-                    <button key={ex} type="button" onClick={() => setBrief(ex)} className="rounded-full border border-white/[0.08] px-3 py-1.5 text-left text-xs text-white/60 hover:border-gold-300/30 hover:text-white">{ex}</button>
-                  ))}
-                </div>
-              )}
-
-              <div className="space-y-3">
-                <Chips label="Format" value={format} onChange={(v) => setFormat(v as ReelFormat)} options={REEL_FORMATS.map((f) => ({ id: f.id, label: f.label, title: f.hint }))} />
-                <div className="flex flex-wrap gap-x-6 gap-y-3">
-                  <Chips label="Length" value={String(lengthS)} onChange={(v) => setLengthS(Number(v) as ReelLength)} options={REEL_LENGTHS.map((n) => ({ id: String(n), label: `${n}s`, title: voice ? "Your voice note sets the length" : undefined }))} disabled={Boolean(voice)} />
-                  <Chips label="Vibe" value={vibe ?? ""} onChange={(v) => setVibe(v === vibe ? null : v)} options={REEL_VIBES.map((v) => ({ id: v, label: v }))} />
-                </div>
-                {voice && <p className="text-xs text-white/45">Your voice note sets the reel&apos;s length and becomes its voiceover and captions.</p>}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-white/40">Planning is free. Nothing is generated until you approve.</p>
-                <button type="button" onClick={() => void runPlan()} disabled={!canPlan} className="inline-flex items-center gap-2 rounded-full bg-gold-200 px-5 py-2.5 text-sm font-semibold text-[#1a160e] transition hover:bg-gold-100 disabled:cursor-not-allowed disabled:opacity-40">
-                  {planning ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}{planning ? (voice ? "Listening and planning…" : "Planning…") : "Plan my reel"}
+              <div className="mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6">
+                <dl className="space-y-3">
+                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+                    <dt className="w-16 font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Format</dt>
+                    <dd className="flex flex-wrap gap-x-5 gap-y-2">{REEL_FORMATS.map((f) => <Toggle key={f.id} on={format === f.id} onClick={() => setFormat(f.id)} title={f.hint}>{f.label}</Toggle>)}</dd>
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+                    <dt className="w-16 font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Length</dt>
+                    <dd className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+                      {REEL_LENGTHS.map((n) => <Toggle key={n} on={lengthS === n} onClick={() => setLengthS(n)} disabled={Boolean(voice)}>{n}s</Toggle>)}
+                      {voice && <span className="text-[12px] text-white/35">Set by your voice</span>}
+                    </dd>
+                  </div>
+                </dl>
+                <button type="button" onClick={() => void runPlan()} disabled={!canPlan} className={`${styles.primary} ${styles.primaryLg}`}>
+                  {planning ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                  {planning ? (voice ? "Listening…" : "Directing…") : <>Direct my reel <ArrowRight className="size-4" aria-hidden /></>}
                 </button>
               </div>
+
+              {recent.length > 0 && (
+                <div className="mt-14">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Recent reels</p>
+                  <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">
+                    {recent.map((r) => (
+                      <li key={r.url} className="w-[96px] shrink-0">
+                        <Link href={r.projectId ? `/dashboard/editor?project=${encodeURIComponent(r.projectId)}` : "#"} className="group block">
+                          <video src={`${r.url}#t=0.5`} muted playsInline preload="metadata" className="aspect-[9/16] w-full rounded-lg bg-black object-cover opacity-80 transition-opacity duration-300 group-hover:opacity-100" onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
+                          <span className="mt-1.5 block truncate text-[12px] text-white/50 transition-colors group-hover:text-white">{r.title}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-          ) : (
-            <Summary title="Brief" text={brief || (voice ? "From your voice note" : `${images.length} image${images.length === 1 ? "" : "s"}`)} action={step === "plan" ? { label: "Edit brief", run: startOver } : undefined} />
           )}
 
           {/* ── Plan ── */}
           {plan && step === "plan" && (
-            <div className="lux-glass space-y-5 rounded-[24px] p-4 sm:p-5" data-testid="reel-plan">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 2 · Plan</p>
-                  <h2 className="mt-1 truncate text-xl font-semibold text-white">{plan.title}</h2>
-                </div>
-                <p className="text-xs text-white/50">{REEL_FORMATS.find((f) => f.id === plan.format)?.label} · {plan.shots.length} shots · {Math.round(plan.total_s)} s</p>
-              </div>
+            <div className={styles.enter} data-testid="reel-plan">
+              <p className="text-[13px] text-white/40">{REEL_FORMATS.find((f) => f.id === plan.format)?.label} · {plan.shots.length} shots · {Math.round(plan.total_s)} seconds</p>
+              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>{plan.title}</h2>
 
-              <div>
-                <p className="mb-2 text-[12px] font-medium text-white/70">Pick a hook <span className="text-white/35">· the first 2 seconds</span></p>
-                <div className="grid grid-cols-3 gap-2 sm:gap-3" role="radiogroup" aria-label="Hooks">
-                  {plan.hooks.map((h, i) => (
-                    <button key={i} type="button" role="radio" aria-checked={hookIndex === i} onClick={() => setHookIndex(i)} className={`group relative h-36 overflow-hidden rounded-2xl border p-2.5 sm:h-40 text-left transition ${hookIndex === i ? "border-gold-200 bg-gold-300/[0.08] shadow-[0_0_0_1px_rgba(217,192,138,0.4)]" : "border-white/[0.08] bg-black/40 hover:border-white/20"}`}>
-                      <span className="absolute left-2.5 top-2.5 font-mono text-[10px] text-white/35">0{i + 1}</span>
-                      {hookIndex === i && <Check className="absolute right-2.5 top-2.5 size-3.5 text-gold-200" aria-hidden />}
-                      <span className="absolute inset-x-2.5 top-8 line-clamp-3 text-[13px] font-bold leading-snug text-white sm:text-[15px]">{h.text}</span>
-                      <span className="absolute inset-x-2.5 bottom-2.5 line-clamp-2 text-[10px] leading-snug text-white/40">{h.visual}</span>
-                    </button>
-                  ))}
-                </div>
-                <label className="mt-2 flex items-center gap-2 text-xs text-white/50">
-                  <Pencil className="size-3.5" aria-hidden />
-                  <input value={plan.hooks[hookIndex]?.text ?? ""} onChange={(e) => editHook(hookIndex, e.target.value.slice(0, 60))} aria-label="Edit the chosen hook" className="min-w-0 flex-1 rounded-lg border border-white/[0.06] bg-black/30 px-2.5 py-1.5 text-[13px] text-white focus:border-gold-300/40 focus:outline-none" />
-                </label>
-              </div>
-
-              <div>
-                <p className="mb-2 text-[12px] font-medium text-white/70">Shots <span className="text-white/35">· edit anything</span></p>
-                <ol className="divide-y divide-white/[0.05] overflow-hidden rounded-2xl border border-white/[0.06]">
-                  {shots.map((s, i) => (
-                    <li key={i} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 bg-black/20 px-3 py-2.5">
-                      <span className="pt-1 font-mono text-[11px] tabular-nums text-white/35">{String(i + 1).padStart(2, "0")}</span>
-                      <div className="min-w-0 space-y-1">
-                        {i === 0
-                          ? <p className="truncate text-[13px] font-semibold text-gold-100" title="The hook plays over this shot">{s.on_screen}</p>
-                          : <input value={plan.shots[i].on_screen} onChange={(e) => editShot(i, { on_screen: e.target.value.slice(0, 60) })} placeholder="No on-screen text" aria-label={`Shot ${i + 1} on-screen text`} className="w-full bg-transparent text-[13px] font-semibold text-white placeholder:font-normal placeholder:text-white/25 focus:outline-none" />}
-                        <textarea value={plan.shots[i].visual} onChange={(e) => editShot(i, { visual: e.target.value.slice(0, 600) })} rows={1} aria-label={`Shot ${i + 1} visual`} disabled={i === 0 && plan.shots[0].image === null} className="w-full resize-none bg-transparent text-xs leading-relaxed text-white/50 focus:text-white/80 focus:outline-none disabled:text-white/40 [field-sizing:content]" />
-                        {s.voiceover && <p className="text-xs italic text-white/40">“{s.voiceover}”</p>}
-                      </div>
-                      <span className="flex items-center gap-1.5 pt-0.5">
-                        {s.image !== null && <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-white/60">your image {s.image}</span>}
-                        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] tabular-nums text-white/60">{s.duration_s.toFixed(1)}s</span>
+              <h3 className={styles.label}>Pick the hook</h3>
+              <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]" role="radiogroup" aria-label="Hooks">
+                {plan.hooks.map((h, i) => (
+                  <li key={i}>
+                    <button type="button" role="radio" aria-checked={hookIndex === i} onClick={() => setHookIndex(i)} className={`${styles.hook} ${hookIndex === i ? styles.hookOn : ""}`}>
+                      <span className="font-mono text-[11px] text-white/30">0{i + 1}</span>
+                      <span className="min-w-0">
+                        <span className={`${styles.display} block text-[22px] leading-snug sm:text-[26px]`}>{h.text}</span>
+                        <span className="mt-1 block truncate text-[13px] text-white/35">{h.visual.replace(/,?\s*no text\.?$/i, "")}</span>
                       </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <label className="mt-3 flex items-center gap-2 text-white/40">
+                <Pencil className="size-3.5 shrink-0" aria-hidden />
+                <input value={plan.hooks[hookIndex]?.text ?? ""} onChange={(e) => editHook(hookIndex, e.target.value.slice(0, 60))} aria-label="Edit the chosen hook" className="min-w-0 flex-1 border-b border-transparent !bg-transparent shadow-none py-1 text-[14px] text-white/80 transition-colors hover:border-white/15 focus:border-gold-300/60 focus:outline-none" />
+              </label>
+
+              <h3 className={styles.label}>Shots <span className="normal-case tracking-normal text-white/25">· click any line to edit</span></h3>
+              <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+                {shots.map((s, i) => (
+                  <li key={i} className="grid grid-cols-[32px_minmax(0,1fr)_auto] gap-3 py-3.5">
+                    <span className="pt-0.5 font-mono text-[11px] tabular-nums text-white/30">{String(i + 1).padStart(2, "0")}</span>
+                    <div className="min-w-0">
+                      {i === 0
+                        ? <p className="text-[15px] font-medium text-gold-100" title="The hook plays over this shot">{s.on_screen}</p>
+                        : <input value={plan.shots[i].on_screen} onChange={(e) => editShot(i, { on_screen: e.target.value.slice(0, 60) })} placeholder="No on-screen text" aria-label={`Shot ${i + 1} on-screen text`} className="w-full !bg-transparent shadow-none text-[15px] font-medium text-white placeholder:font-normal placeholder:text-white/25 focus:outline-none" />}
+                      <textarea value={plan.shots[i].visual} onChange={(e) => editShot(i, { visual: e.target.value.slice(0, 600) })} rows={1} aria-label={`Shot ${i + 1} visual`} disabled={i === 0 && plan.shots[0].image === null} className="mt-0.5 w-full resize-none !bg-transparent shadow-none text-[13px] leading-relaxed text-white/40 focus:text-white/75 focus:outline-none  [field-sizing:content]" />
+                      {s.voiceover && <p className="mt-0.5 text-[13px] italic text-white/35">“{s.voiceover}”</p>}
+                    </div>
+                    <span className="pt-0.5 text-right font-mono text-[11px] tabular-nums text-white/35">
+                      {s.duration_s.toFixed(1)}s
+                      {s.image !== null && <span className="mt-1 block text-gold-300/70">img {s.image}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
 
               {!planned?.voice && plan.voiceover_script && (
-                <details className="rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-3 text-sm text-white/70">
-                  <summary className="cursor-pointer text-[12px] font-medium text-white/70">Voiceover script to record <span className="text-white/35">· optional</span></summary>
-                  <p className="mt-2 whitespace-pre-line leading-relaxed">{plan.voiceover_script}</p>
-                  <p className="mt-2 text-xs text-white/40">Record it and start over with the voice note to get a voiced reel with word-by-word captions.</p>
+                <details className="group mt-6">
+                  <summary className={`${styles.link} cursor-pointer list-none text-[14px]`}>Voiceover script to record</summary>
+                  <p className="mt-3 max-w-[64ch] whitespace-pre-line border-l border-white/10 pl-4 text-[14px] leading-relaxed text-white/60">{plan.voiceover_script}</p>
                 </details>
               )}
-              {plan.warnings.length > 0 && <ul className="space-y-1 text-xs text-amber-200/80">{plan.warnings.map((w) => <li key={w}>· {w}</li>)}</ul>}
+              {plan.warnings.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-amber-200/75">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-white/50">Uses <span className="text-white">{usage.images} image{usage.images === 1 ? "" : "s"}</span> now, then <span className="text-white">{usage.clips} clips ({usage.videoUnits} video units)</span> after you approve the stills.</p>
-                <button type="button" onClick={() => void makeStills()} className="inline-flex items-center gap-2 rounded-full bg-gold-200 px-5 py-2.5 text-sm font-semibold text-[#1a160e] transition hover:bg-gold-100">
+              <Footer note={<>Uses <b className="font-medium text-white">{usage.images} image{usage.images === 1 ? "" : "s"}</b> now. Clips come after you approve the stills.</>}>
+                <button type="button" onClick={() => void makeStills()} className={styles.primary}>
                   <ImagePlus className="size-4" aria-hidden />{usage.images ? `Make ${usage.images} stills` : "Use my images"}
                 </button>
-              </div>
+              </Footer>
             </div>
           )}
-          {plan && step !== "plan" && <Summary title="Plan" text={`${plan.title} · ${shots.length} shots · hook: “${shots[0]?.on_screen ?? ""}”`} />}
 
           {/* ── Stills ── */}
           {plan && step === "stills" && (
-            <div className="lux-glass space-y-4 rounded-[24px] p-4 sm:p-5" data-testid="reel-stills">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 3 · Stills</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">Check each frame</h2>
-                </div>
-                <p className="text-xs tabular-nums text-white/50">{stillsDone} of {runs.length} ready</p>
-              </div>
-              <ul className="flex snap-x gap-2.5 overflow-x-auto pb-2">
+            <div className={styles.enter} data-testid="reel-stills">
+              <p className="text-[13px] tabular-nums text-white/40">{stillsDone} of {runs.length} ready</p>
+              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>Check each frame</h2>
+              <p className="mt-2 max-w-[56ch] text-[15px] text-white/45">Tap a frame to see it with its text. Redo any you don&apos;t like, or swap in your own photo.</p>
+
+              <ul className="mt-8 grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
                 {runs.map((r, i) => (
-                  <li key={i} className="w-[112px] shrink-0 snap-start sm:w-[124px]">
-                    <button type="button" onClick={() => setPreviewIndex(i)} className={`relative block aspect-[9/16] w-full overflow-hidden rounded-xl bg-black/50 ring-1 ${previewIndex === i ? "ring-gold-200" : "ring-white/10"}`} aria-label={`Preview shot ${i + 1}`}>
+                  <li key={i}>
+                    <button type="button" onClick={() => setPreviewIndex(i)} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
                       {r.still.status === "ready" && r.still.url
                         // eslint-disable-next-line @next/next/no-img-element
-                        ? <img src={r.still.url} alt="" className="size-full object-cover" />
+                        ? <img src={r.still.url} alt="" className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
                         : r.still.status === "working"
-                          ? <span className="absolute inset-0 animate-pulse bg-gradient-to-b from-white/[0.04] to-white/[0.09]" />
+                          ? <span className={styles.shimmer} />
                           : r.still.status === "failed"
-                            ? <span className="absolute inset-0 grid place-items-center p-2 text-center text-[10px] leading-snug text-red-200/90">{r.still.error || "Didn't come through"}</span>
+                            ? <span className="absolute inset-0 grid place-items-center p-3 text-center text-[11px] leading-snug text-red-200/90">{r.still.error || "Didn't come through"}</span>
                             : null}
-                      <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-white">{i + 1}</span>
+                      <span className="absolute left-2 top-2 font-mono text-[10px] text-white/80 [text-shadow:0_1px_2px_#000]">{String(i + 1).padStart(2, "0")}</span>
                     </button>
-                    <div className="mt-1.5 flex justify-between">
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className="inline-flex items-center gap-1 text-[11px] text-white/55 hover:text-white disabled:opacity-30" title={shots[i]?.image !== null ? "Uses your image" : "Make this still again (1 image)"}>
+                    <div className="mt-2 flex items-center justify-between text-[12px]">
+                      <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className={`${styles.link} inline-flex items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
                         <RefreshCw className="size-3" aria-hidden />{shots[i]?.image !== null ? "Reset" : "Redo"}
                       </button>
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className="inline-flex items-center gap-1 text-[11px] text-white/55 hover:text-white disabled:opacity-30">
+                      <button type="button" disabled={r.still.status === "working"} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className={`${styles.link} inline-flex items-center gap-1`}>
                         <Upload className="size-3" aria-hidden />Mine
                       </button>
                     </div>
@@ -584,98 +607,85 @@ export function ReelStudio() {
                 ))}
               </ul>
               <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void replaceStill(e.target.files?.[0] ?? null); e.target.value = "" }} />
-              <label className="flex items-center gap-2 text-sm text-white/70">
+
+              <label className="mt-8 flex w-fit cursor-pointer items-center gap-3 text-[14px] text-white/70">
                 <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="size-4 accent-[#d9c08a]" />
                 Burn in the hook and captions
               </label>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-white/50">Animating uses <span className="text-white">{usage.clips} clips ({usage.videoUnits} video units)</span>. A clip that fails is retried free.</p>
-                <button type="button" onClick={() => void animateAll()} disabled={!stillsReady(runs)} className="inline-flex items-center gap-2 rounded-full bg-gold-200 px-5 py-2.5 text-sm font-semibold text-[#1a160e] transition hover:bg-gold-100 disabled:cursor-not-allowed disabled:opacity-40">
+
+              <Footer note={<>Animating uses <b className="font-medium text-white">{usage.clips} clips ({usage.videoUnits} video units)</b>. A clip that fails is retried free.</>}>
+                <button type="button" onClick={() => void animateAll()} disabled={!stillsReady(runs)} className={styles.primary}>
                   <Wand2 className="size-4" aria-hidden />Approve & animate
                 </button>
-              </div>
+              </Footer>
             </div>
           )}
 
           {/* ── Reel ── */}
           {plan && step === "reel" && (
-            <div className="lux-glass space-y-4 rounded-[24px] p-4 sm:p-5" data-testid="reel-build">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 4 · Reel</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">{render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : "Building your reel"}</h2>
-                </div>
-                {render.phase !== "done" && <p className="text-xs tabular-nums text-white/50">{render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`}</p>}
-              </div>
-              <div className="flex gap-1" aria-label="Shot progress">
+            <div className={styles.enter} data-testid="reel-build">
+              <p className="text-[13px] tabular-nums text-white/40">
+                {render.phase === "done" ? `${plan.title} · ${Math.round(plan.total_s)} seconds` : render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`}
+              </p>
+              <h2 className={`${styles.display} mt-2 text-[36px] leading-[1.08] text-white sm:text-[44px]`}>
+                {render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : "Building your reel"}
+              </h2>
+
+              <div className="mt-8 flex gap-1" aria-label="Shot progress">
                 {runs.map((r, i) => (
-                  <span key={i} title={`Shot ${i + 1}: ${r.clip.status === "working" ? ((r.clip.attempts ?? 1) > 1 ? "retrying" : "animating") : r.clip.status}`} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${r.clip.status === "ready" ? "bg-gold-200" : r.clip.status === "working" ? "animate-pulse bg-gold-300/40" : r.clip.status === "failed" ? "bg-red-400/70" : "bg-white/10"}`} />
+                  <span key={i} title={`Shot ${i + 1}: ${r.clip.status === "working" ? ((r.clip.attempts ?? 1) > 1 ? "retrying" : "animating") : r.clip.status}`} className={`h-[3px] flex-1 transition-colors duration-500 ${r.clip.status === "ready" ? "bg-gold-200" : r.clip.status === "working" ? `${styles.pulse} bg-gold-300/40` : r.clip.status === "failed" ? "bg-red-400/70" : "bg-white/10"}`} />
                 ))}
               </div>
               {render.phase === "rendering" && (
-                <div className="h-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(render.progress ?? 0)}>
-                  <span className="block h-full rounded-full bg-gold-200 transition-[width] duration-500" style={{ width: `${Math.max(4, render.progress ?? 0)}%` }} />
+                <div className="mt-3 h-px bg-white/10" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(render.progress ?? 0)}>
+                  <span className="block h-px bg-gold-200 transition-[width] duration-500" style={{ width: `${Math.max(3, render.progress ?? 0)}%` }} />
                 </div>
               )}
+
               {runs.some((r) => r.clip.status === "failed") && (
-                <ul className="space-y-1.5">
+                <ul className="mt-6 space-y-2">
                   {runs.map((r, i) => r.clip.status === "failed" && (
-                    <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-red-400/25 bg-red-500/[0.07] px-3 py-2 text-xs text-red-100">
+                    <li key={i} className="flex flex-wrap items-center gap-3 border-l-2 border-red-400/60 pl-4 text-[14px] text-red-100">
                       Shot {i + 1}: {r.clip.error || "didn't come through"} · not charged
-                      <button type="button" onClick={() => void startClip(i, 1)} className="ml-auto rounded-full border border-red-300/40 px-2.5 py-0.5 hover:bg-red-500/10">Try again</button>
+                      <button type="button" onClick={() => void startClip(i, 1)} className={`${styles.link} ml-auto`}>Try again</button>
                     </li>
                   ))}
                 </ul>
               )}
               {render.phase === "failed" && (
-                <p className="flex flex-wrap items-center gap-2 rounded-xl border border-red-400/25 bg-red-500/[0.07] px-3 py-2 text-sm text-red-100">
+                <p className="mt-6 flex flex-wrap items-center gap-3 border-l-2 border-red-400/60 pl-4 text-[14px] text-red-100">
                   {render.error}
-                  <button type="button" onClick={() => void retryExport()} className="ml-auto rounded-full border border-red-300/40 px-3 py-0.5 text-xs hover:bg-red-500/10">Export again</button>
+                  <button type="button" onClick={() => void retryExport()} className={`${styles.link} ml-auto`}>Export again</button>
                 </p>
               )}
-              {render.phase === "done" && (
+
+              {render.phase === "done" ? (
                 <>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void download()} className="inline-flex items-center gap-2 rounded-full bg-gold-200 px-5 py-2.5 text-sm font-semibold text-[#1a160e] hover:bg-gold-100"><Download className="size-4" aria-hidden />Download</button>
-                    {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm text-white hover:bg-white/[0.06]"><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
-                    <button type="button" onClick={startOver} className="inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm text-white/60 hover:text-white"><Sparkles className="size-4" aria-hidden />New reel</button>
+                  <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+                    <button type="button" onClick={() => void download()} className={styles.primary}><Download className="size-4" aria-hidden />Download</button>
+                    {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className={`${styles.link} inline-flex items-center gap-2 text-[14px]`}><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
                   </div>
                   <PostingChecklist voiced={Boolean(planned?.voice)} />
                 </>
+              ) : (
+                working && <p className="mt-8 max-w-[56ch] text-[14px] text-white/40">You can leave this page. The reel keeps its place and carries on when you come back.</p>
               )}
-              {working && render.phase !== "done" && <p className="text-xs text-white/40">You can leave this page; the reel keeps its place and picks up when you come back.</p>}
-            </div>
-          )}
-
-          {recent.length > 0 && step === "brief" && (
-            <div className="space-y-2">
-              <p className="text-[12px] font-medium text-white/60">Your recent reels</p>
-              <ul className="flex gap-2.5 overflow-x-auto pb-2">
-                {recent.map((r) => (
-                  <li key={r.url} className="w-[104px] shrink-0">
-                    <Link href={r.projectId ? `/dashboard/editor?project=${encodeURIComponent(r.projectId)}` : "#"} className="group block">
-                      <video src={`${r.url}#t=0.5`} muted playsInline preload="metadata" className="aspect-[9/16] w-full rounded-xl bg-black object-cover ring-1 ring-white/10 transition group-hover:ring-gold-300/40" onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
-                      <span className="mt-1 block truncate text-[11px] text-white/60">{r.title}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
         </section>
 
-        {/* ── Phone preview ── */}
+        {/* ── The reel itself ── */}
         <aside className="lg:sticky lg:top-20">
-          <PhonePreview
+          {step === "brief" ? <FormatSamples format={format} /> : <PhonePreview
             videoUrl={render.phase === "done" ? render.outputUrl ?? null : null}
-            stillUrl={runs[previewIndex]?.still.url ?? runs[previewIndex]?.clip.url ?? null}
-            text={plan ? (previewIndex === 0 ? shots[0]?.on_screen : shots[previewIndex]?.on_screen) ?? null : null}
+            stillUrl={runs[previewIndex]?.still.url ?? null}
+            text={previewText}
             hook={previewIndex === 0}
             empty={!plan}
-          />
+          />}
           {plan && runs.length > 1 && render.phase !== "done" && (
-            <div className="mt-3 flex justify-center gap-1">
-              {runs.map((_, i) => <button key={i} type="button" onClick={() => setPreviewIndex(i)} aria-label={`Show shot ${i + 1}`} className={`h-1.5 rounded-full transition-all ${previewIndex === i ? "w-5 bg-gold-200" : "w-1.5 bg-white/20 hover:bg-white/40"}`} />)}
+            <div className="mt-4 flex justify-center gap-1.5">
+              {runs.map((_, i) => <button key={i} type="button" onClick={() => setPreviewIndex(i)} aria-label={`Show shot ${i + 1}`} className={`h-[3px] rounded-full transition-all duration-300 ${previewIndex === i ? "w-6 bg-gold-200" : "w-2 bg-white/20 hover:bg-white/45"}`} />)}
             </div>
           )}
         </aside>
@@ -684,72 +694,138 @@ export function ReelStudio() {
   )
 }
 
-function Chips({ label, value, options, onChange, disabled }: { label: string; value: string; options: { id: string; label: string; title?: string }[]; onChange: (id: string) => void; disabled?: boolean }) {
+
+
+function Toggle({ on, onClick, children, title, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
-      <span className="mr-1 w-14 text-[11px] uppercase tracking-[0.14em] text-white/35">{label}</span>
-      {options.map((o) => (
-        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} title={o.title} disabled={disabled} onClick={() => onChange(o.id)}
-          className={`rounded-full border px-3 py-1 text-[13px] transition disabled:cursor-not-allowed disabled:opacity-40 ${value === o.id ? "border-gold-200/70 bg-gold-300/[0.1] text-gold-50" : "border-white/[0.08] text-white/60 hover:border-white/20 hover:text-white"}`}>
-          {o.label}
-        </button>
-      ))}
+    <button type="button" role="radio" aria-checked={on} onClick={onClick} title={title} disabled={disabled}
+      className={`relative pb-1 text-[14px] transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-35 ${on ? "text-gold-100" : "text-white/50 hover:text-white"}`}>
+      {children}
+      <span className={`absolute inset-x-0 -bottom-px h-px origin-left bg-gold-200 transition-transform duration-300 ${on ? "scale-x-100" : "scale-x-0"}`} aria-hidden />
+    </button>
+  )
+}
+
+function Question({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-9 grid grid-cols-[28px_minmax(0,1fr)] gap-x-3">
+      <span className="pt-1 font-mono text-[11px] tabular-nums text-gold-300/70">0{n}</span>
+      <div className="min-w-0">
+        <h3 className="text-[17px] font-medium text-white">{title}</h3>
+        {hint && <p className="mt-0.5 text-[13px] text-white/35">{hint}</p>}
+        <div className="mt-3.5">{children}</div>
+      </div>
+    </section>
+  )
+}
+
+/** Before a plan exists: three sample reels for the chosen format, fanned like a hand of cards. */
+const SAMPLES: Record<ReelFormat, { hook: string; line: string; tone: string }[]> = {
+  auto: [
+    { hook: "Nobody tells you this", line: "Wait for the last one", tone: "#1c1a16" },
+    { hook: "3 things I wish I knew", line: "Number 2 changed everything", tone: "#141a1c" },
+    { hook: "Watch this before you buy", line: "Here's the catch", tone: "#1a1416" },
+  ],
+  faceless_story: [
+    { hook: "The town that vanished overnight", line: "Nobody saw it coming", tone: "#14181c" },
+    { hook: "She found a letter from 1962", line: "Then she read the last line", tone: "#1c1814" },
+    { hook: "Why Tokyo trains are never late", line: "It started with one rule", tone: "#161a16" },
+  ],
+  top_n: [
+    { hook: "5 habits of calm people", line: "1. They leave early", tone: "#1a1814" },
+    { hook: "3 coffee mistakes", line: "Mistake 1: boiling water", tone: "#1c1612" },
+    { hook: "Top 4 hidden beaches", line: "4. Praia da Marinha", tone: "#121a1c" },
+  ],
+  product_demo: [
+    { hook: "Still drinking cold coffee?", line: "Hot for 6 hours", tone: "#1c1814" },
+    { hook: "This bag fits everything", line: "Even a 16-inch laptop", tone: "#14161c" },
+    { hook: "Your desk, but calmer", line: "Link in bio", tone: "#161c18" },
+  ],
+  slideshow: [
+    { hook: "Lisbon in 30 seconds", line: "Day 1", tone: "#1c1a14" },
+    { hook: "Our first year", line: "January", tone: "#1a1418" },
+    { hook: "Before the renovation", line: "Week 3", tone: "#141a18" },
+  ],
+}
+
+function FormatSamples({ format }: { format: ReelFormat }) {
+  const samples = SAMPLES[format]
+  const [front, setFront] = useState(1)
+  const order = [(front + 2) % 3, front, (front + 1) % 3]
+  return (
+    <div className="mx-auto w-full max-w-[340px] select-none">
+      <div className={styles.fan} aria-label="Example reels for this format">
+        {order.map((idx, pos) => {
+          const s = samples[idx]
+          return (
+            <button key={`${format}-${idx}`} type="button" onClick={() => setFront(idx)} aria-label={`Example: ${s.hook}`}
+              className={`${styles.fanCard} ${pos === 0 ? styles.fanLeft : pos === 2 ? styles.fanRight : styles.fanFront}`} style={{ background: s.tone }}>
+              <span className="absolute left-3 top-3 font-mono text-[9px] uppercase tracking-[0.16em] text-white/45">Example</span>
+              <span className="absolute inset-x-[14%] top-[17%] text-center text-[7.5cqw] font-extrabold leading-tight text-white">{s.hook}</span>
+              <span className="absolute inset-x-[14%] bottom-[34%] text-center text-[6cqw] font-extrabold leading-tight text-[#ffe100]">{s.line}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-5 text-center text-[13px] text-white/40">{REEL_FORMATS.find((f) => f.id === format)?.hint}</p>
     </div>
   )
 }
 
-function Summary({ title, text, action }: { title: string; text: string; action?: { label: string; run: () => void } }) {
+function Footer({ note, children }: { note: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-2.5">
-      <Check className="size-4 shrink-0 text-gold-300/70" aria-hidden />
-      <span className="w-12 shrink-0 text-[11px] uppercase tracking-[0.14em] text-white/35">{title}</span>
-      <span className="min-w-0 flex-1 truncate text-sm text-white/70">{text}</span>
-      {action && <button type="button" onClick={action.run} className="shrink-0 text-xs text-gold-200/80 hover:text-gold-100">{action.label}</button>}
+    <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-6">
+      <p className="max-w-[52ch] text-[14px] text-white/45">{note}</p>
+      {children}
     </div>
   )
 }
 
-/** A 9:16 phone frame with the platform's safe zone: text stays where the apps never cover it. */
+/** The reel at phone size, with the platforms' safe zone: text stays where the apps never cover it. */
 function PhonePreview({ videoUrl, stillUrl, text, hook, empty }: { videoUrl: string | null; stillUrl: string | null; text: string | null; hook: boolean; empty: boolean }) {
   const [zones, setZones] = useState(false)
   return (
-    <div className="mx-auto w-full max-w-[300px]">
-      <div className="relative aspect-[9/16] overflow-hidden rounded-[28px] border border-white/10 bg-black shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] [container-type:inline-size]">
+    <div className="mx-auto w-full max-w-[320px]">
+      <div className={styles.phone}>
         {videoUrl ? (
           <video src={videoUrl} controls playsInline loop autoPlay muted className="size-full object-cover" />
         ) : stillUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={stillUrl} alt="" className="size-full object-cover" />
+          <img key={stillUrl} src={stillUrl} alt="" className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
         ) : (
-          <div className="grid size-full place-items-center bg-gradient-to-b from-white/[0.03] to-white/[0.07] p-8 text-center">
-            <p className="text-[13px] leading-relaxed text-white/35">{empty ? "Your reel appears here, 1080 × 1920." : "Stills appear here as they finish."}</p>
+          <div className="grid size-full place-items-center p-10 text-center">
+            <p className={`${styles.display} text-[20px] leading-snug text-white/30`}>{empty ? "Your reel plays here." : "Frames appear here as they finish."}</p>
           </div>
         )}
         {!videoUrl && text && (
-          <p className={`absolute inset-x-[18%] text-center font-extrabold leading-tight [text-shadow:0_0_5px_#000,0_2px_3px_#000] ${hook ? "top-[17%] text-[8cqw] text-white" : "bottom-[36%] text-[6.5cqw] text-[#ffe100]"}`}>{text}</p>
+          <p className={`absolute inset-x-[18%] text-center font-extrabold leading-tight [text-shadow:0_0_6px_#000,0_2px_3px_#000] ${hook ? "top-[17%] text-[8cqw] text-white" : "bottom-[36%] text-[6.5cqw] text-[#ffe100]"}`}>{text}</p>
         )}
         {zones && (
           <div aria-hidden className="pointer-events-none absolute border border-dashed border-gold-200/70" style={{ left: `${(65 / 1080) * 100}%`, right: `${(190 / 1080) * 100}%`, top: `${(290 / 1920) * 100}%`, bottom: `${(670 / 1920) * 100}%` }} />
         )}
       </div>
-      <button type="button" onClick={() => setZones((z) => !z)} aria-pressed={zones} className="mx-auto mt-2 block text-[11px] text-white/40 hover:text-white/70">{zones ? "Hide" : "Show"} safe zone</button>
+      <button type="button" onClick={() => setZones((z) => !z)} aria-pressed={zones} className={`${styles.link} mx-auto mt-3 block text-[12px]`}>{zones ? "Hide" : "Show"} safe zone</button>
     </div>
   )
 }
 
 function PostingChecklist({ voiced }: { voiced: boolean }) {
   const items = [
-    "Turn on the AI-generated label when you post: “AI-generated content” on TikTok, “Altered or synthetic content” on YouTube, the AI info label on Instagram.",
-    "Add a trending sound inside the TikTok or Instagram app, not before. Music baked into a file gets muted or claimed.",
-    voiced ? "Keep the trending sound low under your voice so the captions still match what people hear." : "No voice? Pick a sound in the app that matches the cuts.",
-    "Write a caption that repeats the hook, and post when your audience is online.",
+    "Turn on the AI label when you post: “AI-generated content” on TikTok, “Altered or synthetic content” on YouTube, the AI info label on Instagram.",
+    "Add the trending sound inside TikTok or Instagram, not before. Music baked into a file gets muted or claimed.",
+    voiced ? "Keep that sound low under your voice so the captions still match what people hear." : "No voice? Pick a sound in the app that matches the cuts.",
+    "Repeat the hook in your caption, and post when your audience is online.",
   ]
   return (
-    <details className="rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-3" open>
-      <summary className="cursor-pointer text-[12px] font-medium text-white/70">Before you post</summary>
-      <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-white/55">
-        {items.map((t) => <li key={t} className="flex gap-2"><Check className="mt-0.5 size-3 shrink-0 text-gold-300/70" aria-hidden />{t}</li>)}
-      </ul>
-    </details>
+    <div className="mt-12">
+      <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Before you post</h3>
+      <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+        {items.map((t, i) => (
+          <li key={t} className="grid grid-cols-[32px_minmax(0,1fr)] py-3 text-[14px] leading-relaxed text-white/60">
+            <span className="font-mono text-[11px] text-gold-300/70">0{i + 1}</span>{t}
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

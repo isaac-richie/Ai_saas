@@ -1,13 +1,14 @@
 import { notFound } from 'next/navigation';
-import { ReelStudio } from '@/interface/components/reels/ReelStudio';
+import { DevReels } from './DevReels';
 
 export const metadata = { title: 'Reels preview' };
 
 /**
- * Local-only preview of Reels; never served in production. A step can be seeded by writing sample
- * state to localStorage (visiowave.reels.current); nothing is generated without a signed-in session.
+ * Local-only preview of Reels; never served in production. ?seed=plan|stills|reel|done fills that
+ * step with sample data in this browser; nothing is generated without a signed-in session.
  */
-export default function DevReelsPage() {
+export default async function DevReelsPage({ searchParams }: { searchParams: Promise<{ seed?: string }> }) {
   if (process.env.NODE_ENV === 'production') notFound();
-  return <div className="workspace-page mx-auto max-w-6xl space-y-8 p-6"><ReelStudio /></div>;
+  const { seed } = await searchParams;
+  return <div className="workspace-page mx-auto max-w-6xl p-6"><DevReels step={seed ?? null} /></div>;
 }
