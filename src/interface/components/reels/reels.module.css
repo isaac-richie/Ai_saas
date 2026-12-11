@@ -279,3 +279,9 @@
   .genreImg { transition: none; }
   .genre:hover .genreImg { transform: none; }
 }
+
+/* Phones: smaller genre cards so three or four show at once. */
+@media (max-width: 639px) {
+  .genre { width: 112px; }
+  .genreName { font-size: 12px; padding: 6px 8px 7px; }
+}
