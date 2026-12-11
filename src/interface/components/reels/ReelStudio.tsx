@@ -7,13 +7,13 @@ import { planReel, assembleReel, type PlannedReel } from "@/core/actions/reels"
 import { startQuickImage, pollQuickImage } from "@/core/actions/quick-image"
 import { generateFastVideo, pollFastVideoStatus } from "@/core/actions/fast-video"
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
-import { clipPrompt, stillPrompt, type ReelPlan } from "@/core/services/reels/director"
+import { clipPrompt, portraitPrompt, shotCast, stillPrompt, type ReelPlan } from "@/core/services/reels/director"
 import {
   IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES,
   VOICE_EXTS, fileExt, type ReelFormat, type ReelLength,
 } from "@/core/config/reels"
 import {
-  IDLE, REEL_STEPS, clipsReady, effectiveShots, sanitizeRuns, shouldRetryClip, stepFor, stillsReady, usageFor,
+  IDLE, REEL_STEPS, castToPortray, clipsReady, effectiveShots, portraitsReady, sanitizePortraits, sanitizeRuns, shouldRetryClip, stepFor, stillsReady, usageFor,
   type Job, type ShotRun,
 } from "./reel-flow"
 import {
@@ -81,6 +81,8 @@ export function ReelStudio() {
   const [hookIndex, setHookIndex] = useState(0)
   const [planning, setPlanning] = useState(false)
   const [runs, setRuns] = useState<ShotRun[]>([])
+  /** The cast's reference portraits, keyed by lower-case name. */
+  const [portraits, setPortraits] = useState<Record<string, Job>>({})
   const [render, setRender] = useState<Render>({ phase: "idle" })
   const [captions, setCaptions] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -89,6 +91,7 @@ export function ReelStudio() {
   const [previewIndex, setPreviewIndex] = useState(0)
 
   const runsRef = useRef(runs); runsRef.current = runs
+  const portraitsRef = useRef(portraits); portraitsRef.current = portraits
   const renderRef = useRef(render); renderRef.current = render
   const ticking = useRef(false)
   /** One assembly per finished set of clips, even if the effect runs twice. */
@@ -96,6 +99,8 @@ export function ReelStudio() {
 
   const shots = useMemo(() => (plan ? effectiveShots(plan, hookIndex) : []), [plan, hookIndex])
   const usage = useMemo(() => usageFor(shots), [shots])
+  const castNeeded = useMemo(() => (plan ? castToPortray(plan, shots) : []), [plan, shots])
+  const castReady = portraitsReady(castNeeded, portraits)
   const step = stepFor({ planned: Boolean(plan), runs, assembling: render.phase !== "idle" })
 
   // ── Keep the reel across visits ──
@@ -111,6 +116,7 @@ export function ReelStudio() {
       if (saved.planned && saved.plan) { setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan) }
       if (typeof saved.hookIndex === "number") setHookIndex(Math.min(2, Math.max(0, saved.hookIndex)))
       setRuns(sanitizeRuns(saved.runs))
+      setPortraits(sanitizePortraits(saved.portraits))
       const r = saved.render as Render | undefined
       if (r && ["rendering", "done", "failed"].includes(r.phase) && r.timelineId) setRender(r)
       if (typeof saved.captions === "boolean") setCaptions(saved.captions)
@@ -122,9 +128,9 @@ export function ReelStudio() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, captions, render])
+  }, [loaded, brief, format, lengthS, vibe, images, voice, planned, plan, hookIndex, runs, portraits, captions, render])
 
   const patchRun = useCallback((i: number, part: "still" | "clip", job: Partial<Job>) => {
     setRuns((prev) => prev.map((r, k) => (k === i ? { ...r, [part]: { ...r[part], ...job } } : r)))
@@ -187,6 +193,7 @@ export function ReelStudio() {
     if (!("data" in result) || !result.data) { setError(result.error ?? "The Director couldn't plan this reel."); return }
     setPlanned(result.data); setPlan(result.data.plan); setHookIndex(0)
     setRuns(result.data.plan.shots.map(() => ({ still: IDLE, clip: IDLE, approved: false })))
+    setPortraits({})
     setRender({ phase: "idle" }); setPreviewIndex(0)
   }
 
@@ -195,6 +202,41 @@ export function ReelStudio() {
   }
   function editHook(i: number, text: string) {
     setPlan((p) => (p ? { ...p, hooks: p.hooks.map((h, k) => (k === i ? { ...h, text } : h)) } : p))
+  }
+
+  // ── Cast portraits: one reference per character, attached to every still they appear in ──
+  const patchPortrait = useCallback((key: string, job: Partial<Job>) => {
+    setPortraits((prev) => ({ ...prev, [key]: { ...(prev[key] ?? IDLE), ...job } }))
+  }, [])
+
+  const startPortrait = useCallback(async (name: string) => {
+    const member = plan?.cast?.find((c) => c.name.toLowerCase() === name.toLowerCase())
+    if (!plan || !member) return
+    const key = member.name.toLowerCase()
+    patchPortrait(key, { status: "working", url: null, error: null, taskId: null, ticket: null })
+    const res = await startQuickImage({ prompt: portraitPrompt(plan, member, vibe), aspectRatio: "3:4" }).catch(() => ({ error: "Couldn't start this portrait. Try again." }))
+    if ("error" in res) patchPortrait(key, { status: "failed", error: res.error })
+    else patchPortrait(key, { status: "working", taskId: res.data.taskId, ticket: res.data.ticket })
+  }, [plan, vibe, patchPortrait])
+
+  async function makePortraits() {
+    setError(null)
+    for (const c of castNeeded) {
+      const j = portraitsRef.current[c.name.toLowerCase()]
+      if (j?.status === "ready" || j?.status === "working") continue
+      void startPortrait(c.name)
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+
+  async function replacePortrait(name: string, file: File | null) {
+    if (!file) return
+    const key = name.toLowerCase()
+    setError(null); patchPortrait(key, { status: "working", taskId: null, ticket: null, error: null })
+    try {
+      const up = await uploadToReels(file, IMAGE_EXTS, MAX_IMAGE_BYTES, "a JPG, PNG or WebP image")
+      patchPortrait(key, { status: "ready", url: up.url, own: true })
+    } catch (e) { patchPortrait(key, { status: "failed", error: e instanceof Error ? e.message : "The upload didn't finish." }) }
   }
 
   // ── Stills ──
@@ -207,7 +249,8 @@ export function ReelStudio() {
       return
     }
     patchRun(i, "still", { status: "working", url: null, error: null, taskId: null, own: false })
-    const res = await startQuickImage({ prompt: stillPrompt(plan, shot, vibe), aspectRatio: "9:16" }).catch(() => ({ error: "Couldn't start this still. Try again." }))
+    const references = shotCast(plan, shot).map((c) => portraitsRef.current[c.name.toLowerCase()]?.url).filter((u): u is string => Boolean(u))
+    const res = await startQuickImage({ prompt: stillPrompt(plan, shot, vibe, references.length > 0), aspectRatio: "9:16", references }).catch(() => ({ error: "Couldn't start this still. Try again." }))
     if ("error" in res) patchRun(i, "still", { status: "failed", error: res.error })
     else patchRun(i, "still", { status: "working", taskId: res.data.taskId, ticket: res.data.ticket })
   }, [plan, planned, hookIndex, vibe, patchRun])
@@ -311,6 +354,14 @@ export function ReelStudio() {
       ticking.current = true
       try {
         const list = runsRef.current
+        await Promise.all(Object.entries(portraitsRef.current).map(async ([key, j]) => {
+          if (j.status !== "working" || !j.taskId || !j.ticket) return
+          const res = await pollQuickImage({ taskId: j.taskId, ticket: j.ticket }).catch(() => null)
+          if (res && "data" in res) {
+            if (res.data.status === "completed") patchPortrait(key, { status: "ready", url: res.data.url })
+            else if (res.data.status === "failed") patchPortrait(key, { status: "failed", error: res.data.error })
+          } else if (res && "error" in res && /unknown/i.test(res.error)) patchPortrait(key, { status: "failed", error: "This portrait was lost. Make it again." })
+        }))
         await Promise.all(list.map(async (r, i) => {
           if (r.still.status === "working" && r.still.taskId && r.still.ticket) {
             const res = await pollQuickImage({ taskId: r.still.taskId, ticket: r.still.ticket }).catch(() => null)
@@ -349,7 +400,7 @@ export function ReelStudio() {
     void tick()
     const t = setInterval(() => void tick(), TICK_MS)
     return () => clearInterval(t)
-  }, [loaded, patchRun, startClip, plan?.title])
+  }, [loaded, patchRun, patchPortrait, startClip, plan?.title])
 
   async function download() {
     if (!render.outputUrl) return
@@ -359,13 +410,13 @@ export function ReelStudio() {
   }
 
   function startOver() {
-    setPlanned(null); setPlan(null); setRuns([]); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
+    setPlanned(null); setPlan(null); setRuns([]); setPortraits({}); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
   }
 
   const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice))
   const stillsDone = runs.filter((r) => r.still.status === "ready").length
   const clipsDone = runs.filter((r) => r.clip.status === "ready").length
-  const working = runs.some((r) => r.still.status === "working" || r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
+  const working = Object.values(portraits).some((j) => j.status === "working") || runs.some((r) => r.still.status === "working" || r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
 
   if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p>
 
@@ -551,6 +602,44 @@ export function ReelStudio() {
                 <input value={plan.hooks[hookIndex]?.text ?? ""} onChange={(e) => editHook(hookIndex, e.target.value.slice(0, 60))} aria-label="Edit the chosen hook" className="min-w-0 flex-1 border-b border-transparent !bg-transparent shadow-none py-1 text-[14px] text-white/80 transition-colors hover:border-white/15 focus:border-gold-300/60 focus:outline-none" />
               </label>
 
+              {castNeeded.length > 0 && (
+                <>
+                  <h3 className={styles.label}>Cast <span className="normal-case tracking-normal text-white/25">· one portrait each, so faces and clothes stay the same in every shot</span></h3>
+                  <ul className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4" data-testid="reel-cast">
+                    {castNeeded.map((c) => {
+                      const j = portraits[c.name.toLowerCase()] ?? IDLE
+                      return (
+                        <li key={c.name} className="min-w-0">
+                          <div className={`${styles.frame} !aspect-[3/4]`}>
+                            {j.status === "ready" && j.url
+                              // eslint-disable-next-line @next/next/no-img-element
+                              ? <img src={j.url} alt={`${c.name}'s portrait`} className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
+                              : j.status === "working"
+                                ? <span className={styles.shimmer} />
+                                : j.status === "failed"
+                                  ? <span className="absolute inset-0 grid place-items-center p-3 text-center text-[11px] leading-snug text-red-200/90">{j.error || "Didn't come through"}</span>
+                                  : null}
+                          </div>
+                          <p className="mt-2 text-[14px] font-medium text-white">{c.name}</p>
+                          <p className="line-clamp-3 text-[12px] leading-snug text-white/40" title={c.look}>{c.look}</p>
+                          {j.status !== "idle" && (
+                            <div className="mt-1.5 flex items-center justify-between text-[12px]">
+                              <button type="button" disabled={j.status === "working"} onClick={() => void startPortrait(c.name)} className={`${styles.link} inline-flex items-center gap-1`} title="Make this portrait again (1 image)">
+                                <RefreshCw className="size-3" aria-hidden />Redo
+                              </button>
+                              <label className={`${styles.link} inline-flex cursor-pointer items-center gap-1`}>
+                                <Upload className="size-3" aria-hidden />Mine
+                                <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={j.status === "working"} onChange={(e) => { void replacePortrait(c.name, e.target.files?.[0] ?? null); e.target.value = "" }} />
+                              </label>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </>
+              )}
+
               <h3 className={styles.label}>Shots <span className="normal-case tracking-normal text-white/25">· click any line to edit</span></h3>
               <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
                 {shots.map((s, i) => (
@@ -579,11 +668,19 @@ export function ReelStudio() {
               )}
               {plan.warnings.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-amber-200/75">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
 
-              <Footer note={<>Uses <b className="font-medium text-white">{usage.images} image{usage.images === 1 ? "" : "s"}</b> now. Clips come after you approve the stills.</>}>
-                <button type="button" onClick={() => void makeStills()} className={styles.primary}>
-                  <ImagePlus className="size-4" aria-hidden />{usage.images ? `Make ${usage.images} stills` : "Use my images"}
-                </button>
-              </Footer>
+              {castNeeded.length > 0 && !castReady ? (
+                <Footer note={<>Uses <b className="font-medium text-white">{castNeeded.length} image{castNeeded.length === 1 ? "" : "s"}</b> for the cast, then {usage.images} for the stills. Check each face before the stills are made.</>}>
+                  <button type="button" onClick={() => void makePortraits()} disabled={castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working")} className={styles.primary}>
+                    <ImagePlus className="size-4" aria-hidden />{castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working") ? "Making the cast…" : `Make the cast (${castNeeded.length})`}
+                  </button>
+                </Footer>
+              ) : (
+                <Footer note={<>Uses <b className="font-medium text-white">{usage.images} image{usage.images === 1 ? "" : "s"}</b> now{castNeeded.length ? ", each made with the cast's portraits" : ""}. Clips come after you approve the stills.</>}>
+                  <button type="button" onClick={() => void makeStills()} className={styles.primary}>
+                    <ImagePlus className="size-4" aria-hidden />{usage.images ? `Make ${usage.images} stills` : "Use my images"}
+                  </button>
+                </Footer>
+              )}
             </div>
           )}
 

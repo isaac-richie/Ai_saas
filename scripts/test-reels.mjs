@@ -16,11 +16,11 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8")
 const USER = "11111111-2222-3333-4444-555555555555"
 const OTHER = "99999999-2222-3333-4444-555555555555"
 
-const shot = (idx, d, extra = {}) => ({ idx, duration_s: d, visual: `A steaming mug on a wooden table, soft morning light, shot ${idx}, no text`, motion: "slow push in", on_screen: `Line ${idx}`, voiceover: "", image: null, ...extra })
+const shot = (idx, d, extra = {}) => ({ idx, duration_s: d, visual: `A steaming mug on a wooden table, soft morning light, shot ${idx}, no text`, motion: "slow push in", on_screen: `Line ${idx}`, voiceover: "", image: null, cast: [], prop_text: "", ...extra })
 const plan = (shots, extra = {}) => ({
   title: "Coffee mistakes", format: "top_n", total_s: 30,
   hooks: [0, 1, 2].map((i) => ({ text: `Hook ${i}`, visual: `An extreme close-up of coffee pouring, version ${i}, no text` })),
-  shots, voiceover_script: "", warnings: [], ...extra,
+  cast: [], shots, voiceover_script: "", warnings: [], ...extra,
 })
 const brief = (extra = {}) => ({ text: "coffee", format: "top_n", lengthS: 30, imageCount: 0, voice: null, ...extra })
 
@@ -101,7 +101,7 @@ test("directReel retries once with the problems, and gives up after a second bad
 
 test("still prompts always forbid text; clip prompts lead with the motion", () => {
   assert.match(director.stillPrompt({ title: "t" }, { visual: "A fox" }, "Calm"), /A fox Mood: calm\..*No text/)
-  assert.match(director.clipPrompt({ visual: "A fox", motion: "slow push in" }), /^slow push in\. A fox/)
+  assert.match(director.clipPrompt({ visual: "A fox", motion: "slow push in" }), /^slow push in\. Keep the same people.*Scene: A fox/)
 })
 
 test("the hook plays over shot 1; the creator's own image is kept", () => {
@@ -197,7 +197,7 @@ test("Reels is in the menu, the header and the command palette, and the page use
   assert.match(read("../src/interface/components/layout/Header.tsx"), /"\/reels"\)\) return "Reels"/)
   assert.match(read("../src/interface/components/layout/CommandPalette.tsx"), /\/dashboard\/reels/)
   const page = read("../src/interface/components/reels/ReelStudio.tsx")
-  assert.match(page, /startQuickImage\(\{ prompt: stillPrompt\(plan, shot, vibe\), aspectRatio: "9:16" \}\)/, "stills use Quick image's held-and-refunded generation")
+  assert.match(page, /startQuickImage\(\{ prompt: stillPrompt\(plan, shot, vibe, references\.length > 0\), aspectRatio: "9:16", references \}\)/, "stills use Quick image's held-and-refunded generation")
   assert.match(page, /aspect_ratio: "9:16", reference_image: run\.still\.url/, "each clip animates its approved still")
   assert.match(page, /fetch\("\/api\/timeline\/render"/, "the reel exports with the editor's render")
   const actions = read("../src/core/actions/reels.ts")
@@ -246,4 +246,60 @@ test("assembly: a reel that can't be laid out deletes its own empty project", ()
   const actions = read("../src/core/actions/reels.ts")
   assert.match(actions, /from\("projects"\)\.delete\(\)\.eq\("id", project\.id\)\.eq\("user_id", g\.user\.id\)/)
   assert.equal((actions.match(/return discard\(/g) || []).length, 3)
+})
+
+test("cast: fixed looks reach every still, portraits are attached, and the plan's names must match", () => {
+  const maya = { name: "Maya", look: "late 20s, shoulder-length dark wavy hair, dark green chunky knit sweater, small gold hoops" }
+  const leo = { name: "Leo", look: "early 30s, short brown hair, light stubble, tan suede jacket over a white t-shirt" }
+  const shots = [1, 2, 3, 4, 5, 6].map((i) => shot(i, 5, { cast: i === 2 ? ["Maya", "leo"] : i === 5 ? [] : ["Maya"] }))
+  const p = plan(shots, { format: "micro_drama", cast: [maya, leo] })
+  assert.equal(director.validateReelPlan(p, brief({ format: "micro_drama" })).ok, true, "names match case-insensitively")
+  const errs = (x) => { const r = director.validateReelPlan(x, brief({ format: "micro_drama" })); return r.ok ? "" : r.errors.join("\n") }
+  assert.match(errs({ ...p, shots: shots.map((s, i) => (i === 3 ? { ...s, cast: ["Ines"] } : s)) }), /names "Ines", who isn't in the cast/)
+  assert.match(errs({ ...p, cast: [maya, { ...leo, name: "maya" }] }), /different name/)
+  assert.match(errs({ ...p, cast: [{ ...maya, name: "Oprah" }] }), /real or famous/)
+  assert.equal(director.reelPlanSchema.safeParse({ ...p, cast: [maya, leo, maya, leo, maya] }).success, false, "at most 4")
+  assert.equal(director.reelPlanSchema.safeParse({ ...p, cast: [{ name: "Maya", look: "short" }] }).success, false, "a look needs detail")
+
+  const still = director.stillPrompt(p, shots[1], null, true)
+  assert.ok(still.includes(`Maya: ${maya.look}.`) && still.includes(`Leo: ${leo.look}.`), still)
+  assert.match(still, /Match the reference portraits exactly/)
+  assert.doesNotMatch(director.stillPrompt(p, shots[1], null, false), /reference portraits/, "no portraits, no promise")
+  assert.doesNotMatch(director.stillPrompt(p, shots[4], null, true), /Maya|Leo/, "a shot without cast stays plain")
+  assert.doesNotMatch(director.stillPrompt({ title: "old" }, { visual: "A fox", cast: ["Maya"] }, null, true), /undefined|Maya/, "plans saved before the cast still work")
+
+  const portrait = director.portraitPrompt({ format: "micro_drama" }, maya, "Tense")
+  assert.ok(portrait.startsWith(`Character reference portrait of Maya: ${maya.look}.`))
+  assert.match(portrait, /No text/)
+
+  // Only cast members in generated stills need portraits; the creator's own image needs none.
+  const mixed = [shot(1, 5, { cast: ["Leo"], image: 1 }), shot(2, 5, { cast: ["Maya"] })]
+  assert.deepEqual(flow.castToPortray({ cast: [maya, leo] }, mixed).map((c) => c.name), ["Maya"])
+  assert.deepEqual(flow.castToPortray({}, mixed), [])
+  assert.equal(flow.portraitsReady([maya], {}), false)
+  assert.equal(flow.portraitsReady([maya], { maya: { status: "ready", url: "https://x/m.png" } }), true)
+  assert.equal(flow.portraitsReady([], {}), true)
+  const kept = flow.sanitizePortraits({ maya: { status: "working", taskId: "abc123", ticket: "t" }, leo: { status: "working" }, ines: { status: "ready" } })
+  assert.equal(kept.maya.status, "working"); assert.equal(kept.leo.status, "idle"); assert.equal(kept.ines.status, "idle")
+  assert.deepEqual(flow.sanitizePortraits([1, 2]), {})
+})
+
+test("prop text: the only words allowed in a still, kept short", () => {
+  const s = shot(4, 5, { visual: "Close-up of Maya's hands unfolding a paper note beside a coffee cup", prop_text: "Don't trust him" })
+  const p = plan([1, 2, 3, 4, 5, 6].map((i) => (i === 4 ? s : shot(i, 5))))
+  assert.equal(director.validateReelPlan(p, brief()).ok, true, "a prop-text shot needn't say no text")
+  const still = director.stillPrompt(p, s, null)
+  assert.match(still, /The only readable text is "Don't trust him"/)
+  assert.doesNotMatch(still, /No text, letters/)
+  assert.match(director.stillPrompt(p, { ...s, prop_text: '"quoted" words' }, null), /is "quoted words"/, "quotes can't break the prompt")
+  const long = plan([1, 2, 3, 4, 5, 6].map((i) => (i === 4 ? { ...s, prop_text: "one two three four five six" } : shot(i, 5))))
+  const r = director.validateReelPlan(long, brief())
+  assert.equal(r.ok, false); assert.match(r.errors.join(), /5 words/)
+})
+
+test("quick image passes the cast's portraits to Kie as references", () => {
+  const src = read("../src/core/actions/quick-image.ts")
+  assert.match(src, /references: z\.array\(z\.string\(\)\.url\(\)\.startsWith\("https:\/\/"\)/)
+  assert.match(src, /reference_image_urls: parsed\.data\.references\?\.length/)
+  assert.doesNotMatch(src, /^export const/m, "a server action file exports only async functions")
 })
