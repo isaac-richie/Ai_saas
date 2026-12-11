@@ -1,0 +1,92 @@
+/**
+ * The Reels page's state rules, kept pure so they are tested without a browser: which step the
+ * creator is on, what each shot becomes once a hook is picked, what the reel will use up, and what
+ * is safe to keep in the browser between visits.
+ */
+import { CLIP_SECONDS, reelUsage } from "@/core/config/reels"
+import { fastTrackUnitsForDuration } from "@/core/config/kie-video-models"
+import type { ReelPlan, ReelShot } from "@/core/services/reels/director"
+
+export type Job = {
+  status: "idle" | "working" | "ready" | "failed"
+  url?: string | null
+  taskId?: string | null
+  /** Quick image's signed ticket for its status check. */
+  ticket?: string | null
+  error?: string | null
+  attempts?: number
+  /** The still came from the creator's own image, so it is never generated. */
+  own?: boolean
+}
+export const IDLE: Job = { status: "idle" }
+
+export type ShotRun = { still: Job; clip: Job; approved: boolean }
+
+export type ReelStep = "brief" | "plan" | "stills" | "reel"
+export const REEL_STEPS: { id: ReelStep; label: string }[] = [
+  { id: "brief", label: "Brief" },
+  { id: "plan", label: "Plan" },
+  { id: "stills", label: "Stills" },
+  { id: "reel", label: "Reel" },
+]
+
+/** The shots as they will be made: the chosen hook plays over shot 1 and sets its opening visual. */
+export function effectiveShots(plan: ReelPlan, hookIndex: number): ReelShot[] {
+  const hook = plan.hooks[hookIndex] ?? plan.hooks[0]
+  return plan.shots.map((s, i) => (i === 0 && hook && s.image === null ? { ...s, visual: hook.visual, on_screen: hook.text } : i === 0 && hook ? { ...s, on_screen: hook.text } : s))
+}
+
+/** Generations this reel will use: a still for every shot without the creator's image, and one clip per shot. */
+export function usageFor(shots: Pick<ReelShot, "image">[]) {
+  const usage = reelUsage(shots.length, fastTrackUnitsForDuration(CLIP_SECONDS))
+  return { images: shots.filter((s) => s.image === null).length, clips: shots.length, videoUnits: usage.videoUnits }
+}
+
+export function stillsReady(runs: ShotRun[]) {
+  return runs.length > 0 && runs.every((r) => r.still.status === "ready" && r.still.url)
+}
+export function allApproved(runs: ShotRun[]) {
+  return stillsReady(runs) && runs.every((r) => r.approved)
+}
+export function clipsReady(runs: ShotRun[]) {
+  return runs.length > 0 && runs.every((r) => r.clip.status === "ready" && r.clip.url)
+}
+
+/** A failed clip is tried once more on its own (a failed generation is refunded, so the retry is free). */
+export const MAX_CLIP_ATTEMPTS = 2
+export function shouldRetryClip(job: Job) {
+  return job.status === "failed" && (job.attempts ?? 1) < MAX_CLIP_ATTEMPTS
+}
+
+/**
+ * What is kept in the browser: the plan and finished files, plus the task ids of anything still
+ * generating so the page picks it up again. Nothing secret is stored here; the image ticket only
+ * proves the task belongs to this signed-in creator.
+ */
+export function sanitizeRuns(raw: unknown): ShotRun[] {
+  if (!Array.isArray(raw)) return []
+  const job = (j: unknown): Job => {
+    const o = (j && typeof j === "object" ? j : {}) as Record<string, unknown>
+    const status = o.status === "ready" || o.status === "working" || o.status === "failed" ? o.status : "idle"
+    const str = (v: unknown) => (typeof v === "string" && v.length < 2000 ? v : null)
+    // Something "working" with no task to check can't be resumed; start it again.
+    if (status === "working" && !str(o.taskId)) return IDLE
+    if (status === "ready" && !str(o.url)) return IDLE
+    return { status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true }
+  }
+  return raw.slice(0, 16).map((r) => {
+    const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>
+    return { still: job(o.still), clip: job(o.clip), approved: o.approved === true }
+  })
+}
+
+export function stepFor(state: { planned: boolean; runs: ShotRun[]; assembling: boolean }): ReelStep {
+  if (!state.planned) return "brief"
+  if (state.assembling || state.runs.some((r) => r.clip.status !== "idle")) return "reel"
+  if (state.runs.some((r) => r.still.status !== "idle")) return "stills"
+  return "plan"
+}
+
+export function formatSeconds(s: number) {
+  return `${Math.round(s * 10) / 10} s`
+}

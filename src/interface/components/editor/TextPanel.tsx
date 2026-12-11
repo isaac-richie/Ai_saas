@@ -13,6 +13,8 @@ const SAMPLE: Record<CaptionStyle, string> = {
   karaoke: 'Every word, on time',
   cinematic_lower_third: 'Lagos, 5:42 a.m.',
   bold_center: 'NOW.',
+  reel: 'Wait for the last one',
+  reel_hook: 'Stop scrolling',
 };
 
 /** Listening, then writing: a small drawing of sound turning into a caption. */

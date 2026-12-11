@@ -20,6 +20,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
         if (pathname.includes("/settings")) return "Settings"
         if (pathname.includes("/fast-video")) return "Create"
         if (pathname.includes("/mimic")) return "Mimic"
+        if (pathname.includes("/reels")) return "Reels"
         if (pathname.includes("/scenes/")) return "Scene"
         if (pathname.includes("/studio")) return "Scene Studio"
         if (pathname.includes("/gallery")) return "My videos"
