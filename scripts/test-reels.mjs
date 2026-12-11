@@ -236,3 +236,14 @@ test("lost video tasks: Kie never recording a task stops after 10 minutes and gi
   assert.match(poll, /isLostTask\(stateRaw, await reservationStartedAt\(user\.id, taskId\)\)/)
   assert.match(poll, /poll\.lost_task[\s\S]{0,40}|settleReservationForTask\(user\.id, taskId, false\)\s*\n\s*debug\.push\("poll\.lost_task"/)
 })
+
+test("assembly: mixed video, voice and caption rows keep database defaults for missing fields", () => {
+  const actions = read("../src/core/actions/reels.ts")
+  assert.match(actions, /\.insert\(\[\.\.\.built\.video, \.\.\.built\.audio, \.\.\.built\.captions\], \{ defaultToNull: false \}\)/)
+})
+
+test("assembly: a reel that can't be laid out deletes its own empty project", () => {
+  const actions = read("../src/core/actions/reels.ts")
+  assert.match(actions, /from\("projects"\)\.delete\(\)\.eq\("id", project\.id\)\.eq\("user_id", g\.user\.id\)/)
+  assert.equal((actions.match(/return discard\(/g) || []).length, 3)
+})

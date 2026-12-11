@@ -141,14 +141,19 @@ export async function assembleReel(input: unknown): Promise<Result<{ projectId: 
     .insert({ user_id: g.user.id, name: `Reel · ${a.title}`.slice(0, 100), description: "Made in Reels", aspect_ratio: "9:16" })
     .select("id").single()
   if (error || !project) return { error: "Couldn't save the reel. Try again." }
+  // A reel that can't be laid out leaves nothing behind: no empty "Reel ·" project in their list.
+  const discard = async (message: string) => {
+    await g.db.from("projects").delete().eq("id", project.id).eq("user_id", g.user.id)
+    return { error: message }
+  }
 
   const opened = await getOrCreateTimeline(project.id)
-  if ("error" in opened || !opened.timeline) return { error: "Couldn't set up the reel's edit. Try again." }
+  if ("error" in opened || !opened.timeline) return discard("Couldn't set up the reel's edit. Try again.")
   const timelineId = opened.timeline.id
   const { data: tracks } = await g.db.from("timeline_tracks").select("id, track_type").eq("timeline_id", timelineId).order("order_index")
   const videoTrack = tracks?.find((t) => t.track_type === "video")
   const audioTrack = tracks?.find((t) => t.track_type === "audio")
-  if (!videoTrack || !audioTrack) return { error: "Couldn't set up the reel's edit. Try again." }
+  if (!videoTrack || !audioTrack) return discard("Couldn't set up the reel's edit. Try again.")
   const { data: captionTrack } = a.captions
     ? await g.db.from("timeline_tracks").insert({ timeline_id: timelineId, name: "Captions", track_type: "caption", order_index: tracks!.length }).select("id").single()
     : { data: null }
@@ -157,8 +162,14 @@ export async function assembleReel(input: unknown): Promise<Result<{ projectId: 
     videoTrackId: videoTrack.id, audioTrackId: audioTrack.id, captionTrackId: captionTrack?.id ?? null,
     voiceUrl: a.voice ? publicElementsUrl(a.voice.path) : null,
   })
-  const { error: clipError } = await g.db.from("timeline_clips").insert([...built.video, ...built.audio, ...built.captions])
-  if (clipError) return { error: "Couldn't place the shots. Try again." }
+  // Video, voice and caption rows have different fields. In one bulk insert, a field missing from a
+  // row would be sent as NULL rather than the column default, so leave missing fields to the database.
+  const { error: clipError } = await g.db.from("timeline_clips")
+    .insert([...built.video, ...built.audio, ...built.captions], { defaultToNull: false })
+  if (clipError) {
+    console.error("[reels] placing clips failed", { code: clipError.code, message: clipError.message, details: clipError.details })
+    return discard("Couldn't place the shots. Try again.")
+  }
   // The generated clips' own sound would fight the voice, so the shots play silent.
   await g.db.from("timeline_tracks").update({ muted: true }).eq("id", videoTrack.id)
   await g.db.from("timeline_projects").update({ duration_ms: built.durationMs, resolution: "1080x1920", updated_at: new Date().toISOString() }).eq("id", timelineId)
