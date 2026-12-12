@@ -726,7 +726,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     // generation or leave a remote render job behind.
     const preparedRequest = await provider.prepareRequest(generationRequest)
     // Fast Track charges by length: one allowance unit per 10 seconds started.
-    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, fastTrackUnitsForDuration(safeDuration))
+    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, fastTrackUnitsForDuration(safeDuration), payload.settings.batch_key)
     if (!quota.allowed) {
       debug.push("quota.denied", { feature: "fast_video", message: quota.message || null })
       return { error: quota.message || "You've used all your Quick video generations on this plan." }

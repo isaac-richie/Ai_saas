@@ -381,3 +381,26 @@ test("every example card has a real thumbnail", () => {
     assert.ok(img.length > 5_000 && img.length < 250_000, `${f.id}-${i}.jpg is a small real image (${img.length} bytes)`)
   }
 })
+
+test("every genre card has a small looping clip", () => {
+  for (const f of reels.REEL_FORMATS) {
+    const clip = readFileSync(new URL(`../public/reels/motion/${f.id}.mp4`, import.meta.url))
+    assert.ok(clip.length > 10_000 && clip.length < 300_000, `${f.id}.mp4 is a small real clip (${clip.length} bytes)`)
+  }
+  assert.match(read("../src/interface/components/reels/ReelStudio.tsx"), /prefers-reduced-motion: reduce/)
+})
+
+test("one reel counts once toward the beta daily cap", () => {
+  const sql = read("../src/infrastructure/supabase/migrations/0065_reel_counts_once.sql")
+  assert.match(sql, /count\(distinct coalesce\(r\.batch_key, r\.id::text\)\)/, "a batch counts once")
+  assert.match(sql, /drop function if exists public\.reserve_usage_quota\(uuid, text, uuid, integer\);/, "no ambiguous overload")
+  assert.match(sql, /p_batch is not null and exists/, "later clips of a counted reel pass the cap")
+  assert.match(sql, /p_user_id = auth\.uid\(\) or public\.is_service_role\(\)/, "people only count their own")
+  assert.doesNotMatch(sql, /request\.jwt\.claim\.role/, "uses the 0064 check")
+  const billing = read("../src/core/services/billing.ts")
+  assert.match(billing, /batch && error\?\.code === "PGRST202"/, "works before 0065 is applied")
+  assert.match(read("../src/core/actions/fast-video.ts"), /payload\.settings\.batch_key\)/)
+  const page = read("../src/interface/components/reels/ReelStudio.tsx")
+  assert.match(page, /batch_key: reelKey/)
+  assert.match(page, /setReelKey\(null\)/, "a new reel gets a new key")
+})

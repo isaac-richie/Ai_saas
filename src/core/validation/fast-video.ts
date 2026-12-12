@@ -45,6 +45,8 @@ export const fastVideoRequestSchema = z.object({
   }),
   settings: z.object({
     duration_seconds: z.number().int().min(MIN_FAST_TRACK_SECONDS).max(MAX_FAST_TRACK_SECONDS).default(5),
+    /** One reel's clips share this key so they count once toward the beta daily cap. */
+    batch_key: z.string().regex(/^reel-[a-z0-9-]{8,60}$/).optional(),
     model: z.string().optional().nullable(),
     /** Sync lips to audio: the trimmed WAV uploaded to the creator's reference storage. */
     lip_sync: z.object({
