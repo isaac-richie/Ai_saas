@@ -203,5 +203,5 @@ export function stillPrompt(
 }
 /** The still is the first frame, so the clip prompt is about movement and keeping everything the same. */
 export function clipPrompt(shot: Pick<ReelShot, "visual" | "motion">) {
-  return `${shot.motion}. Keep the same people, faces, clothes, props and setting as the first frame; only this movement happens. Scene: ${shot.visual}`.slice(0, 1200)
+  return `${shot.motion}. Keep the same people, faces, clothes, props, setting and art style as the first frame; only this movement happens. Scene: ${shot.visual}`.slice(0, 1200)
 }

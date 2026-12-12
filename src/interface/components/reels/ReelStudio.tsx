@@ -955,6 +955,21 @@ const SAMPLES: Record<ReelFormat, { hook: string; line: string; tone: string }[]
     { hook: "48 hours in Lisbon", line: "Eat here first", tone: "#1c1a14" },
     { hook: "The quietest beach in Bali", line: "Worth the hike", tone: "#121a1a" },
   ],
+  toy_world: [
+    { hook: "A giant woke up in our town", line: "Then he looked at me", tone: "#13243a" },
+    { hook: "My town has a secret basement", line: "Nobody goes down there", tone: "#2a1a12" },
+    { hook: "We hid from the storm", line: "It wasn't a storm", tone: "#16202e" },
+  ],
+  cartoon: [
+    { hook: "The cat who hated Mondays", line: "Until today", tone: "#2a1c12" },
+    { hook: "Grandma's robot learned to bake", line: "It went too far", tone: "#1c2418" },
+    { hook: "The smallest dragon in class", line: "Everyone laughed. Once.", tone: "#24161c" },
+  ],
+  anime: [
+    { hook: "She had one last chance", line: "And she took it", tone: "#141c2c" },
+    { hook: "The train left without him", line: "So he ran", tone: "#1c1424" },
+    { hook: "They said I'd never fly", line: "Watch me", tone: "#121e26" },
+  ],
   faceless_story: [
     { hook: "The town that vanished overnight", line: "Nobody saw it coming", tone: "#14181c" },
     { hook: "She found a letter from 1962", line: "Then she read the last line", tone: "#1c1814" },

@@ -404,3 +404,18 @@ test("one reel counts once toward the beta daily cap", () => {
   assert.match(page, /batch_key: reelKey/)
   assert.match(page, /setReelKey\(null\)/, "a new reel gets a new key")
 })
+
+test("animated genres keep their own look in every prompt", () => {
+  const ids = reels.REEL_FORMATS.map((f) => f.id)
+  assert.deepEqual(ids.slice(0, 4), ["auto", "toy_world", "cartoon", "anime"], "animated genres come first")
+  for (const id of ["toy_world", "cartoon", "anime"]) {
+    const g = reels.reelGenre(id)
+    assert.match(g.look, /Not photorealistic\./)
+    assert.ok(director.DIRECTOR_INSTRUCTIONS.includes(g.rule), `${id} pacing reaches the Director`)
+    const plan = { title: "t", format: id, cast: [{ name: "Milo", look: "a blocky kid in an orange beanie and yellow star hoodie" }] }
+    assert.ok(director.stillPrompt(plan, { visual: "Milo on the street", cast: ["Milo"] }).includes(g.look))
+    assert.ok(director.portraitPrompt(plan, plan.cast[0]).includes(g.look))
+  }
+  assert.match(reels.reelGenre("toy_world").rule, /Never use a real game's characters, logos or names/)
+  assert.match(director.clipPrompt({ visual: "v", motion: "m" }), /art style as the first frame/)
+})
