@@ -9,6 +9,15 @@
  */
 export const REEL_FORMATS = [
   { id: "auto", label: "Auto", hint: "The Director picks the best genre for your brief", rule: "", look: "" },
+  { id: "toy_world", label: "3D toy world", hint: "Blocky game-style characters in a tiny town",
+    rule: "toy_world: a fast, funny or spooky narrated story starring original blocky 3D game-avatar characters in a miniature toy town. Cut every 0.8 to 1.5 seconds with whip pans, snap zooms, swoops from the sky and scale tricks (a giant character over the tiny town). Short punchy narration with a hook in the first second and a twist at the end. Never use a real game's characters, logos or names.",
+    look: "Stylised 3D game render: original blocky toy-like avatar characters built from simple cubes with painted faces, glossy plastic materials, bright saturated colours, a miniature diorama town, soft bright daylight. Not photorealistic." },
+  { id: "cartoon", label: "Cartoon", hint: "Animated-film characters, big feelings",
+    rule: "cartoon: a short animated story with expressive original characters. Big emotions and clear reactions, a simple setup, a funny or heartwarming turn, 2 to 3 second shots with playful camera moves, ending on a payoff.",
+    look: "Stylised 3D animated feature-film still: expressive original cartoon characters with big eyes and soft rounded shapes, warm vibrant colours, soft global illumination. Not photorealistic." },
+  { id: "anime", label: "Anime", hint: "Dramatic 2D anime moments",
+    rule: "anime: a dramatic 2D anime moment with original characters. Wind in the hair, close-ups on eyes, speed lines and sweeping skies; 1.5 to 3 second cuts building to one powerful final frame with a short line on screen.",
+    look: "2D anime key-frame illustration: clean line art, cel shading, vivid painted sky, dramatic lighting, original characters. Not photorealistic." },
   { id: "micro_drama", label: "Micro drama", hint: "A tense moment, a twist, a cliffhanger",
     rule: "micro_drama: an original two-to-three character scene. Open mid-conflict, cut between tight close-ups and reactions every 1.5 to 2.5 seconds, escalate, and end on a twist or cliffhanger line. On-screen text reads like subtitles or an inner thought.",
     look: "Cinematic drama still, moody contrast, shallow depth of field, close framing on faces and hands." },
