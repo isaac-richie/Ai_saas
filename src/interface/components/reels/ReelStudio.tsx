@@ -82,6 +82,8 @@ export function ReelStudio() {
   // ── Plan and production ──
   const [planned, setPlanned] = useState<PlannedReel | null>(null)
   const [plan, setPlan] = useState<ReelPlan | null>(null)
+  /** One key for every clip of this reel, so the beta daily cap counts the reel once. */
+  const [reelKey, setReelKey] = useState<string | null>(null)
   const [hookIndex, setHookIndex] = useState(0)
   const [planning, setPlanning] = useState(false)
   const [runs, setRuns] = useState<ShotRun[]>([])
@@ -121,7 +123,10 @@ export function ReelStudio() {
       if (Array.isArray(saved.images)) setImages((saved.images as Upload[]).slice(0, MAX_REEL_IMAGES))
       if (saved.voice && typeof saved.voice === "object") setVoice(saved.voice as Upload)
       if (saved.reference && typeof saved.reference === "object" && typeof (saved.reference as ReelReference).path === "string") setReference(saved.reference as ReelReference & { name: string })
-      if (saved.planned && saved.plan) { setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan) }
+      if (saved.planned && saved.plan) {
+        setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan)
+        setReelKey(typeof saved.reelKey === "string" && REEL_KEY.test(saved.reelKey) ? saved.reelKey : newReelKey())
+      }
       if (typeof saved.hookIndex === "number") setHookIndex(Math.min(2, Math.max(0, saved.hookIndex)))
       setRuns(sanitizeRuns(saved.runs))
       setPortraits(sanitizePortraits(saved.portraits))
@@ -136,9 +141,9 @@ export function ReelStudio() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, hookIndex, runs, portraits, captions, render])
+  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, hookIndex, runs, portraits, captions, render])
 
   const patchRun = useCallback((i: number, part: "still" | "clip", job: Partial<Job>) => {
     setRuns((prev) => prev.map((r, k) => (k === i ? { ...r, [part]: { ...r[part], ...job } } : r)))
@@ -211,7 +216,7 @@ export function ReelStudio() {
     const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), voicePath: voice?.path ?? null, reference: reference ? { path: reference.path, durationS: reference.durationS, cuts: reference.cuts, cutRate: reference.cutRate, notes: reference.notes } : null }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
     setPlanning(false)
     if (!("data" in result) || !result.data) { setError(result.error ?? "The Director couldn't plan this reel."); return }
-    setPlanned(result.data); setPlan(result.data.plan); setHookIndex(0)
+    setPlanned(result.data); setPlan(result.data.plan); setReelKey(newReelKey()); setHookIndex(0)
     if (!result.data.voice && result.data.plan.voiceover_script.trim()) void narrate(result.data.plan, voiceId)
     setRuns(result.data.plan.shots.map(() => ({ still: IDLE, clip: IDLE, approved: false })))
     setPortraits({})
@@ -322,14 +327,14 @@ export function ReelStudio() {
     const res = await generateFastVideo({
       request_type: "fast_video",
       prompt_inputs: { text_subject: clipPrompt(shot), aspect_ratio: "9:16", reference_image: run.still.url, variation_setting: "balanced" },
-      settings: { duration_seconds: 5 },
+      settings: { duration_seconds: 5, ...(reelKey ? { batch_key: reelKey } : {}) },
     }).catch(() => ({ error: "Couldn't start this clip." }))
     if (!("data" in res) || !res.data) { patchRun(i, "clip", { status: "failed", error: ("error" in res && res.error) || "Couldn't start this clip." }); return }
     const d = res.data as { taskId?: string | null; url?: string | null; status?: string }
     if (d.url) patchRun(i, "clip", { status: "ready", url: d.url })
     else if (d.taskId) patchRun(i, "clip", { status: "working", taskId: d.taskId })
     else patchRun(i, "clip", { status: "failed", error: "The clip couldn't be started." })
-  }, [plan, hookIndex, patchRun])
+  }, [plan, hookIndex, reelKey, patchRun])
 
   async function animateAll() {
     setError(null)
@@ -448,7 +453,7 @@ export function ReelStudio() {
   }
 
   function startOver() {
-    setPlanned(null); setPlan(null); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
+    setPlanned(null); setPlan(null); setReelKey(null); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
   }
 
   const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice) || Boolean(reference))
@@ -1021,6 +1026,11 @@ function GenreMotion({ format }: { format: ReelFormat }) {
 
 function genreMotionSrc(format: ReelFormat) {
   return `/reels/motion/${format}.mp4`
+}
+
+const REEL_KEY = /^reel-[a-z0-9-]{8,60}$/
+function newReelKey() {
+  return `reel-${crypto.randomUUID()}`
 }
 
 function sampleSrc(format: ReelFormat, i: number) {
