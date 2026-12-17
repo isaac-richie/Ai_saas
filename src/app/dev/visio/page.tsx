@@ -1,0 +1,10 @@
+import { notFound } from 'next/navigation';
+import { DevVisio } from './DevVisio';
+
+export const metadata = { title: 'Visio demo' };
+
+/** Local-only Visio demo: it works the real Create page, but the paid step is acted out. Never served in production. */
+export default function DevVisioPage() {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return <DevVisio />;
+}

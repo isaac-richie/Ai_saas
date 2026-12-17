@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { createAdminClient, hasSupabaseAdminEnv } from "@/infrastructure/supabase/admin"
 import { ProviderFactory } from "@/infrastructure/ai/factory"
-import { settleUsageQuota } from "@/core/services/billing"
+import { settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
+import { finishBackgroundTake, listStaleBackgroundTakes } from "@/core/services/background-takes"
 import { SWEEP_MIN_AGE_MS, providerOutcome, sweepAction } from "@/core/services/stale-reservations"
 
 export const runtime = "nodejs"
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
   const apiKey = process.env.KIE_AI_API_KEY
   if (!apiKey) return NextResponse.json({ error: "Needs KIE_AI_API_KEY." }, { status: 503 })
 
+  const startedAt = Date.now()
   const db = createAdminClient()
   const cutoff = new Date(Date.now() - SWEEP_MIN_AGE_MS).toISOString()
   const { data: rows, error } = await db.from("usage_reservations")
@@ -44,5 +46,15 @@ export async function GET(request: Request) {
       counts.failed += 1
     }
   }
-  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts })
+  // Quick videos whose callback never arrived and whose creator hasn't been back: save them too.
+  const videos = { completed: 0, failed: 0, processing: 0 }
+  for (const take of await listStaleBackgroundTakes(db, new Date(cutoff), 25)) {
+    if (Date.now() - startedAt > 200_000) break
+    try {
+      if (provider.checkStatus) videos[(await finishBackgroundTake(take, { db, checkStatus: (id) => provider.checkStatus!(id), settle: settleReservationForTask })).status] += 1
+    } catch (error) {
+      console.error("Sweep could not finish a video:", error instanceof Error ? error.message : error)
+    }
+  }
+  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts, videos })
 }

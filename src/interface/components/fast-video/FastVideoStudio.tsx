@@ -77,6 +77,7 @@ import {
 } from "@/interface/components/ui/icons"
 import { buildMediaFilename } from "@/lib/download-filename"
 import { saveFastVideoClipToGallery } from "@/core/actions/fast-video"
+import { announceVideoSubmitted } from "@/interface/lib/video-events"
 import { TakesPanel, type TakeItem } from "./TakesPanel"
 import { ContinuityPanel, EMPTY_CONTINUITY_SOURCES, buildContinuityClauseFromState, continuityValuesForStorage, lockedRoleOwners, type ContinuitySources } from "./ContinuityPanel"
 import { StoryboardPanel } from "./StoryboardPanel"
@@ -768,6 +769,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           mediaReferences: clip.mediaReferences,
           shotFrames: clip.shotFrames ?? null,
           modelFamilyId: clip.modelFamilyId,
+          taskId: clip.taskId ?? null,
         })
         if (result.error) toast.error(`Clip kept locally. Gallery save failed: ${result.error}`)
       } catch {
@@ -1586,7 +1588,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           clearInterval(interval)
         } else if (attempts >= maxAttempts) {
           setStatus("failed")
-          setStatusMessage("Generation timed out after extended polling. Kie may still be processing; try again in a moment.")
+          setStatusMessage("This one is taking longer than usual. Check My videos in a few minutes before making it again.")
           clearInterval(interval)
         } else {
           setStatus("processing")
@@ -1762,6 +1764,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         settings: {
           duration_seconds: durationSeconds,
           model: selectedModel,
+          save_to_gallery: true,
           ...(lipSync ? { lip_sync: lipSync } : {}),
         },
       }
@@ -1775,6 +1778,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         setStatus("failed")
         setStatusMessage(res.error || "Generation failed")
         toast.error(res.error || "Generation failed", { id: "fast-video-generate" })
+        if (!previewOnly) announceVideoSubmitted({ ok: false, error: res.error || "Generation failed" })
         return
       }
       if (promptFit.notes.length) {
@@ -1849,6 +1853,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           createdAt: new Date().toISOString(),
         })
         void persistClipMedia(completedClipId, res.data.url)
+        announceVideoSubmitted({ ok: true, taskId: res.data.taskId || "" })
         toast.success("Fast video ready")
         return
       }
@@ -1857,18 +1862,21 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         setStatus("failed")
         setStatusMessage("Provider did not return a task id. Please try another model or prompt.")
         toast.error("Generation did not start. No task id from provider.")
+        announceVideoSubmitted({ ok: false, error: "The video service didn't start this one. Try again." })
         return
       }
 
       setTaskId(res.data.taskId)
       setStatus("processing")
       setStatusMessage("Sampling frames...")
-      toast.success("Fast video generation started")
+      announceVideoSubmitted({ ok: true, taskId: res.data.taskId })
+      toast.success("Fast video generation started", res.data.background ? { description: "You can leave this page. It will be in My videos when it's ready." } : undefined)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Generation failed"
       setStatus("failed")
       setStatusMessage(message)
       toast.error(message)
+      if (!previewOnly) announceVideoSubmitted({ ok: false, error: message })
     } finally {
       setIsGenerating(false)
     }
@@ -2679,6 +2687,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               type="button"
               onClick={() => setShowAdvanced((prev) => !prev)}
               aria-expanded={showAdvanced}
+              data-control="more-options"
               className="-mx-2 flex min-h-[52px] w-[calc(100%+16px)] items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.03]"
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><SlidersHorizontal className="size-4" /></span>
@@ -2801,7 +2810,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
           <button type="button" disabled={isGenerating} onClick={() => void handleGenerate(true)} className="flex items-center gap-1.5 text-[12.5px] text-[#B0B8C4] underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-100">See exactly what will be sent (free preview)</button>
           {requestPreview && <details open className="rounded-lg border border-white/20 p-3 text-sm"><summary>Request preview · {requestPreview.model}</summary><p className="whitespace-pre-wrap">{requestPreview.prompt}</p><ul>{requestPreview.referenceDelivery.map((item, index) => <li key={index}>{item.label}: {item.as}</li>)}</ul><p className="text-xs text-white/60">Preview reflects settings when requested. Refresh after editing.</p></details>}
-          <div className="workspace-generate-bar sticky bottom-0 z-10 rounded-2xl bg-obsidian-950/95 p-4 shadow-[0_-20px_40px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <div data-look={STYLE_PRESETS.find((preset) => preset.id === stylePresetId)?.name} data-references={currentReferences.filter((ref) => ref.applied).length || undefined} className="workspace-generate-bar sticky bottom-0 z-10 rounded-2xl bg-obsidian-950/95 p-4 shadow-[0_-20px_40px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl">
             {createKind === "image" ? <div className="mb-3 flex justify-center"><QuickFlowSteps step={flow.step} done={flow.done} /></div> : null}
             <span className={`block rounded-2xl ${isGenerating ? "" : "lux-ring-glow"}`}>
               {createKind === "image" ? (
