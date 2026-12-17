@@ -57,23 +57,13 @@ export type ReelLength = (typeof REEL_LENGTHS)[number]
 
 export const REEL_VIBES = ["Bold", "Funny", "Calm", "Luxury", "Hype", "Wholesome"] as const
 
-/** AI voiceover voices (OpenAI text-to-speech), for reels made without a voice note. */
-export const REEL_VOICES = [
-  { id: "nova", label: "Nova", hint: "Warm, bright" },
-  { id: "onyx", label: "Onyx", hint: "Deep, calm" },
-  { id: "coral", label: "Coral", hint: "Friendly, upbeat" },
-  { id: "ash", label: "Ash", hint: "Clear, steady" },
-] as const
-export type ReelVoiceId = (typeof REEL_VOICES)[number]["id"]
-export const REEL_VOICE_IDS = REEL_VOICES.map((v) => v.id) as [ReelVoiceId, ...ReelVoiceId[]]
-
 /** Average narration pace at normal speed, used to set the speaking speed so the voice fits the reel. */
 export const NARRATION_WORDS_PER_S = 2.6
 export function narrationSpeed(script: string, targetS: number) {
   const words = script.trim().split(/\s+/).filter(Boolean).length
   if (!words || !(targetS > 0)) return 1
   const speed = words / NARRATION_WORDS_PER_S / targetS
-  return Math.round(Math.min(1.25, Math.max(0.85, speed)) * 100) / 100
+  return Math.round(Math.min(1.2, Math.max(0.85, speed)) * 100) / 100
 }
 
 /** Every reel is vertical 1080×1920. */

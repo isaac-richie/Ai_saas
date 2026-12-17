@@ -3,13 +3,14 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createClient } from "@/infrastructure/supabase/client"
+import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
 import { planReel, assembleReel, narrateReel, type PlannedReel } from "@/core/actions/reels"
 import { startQuickImage, pollQuickImage } from "@/core/actions/quick-image"
 import { generateFastVideo, pollFastVideoStatus } from "@/core/actions/fast-video"
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
 import { clipPrompt, portraitPrompt, shotCast, stillPrompt, type ReelPlan } from "@/core/services/reels/director"
 import {
-  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES, REEL_VOICES, fitShotDurations, type ReelVoiceId,
+  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES, fitShotDurations,
   VOICE_EXTS, MAX_REFERENCE_VIDEO_BYTES, REFERENCE_VIDEO_EXTS, fileExt, type ReelFormat, type ReelLength,
 } from "@/core/config/reels"
 import type { ReelReference } from "@/core/services/reels/reference-video"
@@ -90,7 +91,7 @@ export function ReelStudio() {
   /** The cast's reference portraits, keyed by lower-case name. */
   const [portraits, setPortraits] = useState<Record<string, Job>>({})
   /** The AI voiceover for a reel without a voice note. */
-  const [voiceId, setVoiceId] = useState<ReelVoiceId>("nova")
+  const [voiceId, setVoiceId] = useState<StudioVoiceId>("stefanie")
   const [narration, setNarration] = useState<{ status: "idle" | "working" | "failed"; error?: string }>({ status: "idle" })
   const [render, setRender] = useState<Render>({ phase: "idle" })
   const [captions, setCaptions] = useState(true)
@@ -224,7 +225,7 @@ export function ReelStudio() {
   }
 
   /** Reads the script aloud and times the shots to it, like a recorded voice note. */
-  async function narrate(p: ReelPlan, id: ReelVoiceId) {
+  async function narrate(p: ReelPlan, id: StudioVoiceId) {
     setNarration({ status: "working" })
     const res = await narrateReel({ script: p.voiceover_script, targetS: p.total_s, voice: id }).catch(() => ({ error: "Couldn't reach the voice service. Try again." }))
     if (!("data" in res) || !res.data) { setNarration({ status: "failed", error: res.error ?? "The voiceover couldn't be made." }); return }
@@ -732,7 +733,7 @@ export function ReelStudio() {
                 <section className="mt-2" data-testid="reel-voiceover">
                   <h3 className={styles.label}>Voiceover <span className="normal-case tracking-normal text-white/25">· read by an AI voice, with word-by-word captions</span></h3>
                   <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Voice">
-                    {REEL_VOICES.map((v) => {
+                    {STUDIO_VOICES.map((v) => {
                       const on = planned?.voice?.ai === v.id || (!planned?.voice && narration.status === "working" && voiceId === v.id)
                       return (
                         <button key={v.id} type="button" role="radio" aria-checked={on} title={v.hint} disabled={narration.status === "working"}
