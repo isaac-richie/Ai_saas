@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { onMemoryChange } from "../visio/memory-events"
 import { forgetCastMember, forgetPronunciation, getCreativeMemory, rememberPreference, rememberPronunciation, renameCastMember, type MemoryView } from "@/core/actions/creative-memory"
 import { STUDIO_VOICES } from "@/core/config/voices"
 
@@ -17,6 +18,8 @@ export function VisioMemoryCard() {
 
   useEffect(() => {
     void getCreativeMemory().then((r) => { if (r.data) setMemory(r.data); else setProblem(r.error ?? "Couldn't read Visio's memory.") }, () => setProblem("Couldn't reach Visio's memory."))
+    // Visio can change memory by voice while this page is open.
+    return onMemoryChange((view) => { setMemory(view); setProblem(null) })
   }, [])
 
   async function act(run: () => Promise<{ data?: MemoryView; error?: string }>) {

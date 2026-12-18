@@ -22,6 +22,10 @@ export async function prepareContinuation(stage: Stage, action: Action, problem:
   const original = button && controls.get(button)
   const url = location.href
   if (!button || !original || original.action !== action || button.matches(':disabled')) {
+    if (action === 'mimic_generate' && !location.pathname.startsWith('/dashboard/mimic')) throw problem('That’s in Mimic. Say “open Mimic”, set up your take, then ask again.')
+    if (action === 'editor_export' && !/^\/dashboard\/edit/.test(location.pathname)) throw problem('Open your video in the Editor first. Say “open the editor”.')
+    if (action.startsWith('film_') && !location.search.includes('mode=film')) throw problem('That’s in Longer film. Say “open film” and pick the film first.')
+    if ((action === 'ugc_generate' || action.startsWith('motion_')) && !location.pathname.startsWith('/dashboard/fast-video')) throw problem('That’s in Create. Say “open create” and plan the ads first.')
     if (action === 'mimic_generate' || action === 'motion_preview') throw problem('Review your assets and confirm your rights on the page first.')
     throw problem('Open the matching project and finish the current review step first.')
   }

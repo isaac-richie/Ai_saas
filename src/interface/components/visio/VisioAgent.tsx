@@ -11,6 +11,7 @@ import { hush, listen, prepareLine, say, unlockSound, type Ears, type ListenMode
 import { Conversation, endsConversation } from "./conversation"
 import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
+import { plainProblem } from "./outcome"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -186,7 +187,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     if (error instanceof VisioStopped || stage.current !== mine) return
     const known = error instanceof VisioProblem
     if (!known) console.error(error)
-    const message = known ? error.message : "I couldn’t finish that step. Check the current project before trying again."
+    const message = known ? plainProblem(error.message) : "I couldn’t finish that step. Check the current project before trying again."
     reset("ask", message)
     replyAndListen(message)
   }
@@ -420,6 +421,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
                 <details className="mt-2 text-[13px] leading-5 text-white/75">
                   <summary className="cursor-pointer py-2 text-white">What can I say?</summary>
                   <ul className="space-y-2 pb-2">
+                    <li>Open Mimic. Go to my videos. Take me to Scene Studio.</li>
                     <li>Make a vertical video of a runner at dawn.</li>
                     <li>Create an image of a seaside café.</li>
                     <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>

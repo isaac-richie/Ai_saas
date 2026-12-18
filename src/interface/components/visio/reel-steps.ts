@@ -1,5 +1,6 @@
 import { VisioAnswer, VisioProblem } from "./VisioAgent"
 import { forgetCastMember, forgetPronunciation, getCreativeMemory, rememberPronunciation } from "@/core/actions/creative-memory"
+import { announceMemory } from "./memory-events"
 import { startVisioBudget } from "@/core/actions/visio-jobs"
 import { checkShotChange } from "@/core/actions/visio-look"
 import { reelJobQuestion } from "@/core/services/visio/job"
@@ -222,11 +223,13 @@ export async function runMemory(
   if (command.action === "pronounce") {
     const done = await rememberPronunciation({ word: command.name, as: command.as }).catch(() => ({ error: "Couldn’t reach my memory. Check your connection." }))
     if (!("data" in done)) throw new VisioProblem(done.error ?? "Couldn’t remember that.")
+    announceMemory(done.data)
     throw new VisioAnswer(`Got it. I’ll say ${command.name} as “${command.as}” when I talk and in voiceovers. Captions keep the real spelling.`)
   }
   if (command.action === "unpronounce") {
     const done = await forgetPronunciation(command.name).catch(() => ({ error: "Couldn’t reach my memory. Check your connection." }))
     if (!("data" in done)) throw new VisioProblem(done.error ?? "Couldn’t forget that.")
+    announceMemory(done.data)
     throw new VisioAnswer(`Okay, I’ll say ${command.name} the usual way again.`)
   }
   if (command.action === "list") {
@@ -244,6 +247,7 @@ export async function runMemory(
   if (command.action === "forget") {
     const done = await forgetCastMember(command.name).catch(() => ({ error: "Couldn’t reach my memory. Check your connection." }))
     if (!("data" in done)) throw new VisioProblem(done.error ?? "Couldn’t forget that.")
+    announceMemory(done.data)
     throw new VisioAnswer(`I’ve forgotten ${command.name}.`)
   }
   const { root, driver } = await openDriver(stage, openReels)

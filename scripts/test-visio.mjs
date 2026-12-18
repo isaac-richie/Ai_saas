@@ -79,7 +79,7 @@ test("Studio requests protect existing drafts, recheck changes and submit only o
   const draft = { isConnected: true, value: "unfinished", form: { querySelector: () => button } }
   const stage = { look: () => draft, find: async () => draft, type: async (el, text) => { el.value = text }, moveTo: async () => {}, press: async (_, act) => act() }
   const source = read("../src/interface/components/visio/studio-show.ts")
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, location, require: () => ({ VisioProblem: Error, REEL_LENGTHS: [15,30,60] }) })
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, location, require: () => ({ VisioProblem: Error, REEL_LENGTHS: [15,30,60], pageAlerts: () => new Set(), awaitOutcome: async () => ({ ok: "slow" }) }) })
   const show = exports.studioShow(() => {})
   const prepare = () => show.prepare(stage, parseVisioCommand("trim the last clip"), () => {})
   await assert.rejects(prepare(), /existing draft/)

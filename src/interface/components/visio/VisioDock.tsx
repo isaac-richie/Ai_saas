@@ -108,6 +108,7 @@ export function VisioDock() {
     () => router.push("/dashboard/reels"),
     () => router.push("/dashboard/fast-video"),
     () => router.push("/dashboard/mimic"),
+    (path) => router.push(path),
   ), [router])
   if (!allowed) return null
   const idea = pathname.startsWith("/dashboard/editor") ? "edit this video, fade in the first clip"

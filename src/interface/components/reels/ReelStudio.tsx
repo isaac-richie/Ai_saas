@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { isVoiceAnimation, reelDrivers, type ReelDriver } from "../visio/reel-steps"
 import { getCreativeMemory, rememberCastMember, rememberPreference, type MemoryView } from "@/core/actions/creative-memory"
+import { announceMemory } from "../visio/memory-events"
 import { castKey } from "@/core/services/visio/memory"
 import type { ReelJobState } from "@/core/services/visio/job"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -365,7 +366,7 @@ export function ReelStudio() {
     for (const { c, url } of ready) {
       setRemembering(c.name)
       const r: { data?: MemoryView; error?: string } = await rememberCastMember({ name: c.name, look: c.look, portraitUrl: url }).catch(() => ({ error: "Couldn't reach Visio's memory. Try again." }))
-      if (r.data) { setMemory(r.data); kept.push(c.name) } else problem ??= r.error ?? "Couldn't remember that."
+      if (r.data) { setMemory(r.data); announceMemory(r.data); kept.push(c.name) } else problem ??= r.error ?? "Couldn't remember that."
     }
     setRemembering(null)
     if (!kept.length) return problem ?? "Couldn't remember that."

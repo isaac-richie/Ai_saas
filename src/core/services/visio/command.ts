@@ -13,6 +13,7 @@ export type VisioCommand =
   | { kind: "memory"; action: "remember" | "forget" | "list" | "pronounce" | "unpronounce"; name: string | null; as?: string }
   /** Finish the reel on screen without asking at each step, never past `limit` units. */
   | { kind: "reel_job"; limit: number | null }
+  | { kind: "open"; place: VisioPlace }
   | { kind: "continue"; action: "ugc_generate" | "motion_preview" | "motion_final" | "mimic_generate" | "film_approve" | "film_workspace" | "film_takes" | "film_generate" | "editor_export" }
   | { kind: "unsupported"; tool: string }
   | { kind: "unclear" }
@@ -77,6 +78,45 @@ function readReelJob(action: string): { kind: "reel_job"; limit: number | null }
   return n ? { kind: "reel_job", limit: n } : null
 }
 
+/** Pages Visio can open by name. */
+export const VISIO_PLACES = {
+  home: { path: "/dashboard", label: "Home" },
+  create: { path: "/dashboard/fast-video", label: "Create" },
+  film: { path: "/dashboard/fast-video?mode=film", label: "Longer film" },
+  reels: { path: "/dashboard/reels", label: "Reels" },
+  mimic: { path: "/dashboard/mimic", label: "Mimic" },
+  editor: { path: "/dashboard/edit", label: "the Editor" },
+  studio: { path: "/dashboard/studio", label: "Scene Studio" },
+  videos: { path: "/dashboard/gallery", label: "My videos" },
+  projects: { path: "/dashboard/projects", label: "your projects" },
+  downloads: { path: "/dashboard/exports", label: "Downloads" },
+  settings: { path: "/dashboard/settings", label: "Settings" },
+} as const
+export type VisioPlace = keyof typeof VISIO_PLACES
+
+const PLACE_NAMES: [RegExp, VisioPlace][] = [
+  [/^(?:home|dashboard|start|home ?page)$/, "home"],
+  [/^(?:create|quick videos?|fast videos?|ads?|ugc(?: ads)?|ads and ugc|motion ads?)$/, "create"],
+  [/^(?:films?|longer films?|long(?: form)? videos?|productions?|production desk)$/, "film"],
+  [/^(?:reels?|reel studio|shorts)$/, "reels"],
+  [/^mimic$/, "mimic"],
+  [/^(?:edit|editor|ai editor|video editor|timeline)$/, "editor"],
+  [/^(?:scene studio|scenes?|studio|image studio)$/, "studio"],
+  [/^(?:videos?|gallery|library|last video|latest video|recent videos?|finished videos?|creations)$/, "videos"],
+  [/^(?:projects?|all projects)$/, "projects"],
+  [/^(?:downloads?|exports?)$/, "downloads"],
+  [/^(?:settings|preferences|account|keys)$/, "settings"],
+]
+
+/** "Open Mimic", "go to my videos", "take me to the editor". Only exact page names count. */
+function readOpen(action: string): { kind: "open"; place: VisioPlace } | null {
+  const m = action.match(/^(?:open|go to|go back to|take me to|bring me to|bring up|show(?: me)?|switch to|navigate to|jump to|head to)\s+(.+)$/i)
+  if (!m) return null
+  const name = m[1].toLowerCase().replace(/[.!?]+$/, "").replace(/^(?:the |my |our |your )+/, "").replace(/ (?:page|tab|section|screen)$/, "").trim()
+  for (const [pattern, place] of PLACE_NAMES) if (pattern.test(name)) return { kind: "open", place }
+  return null
+}
+
 /** "Remember this cast", "remember Ada", "forget Ada", "what do you remember?" */
 function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> | null {
   const word = "([\\p{L}][\\p{L}'’-]{0,29})"
@@ -113,7 +153,7 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
 
   const request = text.replace(/^(?:please |can you |could you |would you |i want you to |i want |i need |i'd like |let's )+/i, "")
   // A reply outside a confirmation must never become a generation prompt.
-  if (/^(?:stop|cancel|pause|resume|wait|never mind|nevermind|don't|do not|no|nope|yes|go|thanks|thank you|okay|ok|not yet|help)\b/i.test(request)) return { kind: "unclear" }
+  if (/^(?:stop|cancel|pause|resume|wait|never mind|nevermind|don't|do not|no|nope|yes|go(?! (?:back )?to )|thanks|thank you|okay|ok|not yet|help)\b/i.test(request)) return { kind: "unclear" }
   // "Make the stills now", "export the reel please": a trailing word doesn't change the step.
   const action = request.replace(/[.!?]+$/, "").trim().replace(/(?:[ ,]+(?:now|please|for me))+$/i, "")
   if (/^(?:make|generate|create|build|prepare) (?:the |my )?(?:reel )?(?:cast|portraits|cast portraits)$/i.test(action)) return { kind: "reel_step", step: "cast" }
@@ -126,6 +166,8 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (job) return job
   const memory = readMemory(action)
   if (memory) return memory
+  const open = readOpen(action)
+  if (open) return open
   if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over|remember|forget|finish|complete)\b/i.test(action)) return { kind: "unclear" }
   if (/^(?:make|create|generate|build|do|produce) (?:the |my |this |a |an )?(?:reel|video|clip|film|movie|ad|image|photo|picture|still)s?$/i.test(action)) return { kind: "unclear" }
   // A change to one shot: named ("in shot three, …"), or the shot picked on screen while checking stills.
