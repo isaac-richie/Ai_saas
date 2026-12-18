@@ -57,7 +57,14 @@ export async function prepareImage(stage: Stage, text: string, openCreate: () =>
         if (button.textContent?.trim() !== "Generate still") throw new VisioProblem(changed)
         button.click()
       })
-      return { line: "Still requested. Check Create before animating it." }
+      // Only say it started if Create actually started it; a refused or failed request ends quickly.
+      let started = false
+      for (let waited = 0; waited < 2500 && !started; waited += 100) {
+        started = /Making your still/.test(button.textContent ?? "")
+        if (!started) await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (!started) throw new VisioProblem("Create didn’t start the still. Check the message on the page.")
+      return { line: "Your still is being made. Check it on Create before animating it." }
     },
   }
 }
@@ -122,7 +129,9 @@ export function createVideoShow({ openCreate, submit }: {
       pending.delete(stage)
       if (!check) throw new VisioProblem(changed)
       narrate("Pressing Create video…")
-      const button = await stage.find(".workspace-generate-bar button", "Create video")
+      // The page may have changed while Visio asked: fail at once rather than wait for a button.
+      const button = stage.look(".workspace-generate-bar button", "Create video")
+      if (!button) throw new VisioProblem(changed)
       await stage.press(button, () => {})
       narrate("Sending it to the studio…")
       check(button)

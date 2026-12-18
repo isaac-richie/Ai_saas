@@ -115,14 +115,20 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   useEffect(() => {
     if (!handsFree && phase !== "listening" && phase !== "confirm") return
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") stopConversation() }
-    const hidden = () => { if (document.hidden) stopConversation() }
+    // Leaving the tab turns the microphone off, but keeps a prepared request and its buttons.
+    const hidden = () => {
+      if (!document.hidden) return
+      if (phase === "listening") return stopConversation()
+      enable(false)
+      quiet()
+    }
     document.addEventListener("visibilitychange", hidden)
     window.addEventListener("keydown", key)
     return () => {
       document.removeEventListener("visibilitychange", hidden)
       window.removeEventListener("keydown", key)
     }
-  }, [handsFree, phase, stopConversation])
+  }, [handsFree, phase, stopConversation, enable, quiet])
 
   useImperativeHandle(ref, () => ({
     tell(message, clip) {

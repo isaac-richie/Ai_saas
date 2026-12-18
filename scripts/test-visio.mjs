@@ -136,6 +136,14 @@ test("realistic commands route to the right pipeline, including spoken names", (
   for (const [phrase, step] of [["make the cast","cast"],["generate the stills","stills"],["animate my reel","clips"],["export the reel","export"]]) {
     assert.equal(parseVisioCommand(phrase).step, step)
   }
+  for (const [phrase, step] of [["make the stills now","stills"],["make the cast please","cast"],["export the reel now","export"]]) {
+    assert.equal(parseVisioCommand(phrase).step, step, phrase)
+  }
+  assert.equal(parseVisioCommand("draw me a picture of a cat").kind, "image")
+  assert.equal(parseVisioCommand("draw me a picture of a cat").prompt, "a cat")
+  assert.equal(parseVisioCommand("mimic this performance at sunset").prompt, "at sunset")
+  assert.equal(parseVisioCommand("mimic this with a beach backdrop").prompt, "with a beach backdrop")
+  assert.equal(parseVisioCommand("mimic: change my shirt to blue").prompt, "change my shirt to blue")
   for (const text of ["go?", "go 3", "yes $200", "go and change the shot", "go now or wait", "yes but no"]) {
     assert.notEqual(parseVisioAnswer(text), "go", text)
   }

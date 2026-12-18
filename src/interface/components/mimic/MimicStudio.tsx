@@ -587,7 +587,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 
 function GenerateButton({ context, uploading, planned, rights, busy, onGenerate, compact }: { context: unknown; uploading: boolean; planned: ReturnType<typeof planMimicRequest>; rights: boolean; busy: string | null; onGenerate: () => void; compact?: boolean }) {
   return (
-    <button type="button" {...voiceAction("mimic_generate", planned.ok ? `Save these settings and generate the selected Mimic take for ${planned.plan.units} units?` : "", context, planned.ok && rights && !uploading)} disabled={!planned.ok || !rights || Boolean(busy) || uploading} onClick={onGenerate}
+    <button type="button" {...voiceAction("mimic_generate", planned.ok ? `Save these settings and generate the selected Mimic take for ${planned.plan.units} ${planned.plan.units === 1 ? "unit" : "units"}?` : "", context, planned.ok && rights && !uploading)} disabled={!planned.ok || !rights || Boolean(busy) || uploading} onClick={onGenerate}
       className={`${styles.goldButton} flex items-center justify-center gap-2 rounded-full font-medium ${compact ? "px-5 py-2.5 text-sm" : "flex-1 px-5 py-3 text-[15px]"}`}>
       {busy === "generate" && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {busy === "generate" ? "Submitting…" : planned.ok ? `Generate · ${planned.plan.units}` : "Generate"}

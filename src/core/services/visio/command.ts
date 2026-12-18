@@ -48,7 +48,8 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
   const request = text.replace(/^(?:please |can you |could you |would you |i want you to |i want |i need |i'd like |let's )+/i, "")
   // A reply outside a confirmation must never become a generation prompt.
   if (/^(?:stop|cancel|pause|resume|wait|never mind|nevermind|don't|do not|no|nope|yes|go|thanks|thank you|okay|ok|not yet|help)\b/i.test(request)) return { kind: "unclear" }
-  const action = request.replace(/[.!?]+$/, "").trim()
+  // "Make the stills now", "export the reel please": a trailing word doesn't change the step.
+  const action = request.replace(/[.!?]+$/, "").trim().replace(/(?:[ ,]+(?:now|please|for me))+$/i, "")
   if (/^(?:make|generate|create|build|prepare) (?:the |my )?(?:reel )?(?:cast|portraits|cast portraits)$/i.test(action)) return { kind: "reel_step", step: "cast" }
   if (/^(?:make|generate|create|build) (?:the |my )?(?:reel )?stills$/i.test(action)) return { kind: "reel_step", step: "stills" }
   if (/^(?:animate (?:the |my )?(?:reel |approved )?(?:stills|shots|reel)|(?:make|generate|create) (?:the |my )?reel clips)$/i.test(action)) return { kind: "reel_step", step: "clips" }
@@ -60,7 +61,7 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
   const edit = request.match(/^(?:(?:ai )?edit(?: (?:this|my|the) (?:video|project|clip))?[ ,:.-]+|(?=(?:trim|split|mute|unmute|cut|remove|add captions|add subtitles|fade in|fade out)\b))(.+)/i)
   if (edit) return edit[1].length >= 3 ? { kind: "edit", prompt: edit[1] } : { kind: "unclear" }
 
-  const target = action.replace(/^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft)(?: me| us)?\s+/i, "").replace(/^(?:an?|the|new)\s+/i, "")
+  const target = action.replace(/^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)?\s+/i, "").replace(/^(?:an?|the|new)\s+/i, "")
   const task = target.match(/^((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|\d+[ -]seconds?|\d+[ -]minutes?) )?(motion (?:ads?|advertisement)|(?:u[ .]?g[ .]?c|ucg|user[- ]generated content)(?: (?:ads?|videos?|campaign))?|(?:product |video )?(?:ads?|advertisement|commercial|campaign)|(?:long(?:er)?(?:[ -]form)? |short |feature )?(?:films?|movies?)|long(?:er)?(?:[ -]form)? video|mimic(?: take)?|(?:quick )?(?:image|photo|picture|still))\b[ ,:.-]*(?:(?:of|for|about|showing|with|where|to) )?(.*)$/i)
   if (task && !/^reel\b/i.test(task[3])) {
     const tool = task[2].toLowerCase()
@@ -72,6 +73,10 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
       const word = task[1].trim().toLowerCase()
       const count = word === "one" ? 1 : word === "two" ? 2 : NUMBERS[word] ?? Number(word)
       return { kind, prompt: task[3], count }
+    }
+    if (kind === "mimic") {
+      const direction = task[3].replace(/^(?:this|my|the)(?: (?:performance|take|video|clip|one))?[ ,:]+/i, "")
+      return { kind, prompt: direction.length >= 3 ? direction : task[3] }
     }
     return { kind, prompt: task[1] ? target : task[3] }
   }

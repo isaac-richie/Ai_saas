@@ -8,7 +8,7 @@ function load(file, imports = {}) {
   const exports = {}
   const source = readFileSync(new URL("../src/interface/components/" + file + ".ts", import.meta.url), "utf8")
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
-  vm.runInNewContext(outputText, { exports, require: key => imports[key], location: { href: "/create" } })
+  vm.runInNewContext(outputText, { exports, require: key => imports[key], location: { href: "/create" }, setTimeout })
   return exports
 }
 const forms = load("fast-video/production-form")
@@ -107,7 +107,8 @@ test('Quick image rechecks actual references, even when their IDs and count are 
   const {prepareImage} = load('visio/create-video-show', {'../fast-video/production-form': forms, './VisioAgent': {VisioProblem: Error}})
   const prompt = {value:''}
   let clicks = 0
-  const button = {matches:()=>false, getClientRects:()=>[{}], textContent:'Generate still', click(){ clicks++ }}
+  // Create shows "Making your still…" once it has really started one.
+  const button = {matches:()=>false, getClientRects:()=>[{}], textContent:'Generate still', click(){ clicks++; this.textContent = 'Making your still…' }}
   const bar = {dataset:{shape:'16:9',busy:'false'},contains:el=>el===button}
   const setRef = url => forms.quickForm([{id:'same', url}])(bar)
   const stage = {ready(){},look:(selector,text)=>selector==='#fast-video-prompt'?prompt:text==='Generate still'?button:null,find:()=>bar,type:(el,text)=>{el.value=text},moveTo(){},press:(el,act)=>act(el)}
@@ -118,7 +119,20 @@ test('Quick image rechecks actual references, even when their IDs and count are 
   assert.equal(clicks,0)
   prompt.value = ''
   const second = await prepareImage(stage, 'Mountain landscape', assert.fail)
-  await second.submit()
+  assert.match((await second.submit()).line, /being made/)
   await assert.rejects(second.submit())
+  assert.equal(clicks,1)
+})
+
+test('Quick image says so when Create refuses or fails the still at once', async () => {
+  const {prepareImage} = load('visio/create-video-show', {'../fast-video/production-form': forms, './VisioAgent': {VisioProblem: Error}})
+  const prompt = {value:''}
+  let clicks = 0
+  const button = {matches:()=>false, getClientRects:()=>[{}], textContent:'Generate still', click(){ clicks++ }}
+  const bar = {dataset:{shape:'16:9',busy:'false'},contains:el=>el===button}
+  forms.quickForm([{id:'same', url:'a'}])(bar)
+  const stage = {ready(){},look:(selector,text)=>selector==='#fast-video-prompt'?prompt:text==='Generate still'?button:null,find:()=>bar,type:(el,text)=>{el.value=text},moveTo(){},press:(el,act)=>act(el)}
+  const next = await prepareImage(stage, 'Mountain landscape', assert.fail)
+  await assert.rejects(next.submit(), /didn’t start the still/)
   assert.equal(clicks,1)
 })
