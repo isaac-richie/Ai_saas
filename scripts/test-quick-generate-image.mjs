@@ -26,6 +26,7 @@ function loadActions({ user = { id: "u1" }, generate, checkStatus, quota = { all
     crypto,
     zod: require_zod(),
     "@/infrastructure/supabase/server": { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
+    "@/core/services/visio/budget": { spendFromBudget: async () => ({ ok: true }), returnToBudget: async () => {} },
     "@/infrastructure/ai/factory": { ProviderFactory: { create: () => ({
       generate: async (request) => { calls.generate.push(request); return generate ? generate(request) : { status: "processing", provider_check_id: "task123" } },
       checkStatus: async (taskId) => checkStatus ? checkStatus(taskId) : { status: "processing" },

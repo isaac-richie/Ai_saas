@@ -5,6 +5,7 @@ import { createClient } from "@/infrastructure/supabase/server"
 import { Database, Json } from "@/core/types/db"
 import type { StudioAdCampaignPlan } from "@/core/validation/studio-ad"
 import { frameCapability } from "@/core/validation/shot-frames"
+import { readMemory } from "@/core/services/visio/memory"
 import { campaignMode, campaignCharacters, campaignProducts, characterReferenceSchema, labelledCampaignReferences, referenceCapability, productReferenceSchema, qualityFlagsSchema, validateOwnedCampaignReferences, type CampaignReferences, type CharacterReference, type ProductReference, type QualityFlags } from "@/core/validation/campaign-references"
 
 const MISSING_COLUMN = ["42703", "PGRST204", "42P01", "PGRST205"]
@@ -347,5 +348,13 @@ export async function listSavedCampaignReferences(): Promise<{ data?: { characte
       if (parsed.success && parsed.data.assetPaths.every((path) => path.startsWith(`${session.user!.id}/`))) products.push(parsed.data)
     }
   }
-  return { data: { characters: characters.slice(0, 12), products: products.slice(0, 12) } }
+  // Cast members Visio remembers from Reels can be used in UGC and ads too.
+  const memory = await db.from("creative_memory").select("data").eq("user_id", session.user.id).order("updated_at", { ascending: false }).limit(1)
+    .then((r) => (r.error ? [] : readMemory(r.data?.[0]?.data, session.user!.id).cast), () => [])
+  const remembered: CharacterReference[] = memory.flatMap((c) => {
+    if (characters.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) return []
+    const parsed = characterReferenceSchema.safeParse({ id: c.id, type: "character", name: c.name, assetPaths: [c.path], appearance: c.look, rightsConfirmed: false })
+    return parsed.success ? [parsed.data] : []
+  })
+  return { data: { characters: [...remembered, ...characters].slice(0, 12), products: products.slice(0, 12) } }
 }

@@ -17,6 +17,8 @@ export type Job = {
   attempts?: number
   /** The still came from the creator's own image, so it is never generated. */
   own?: boolean
+  /** The still before a change was asked for; it comes back if the change fails. */
+  previous?: string | null
 }
 export const IDLE: Job = { status: "idle" }
 
@@ -72,7 +74,7 @@ export function sanitizeRuns(raw: unknown): ShotRun[] {
     // Something "working" with no task to check can't be resumed; start it again.
     if (status === "working" && !str(o.taskId)) return IDLE
     if (status === "ready" && !str(o.url)) return IDLE
-    return { status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true }
+    return { status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true, previous: str(o.previous) }
   }
   return raw.slice(0, 16).map((r) => {
     const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>

@@ -3,10 +3,16 @@ export type VisioCommand =
   | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null }
   | { kind: "reel"; prompt: string; genre: string; seconds: number | null }
   | { kind: "edit"; prompt: string }
-  | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number }
+  | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number; /** Generate after planning, never past this many units. */ limit?: number }
   | { kind: "mimic"; prompt: string }
   | { kind: "image"; prompt: string }
   | { kind: "reel_step"; step: "cast" | "stills" | "clips" | "export" }
+  /** One change to one shot of a reel. `shot` is 1-based, -1 for the last, null for the one picked on screen. */
+  | { kind: "revise"; note: string; shot: number | null }
+  /** Visio's memory: keep or drop a cast member (null: the whole cast on screen), or say what is kept. */
+  | { kind: "memory"; action: "remember" | "forget" | "list" | "pronounce" | "unpronounce"; name: string | null; as?: string }
+  /** Finish the reel on screen without asking at each step, never past `limit` units. */
+  | { kind: "reel_job"; limit: number | null }
   | { kind: "continue"; action: "ugc_generate" | "motion_preview" | "motion_final" | "mimic_generate" | "film_approve" | "film_workspace" | "film_takes" | "film_generate" | "editor_export" }
   | { kind: "unsupported"; tool: string }
   | { kind: "unclear" }
@@ -33,11 +39,71 @@ const OTHER_TOOLS: [RegExp, string][] = [
   [/\bmimic\b/i, "Mimic"],
 ]
 
+const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1 }
+const SMALL: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const SHOT_WORD = "(?:shot|frame|still|scene|picture|image)"
+
+/** "In shot three, …", "the second frame", "this one": which shot a change is for, and the rest of the words. */
+export function findShotReference(text: string): { shot: number | null; rest: string } | null {
+  const lead = "(?:(?:in|on|for|to|with|from)\\s+)?(?:the\\s+)?"
+  const forms: [RegExp, (m: RegExpMatchArray) => number | null][] = [
+    [new RegExp(`${lead}\\b(${Object.keys(ORDINALS).join("|")})\\s+${SHOT_WORD}\\b`, "i"), (m) => ORDINALS[m[1].toLowerCase()]],
+    [new RegExp(`${lead}\\b${SHOT_WORD}\\s*(?:number\\s*|no\\.?\\s*|#\\s*)?(\\d{1,2}|${Object.keys(SMALL).join("|")})\\b`, "i"), (m) => SMALL[m[1].toLowerCase()] ?? Number(m[1])],
+    [new RegExp(`${lead}\\b(?:this|that|selected|picked|current|highlighted)\\s+(?:${SHOT_WORD.slice(3, -1)}|one)\\b`, "i"), () => null],
+  ]
+  for (const [pattern, read] of forms) {
+    const m = text.match(pattern)
+    if (!m) continue
+    const before = text.slice(0, m.index).trim(), after = text.slice(m.index! + m[0].length).trim()
+    // "make this one brighter" -> "make it brighter"; a leading or trailing reference just goes.
+    const rest = (before && /^[a-z]/i.test(after) ? `${before} it ${after}` : `${before} ${after}`).replace(/\s+/g, " ").replace(/^[\s,:;.-]+|[\s,:;-]+$/g, "").replace(/\s+([,.!?])/g, "$1")
+    return { shot: read(m), rest }
+  }
+  return null
+}
+
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 }
+
+/** "Finish my reel for up to 12 units", "do the rest of the reel", "complete it within ten units". */
+function readReelJob(action: string): { kind: "reel_job"; limit: number | null } | null {
+  const job = action.match(/^(?:finish|complete|do|make|produce|wrap up)(?: off| up)? (?:(?:all |the )?rest of )?(?:the |my |this )?(?:whole |entire |full )?(?:reel|it)(?: for me)?(?:[ ,]+(?:on your own|by yourself|yourself|end to end|all the way))?(?:[ ,]+(.*))?$/i)
+  if (!job) return null
+  if (/^(?:make|do|produce)/i.test(action) && !/\b(?:rest|whole|entire|full)\b/i.test(action) && !job[1]) return null
+  const tail = (job[1] ?? "").trim()
+  if (!tail) return { kind: "reel_job", limit: null }
+  const limit = tail.match(/^(?:for|with(?:in)?|under|on|using|and)?\s*(?:a )?(?:budget(?: of)?|limit(?: of)?|spend(?:ing)?|max(?:imum)?(?: of)?)?\s*(?:up to|at most|no more than|max(?:imum)?|less than|under)?\s*(\d{1,3}|[a-z]+)\s+(?:units?|credits?)(?:\s+(?:max|maximum|at most|tops))?$/i)
+  if (!limit) return null
+  const n = /^\d+$/.test(limit[1]) ? Number(limit[1]) : NUMBER_WORDS[limit[1].toLowerCase()]
+  return n ? { kind: "reel_job", limit: n } : null
+}
+
+/** "Remember this cast", "remember Ada", "forget Ada", "what do you remember?" */
+function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> | null {
+  const word = "([\\p{L}][\\p{L}'’-]{0,29})"
+  const say = action.match(new RegExp(`^(?:say|pronounce) ${word} (?:as|like) ${word}$`, "iu")) ?? action.match(new RegExp(`^${word} is (?:pronounced|said) (?:as |like )?${word}$`, "iu"))
+  if (say) return { kind: "memory", action: "pronounce", name: say[1], as: say[2] }
+  const unsay = action.match(new RegExp(`^forget (?:how to say|the pronunciation of) ${word}(?: differently| that way)?$`, "iu"))
+  if (unsay) return { kind: "memory", action: "unpronounce", name: unsay[1] }
+  if (/^(?:what|who) (?:do you|did you) (?:remember|keep|know)|^(?:show|list|open)(?: me)? (?:my |your |the )?(?:memory|saved cast|remembered cast)|^what(?:'s| is) in (?:your|my) memory/i.test(action)) return { kind: "memory", action: "list", name: null }
+  const m = action.match(/^(remember|keep|save|memori[sz]e|forget|drop)\s+(.+?)(?:\s+(?:in|to|from|into) (?:your |my |the )?memory)?(?:\s+for (?:later|next time))?$/i)
+  if (!m) return null
+  const verb = /^(?:forget|drop)$/i.test(m[1]) ? "forget" : "remember"
+  const who = m[2].trim()
+  if (/^(?:this|the|my|our|whole|entire|all)?\s*(?:whole |entire )?(?:cast|characters?|people|portraits?|everyone)$|^(?:them|everyone|everybody)$/i.test(who)) return verb === "remember" ? { kind: "memory", action: "remember", name: null } : null
+  // Only a name: one or two words, letters only, so "save the reel" or "remember to export" stay out.
+  if (!/^[a-z][a-z'-]{1,23}(?: [a-z][a-z'-]{1,23})?$/i.test(who) || /^(?:to|that|it|this|the|my|reel|video|everything|me)\b/i.test(who)) return null
+  if (verb === "remember" && !/^(?:remember|memori[sz]e|keep)$/i.test(m[1]) && !/memory/i.test(action)) return null
+  return { kind: "memory", action: verb, name: who.replace(/\b[a-z]/g, (c) => c.toUpperCase()) }
+}
+
+/** Asking for something new, rather than a change to what is on screen. */
+const NEW_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)? (?:an? |new |another |(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )*(?:(?:\d+|one|two|three|four|five|ten)[ -](?:seconds?|minutes?) |quick |short |fast |vertical |square |long |cartoon |anime )*(?:video|clip|reel|image|photo|picture|still|ads?|advert|commercial|campaign|film|movie|motion ad|mimic|u ?g ?c)s?\b/i
+
 /**
  * Reads a quick-video request. Only the opening ask ("make me a fast video of…") decides the tool,
  * so "a video of a woman watching a movie" is still a quick video.
  */
-export function parseVisioCommand(raw: string, agentName = "Visio"): VisioCommand {
+export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number } = {}): VisioCommand {
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   let text = raw.replace(/\s+/g, " ").trim()
   // Speech recognition often hears "Visio" as "visual" or "vizio".
@@ -56,7 +122,21 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
   if (/^(?:export|render) (?:the |my |this )?reel$/i.test(action)) return { kind: "reel_step", step: "export" }
   const next = action.toLowerCase().replace(/^(?:please |now )+/, "").replace(/\b(?:the|this|my) /g, "")
   for (const [pattern, step] of CONTINUATIONS) if (pattern.test(next)) return { kind: "continue", action: step }
-  if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over)\b/i.test(action)) return { kind: "unclear" }
+  const job = readReelJob(action)
+  if (job) return job
+  const memory = readMemory(action)
+  if (memory) return memory
+  if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over|remember|forget|finish|complete)\b/i.test(action)) return { kind: "unclear" }
+  if (/^(?:make|create|generate|build|do|produce) (?:the |my |this |a |an )?(?:reel|video|clip|film|movie|ad|image|photo|picture|still)s?$/i.test(action)) return { kind: "unclear" }
+  // A change to one shot: named ("in shot three, …"), or the shot picked on screen while checking stills.
+  if (!NEW_WORK.test(action) && !/^(?:mimic|edit)\b/i.test(action)) {
+    const named = findShotReference(action)
+    if (named || context.revisableShots) {
+      const note = (named?.rest ?? action).replace(/^(?:please |can you |could you |and |then |just )+/i, "").trim()
+      if (note.length >= 3 && /[a-z]{3}/i.test(note)) return { kind: "revise", note: note[0].toUpperCase() + note.slice(1), shot: named?.shot ?? null }
+      return { kind: "unclear" }
+    }
+  }
 
   const edit = request.match(/^(?:(?:ai )?edit(?: (?:this|my|the) (?:video|project|clip))?[ ,:.-]+|(?=(?:trim|split|mute|unmute|cut|remove|add captions|add subtitles|fade in|fade out)\b))(.+)/i)
   if (edit) return edit[1].length >= 3 ? { kind: "edit", prompt: edit[1] } : { kind: "unclear" }
@@ -69,10 +149,19 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
       : /(?:films?|movies?|^long.*video)$/.test(tool) ? "film"
       : /(?:image|photo|picture|still)$/.test(tool) ? "image" : "ugc"
     if (task[3].length < 3 || /^(?:of|about|for|with|to)$/i.test(task[3])) return { kind: "unclear" }
-    if (kind === "ugc" && task[1] && !/(seconds?|minutes?)/i.test(task[1])) {
-      const word = task[1].trim().toLowerCase()
-      const count = word === "one" ? 1 : word === "two" ? 2 : NUMBERS[word] ?? Number(word)
-      return { kind, prompt: task[3], count }
+    if (kind === "ugc") {
+      // "… for up to 10 units": plan, then generate without asking again if it fits.
+      const capped = task[3].match(/^(.*?)[ ,;.-]+(?:and )?(?:for|within|under|with|spending|using|on)(?: a)?(?: budget of| limit of| max(?:imum)? of)? (?:up to |at most |no more than |max |maximum )?(\d{1,3}|[a-z]+) (?:units?|credits?)(?: max| maximum| tops)?$/i)
+      const limitWord = capped?.[2].toLowerCase()
+      const limit = limitWord ? (/^\d+$/.test(limitWord) ? Number(limitWord) : NUMBER_WORDS[limitWord]) : undefined
+      const prompt = capped && limit ? capped[1].trim() : task[3]
+      const extra = capped && limit ? { limit } : {}
+      if (task[1] && !/(seconds?|minutes?)/i.test(task[1])) {
+        const word = task[1].trim().toLowerCase()
+        const count = word === "one" ? 1 : word === "two" ? 2 : NUMBERS[word] ?? Number(word)
+        return { kind, prompt, count, ...extra }
+      }
+      if (capped && limit) return { kind, prompt, ...extra }
     }
     if (kind === "mimic") {
       const direction = task[3].replace(/^(?:this|my|the)(?: (?:performance|take|video|clip|one))?[ ,:]+/i, "")
@@ -143,6 +232,28 @@ export function parseVisioAnswer(raw: string): "go" | "stop" | null {
   const words = text.split(" ").filter(Boolean)
   const agrees = words.some((word) => YES.has(word)) || YES_PHRASES.test(text)
   return agrees && words.length <= 10 && words.every((word) => YES.has(word) || FILLER.has(word)) ? "go" : null
+}
+
+/**
+ * A change to the quick video Visio is about to make, said instead of yes or no: "actually, vertical",
+ * "make it ten seconds", "no, square please". Only a shape and a length count; anything else said
+ * alongside them makes it not a tweak, so it can't quietly drop part of what the person asked.
+ */
+export function parseVisioTweak(raw: string): { seconds?: number; ratio?: "16:9" | "9:16" | "1:1" } | null {
+  let text = raw.toLowerCase().replace(/’/g, "'").replace(/[.,!?;]+/g, " ")
+  const tweak: { seconds?: number; ratio?: "16:9" | "9:16" | "1:1" } = {}
+  text = text.replace(new RegExp(`\\b(${NUMBER})[ -]?(?:seconds?|secs?|s)\\b`, "i"), (_, n: string) => {
+    tweak.seconds = NUMBERS[n] ?? Number(n)
+    return " "
+  })
+  const shapes: [RegExp, "16:9" | "9:16" | "1:1"][] = [
+    [/\b(?:vertical|portrait|9:16|tall)\b/, "9:16"], [/\b(?:widescreen|wide|landscape|horizontal|16:9)\b/, "16:9"], [/\b(?:square|1:1)\b/, "1:1"],
+  ]
+  for (const [pattern, ratio] of shapes) if (pattern.test(text)) { tweak.ratio = ratio; text = text.replace(pattern, " ") }
+  if (tweak.seconds === undefined && !tweak.ratio) return null
+  if (tweak.seconds !== undefined && !(tweak.seconds > 0)) return null
+  const filler = /^(?:actually|no|nope|sorry|oh|um|uh|hmm|wait|make|it|that|this|change|switch|go|to|instead|please|rather|let's|lets|do|a|an|the|video|clip|one|in|as|format|shape|mode|long|and|but|i|mean|meant|hey|visio|okay|ok)$/
+  return text.split(/\s+/).filter(Boolean).every((word) => filler.test(word)) ? tweak : null
 }
 
 /** The name people give their assistant: short, and only characters that can be said and matched. */

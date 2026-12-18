@@ -32,6 +32,7 @@ import { trimPromptBySegments } from "@/core/utils/ai/prompt-budget"
 import { ownsAssetUrl, ownsInspectionFrameUrl } from "@/core/validation/production-assets"
 import { findLightingPreset } from "@/core/config/lighting-presets"
 import { AVOID_RESERVE, buildAvoidClause, supportsNegativePrompt } from "@/core/utils/ai/avoid-clause"
+import { returnToBudget, spendFromBudget } from "@/core/services/visio/budget"
 
 const VARIATION_HINTS: Record<FastVideoVariation, string> = {
   strict: "preserve subject identity and scene composition with minimal deviation",
@@ -737,8 +738,13 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     // generation or leave a remote render job behind.
     const preparedRequest = await provider.prepareRequest(generationRequest)
     // Fast Track charges by length: one allowance unit per 10 seconds started.
-    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, fastTrackUnitsForDuration(safeDuration), payload.settings.batch_key)
+    const clipUnits = fastTrackUnitsForDuration(safeDuration)
+    const budget = payload.settings.visio_budget
+    const withinBudget = await spendFromBudget(supabase, budget, clipUnits)
+    if ("error" in withinBudget) return { error: withinBudget.error }
+    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, clipUnits, payload.settings.batch_key)
     if (!quota.allowed) {
+      await returnToBudget(supabase, budget, clipUnits)
       debug.push("quota.denied", { feature: "fast_video", message: quota.message || null })
       return { error: quota.message || "You've used all your Quick video generations on this plan." }
     }
@@ -758,6 +764,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
         const released = await settleUsageQuota(user.id, quota.reservationId, false)
         debug.push("quota.rejected_job_released", { released })
       }
+      await returnToBudget(supabase, budget, clipUnits)
       const normalizedError = normalizeGenerationError(result.error, "Fast video generation failed")
       debug.push("provider.generate.failed", { error: normalizedError, rawError: result.error || null })
       return { error: normalizedError }

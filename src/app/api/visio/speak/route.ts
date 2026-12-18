@@ -4,6 +4,18 @@ import { STUDIO_VOICE_IDS } from "@/core/config/voices"
 import { visioGate } from "@/core/services/visio/gate"
 import { speak } from "@/core/services/speech/speak"
 import { readBoundedBody } from "@/core/utils/security/bounded-body"
+import { createClient } from "@/infrastructure/supabase/server"
+import { sayAsRemembered } from "@/core/services/visio/memory"
+import { rememberedPronunciations } from "@/core/services/visio/memory-store"
+
+/** The signed-in creator's names and how to say them; none when signed out. */
+async function pronunciations() {
+  try {
+    const db = await createClient()
+    const { data: { user } } = await db.auth.getUser()
+    return user ? await rememberedPronunciations(db, user.id) : []
+  } catch { return [] }
+}
 
 export const runtime = "nodejs"
 export const maxDuration = 30
@@ -20,7 +32,7 @@ export async function POST(request: Request) {
   let input: z.infer<typeof schema>
   try { input = schema.parse(JSON.parse(await readBoundedBody(request, 4_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   try {
-    const audio = await speak({ text: input.text, voice: input.voice, style: "conversation" })
+    const audio = await speak({ text: sayAsRemembered(input.text, await pronunciations()), voice: input.voice, style: "conversation" })
     return new NextResponse(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" } })
   } catch {
     return NextResponse.json({ error: "The voice service isn't available." }, { status: 503 })

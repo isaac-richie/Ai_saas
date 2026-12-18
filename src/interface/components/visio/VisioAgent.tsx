@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react"
 import { createPortal } from "react-dom"
 import { GearSix, Microphone, PaperPlaneTilt, Pause, Play, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react"
-import { cleanAgentName, parseVisioAnswer, parseVisioCommand, type VisioCommand } from "@/core/services/visio/command"
+import { cleanAgentName, parseVisioAnswer, parseVisioCommand, parseVisioTweak, type VisioCommand } from "@/core/services/visio/command"
 import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
 import { useStoredValue } from "@/interface/hooks/use-stored-value"
 import { Stage, VisioStopped, type CursorState } from "./stage"
 import { hush, listen, prepareLine, say, unlockSound, type Ears, type ListenMode } from "./speech"
 import { Conversation, endsConversation } from "./conversation"
+import { reelRevisionContext } from "./reel-steps"
+import { filmRevisionContext } from "./film-hooks"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -24,6 +26,8 @@ type Clip = { video: string; note: string }
 
 /** Something the person can act on; its message is shown as it is. */
 export class VisioProblem extends Error {}
+/** A free action Visio has already done (nothing to approve): its message is the answer. */
+export class VisioAnswer extends VisioProblem {}
 
 export type VisioHandle = {
   /** Gives news later on. False while Visio is busy with something else. */
@@ -69,9 +73,13 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   useEffect(() => { sound.current = { muted, voice } }, [muted, voice])
   // Voice requests get a voice confirmation; typed ones use the buttons.
   const byVoice = useRef(false)
+  /** The quick video being set up, so "actually, vertical" can change just its shape or length. */
+  const lastFast = useRef<FastVideo | null>(null)
   const finishing = useRef(false)
 
   const speak = useCallback((text: string) => say(aloud(text), sound.current), [])
+  /** In a hands-free conversation the person can talk over Visio; it stops and listens. */
+  const speakOpen = useCallback((text: string, open: boolean) => say(aloud(text), { ...sound.current, bargeIn: open }), [])
   const [conversation] = useState(() => new Conversation())
   const [handsFree, setHandsFree] = useState(false)
   const [following, setFollowing] = useState(false)
@@ -200,6 +208,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
 
   function answer(text: string, mine: Stage, tries: number) {
     if (endsConversation(text, name)) return stopConversation()
+    const tweak = lastFast.current ? parseVisioTweak(text) : null
+    if (tweak && lastFast.current) return void run(text, { ...lastFast.current, ...tweak })
     const reply = parseVisioAnswer(text)
     if (reply === "go") void finish()
     else if (reply === "stop") decline()
@@ -218,7 +228,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   async function askAgain(mine: Stage, tries: number) {
     if (tries >= 2) { enable(false); return }
     const current = conversation.turn()
-    await speak("Say go, or stop.")
+    await speakOpen("Say go, or stop.", conversation.active)
     if (current()) hearAnswer(mine, tries + 1)
   }
 
@@ -227,7 +237,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     const current = conversation.turn()
     setHearing(true)
     ears.current = listen(listenWith, {
-      onInterim: () => {}, onLevel: (v) => { if (current()) level(v) }, onThinking: () => { if (current()) setHearing(false) },
+      kind: "answer", onInterim: () => {}, onLevel: (v) => { if (current()) level(v) }, onThinking: () => { if (current()) setHearing(false) },
       onDone: (reply) => {
         if (!current() || stage.current !== mine || finishing.current) return
         conversation.invalidate()
@@ -239,13 +249,15 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     })
   }
 
-  async function run(text: string) {
+  async function run(text: string, change?: FastVideo) {
     quiet()
-    if (endsConversation(text, name)) return stopConversation()
+    if (!change && endsConversation(text, name)) return stopConversation()
     setHeard(text)
     setResult(null)
     setSettings(false)
-    const command = parseVisioCommand(text, name)
+    // While a reel's stills are on screen, a plain change ("make it warmer") is for the picked shot.
+    const command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots })
+    lastFast.current = command.kind === "fast_video" ? command : null
     if (command.kind === "unsupported" || command.kind === "unclear" || (command.kind !== "fast_video" && !studio)) {
       const message = command.kind === "unsupported"
         ? `Please rephrase that request for ${command.tool} with one clear action.`
@@ -278,14 +290,14 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
       setLine(question)
       setPhase("confirm")
       const current = conversation.turn()
-      await speak(question)
+      await speakOpen(question, conversation.active)
       // Listen only once Visio has stopped talking, or it hears itself. A tap on Go may have come first.
       if (current() && byVoice.current && !finishing.current) hearAnswer(mine)
     } catch (error) { failed(error, mine) }
   }
 
   function replyAndListen(message: string) {
-    void conversation.reply(() => speak(message), () => startListening(true))
+    void conversation.reply(() => speakOpen(message, conversation.active), () => startListening(true))
   }
 
   function startListening(followUp = false) {
@@ -303,6 +315,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     setSettings(false)
     const current = conversation.turn()
     ears.current = listen(listenWith, {
+      kind: "request",
       onInterim: (text) => { if (current()) setHeard(text) },
       onLevel: (v) => { if (current()) level(v) },
       onThinking: () => { if (current() && !followUp) setLine("Got it…") },
@@ -361,7 +374,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
             </button>
           ) : null}
           {following ? <p role="status" className={styles.hearing}><span aria-hidden />Listening for a follow-up… Say “stop” to end.</p> : null}
-          {heard && phase !== "ask" ? <p className={styles.heard}>“{heard}”</p> : null}
+          {heard && (phase !== "ask" || following) ? <p className={styles.heard}>“{heard}”</p> : null}
           <p role="status" aria-live="polite" className="mt-1 text-[14.5px] leading-snug text-[#f3eee0]">{paused ? "Paused. You have the page." : line}</p>
 
           {paused ? <button type="button" className={styles.primary} onClick={() => pause(false)}>Carry on</button> : null}
@@ -410,6 +423,11 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
                     <li>Make a vertical video of a runner at dawn.</li>
                     <li>Create an image of a seaside café.</li>
                     <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>
+                    <li>Checking a reel&apos;s stills: tap a shot and say the change, or say “in shot three, make the note bigger”.</li>
+                    <li>Watching a film take: “in shot two, her coat should be red”. I’ll get the fix and ask before using it.</li>
+                    <li>Remember this cast. What do you remember? Forget Ada. Say Siobhan as shi-vawn.</li>
+                    <li>Make three UGC ads for my ceramic mug for up to 10 units.</li>
+                    <li>Finish my reel for up to 12 units. I tell you the cost first and never go past your limit.</li>
                     <li>Plan four UGC ads for a travel mug. Then: Generate the campaign.</li>
                     <li>Make a motion ad for running shoes. Then: Preview motion ad, render final motion ad.</li>
                     <li>Make a long film about a lost city. Then: Approve direction, create film workspace, open takes, generate next take.</li>
