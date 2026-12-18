@@ -8,14 +8,15 @@ import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
 import { useStoredValue } from "@/interface/hooks/use-stored-value"
 import { Stage, VisioStopped, type CursorState } from "./stage"
 import { hush, listen, prepareLine, say, unlockSound, type Ears, type ListenMode } from "./speech"
+import { Conversation, endsConversation } from "./conversation"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
 type Phase = "closed" | "ask" | "listening" | "working" | "confirm" | "finishing" | "done"
 
-export type VisioShow = {
+export type VisioShow<C = FastVideo> = {
   /** Works the page up to the paid step and returns what to ask before it. */
-  prepare: (stage: Stage, command: FastVideo, narrate: (line: string) => void) => Promise<string>
+  prepare: (stage: Stage, command: C, narrate: (line: string) => void) => Promise<string>
   /** Runs only after a clear yes. Returns the closing line and the clip to show. */
   finish: (stage: Stage, narrate: (line: string) => void) => Promise<{ line: string } & Partial<Clip>>
 }
@@ -40,7 +41,7 @@ const readFlag = (raw: string) => raw === "true"
 /** Shapes are written as numbers but said as words. */
 const aloud = (line: string) => line.replace(/\b16:9\b/g, "widescreen").replace(/\b9:16\b/g, "vertical").replace(/\b1:1\b/g, "square")
 
-export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: VisioShow; /** An example request, without the greeting. */ idea: string; listenWith?: ListenMode; ref?: Ref<VisioHandle> }) {
+export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: { show: VisioShow; studio?: VisioShow<Exclude<VisioCommand, { kind: "fast_video" | "unsupported" | "unclear" }>>; /** An example request, without the greeting. */ idea: string; listenWith?: ListenMode; ref?: Ref<VisioHandle> }) {
   const [name, setName] = useStoredValue<string>("visiowave.visio.name", "Visio", cleanAgentName)
   const [voice, setVoice] = useStoredValue<StudioVoiceId>("visiowave.visio.voice", "stefanie", readVoice)
   const [muted, setMuted] = useStoredValue<boolean>("visiowave.visio.muted", false, readFlag)
@@ -58,6 +59,7 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
   const [cursor, setCursor] = useState<CursorState>({ x: 0, y: 0, visible: false, pressing: false })
   const [glow, setGlow] = useState<DOMRect | null>(null)
   const [result, setResult] = useState<Clip | null>(null)
+  const activeFinish = useRef(show.finish)
   const stage = useRef<Stage | null>(null)
   const ears = useRef<Ears | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -70,15 +72,30 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
   const finishing = useRef(false)
 
   const speak = useCallback((text: string) => say(aloud(text), sound.current), [])
-  const quiet = useCallback(() => { ears.current?.cancel(); ears.current = null; setHearing(false); hush() }, [])
+  const [conversation] = useState(() => new Conversation())
+  const [handsFree, setHandsFree] = useState(false)
+  const [following, setFollowing] = useState(false)
+  const enable = useCallback((on: boolean) => {
+    conversation.setActive(on)
+    setHandsFree(on)
+  }, [conversation])
+  const quiet = useCallback(() => { conversation.invalidate(); setFollowing(false); ears.current?.cancel(); ears.current = null; root.current?.style.setProperty("--level", "0"); setHearing(false); hush() }, [conversation])
   const level = useCallback((value: number) => root.current?.style.setProperty("--level", value.toFixed(2)), [])
 
   useEffect(() => {
-    return () => { stage.current?.stop(); ears.current?.cancel(); hush() }
-  }, [])
+    return () => {
+      conversation.setActive(false)
+      const previous = stage.current
+      stage.current = null
+      previous?.stop()
+      ears.current?.cancel()
+      hush()
+    }
+  }, [conversation])
 
   const reset = useCallback((next: Phase, message = "") => {
     quiet()
+    if (next === "closed") enable(false)
     if (next === "done") stage.current?.stop()
     else stage.current?.cancel()
     stage.current = null
@@ -87,10 +104,35 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
     setCursor((c) => ({ ...c, visible: false, pressing: false }))
     setPhase(next)
     setLine(message)
-  }, [quiet])
+  }, [quiet, enable])
+
+  const stopConversation = useCallback(() => {
+    enable(false)
+    reset("ask", "Stopped listening.")
+    setHeard("")
+  }, [enable, reset])
+
+  useEffect(() => {
+    if (!handsFree && phase !== "listening" && phase !== "confirm") return
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") stopConversation() }
+    // Leaving the tab turns the microphone off, but keeps a prepared request and its buttons.
+    const hidden = () => {
+      if (!document.hidden) return
+      if (phase === "listening") return stopConversation()
+      enable(false)
+      quiet()
+    }
+    document.addEventListener("visibilitychange", hidden)
+    window.addEventListener("keydown", key)
+    return () => {
+      document.removeEventListener("visibilitychange", hidden)
+      window.removeEventListener("keydown", key)
+    }
+  }, [handsFree, phase, stopConversation, enable, quiet])
 
   useImperativeHandle(ref, () => ({
     tell(message, clip) {
+      if (conversation.active || settings || draft || stage.current) return false
       if (phase !== "closed" && phase !== "done" && phase !== "ask") return false
       setPhase("done")
       setSettings(false)
@@ -99,7 +141,7 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
       void speak(message)
       return true
     },
-  }), [phase, speak])
+  }), [phase, speak, conversation, settings, draft])
 
   const pause = useCallback((on: boolean) => {
     stage.current?.setPaused(on)
@@ -136,27 +178,28 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
     if (error instanceof VisioStopped || stage.current !== mine) return
     const known = error instanceof VisioProblem
     if (!known) console.error(error)
-    const message = known ? error.message : "I got stuck on this page. Check My videos before trying again."
+    const message = known ? error.message : "I couldn’t finish that step. Check the current project before trying again."
     reset("ask", message)
-    void speak(message)
+    replyAndListen(message)
   }
 
   async function finish() {
     const mine = stage.current
-    if (!mine) return
+    if (!mine || finishing.current) return
     finishing.current = true
     quiet()
     setPhase("finishing")
     try {
-      const end = await show.finish(mine, setLine)
+      const end = await activeFinish.current(mine, (line) => { if (stage.current === mine) setLine(line) })
       if (stage.current !== mine) return
       reset("done", end.line)
       setResult(end.video ? { video: end.video, note: end.note ?? "" } : null)
-      void speak(end.line)
+      replyAndListen(end.line)
     } catch (error) { failed(error, mine) }
   }
 
   function answer(text: string, mine: Stage, tries: number) {
+    if (endsConversation(text, name)) return stopConversation()
     const reply = parseVisioAnswer(text)
     if (reply === "go") void finish()
     else if (reply === "stop") decline()
@@ -169,42 +212,47 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
   function decline() {
     const message = "Okay, I won't make it. What should I change?"
     reset("ask", message)
-    void speak(message)
+    replyAndListen(message)
   }
 
   async function askAgain(mine: Stage, tries: number) {
-    if (tries >= 2) return
+    if (tries >= 2) { enable(false); return }
+    const current = conversation.turn()
     await speak("Say go, or stop.")
-    hearAnswer(mine, tries + 1)
+    if (current()) hearAnswer(mine, tries + 1)
   }
 
   function hearAnswer(mine: Stage, tries = 0) {
-    if (stage.current !== mine) return
+    if (stage.current !== mine || finishing.current || document.hidden) return
+    const current = conversation.turn()
     setHearing(true)
     ears.current = listen(listenWith, {
-      onInterim: () => {}, onLevel: level, onThinking: () => setHearing(false),
+      onInterim: () => {}, onLevel: (v) => { if (current()) level(v) }, onThinking: () => { if (current()) setHearing(false) },
       onDone: (reply) => {
-        if (stage.current !== mine) return
+        if (!current() || stage.current !== mine || finishing.current) return
+        conversation.invalidate()
         setHearing(false)
         // Silence is never an answer; the buttons stay.
         if ("text" in reply) answer(reply.text, mine, tries)
+        else enable(false)
       },
     })
   }
 
   async function run(text: string) {
     quiet()
+    if (endsConversation(text, name)) return stopConversation()
     setHeard(text)
     setResult(null)
     setSettings(false)
     const command = parseVisioCommand(text, name)
-    if (command.kind !== "fast_video") {
+    if (command.kind === "unsupported" || command.kind === "unclear" || (command.kind !== "fast_video" && !studio)) {
       const message = command.kind === "unsupported"
-        ? `I can't make ${command.tool} yet. Ask me for a quick video.`
-        : "Tell me what the video should show."
+        ? `Please rephrase that request for ${command.tool} with one clear action.`
+        : "Tell me which tool to use and what to make."
       setPhase("ask")
       setLine(message)
-      void speak(message)
+      replyAndListen(message)
       return
     }
     stage.current?.cancel()
@@ -221,29 +269,57 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
     setPhase("working")
     void speak("On it.")
     try {
-      const question = await show.prepare(mine, command, setLine)
+      activeFinish.current = command.kind === "fast_video" ? show.finish : studio!.finish
+      const narrate = (line: string) => { if (stage.current === mine && !finishing.current) setLine(line) }
+      const question = command.kind === "fast_video"
+        ? await show.prepare(mine, command, narrate)
+        : await studio!.prepare(mine, command, narrate)
       if (stage.current !== mine) return
       setLine(question)
       setPhase("confirm")
+      const current = conversation.turn()
       await speak(question)
       // Listen only once Visio has stopped talking, or it hears itself. A tap on Go may have come first.
-      if (byVoice.current && !finishing.current) hearAnswer(mine)
+      if (current() && byVoice.current && !finishing.current) hearAnswer(mine)
     } catch (error) { failed(error, mine) }
   }
 
-  function startListening() {
-    reset("listening", "Listening…")
+  function replyAndListen(message: string) {
+    void conversation.reply(() => speak(message), () => startListening(true))
+  }
+
+  function startListening(followUp = false) {
+    if (document.hidden) return stopConversation()
+    if (followUp) {
+      quiet()
+      setFollowing(true)
+    } else {
+      reset("listening", "Listening…")
+      setResult(null)
+      unlockSound()
+      if (!muted) prepareLine("On it.", voice)
+    }
     setHeard("")
-    setResult(null)
     setSettings(false)
-    unlockSound()
-    // Said straight after the request, so have it ready.
-    if (!muted) prepareLine("On it.", voice)
+    const current = conversation.turn()
     ears.current = listen(listenWith, {
-      onInterim: setHeard, onLevel: level, onThinking: () => setLine("Got it…"),
+      onInterim: (text) => { if (current()) setHeard(text) },
+      onLevel: (v) => { if (current()) level(v) },
+      onThinking: () => { if (current() && !followUp) setLine("Got it…") },
       onDone: (reply) => {
-        if ("text" in reply) { byVoice.current = true; void run(reply.text) }
-        else { setPhase("ask"); setLine(HEARD_ERROR[reply.error]) }
+        if (!current()) return
+        conversation.invalidate()
+        setFollowing(false)
+        if ("text" in reply && reply.text.trim()) {
+          byVoice.current = true
+          void run(reply.text)
+        } else {
+          enable(false)
+          if (!followUp || !("error" in reply && reply.error === "silent")) {
+            if (!followUp) setPhase("ask")
+            setLine(HEARD_ERROR["error" in reply ? reply.error : "silent"])
+          }
+        }
       },
     })
   }
@@ -270,11 +346,21 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
           <div className="flex items-center gap-1">
             <p className="mr-auto text-[13px] font-medium text-gold-200">{name}</p>
             {working ? <button type="button" className={iconButton} onClick={() => pause(!paused)} aria-label={paused ? "Carry on" : "Pause"}>{paused ? <Play className="size-4" weight="fill" /> : <Pause className="size-4" weight="fill" />}</button> : null}
-            {canSet ? <button type="button" className={iconButton} aria-expanded={settings} aria-label="Name and voice" onClick={() => { setNameDraft(name); setSettings(!settings) }}><GearSix className="size-4" /></button> : null}
+            {canSet ? <button type="button" className={iconButton} aria-expanded={settings} aria-label="Name and voice" onClick={() => { enable(false); quiet(); setNameDraft(name); setSettings(!settings) }}><GearSix className="size-4" /></button> : null}
             <button type="button" className={iconButton} aria-pressed={muted} aria-label={muted ? `Turn ${name}'s voice on` : `Turn ${name}'s voice off`} onClick={() => { setMuted(!muted); if (!muted) hush() }}>{muted ? <SpeakerSlash className="size-4" /> : <SpeakerHigh className="size-4" />}</button>
             <button type="button" className={iconButton} aria-label={working || phase === "confirm" ? "Stop" : "Close"} onClick={() => { reset("closed"); setSettings(false); setResult(null); setHeard(""); orb.current?.focus() }}><X className="size-4" /></button>
           </div>
 
+          {canSet || phase === "listening" || handsFree ? (
+            <button type="button" className={styles.handsFree} aria-pressed={handsFree}
+              onClick={() => {
+                if (handsFree) stopConversation()
+                else { enable(true); if (phase !== "listening") startListening() }
+              }}>
+              {handsFree ? "Stop hands-free" : "Start hands-free"}
+            </button>
+          ) : null}
+          {following ? <p role="status" className={styles.hearing}><span aria-hidden />Listening for a follow-up… Say “stop” to end.</p> : null}
           {heard && phase !== "ask" ? <p className={styles.heard}>“{heard}”</p> : null}
           <p role="status" aria-live="polite" className="mt-1 text-[14.5px] leading-snug text-[#f3eee0]">{paused ? "Paused. You have the page." : line}</p>
 
@@ -314,18 +400,34 @@ export function VisioAgent({ show, idea, listenWith = "studio", ref }: { show: V
           {phase === "ask" || phase === "done" ? (
             <>
               <form className={styles.form} onSubmit={(event) => { event.preventDefault(); submit(draft) }}>
-                <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={500} aria-label={`Tell ${name} what to make`} placeholder="Or type it here" className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/45 sm:text-[14px]" />
+                <input value={draft} onChange={(event) => { enable(false); quiet(); setDraft(event.target.value) }} maxLength={500} aria-label={`Tell ${name} what to make`} placeholder="Or type it here" className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/45 sm:text-[14px]" />
                 <button type="submit" aria-label="Send" disabled={!draft.trim()} className={`${iconButton} disabled:opacity-40`}><PaperPlaneTilt className="size-4" weight="fill" /></button>
               </form>
+              {phase === "ask" && studio ? (
+                <details className="mt-2 text-[13px] leading-5 text-white/75">
+                  <summary className="cursor-pointer py-2 text-white">What can I say?</summary>
+                  <ul className="space-y-2 pb-2">
+                    <li>Make a vertical video of a runner at dawn.</li>
+                    <li>Create an image of a seaside café.</li>
+                    <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>
+                    <li>Plan four UGC ads for a travel mug. Then: Generate the campaign.</li>
+                    <li>Make a motion ad for running shoes. Then: Preview motion ad, render final motion ad.</li>
+                    <li>Make a long film about a lost city. Then: Approve direction, create film workspace, open takes, generate next take.</li>
+                    <li>In Mimic: Mimic this performance at sunset. Then: Generate Mimic.</li>
+                    <li>In AI Editor: Add captions. Then: Export the timeline.</li>
+                  </ul>
+                  Say one command at a time. Review each step before saying go.
+                </details>
+              ) : null}
               {phase === "ask" ? <button type="button" className={styles.example} onClick={() => submit(example)}>Try: “{example}”</button> : null}
             </>
           ) : null}
         </section>
       ) : null}
 
-      <button ref={orb} type="button" className={styles.orb} data-live={phase === "listening" ? "true" : undefined} data-hide={working || phase === "confirm" ? "true" : undefined}
-        aria-label={phase === "listening" ? "Done talking" : `Talk to ${name}`}
-        onClick={() => (phase === "listening" ? ears.current?.finish() : startListening())}>
+      <button ref={orb} type="button" className={styles.orb} data-live={following || phase === "listening" ? "true" : undefined} data-hide={working || phase === "confirm" ? "true" : undefined}
+        aria-label={following || phase === "listening" ? "Done talking" : `Talk to ${name}`}
+        onClick={() => (following || phase === "listening" ? ears.current?.finish() : startListening())}>
         <Microphone className="size-6" weight="fill" />
       </button>
 

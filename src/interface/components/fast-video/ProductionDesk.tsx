@@ -1,5 +1,8 @@
 "use client"
 
+import { voiceAction } from "../visio/continuation"
+import { productionForm, takeFilmApproval } from "./production-form"
+
 import { toast } from "sonner"
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -189,20 +192,29 @@ export function ProductionDesk() {
         <button type="button" disabled={busy} onClick={() => void run(refresh)} aria-label="Refresh productions"><RefreshCw size={16} /></button>
       </div>
       <nav className={styles.steps} aria-label="Production stages">
-        {(["brief", "direction", "takes"] as const).map((stage, index) => <button key={stage} type="button" aria-current={view === stage ? "step" : undefined} disabled={busy || (stage === "direction" && !selected) || (stage === "takes" && !workspaceOf(selected))} onClick={() => setView(stage)}><span>0{index + 1}</span>{stage === "brief" ? "The brief" : stage === "direction" ? "Creative direction" : "Takes & review"}</button>)}
+        {(["brief", "direction", "takes"] as const).map((stage, index) => <button key={stage} type="button" data-film-brief={ready && stage === "brief" ? "true" : undefined} aria-current={view === stage ? "step" : undefined} disabled={busy || (stage === "direction" && !selected) || (stage === "takes" && !workspaceOf(selected))} onClick={() => setView(stage)}><span>0{index + 1}</span>{stage === "brief" ? "The brief" : stage === "direction" ? "Creative direction" : "Takes & review"}</button>)}
         {workspaceOf(selected)?.sequence_id ? <Link href={`/dashboard/sequences/${workspaceOf(selected)!.sequence_id}`}><span>04</span>Edit & deliver <ArrowUpRight size={14} /></Link> : <span className={styles.locked}><span>04</span>Edit & deliver</span>}
         {workspaceOf(selected)?.project_id && <Link href={`/dashboard/editor?project=${workspaceOf(selected)!.project_id}`} title="Open your finished takes in the AI editor"><Wand2 size={14} aria-hidden /> Edit with AI</Link>}
       </nav>
       <div className={styles.body}>
       {view === "brief" && <div className={styles.briefGrid}><div><h3>Every film starts with a feeling.</h3><p>Tell us who we follow, where we are, and what changes. Your crew will develop connected shots with your chosen models and timing.</p><span className={styles.format}>{MIN_FILM_SHOTS}–{MAX_FILM_SHOTS} shots · your model and timing · {filmAspectRatio(shotSettings)}</span></div>
-      <form onSubmit={event => { event.preventDefault(); void run(async () => {
+      <form onSubmit={event => {
+        event.preventDefault()
+        const plan = takeFilmApproval((event.nativeEvent as SubmitEvent).submitter)
+        void run(async () => {
         if (uploading) return
         const settings = productionShotSettingsSchema.safeParse(shotSettings)
         if (!settings.success) throw new Error("Choose a model and duration for each shot.")
         const result = await updateProduction({ action: "create", brief, assets, shotSettings: settings.data })
         if (result.error) throw new Error(result.error)
         if (result.notice) toast.message("Brief condensed to save", { description: result.notice })
-        keep(result.data as Production); setBrief(""); setAssets([])
+        const created = result.data as Production
+        keep(created)
+        setBrief(current => current === brief ? "" : current)
+        setAssets(current => current === assets ? [] : current)
+        if (plan && created.id && created.status === "brief" && !created.parent_job_id && !created.plan && created.brief === brief) {
+          await developWithCrew(created.id)
+        }
       }) }}>
         <label htmlFor="production-brief" className="text-sm text-white/80">What should the audience feel?</label>
         <MentionTextarea
@@ -219,7 +231,11 @@ export function ProductionDesk() {
         />
         <ProductionShotSettings value={shotSettings} onChange={setShotSettings} disabled={busy} />
         <ProductionReferences assets={assets} onChange={setAssets} disabled={busy} onBusy={setUploading} />
-        <button disabled={busy || !ready || uploading} className="mt-3 h-12 w-full rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-6 text-sm sm:h-11 sm:w-auto font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Working..." : "Save film brief"}</button>
+        <button data-plan="film" ref={productionForm({
+          brief, write: setBrief, available: ready && !busy && !uploading && !assets.length,
+          context: [selectedId, shotSettings, assets],
+          action: `Save a new film brief and ask the crew to plan ${shotSettings.length} shots`,
+        })} disabled={busy || !ready || uploading} className="mt-3 h-12 w-full rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-6 text-sm sm:h-11 sm:w-auto font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Working..." : "Save film brief"}</button>
       </form></div>}
       {error && <p role="alert" className="mt-4 text-sm text-amber-200">{error}</p>}
       {busy && <div role="status" className={styles.progress}><span />{crewStatus || "Working on your production..."}<small>Completed stages are saved.</small></div>}
@@ -311,7 +327,7 @@ export function ProductionDesk() {
           {job.status === "brief" && <button disabled={busy} className="mt-4 rounded-full border border-gold-400/25 px-4 py-2 text-sm text-white transition-all duration-300 hover:border-gold-300/60 hover:bg-gold-400/10 hover:text-gold-50 disabled:pointer-events-none disabled:opacity-40" onClick={() => void run(async () => {
             await developWithCrew(job.id)
           })}>{job.planning_stage && job.planning_stage !== "brief" ? "Resume crew" : job.parent_job_id ? "Update plan" : "Develop with crew"}</button>}
-          {job.status === "awaiting_approval" && blockingFindings(job.plan).length === 0 && <button disabled={busy || !canApproveProduction(job.plan)} className="mt-4 rounded-full border border-gold-400/25 px-4 py-2 text-sm text-white transition-all duration-300 hover:border-gold-300/60 hover:bg-gold-400/10 hover:text-gold-50 disabled:pointer-events-none disabled:opacity-40" onClick={() => void run(async () => {
+          {job.status === "awaiting_approval" && blockingFindings(job.plan).length === 0 && <button {...voiceAction("film_approve", "Approve the direction for this film?", [job.id, job.plan])} disabled={busy || !canApproveProduction(job.plan)} className="mt-4 rounded-full border border-gold-400/25 px-4 py-2 text-sm text-white transition-all duration-300 hover:border-gold-300/60 hover:bg-gold-400/10 hover:text-gold-50 disabled:pointer-events-none disabled:opacity-40" onClick={() => void run(async () => {
             const result = await updateProduction({ action: "approve", id: job.id })
             if (result.error) throw new Error(result.error)
             keep(result.data as Production)
@@ -359,8 +375,8 @@ export function ProductionDesk() {
             await developWithCrew(repaired.id)
           })}>Repair plan with crew</button>}
           {view === "direction" && job.status === "approved" && <p className="mt-4 text-sm text-gold-300">Direction approved. {job.project_id ? "Continue to Takes & review to direct your production." : hasShotWorkspace(job) ? "Apply it to your shots: each shot gets its new direction, and its Takes, approved take and locked images stay." : "Create the workspace to begin generating your shots."}</p>}
-          {view === "direction" && job.project_id && <button className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-5 py-2.5 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)]" onClick={() => setView("takes")}>Continue to takes</button>}
-          {job.status === "approved" && !job.project_id && <button disabled={busy} className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40" onClick={() => void run(async () => {
+          {view === "direction" && job.project_id && <button {...voiceAction("film_takes", "Open the takes for this film?", [job.id, job.project_id])} className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-5 py-2.5 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)]" onClick={() => setView("takes")}>Continue to takes</button>}
+          {job.status === "approved" && !job.project_id && <button {...voiceAction("film_workspace", "Create a new shot workspace for the approved film?", [job.id, job.plan], !hasShotWorkspace(job))} disabled={busy} className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40" onClick={() => void run(async () => {
             const result = await materializeProduction(job.id)
             if (result.error || !result.data) throw new Error(result.error || "Could not create workspace.")
             keep({ ...job, project_id: result.data.projectId, scene_id: result.data.sceneId, sequence_id: result.data.sequenceId })

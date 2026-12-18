@@ -145,6 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <main id="main-content" ref={mainRef} className="h-full">
                     {children}
                 </main>
+                {VISIO_ENABLED && pathname.startsWith("/dashboard/editor") ? <VisioDock /> : null}
             </div>
         )
     }

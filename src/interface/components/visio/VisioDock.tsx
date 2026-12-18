@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { onVideoSubmitted, type VideoSubmitted } from "@/interface/lib/video-events"
 import { VisioAgent, VisioProblem, type VisioHandle } from "./VisioAgent"
+import { studioShow } from "./studio-show"
 import { createVideoShow } from "./create-video-show"
 
 type BackgroundVideo = { id: string; taskId: string; title: string; status: string; url: string | null; error: string | null }
@@ -103,6 +104,15 @@ export function VisioDock() {
     },
   }), [])
 
+  const studio = useMemo(() => studioShow(
+    () => router.push("/dashboard/reels"),
+    () => router.push("/dashboard/fast-video"),
+    () => router.push("/dashboard/mimic"),
+  ), [router])
   if (!allowed) return null
-  return <VisioAgent ref={agent} show={show} idea="make me a fast video of a woman running" />
+  const idea = pathname.startsWith("/dashboard/editor") ? "edit this video, fade in the first clip"
+    : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
+    : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
+    : "make a 15 second cartoon reel about a lost puppy"
+  return <VisioAgent ref={agent} show={show} studio={studio} idea={idea} />
 }
