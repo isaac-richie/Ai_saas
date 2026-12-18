@@ -105,14 +105,19 @@ export class Stage {
   }
 
   async type(el: HTMLTextAreaElement, text: string) {
+    const initial = el.value
     await this.press(el, () => el.focus({ preventScroll: true }))
+    if (!el.isConnected || el.value !== initial || el.matches(":disabled") || el.readOnly) throw new Error("Draft changed")
     const before = el.value
-    if (before !== text) this.onCancel(() => { if (el.isConnected) setValue(el, before) })
+    let written = before
+    if (before !== text) this.onCancel(() => { if (el.isConnected && el.value === written) setValue(el, before) })
     this.glow(el.getBoundingClientRect())
     const step = this.reduced ? text.length : Math.max(1, Math.ceil(text.length / 70))
     for (let end = step; ; end += step) {
       await this.ready()
-      setValue(el, text.slice(0, end))
+      if (el.value !== written) throw new Error("Draft changed")
+      written = text.slice(0, end)
+      setValue(el, written)
       if (end >= text.length) break
       await this.wait(34)
     }
@@ -123,11 +128,16 @@ export class Stage {
 
   async slide(el: HTMLInputElement, value: number) {
     const min = Number(el.min), max = Number(el.max), from = Number(el.value)
+    let written = el.value
+    if (![min, max, from, value].every(Number.isSafeInteger) || value < min || value > max) throw new Error("Invalid duration")
+    this.onCancel(() => { if (el.isConnected && el.value === written) setValue(el, String(from)) })
     const place = (v: number) => (v - min) / Math.max(1, max - min)
     await this.moveTo(el, place(from))
     for (let v = from; v !== value; ) {
       v += Math.sign(value - v)
-      setValue(el, String(v))
+      if (el.value !== written || !el.isConnected) throw new Error("Duration changed")
+      written = String(v)
+      setValue(el, written)
       const rect = el.getBoundingClientRect()
       this.at = { x: rect.left + rect.width * place(v), y: rect.top + rect.height / 2 }
       this.draw({ ...this.at, visible: true, pressing: true })

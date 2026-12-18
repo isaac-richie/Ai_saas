@@ -72,3 +72,13 @@
 }
 @media (prefers-reduced-motion: reduce) { .orb, .orb[data-live], .glow { animation: none; } }
 :global(.motion-reduce-user) .orb, :global(.motion-reduce-user) .glow { animation: none; }
+
+.handsFree {
+  margin-block: 4px;
+  padding: 7px 12px;
+  border: 1px solid #d9c08a66;
+  border-radius: 999px;
+  color: #d9c08a;
+  font-size: 13px;
+}
+.handsFree[aria-pressed="true"] { background: #d9c08a; color: #141411; }

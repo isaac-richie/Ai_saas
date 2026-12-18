@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { isVoiceAnimation } from "../visio/reel-steps"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createClient } from "@/infrastructure/supabase/client"
 import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
@@ -84,6 +85,7 @@ export function ReelStudio() {
   const [planned, setPlanned] = useState<PlannedReel | null>(null)
   const [plan, setPlan] = useState<ReelPlan | null>(null)
   /** One key for every clip of this reel, so the beta daily cap counts the reel once. */
+  const [reviewBeforeExport, setReviewBeforeExport] = useState(false)
   const [reelKey, setReelKey] = useState<string | null>(null)
   const [hookIndex, setHookIndex] = useState(0)
   const [planning, setPlanning] = useState(false)
@@ -104,7 +106,7 @@ export function ReelStudio() {
   const portraitsRef = useRef(portraits); portraitsRef.current = portraits
   const renderRef = useRef(render); renderRef.current = render
   const ticking = useRef(false)
-  /** One assembly per finished set of clips, even if the effect runs twice. */
+  /** Prevent overlapping export requests. */
   const assembling = useRef(false)
 
   const shots = useMemo(() => (plan ? effectiveShots(plan, hookIndex) : []), [plan, hookIndex])
@@ -126,6 +128,7 @@ export function ReelStudio() {
       if (saved.reference && typeof saved.reference === "object" && typeof (saved.reference as ReelReference).path === "string") setReference(saved.reference as ReelReference & { name: string })
       if (saved.planned && saved.plan) {
         setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan)
+        setReviewBeforeExport(saved.reviewBeforeExport === true)
         setReelKey(typeof saved.reelKey === "string" && REEL_KEY.test(saved.reelKey) ? saved.reelKey : newReelKey())
       }
       if (typeof saved.hookIndex === "number") setHookIndex(Math.min(2, Math.max(0, saved.hookIndex)))
@@ -142,9 +145,9 @@ export function ReelStudio() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, hookIndex, runs, portraits, captions, render])
+  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render])
 
   const patchRun = useCallback((i: number, part: "still" | "clip", job: Partial<Job>) => {
     setRuns((prev) => prev.map((r, k) => (k === i ? { ...r, [part]: { ...r[part], ...job } } : r)))
@@ -217,7 +220,7 @@ export function ReelStudio() {
     const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), voicePath: voice?.path ?? null, reference: reference ? { path: reference.path, durationS: reference.durationS, cuts: reference.cuts, cutRate: reference.cutRate, notes: reference.notes } : null }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
     setPlanning(false)
     if (!("data" in result) || !result.data) { setError(result.error ?? "The Director couldn't plan this reel."); return }
-    setPlanned(result.data); setPlan(result.data.plan); setReelKey(newReelKey()); setHookIndex(0)
+    setPlanned(result.data); setPlan(result.data.plan); setReelKey(newReelKey()); setReviewBeforeExport(false); setHookIndex(0)
     if (!result.data.voice && result.data.plan.voiceover_script.trim()) void narrate(result.data.plan, voiceId)
     setRuns(result.data.plan.shots.map(() => ({ still: IDLE, clip: IDLE, approved: false })))
     setPortraits({})
@@ -337,7 +340,8 @@ export function ReelStudio() {
     else patchRun(i, "clip", { status: "failed", error: "The clip couldn't be started." })
   }, [plan, hookIndex, reelKey, patchRun])
 
-  async function animateAll() {
+  async function animateAll(fromVoice: boolean) {
+    setReviewBeforeExport(fromVoice)
     setError(null)
     setRuns((prev) => prev.map((r) => ({ ...r, approved: true })))
     for (let i = 0; i < runsRef.current.length; i++) {
@@ -385,10 +389,9 @@ export function ReelStudio() {
     if (failed) setRender({ ...r, phase: "failed", error: failed })
   }, [assemble])
 
-  // Once every clip is in, the reel assembles itself.
   useEffect(() => {
-    if (loaded && plan && render.phase === "idle" && clipsReady(runs)) void assemble()
-  }, [loaded, plan, runs, render.phase, assemble])
+    if (loaded && plan && !reviewBeforeExport && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)) void assemble()
+  }, [loaded, plan, reviewBeforeExport, runs, render.phase, assemble])
 
   // ── One loop checks everything that is generating, and picks work up again after a reload ──
   useEffect(() => {
@@ -454,7 +457,7 @@ export function ReelStudio() {
   }
 
   function startOver() {
-    setPlanned(null); setPlan(null); setReelKey(null); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
+    setPlanned(null); setPlan(null); setReelKey(null); setReviewBeforeExport(false); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
   }
 
   const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice) || Boolean(reference))
@@ -464,11 +467,16 @@ export function ReelStudio() {
 
   if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p>
 
+  const busy = working || Boolean(uploading) || planning || narration.status === "working"
+  const castCount = castNeeded.filter(c => portraits[c.name.toLowerCase()]?.status !== "ready").length
+  const canExport = reviewBeforeExport && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)
+  // Remount the action on edits so a pending voice confirmation cannot target a different draft.
+  const actionKey = JSON.stringify([reelKey, plan, planned?.voice, planned?.imageUrls, hookIndex, vibe, portraits, runs, captions, render.phase, busy])
   const at = REEL_STEPS.findIndex((x) => x.id === step)
   const previewText = plan ? shots[previewIndex]?.on_screen ?? null : null
 
   return (
-    <div className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio">
+    <div className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-reel-ready={Boolean(plan && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean(images.length || voice || reference || uploading || recording || planning)}>
       <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
           {/* Where you are, said quietly */}
@@ -502,7 +510,7 @@ export function ReelStudio() {
                   {REEL_FORMATS.map((f) => {
                     const sample = SAMPLES[f.id][1]
                     return (
-                      <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
+                      <button data-format={f.id} key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} title={f.hint} className={`${styles.genre} ${format === f.id ? styles.genreOn : ""}`}>
                         <span className={styles.genreCard} style={{ background: sample.tone }}>
                           <GenreMotion format={f.id} />
                           <span className={styles.genreName}>{f.label}</span>
@@ -516,7 +524,7 @@ export function ReelStudio() {
               <Question n={2} title="What's it about?">
                 <div className={styles.composer}>
                   <textarea
-                    value={brief}
+                    data-reel-brief value={brief}
                     onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF_CHARS))}
                     rows={3}
                     placeholder="3 mistakes everyone makes with their morning coffee…"
@@ -622,7 +630,7 @@ export function ReelStudio() {
                     </dd>
                   </div>
                 </dl>
-                <button type="button" onClick={() => void runPlan()} disabled={!canPlan} className={`${styles.primary} ${styles.primaryLg}`}>
+                <button type="button" data-reel-plan onClick={() => void runPlan()} disabled={!canPlan} className={`${styles.primary} ${styles.primaryLg}`}>
                   {planning ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                   {planning ? (voice ? "Listening…" : "Directing…") : <>Direct my reel <ArrowRight className="size-4" aria-hidden /></>}
                 </button>
@@ -755,14 +763,14 @@ export function ReelStudio() {
               {plan.warnings.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-amber-200/75">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
 
               {castNeeded.length > 0 && !castReady ? (
-                <Footer note={<>Uses <b className="font-medium text-white">{castNeeded.length} image{castNeeded.length === 1 ? "" : "s"}</b> for the cast, then {usage.images} for the stills. Check each face before the stills are made.</>}>
-                  <button type="button" onClick={() => void makePortraits()} disabled={castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working")} className={styles.primary}>
-                    <ImagePlus className="size-4" aria-hidden />{castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working") ? "Making the cast…" : `Make the cast (${castNeeded.length})`}
+                <Footer note={<>Uses <b className="font-medium text-white">{castCount} image{castCount === 1 ? "" : "s"}</b> for the cast, then {usage.images} for the stills. Check each face before the stills are made.</>}>
+                  <button key={actionKey} data-reel-action="cast" data-images={castCount} type="button" onClick={() => void makePortraits()} disabled={busy || !castCount} className={styles.primary}>
+                    <ImagePlus className="size-4" aria-hidden />{castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working") ? "Making the cast…" : `Make the cast (${castCount})`}
                   </button>
                 </Footer>
               ) : (
                 <Footer note={<>Uses <b className="font-medium text-white">{usage.images} image{usage.images === 1 ? "" : "s"}</b> now{castNeeded.length ? ", each made with the cast's portraits" : ""}. Clips come after you approve the stills.</>}>
-                  <button type="button" onClick={() => void makeStills()} className={styles.primary}>
+                  <button key={actionKey} data-reel-action="stills" data-images={usage.images} disabled={busy} type="button" onClick={() => void makeStills()} className={styles.primary}>
                     <ImagePlus className="size-4" aria-hidden />{usage.images ? `Make ${usage.images} stills` : "Use my images"}
                   </button>
                 </Footer>
@@ -810,7 +818,7 @@ export function ReelStudio() {
               </label>
 
               <Footer note={<>Animating uses <b className="font-medium text-white">{usage.clips} clips ({usage.videoUnits} video units)</b>. A clip that fails is retried free.</>}>
-                <button type="button" onClick={() => void animateAll()} disabled={!stillsReady(runs)} className={styles.primary}>
+                <button key={actionKey} data-reel-action="clips" data-clips={usage.clips} data-units={usage.videoUnits} type="button" onClick={event => void animateAll(isVoiceAnimation(event.currentTarget))} disabled={busy || !stillsReady(runs)} className={styles.primary}>
                   <Wand2 className="size-4" aria-hidden />Approve & animate
                 </button>
               </Footer>
@@ -824,7 +832,7 @@ export function ReelStudio() {
                 {render.phase === "done" ? `${plan.title} · ${Math.round(plan.total_s)} seconds` : render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`}
               </p>
               <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>
-                {render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : "Building your reel"}
+                {render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : canExport ? "Ready to export" : "Building your reel"}
               </h2>
 
               <div className="mt-5 flex gap-1 sm:mt-8" aria-label="Shot progress">
@@ -838,6 +846,18 @@ export function ReelStudio() {
                 </div>
               )}
 
+              {canExport && (
+                <>
+                  <div className="mt-6 grid grid-cols-3 gap-2">
+                    {runs.map((run, i) => (
+                      <video key={i} aria-label={`Clip ${i + 1}`} controls playsInline preload="none" poster={run.still.url ?? undefined} src={run.clip.url ?? undefined} className="aspect-[9/16] w-full rounded-lg" />
+                    ))}
+                  </div>
+                  <Footer note="Export uses no additional image or video units.">
+                    <button key={actionKey} data-reel-action="export" type="button" disabled={busy} onClick={() => void assemble()} className={styles.primary}>Export reel</button>
+                  </Footer>
+                </>
+              )}
               {runs.some((r) => r.clip.status === "failed") && (
                 <ul className="mt-6 space-y-2">
                   {runs.map((r, i) => r.clip.status === "failed" && (
@@ -851,7 +871,7 @@ export function ReelStudio() {
               {render.phase === "failed" && (
                 <p className="mt-6 flex flex-wrap items-center gap-3 border-l-2 border-red-400/60 pl-4 text-[14px] text-red-100">
                   {render.error}
-                  <button type="button" onClick={() => void retryExport()} className={`${styles.link} ml-auto`}>Export again</button>
+                  <button key={actionKey} data-reel-action="export" disabled={busy} type="button" onClick={() => void retryExport()} className={`${styles.link} ml-auto`}>Export again</button>
                 </p>
               )}
 

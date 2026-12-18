@@ -279,7 +279,7 @@ describe('Wiring (approval, charging, ownership, originals)', () => {
 
   it('the page shows cost, sound and changes before approval, with no invented progress', () => {
     assert.match(page, /mimicSummary\(settings, planned\.plan\)/);
-    assert.match(page, /disabled=\{!planned\.ok \|\| !rights \|\| Boolean\(busy\)\}/);
+    assert.match(page, /disabled=\{!planned\.ok \|\| !rights \|\| Boolean\(busy\) \|\| uploading\}/);
     assert.match(page, /Upload a video instead|onUploadInstead/);
     assert.doesNotMatch(page, /%\s*complete|progress=\{/);
     assert.match(page, /Original · unchanged/);

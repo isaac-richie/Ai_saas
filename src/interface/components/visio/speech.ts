@@ -65,7 +65,7 @@ export async function say(text: string, { muted, voice }: { muted: boolean; voic
     source.buffer = buffer
     source.connect(context.destination)
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, buffer.duration * 1000 + 1500)
+      const timer = setTimeout(() => { if (mine === turn) hush(); else resolve() }, buffer.duration * 1000 + 1500)
       const end = () => { clearTimeout(timer); resolve() }
       source.onended = end
       current = { stop: () => { try { source.stop() } catch { /* already ended */ } end() } }
@@ -92,8 +92,11 @@ function listenStudio({ onLevel, onThinking, onDone }: Listener): Ears {
   let recorder: MediaRecorder | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let meter: AudioNode | null = null
+  // A browser can leave the permission prompt unanswered indefinitely.
+  let permissionTimer: ReturnType<typeof setTimeout> | undefined
   const upload = new AbortController()
   const release = () => {
+    clearTimeout(permissionTimer)
     clearInterval(timer)
     meter?.disconnect()
     stream?.getTracks().forEach((track) => track.stop())
@@ -111,12 +114,17 @@ function listenStudio({ onLevel, onThinking, onDone }: Listener): Ears {
   void (async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return done({ error: "unavailable" })
     try {
+      permissionTimer = setTimeout(() => done({ error: "unavailable" }), 12_000)
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
     } catch (error) {
       const name = error instanceof DOMException ? error.name : ""
       return done({ error: name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "unavailable" })
     }
-    if (over) return release()
+    clearTimeout(permissionTimer)
+    if (over) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
+    }
     try {
       const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t))
       recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
@@ -124,8 +132,8 @@ function listenStudio({ onLevel, onThinking, onDone }: Listener): Ears {
       recorder.ondataavailable = (event) => { if (event.data.size) parts.push(event.data) }
       recorder.onerror = () => done({ error: "unavailable" })
       recorder.onstop = async () => {
-        release()
         if (over) return
+        release()
         if (!send) return done({ error: "silent" })
         onThinking()
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
@@ -170,7 +178,7 @@ function listenStudio({ onLevel, onThinking, onDone }: Listener): Ears {
 
   return {
     cancel: () => { over = true; upload.abort(); release(); try { if (recorder && recorder.state !== "inactive") recorder.stop() } catch { /* already stopped */ } },
-    finish: () => stop(true),
+    finish: () => recorder ? stop(true) : done({ error: "unavailable" }),
   }
 }
 
@@ -186,9 +194,14 @@ type Recognition = {
 function listenBrowser({ onInterim, onDone }: Listener): Ears {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition
+  if (!Ctor) { onDone({ error: "unavailable" }); return { cancel: () => {}, finish: () => {} } }
   let over = false
-  const done = (heard: Heard) => { if (!over) { over = true; onDone(heard) } }
-  if (!Ctor) { done({ error: "unavailable" }); return { cancel: () => {}, finish: () => {} } }
+  const done = (heard: Heard) => {
+    if (over) return
+    over = true
+    clearTimeout(timer)
+    onDone(heard)
+  }
   const rec = new Ctor()
   let text = ""
   rec.lang = navigator.language || "en-US"
@@ -196,11 +209,24 @@ function listenBrowser({ onInterim, onDone }: Listener): Ears {
   rec.continuous = false
   rec.onresult = (event) => {
     if (over) return
-    text = Array.from(event.results).map((result) => result[0].transcript).join(" ").trim()
-    onInterim(text)
+    const results = Array.from(event.results)
+    const transcript = results.map((result) => result[0].transcript).join(" ").trim()
+    text = results.every((result) => result.isFinal) ? transcript : ""
+    onInterim(transcript)
   }
   rec.onerror = ({ error }) => done({ error: error === "not-allowed" ? "blocked" : error === "no-speech" ? "silent" : "unavailable" })
   rec.onend = () => done(text ? { text } : { error: "silent" })
+  const cancel = () => {
+    if (over) return
+    over = true
+    clearTimeout(timer)
+    try { rec.abort() } catch { /* already stopped */ }
+  }
+  const timer = setTimeout(() => {
+    if (over) return
+    cancel()
+    onDone({ error: "silent" })
+  }, MAX_LISTEN_MS)
   try { rec.start() } catch { done({ error: "unavailable" }) }
-  return { cancel: () => { over = true; rec.abort() }, finish: () => rec.stop?.() }
+  return { cancel, finish: () => rec.stop?.() }
 }

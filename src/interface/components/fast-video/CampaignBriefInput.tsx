@@ -69,7 +69,7 @@ export const CampaignBriefInput = forwardRef<CampaignBriefInputHandle, {
 
   return (
     <div className="relative">
-      <Textarea
+      <Textarea id="ugc-brief"
         ref={area}
         value={value}
         onChange={(event) => { onChange(event.target.value); track(event.target) }}
