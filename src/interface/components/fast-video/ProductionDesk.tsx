@@ -177,7 +177,7 @@ export function ProductionDesk() {
   }
 
   return (
-    <section className={styles.desk} aria-label="Production Desk">
+    <section className={styles.desk} aria-label="Production Desk" data-film-desk data-film-id={selectedRevision?.id ?? ""} data-film-status={selectedRevision?.status ?? ""} data-film-paused={selectedRevision?.planning_error && selectedRevision.status === "brief" ? "true" : undefined}>
       <header className={styles.header}>
         <div><h2><Clapperboard size={22} strokeWidth={1.5} aria-hidden /> Your vision. <em>A crew to bring it to life.</em></h2><p className={styles.intro}>Describe the film. A crew of seven AI specialists (continuity, camera, light, design, performance, edit and review) plans connected shots for you to approve.</p></div>
       </header>

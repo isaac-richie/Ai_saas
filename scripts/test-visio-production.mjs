@@ -8,12 +8,13 @@ function load(file, imports = {}) {
   const exports = {}
   const source = readFileSync(new URL("../src/interface/components/" + file + ".ts", import.meta.url), "utf8")
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
-  vm.runInNewContext(outputText, { exports, require: key => imports[key], location: { href: "/create" }, setTimeout })
+  vm.runInNewContext(outputText, { exports, require: key => imports[key], location: { href: "/create" }, setTimeout, document: { querySelector: () => null } })
   return exports
 }
 const forms = load("fast-video/production-form")
 const { prepareProduction } = load("visio/production-show", {
   "../fast-video/production-form": forms, "./VisioAgent": { VisioProblem: Error },
+  "./outcome": { pageAlerts: () => new Set(), awaitOutcome: async () => ({ ok: "slow" }) },
 })
 const prompt = "A sunrise over Lagos"
 function setup(kind) {

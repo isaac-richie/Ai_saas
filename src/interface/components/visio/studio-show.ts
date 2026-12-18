@@ -1,6 +1,6 @@
 import { REEL_FORMATS, REEL_LENGTHS } from "@/core/config/reels"
-import type { VisioCommand } from "@/core/services/visio/command"
-import { VisioProblem, type VisioShow } from "./VisioAgent"
+import { VISIO_PLACES, type VisioCommand } from "@/core/services/visio/command"
+import { VisioAnswer, VisioProblem, type VisioShow } from "./VisioAgent"
 import type { Stage } from "./stage"
 
 import { prepareReelJob, prepareReelStep, prepareRevision, reelRevisionContext, runMemory } from "./reel-steps"
@@ -9,14 +9,22 @@ import { prepareMimic } from "./mimic-show"
 import { prepareProduction } from "./production-show"
 import { prepareContinuation } from "./continuation"
 import { prepareImage } from "./create-video-show"
+import { awaitOutcome, pageAlerts } from "./outcome"
 
 type Request = Exclude<VisioCommand, {kind:"fast_video" | "unsupported" | "unclear"}>
 const changed = "The project or request changed. Please ask again."
 
-export function studioShow(openReels: () => void, openCreate: () => void, openMimic: () => void): VisioShow<Request> {
-  const pending = new WeakMap<Stage, () => Promise<{ line: string }>>()
+export function studioShow(openReels: () => void, openCreate: () => void, openMimic: () => void, go: (path: string) => void = (path) => { location.href = path }): VisioShow<Request> {
+  const pending = new WeakMap<Stage, (narrate: (line: string) => void) => Promise<{ line: string }>>()
   return {
     async prepare(stage, command, narrate) {
+      if (command.kind === "open") {
+        const place = VISIO_PLACES[command.place]
+        const here = location.pathname + location.search
+        if (here === place.path || (place.path !== "/dashboard" && !place.path.includes("?") && location.pathname.startsWith(place.path) && !location.search.includes("mode=film"))) throw new VisioAnswer(`You’re already in ${place.label}.`)
+        go(place.path)
+        throw new VisioAnswer(`Here’s ${place.label}.`)
+      }
       const edit = command.kind === "edit"
       const editor = location.pathname.startsWith("/dashboard/editor")
       if (command.kind === "continue") {
@@ -72,20 +80,31 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
       const button = edit ? input.form?.querySelector<HTMLButtonElement>("button[type=submit]") : document.querySelector<HTMLButtonElement>("[data-reel-plan]")
       if (!button) throw new VisioProblem(changed)
       await stage.moveTo(button)
-      pending.set(stage, async () => {
+      pending.set(stage, async (narrate) => {
+        const before = pageAlerts()
         await stage.press(button, () => {
           if (!button.isConnected || button.disabled || !input.isConnected || location.href !== url || input.value !== prompt || !unchanged()) throw new VisioProblem(changed)
           button.click()
         })
-        return { line: edit ? "Sent. Review the result in AI Editor." : "I’ve requested the plan. Stay here to review the shots and voiceover." }
+        if (edit) return { line: "Sent. Review the result in AI Editor." }
+        // Wait for the Director's answer instead of assuming it worked.
+        narrate("The Director is planning your reel…")
+        const root = () => document.querySelector<HTMLElement>("[data-testid=reel-studio]")
+        const outcome = await awaitOutcome(stage, { before, timeoutMs: 3 * 60_000, done: () => root()?.dataset.reelReady === "true" })
+        if (outcome.ok === true) {
+          const shots = root()?.querySelectorAll("[data-shot]").length
+          return { line: `Your reel is planned${shots ? ` with ${shots} shots` : ""}. Check the shots and voiceover, then say “make the cast” or “make the stills”.` }
+        }
+        if (outcome.ok === false) return { line: `The plan didn’t work: ${outcome.reason}` }
+        return { line: "The Director is still planning. The shots and voiceover will appear here when it’s done." }
       })
       return question
     },
-    async finish(stage) {
+    async finish(stage, narrate) {
       const submit = pending.get(stage)
       pending.delete(stage)
       if (!submit) throw new VisioProblem(changed)
-      return submit()
+      return submit(narrate)
     },
   }
 }

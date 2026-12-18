@@ -4,6 +4,7 @@ import type { Stage } from "./stage"
 import { ugcBudget } from "./budget-hooks"
 import { startVisioBudget } from "@/core/actions/visio-jobs"
 import { MAX_JOB_UNITS } from "@/core/services/visio/job"
+import { awaitOutcome, pageAlerts } from "./outcome"
 
 const fields = { ugc: "#ugc-brief", motion_ad: "#motion-brief", film: "#production-brief" }
 const changed = "The draft or settings changed. Please ask again."
@@ -90,30 +91,49 @@ export async function prepareProduction(
     async submit() {
       if (used) throw new VisioProblem(changed)
       used = true
+      const before = pageAlerts()
+      const filmBefore = document.querySelector<HTMLElement>("[data-film-desk]")?.dataset.filmId ?? ""
       await stage.press(button, () => {
         if (!matches(prompt) || button.disabled) throw new VisioProblem(changed)
         submitted = true
         if (kind === "film") pressFilmPlan(button)
         else button.click()
       })
-      if (!limit) return { line: "I requested planning. Check the form for progress or errors." }
-      return generateWithin(stage, limit)
+      if (kind === "film") return followFilm(stage, before, filmBefore)
+      return followAds(stage, kind, before, limit)
     },
   }
 }
 
-/** After a plan was requested: wait for it, then generate the ads if they fit the limit. */
-async function generateWithin(stage: Stage, limit: number): Promise<{ line: string }> {
-  const selector = 'button[data-visio-action="ugc_generate"]'
-  const deadline = Date.now() + 4 * 60_000
-  let generate: HTMLButtonElement | null = null
-  while (Date.now() < deadline) {
-    await stage.ready()
-    const found = stage.look(selector) as HTMLButtonElement | null
-    if (found && !found.disabled && Number(found.dataset.units) > 0) { generate = found; break }
-    await new Promise((r) => setTimeout(r, 1000))
-  }
-  if (!generate) return { line: "The plan isn’t ready yet, so I haven’t generated anything. When it is, say “generate ads”." }
+/** After the film brief was sent: wait for the crew's plan, or say why it stopped. */
+async function followFilm(stage: Stage, before: Set<string>, filmBefore: string): Promise<{ line: string }> {
+  const desk = () => document.querySelector<HTMLElement>("[data-film-desk]")
+  const fresh = () => { const id = desk()?.dataset.filmId; return id && id !== filmBefore ? desk()! : null }
+  const outcome = await awaitOutcome(stage, {
+    before, timeoutMs: 8 * 60_000, every: 1500,
+    done: () => { const d = fresh(); return d?.dataset.filmStatus === "awaiting_approval" || d?.dataset.filmStatus === "approved" },
+    failed: () => fresh()?.dataset.filmPaused ? "The crew paused at a saved checkpoint. Select Resume crew to continue; nothing planned so far is lost." : null,
+  })
+  if (outcome.ok === true) return { line: "The crew has planned your film. Review the shots, then say “approve direction” when you’re happy." }
+  if (outcome.ok === false) return { line: `Planning stopped: ${outcome.reason}` }
+  return { line: "The crew is still planning. It keeps going if you leave; the shots will be here to review." }
+}
+
+/** After an ad plan was requested: wait for it, then (with a limit) generate the ads if they fit. */
+async function followAds(stage: Stage, kind: "ugc" | "motion_ad", before: Set<string>, limit?: number): Promise<{ line: string }> {
+  const selector = kind === "ugc" ? 'button[data-visio-action="ugc_generate"]' : 'button[data-visio-action="motion_preview"]'
+  const ready = () => { const b = stage.look(selector) as HTMLButtonElement | null; return b && !b.disabled && (kind !== "ugc" || Number(b.dataset.units) > 0) ? b : null }
+  const outcome = await awaitOutcome(stage, { before, timeoutMs: 4 * 60_000, done: () => Boolean(ready()) })
+  if (outcome.ok === false) return { line: `The plan didn’t work, so nothing was generated: ${outcome.reason}` }
+  const generate = outcome.ok === true ? ready() : null
+  if (!generate) return { line: limit ? "The plan isn’t ready yet, so I haven’t generated anything. When it is, say “generate ads”." : "Still planning. Review it here when it’s ready." }
+  if (kind === "motion_ad") return { line: "Your motion ad is planned. Review it, then say “preview motion ad”." }
+  if (!limit) return { line: `Your ads are planned. They cost ${generate.dataset.units} units. Review them, then say “generate ads”.` }
+  return generateWithin(stage, limit, generate)
+}
+
+/** Generates the planned ads if they fit the limit. */
+async function generateWithin(stage: Stage, limit: number, generate: HTMLButtonElement): Promise<{ line: string }> {
   const units = Number(generate.dataset.units)
   if (!Number.isSafeInteger(units) || units > limit) {
     return { line: `The ads are planned. They cost ${units} units, more than your limit of ${limit}, so I stopped before generating. Say “generate ads” to go ahead.` }
