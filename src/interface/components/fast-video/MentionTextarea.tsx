@@ -10,7 +10,12 @@ import { REFERENCE_BUCKET, referenceRoles, type MediaReference } from "@/core/va
 const thumbs = new Map<string, string>()
 
 /** A mentionable item: a panel reference, or a film reference with a public preview URL. */
-export type MentionReference = MediaReference & { previewUrl?: string }
+export type MentionReference = MediaReference & {
+  previewUrl?: string
+  /** Overrides for items that aren't film references (e.g. a clip attached to a correction). */
+  title?: string
+  detail?: string
+}
 
 function MentionThumb({ reference }: { reference: MentionReference }) {
   const [url, setUrl] = useState(() => reference.previewUrl ?? thumbs.get(reference.assetPath) ?? "")
@@ -173,10 +178,12 @@ export function MentionTextarea({ value, onChange, references, emptyHint, classN
               <MentionThumb reference={item} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium text-[#f3eee2]">
-                  {item.mediaType[0].toUpperCase() + item.mediaType.slice(1)} {item.label?.replace(/\D/g, "")}
+                  {item.title ?? `${item.mediaType[0].toUpperCase() + item.mediaType.slice(1)} ${item.label?.replace(/\D/g, "") ?? ""}`}
                   <span className="ml-1.5 text-[11px] font-normal text-gold-300/80">{item.label}</span>
                 </span>
-                <span className="block truncate text-[11.5px] capitalize text-[#B0B8C4]">{referenceRoles(item).join(" · ")}{item.applied ? "" : " · not applied"}</span>
+                {item.detail
+                  ? <span className="block truncate text-[11.5px] text-[#B0B8C4]">{item.detail}</span>
+                  : <span className="block truncate text-[11.5px] capitalize text-[#B0B8C4]">{referenceRoles(item).join(" · ")}{item.applied ? "" : " · not applied"}</span>}
               </span>
             </button>
           ))}

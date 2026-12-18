@@ -1,5 +1,6 @@
 "use server"
 
+import { FRAMES_PER_CLIP, MAX_CLIP_SECONDS, MAX_CORRECTION_ATTACHMENTS, formatClock } from "@/core/config/correction-clips"
 import { ownsAssetUrl } from "@/core/validation/production-assets"
 import { z } from "zod"
 import OpenAI from "openai"
@@ -74,13 +75,33 @@ const correctionInputSchema = z.object({
   takeId: z.string().uuid(),
   reviewerNote: z.string().trim().min(3).max(4000),
   /** Visual targets the reviewer attached (pose, lighting, prop…), uploaded to their own storage. */
-  referenceImageUrls: z.array(z.string().url()).max(4).default([]),
-})
+  referenceImageUrls: z.array(z.string().url()).max(MAX_CORRECTION_ATTACHMENTS).default([]),
+  /** Videos the reviewer attached, as frames taken in their browser, each with its time in the clip. */
+  referenceClips: z.array(z.object({
+    name: z.string().trim().min(1).max(180),
+    durationSec: z.number().positive().max(MAX_CLIP_SECONDS + 1),
+    frames: z.array(z.object({ url: z.string().url(), atSec: z.number().min(0).max(MAX_CLIP_SECONDS + 1) })).min(1).max(FRAMES_PER_CLIP),
+  })).max(MAX_CORRECTION_ATTACHMENTS).default([]),
+}).refine((input) => input.referenceImageUrls.length + input.referenceClips.length <= MAX_CORRECTION_ATTACHMENTS, "Attach up to five images or videos.")
 const correctionOutputSchema = z.object({
   revisedPrompt: z.string().min(30).max(1600),
   changes: z.array(z.string().min(3).max(240)).min(1).max(6),
   retainedAnchors: z.array(z.string().min(3).max(240)).max(8),
 })
+
+/**
+ * A reviewer's clip, for a model that only sees images: what it is, then its frames in order, each
+ * labelled with its time, so motion, timing and continuity can be read across them.
+ */
+function correctionClipContent(clips: { name: string; durationSec: number; frames: { url: string; atSec: number }[] }[]) {
+  return clips.flatMap((clip, index) => [
+    { type: "input_text" as const, text: `@clip${index + 1} is a ${formatClock(clip.durationSec)} video the reviewer attached ("${clip.name.replace(/"/g, "'")}"). It shows the problem in motion; the note may point at it by time (e.g. @clip${index + 1} 0:04). Below are ${clip.frames.length} frames from it in order, at ${clip.frames.map((frame) => formatClock(frame.atSec)).join(", ")}. Read motion, timing, continuity and framing across them; do not copy anything else from them.` },
+    ...clip.frames.flatMap((frame) => [
+      { type: "input_text" as const, text: `@clip${index + 1} at ${formatClock(frame.atSec)} (${frame.atSec.toFixed(1)}s)` },
+      { type: "input_image" as const, image_url: frame.url, detail: "auto" as const },
+    ]),
+  ])
+}
 
 export async function proposeTakeCorrection(input: unknown) {
   const parsed = correctionInputSchema.safeParse(input)
@@ -91,7 +112,9 @@ export async function proposeTakeCorrection(input: unknown) {
   if (!(await hasBetaAccess(user.email))) return { error: BETA_LOCKED_MESSAGE }
   const { data: take } = await db.from("shot_generations").select("id,shot_id,prompt,compiled_prompt,review_notes,media_inspection,shots!shot_generations_shot_id_fkey!inner(name,prompt_text,generation_settings,scene_id,scenes!inner(project_id,projects!inner(user_id)))").eq("id", parsed.data.takeId).eq("shots.scenes.projects.user_id", user.id).maybeSingle()
   if (!take) return { error: "Take not found." }
-  if (parsed.data.referenceImageUrls.some((url) => !ownsAssetUrl(url, user.id))) return { error: "Attach images uploaded to your account." }
+  const { referenceImageUrls, referenceClips } = parsed.data
+  const clipFrameUrls = referenceClips.flatMap((clip) => clip.frames.map((frame) => frame.url))
+  if ([...referenceImageUrls, ...clipFrameUrls].some((url) => !ownsAssetUrl(url, user.id))) return { error: "Attach images or videos uploaded to your account." }
   const shotRelation = take.shots as unknown as { name: string; prompt_text: string | null; generation_settings: unknown }
   const previousPrompt = shotRelation.prompt_text || take.compiled_prompt || take.prompt
   if (!previousPrompt) return { error: "This shot has no source prompt to revise." }
@@ -104,12 +127,15 @@ export async function proposeTakeCorrection(input: unknown) {
       reasoning: { effort: "low" },
       store: false,
       max_output_tokens: 1800,
-      instructions: "You are a corrective cinematography supervisor. The supplied continuity_ledger and continuity_state are immutable except for explicitly listed intentionalChanges. Rewrite only what the reviewer evidence requires, while repeating every concrete identity, wardrobe, hero-object, material, location, palette, lighting, weather, geography, and state-handoff fact. Never replace facts with phrases such as same as before. Preserve shot duration and unaffected creative intent. Do not claim you saw footage; the supplied notes and metadata are your only evidence. Return a physically executable, policy-compliant video prompt and list retained anchors.",
+      instructions: "You are a corrective cinematography supervisor. The supplied continuity_ledger and continuity_state are immutable except for explicitly listed intentionalChanges. Rewrite only what the reviewer evidence requires, while repeating every concrete identity, wardrobe, hero-object, material, location, palette, lighting, weather, geography, and state-handoff fact. Never replace facts with phrases such as same as before. Preserve shot duration and unaffected creative intent. Do not claim you saw the generated footage; the supplied notes, metadata and any reviewer-attached images or clip frames are your only evidence. Return a physically executable, policy-compliant video prompt and list retained anchors.",
       // Attached images are visual targets the supervisor can see, alongside the written note.
-      input: parsed.data.referenceImageUrls.length ? [{ role: "user", content: [
+      input: referenceImageUrls.length || referenceClips.length ? [{ role: "user", content: [
         { type: "input_text", text: JSON.stringify({ shot: shotRelation.name, previousPrompt, reviewerNote: parsed.data.reviewerNote, automatedMetadataReview: take.review_notes, mediaInspection: take.media_inspection, continuityContract: shotRelation.generation_settings }) },
-        { type: "input_text", text: `The reviewer attached ${parsed.data.referenceImageUrls.length} reference image(s) showing the intended fix. Match what the note asks for using them (pose, lighting, wardrobe, prop or framing) and describe it in the revised prompt; do not copy anything else from them.` },
-        ...parsed.data.referenceImageUrls.map((url) => ({ type: "input_image" as const, image_url: url, detail: "high" as const })),
+        ...(referenceImageUrls.length ? [
+          { type: "input_text" as const, text: `The reviewer attached ${referenceImageUrls.length} reference image(s) showing the intended fix. Match what the note asks for using them (pose, lighting, wardrobe, prop or framing) and describe it in the revised prompt; do not copy anything else from them.` },
+          ...referenceImageUrls.map((url) => ({ type: "input_image" as const, image_url: url, detail: "high" as const })),
+        ] : []),
+        ...correctionClipContent(referenceClips),
       ] }] : JSON.stringify({ shot: shotRelation.name, previousPrompt, reviewerNote: parsed.data.reviewerNote, automatedMetadataReview: take.review_notes, mediaInspection: take.media_inspection, continuityContract: shotRelation.generation_settings }),
       text: { format: zodTextFormat(correctionOutputSchema, "take_correction") },
     })
