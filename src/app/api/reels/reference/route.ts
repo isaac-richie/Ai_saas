@@ -11,6 +11,7 @@ import { createClient } from "@/infrastructure/supabase/server"
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 import { MediaRuntimeUnavailableError, requireMediaRuntime } from "@/core/utils/security/media-runtime"
+import { plainTranscriptionModel } from "@/core/config/speech-models"
 import { resolveProductionModel } from "@/core/config/production-model-routing"
 import { MAX_REFERENCE_VIDEO_BYTES, REFERENCE_STUDY_S, REFERENCE_VIDEO_EXTS, isOwnReelUpload } from "@/core/config/reels"
 import {
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
       await ff(bin, ["-y", "-t", String(studyS), "-i", input, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", audio], signal)
       const heard = await client.audio.transcriptions.create({
         file: await toFile(await readFile(audio), "audio.mp3"),
-        model: process.env.TRANSCRIBE_MODEL || "whisper-1",
+        model: plainTranscriptionModel(),
       }, { signal }).catch(() => null)
       transcript = heard?.text?.trim().slice(0, 3000) ?? ""
     }

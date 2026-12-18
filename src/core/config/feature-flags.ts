@@ -36,3 +36,7 @@ export const MIMIC_MULTI_SUBJECT_ENABLED = toBool(process.env.NEXT_PUBLIC_MIMIC_
 // Motion Ad Director (Phase 1): plan, approve and render animated ads from images and a voice file.
 // Off by default until the render worker (motion-ads/worker.mjs) is deployed; set NEXT_PUBLIC_MOTION_ADS=true.
 export const MOTION_AD_ENABLED = toBool(process.env.NEXT_PUBLIC_MOTION_ADS, false)
+
+// Visio: the talk-to-it assistant on every studio page. Set NEXT_PUBLIC_VISIO=false to hide it. Videos
+// still finish on the server without it.
+export const VISIO_ENABLED = toBool(process.env.NEXT_PUBLIC_VISIO, true)

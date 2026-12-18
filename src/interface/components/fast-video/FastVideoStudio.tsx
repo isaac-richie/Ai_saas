@@ -1,5 +1,8 @@
 "use client"
 
+import { voiceAction } from "../visio/continuation"
+import { productionForm, quickForm } from "./production-form"
+
 import type * as React from "react"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -77,6 +80,7 @@ import {
 } from "@/interface/components/ui/icons"
 import { buildMediaFilename } from "@/lib/download-filename"
 import { saveFastVideoClipToGallery } from "@/core/actions/fast-video"
+import { announceVideoSubmitted } from "@/interface/lib/video-events"
 import { TakesPanel, type TakeItem } from "./TakesPanel"
 import { ContinuityPanel, EMPTY_CONTINUITY_SOURCES, buildContinuityClauseFromState, continuityValuesForStorage, lockedRoleOwners, type ContinuitySources } from "./ContinuityPanel"
 import { StoryboardPanel } from "./StoryboardPanel"
@@ -768,6 +772,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           mediaReferences: clip.mediaReferences,
           shotFrames: clip.shotFrames ?? null,
           modelFamilyId: clip.modelFamilyId,
+          taskId: clip.taskId ?? null,
         })
         if (result.error) toast.error(`Clip kept locally. Gallery save failed: ${result.error}`)
       } catch {
@@ -1250,6 +1255,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     void persistCampaignItem(item, processingUpdate)
   }
 
+  const remainingAds = campaignItems.filter(item => item.status === "planned" || item.status === "failed")
+  const remainingUnits = remainingAds.reduce((sum, item) => sum + fastTrackUnitsForDuration(item.durationSeconds), 0)
   const handleGenerateCampaign = async () => {
     const planned = campaignItems.filter((item) => item.status === "planned" || item.status === "failed")
     if (planned.length === 0) {
@@ -1586,7 +1593,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           clearInterval(interval)
         } else if (attempts >= maxAttempts) {
           setStatus("failed")
-          setStatusMessage("Generation timed out after extended polling. Kie may still be processing; try again in a moment.")
+          setStatusMessage("This one is taking longer than usual. Check My videos in a few minutes before making it again.")
           clearInterval(interval)
         } else {
           setStatus("processing")
@@ -1762,6 +1769,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         settings: {
           duration_seconds: durationSeconds,
           model: selectedModel,
+          save_to_gallery: true,
           ...(lipSync ? { lip_sync: lipSync } : {}),
         },
       }
@@ -1775,6 +1783,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         setStatus("failed")
         setStatusMessage(res.error || "Generation failed")
         toast.error(res.error || "Generation failed", { id: "fast-video-generate" })
+        if (!previewOnly) announceVideoSubmitted({ ok: false, error: res.error || "Generation failed" })
         return
       }
       if (promptFit.notes.length) {
@@ -1849,6 +1858,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           createdAt: new Date().toISOString(),
         })
         void persistClipMedia(completedClipId, res.data.url)
+        announceVideoSubmitted({ ok: true, taskId: res.data.taskId || "" })
         toast.success("Fast video ready")
         return
       }
@@ -1857,18 +1867,21 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         setStatus("failed")
         setStatusMessage("Provider did not return a task id. Please try another model or prompt.")
         toast.error("Generation did not start. No task id from provider.")
+        announceVideoSubmitted({ ok: false, error: "The video service didn't start this one. Try again." })
         return
       }
 
       setTaskId(res.data.taskId)
       setStatus("processing")
       setStatusMessage("Sampling frames...")
-      toast.success("Fast video generation started")
+      announceVideoSubmitted({ ok: true, taskId: res.data.taskId })
+      toast.success("Fast video generation started", res.data.background ? { description: "You can leave this page. It will be in My videos when it's ready." } : undefined)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Generation failed"
       setStatus("failed")
       setStatusMessage(message)
       toast.error(message)
+      if (!previewOnly) announceVideoSubmitted({ ok: false, error: message })
     } finally {
       setIsGenerating(false)
     }
@@ -2679,6 +2692,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               type="button"
               onClick={() => setShowAdvanced((prev) => !prev)}
               aria-expanded={showAdvanced}
+              data-control="more-options"
               className="-mx-2 flex min-h-[52px] w-[calc(100%+16px)] items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.03]"
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><SlidersHorizontal className="size-4" /></span>
@@ -2801,7 +2815,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
           <button type="button" disabled={isGenerating} onClick={() => void handleGenerate(true)} className="flex items-center gap-1.5 text-[12.5px] text-[#B0B8C4] underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-100">See exactly what will be sent (free preview)</button>
           {requestPreview && <details open className="rounded-lg border border-white/20 p-3 text-sm"><summary>Request preview · {requestPreview.model}</summary><p className="whitespace-pre-wrap">{requestPreview.prompt}</p><ul>{requestPreview.referenceDelivery.map((item, index) => <li key={index}>{item.label}: {item.as}</li>)}</ul><p className="text-xs text-white/60">Preview reflects settings when requested. Refresh after editing.</p></details>}
-          <div className="workspace-generate-bar sticky bottom-0 z-10 rounded-2xl bg-obsidian-950/95 p-4 shadow-[0_-20px_40px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <div
+            ref={quickForm([createKind, aspectRatio, modelFamilyId, durationSeconds, variation, adProvider, templateId,
+              stylePresetId, motionPresetId, lightingPresetId, selectedProjectId, selectedSceneId, activeLipSyncId,
+              shotFrames, currentReferences.filter(ref => ref.applied), referenceImageUrl, subject, continuityClause])}
+            data-shape={aspectRatio} data-busy={isUploading || isReferenceSyncing || isGenerating || isCondensing}
+            data-look={STYLE_PRESETS.find((preset) => preset.id === stylePresetId)?.name} data-references={currentReferences.filter((ref) => ref.applied).length || undefined} className="workspace-generate-bar sticky bottom-0 z-10 rounded-2xl bg-obsidian-950/95 p-4 shadow-[0_-20px_40px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl">
             {createKind === "image" ? <div className="mb-3 flex justify-center"><QuickFlowSteps step={flow.step} done={flow.done} /></div> : null}
             <span className={`block rounded-2xl ${isGenerating ? "" : "lux-ring-glow"}`}>
               {createKind === "image" ? (
@@ -3368,7 +3387,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads <span className="lux-serif text-gold-300">&amp; UGC</span></h2>
             <p className="mt-1 text-[13px] text-[#B0B8C4]">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
           </div>
-          <details className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
+          <details data-production="ugc" className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
             <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
               <span className="min-w-0 flex-1">
@@ -3470,6 +3489,14 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               <Button
                 type="button"
                 variant="studio"
+                data-plan="ugc"
+                ref={productionForm({
+                  brief: campaignBrief, write: setCampaignBrief, count: campaignAssetCount, setCount: setCampaignAssetCount,
+                  available: sessionRestored && !campaignId && !campaignPlan && !campaignItems.length && !campaignHasReferences
+                    && !isCampaignReferenceBusy && !isPlanningCampaign && !isGeneratingCampaign,
+                  context: [campaignSettings, campaignReferences, selectedProjectId, selectedSceneId, modelFamilyId, subject, continuityClause],
+                  action: `Plan ${campaignAssetCount} UGC ads with the current Create context`,
+                })}
                 onClick={handlePlanCampaign}
                 disabled={isPlanningCampaign}
                 className="h-11 w-full rounded-xl text-[13.5px]"
@@ -3642,6 +3669,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Button
                     type="button"
+                    {...voiceAction("ugc_generate", `Generate ${remainingAds.length} remaining ads, including failed attempts, for ${remainingUnits} video units?`,
+                      [campaignId, campaignItems, campaignSettings, campaignReferences, selectedProjectId, referenceImageUrl, aspectRatio, variation, stylePresetId, motionPresetId, lightingPresetId],
+                      remainingUnits > 0 && !isCampaignReferenceBusy && !isPlanningCampaign && !isGeneratingCampaign)}
                     onClick={handleGenerateCampaign}
                     disabled={isGeneratingCampaign || campaignItems.every((item) => item.status !== "planned" && item.status !== "failed")}
                     className="h-10 rounded-xl border border-gold-300/35 bg-gold-500/12 text-xs text-gold-100 hover:bg-gold-500/20 truncate"

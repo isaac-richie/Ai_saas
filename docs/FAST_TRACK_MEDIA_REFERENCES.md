@@ -8,7 +8,7 @@ The existing server-only `OPENAI_API_KEY` powers analysis. Optional overrides:
 
 ```dotenv
 REFERENCE_ANALYSIS_MODEL=gpt-6-astra
-REFERENCE_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+REFERENCE_TRANSCRIPTION_MODEL=gpt-transcribe
 REFERENCE_AUDIO_MODEL=gpt-audio-1.5
 # Only if FFmpeg is not on the server PATH:
 # FFMPEG_PATH=/absolute/path/to/ffmpeg

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import OpenAI, { toFile } from 'openai';
 import { z } from 'zod';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -10,6 +9,8 @@ import { createClient } from '@/infrastructure/supabase/server';
 import { checkRateLimit } from '@/core/utils/security/rate-limit';
 import { requireMediaRuntime, MediaRuntimeUnavailableError } from '@/core/utils/security/media-runtime';
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from '@/core/services/beta-access';
+import { canUseSpeech } from '@/core/services/speech/speak';
+import { transcribeWords } from '@/core/services/speech/transcribe';
 import { probeMedia } from '@/core/services/media-probe';
 import { buildTranscriptWords, readWords, sourceKeyOf, type SourceTranscript } from '@/core/services/transcript';
 import { fetchPublicBytes, UnsafeUrlError } from '@/core/utils/security/safe-fetch';
@@ -27,7 +28,6 @@ const MAX_CLIP_BYTES = 300 * 1024 * 1024;
 const MAX_SOURCE_SEC = 40 * 60;
 /** Sources per request, so one call fits in the time limit; the editor asks again for the rest. */
 const PER_CALL = 4;
-const ENGINE = () => process.env.TRANSCRIBE_MODEL || 'whisper-1';
 
 /**
  * Transcribes each source video in the edit once, in full, so words that are cut can be brought
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (!checkRateLimit(`timeline-transcript:${user.id}`, { max: 12, windowMs: 60_000 }).allowed) {
     return NextResponse.json({ error: 'Please wait a moment before trying again.' }, { status: 429 });
   }
-  if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'Transcripts are not configured.' }, { status: 503 });
+  if (!canUseSpeech()) return NextResponse.json({ error: 'Transcripts are not configured.' }, { status: 503 });
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
@@ -80,7 +80,6 @@ export async function POST(request: Request) {
   }
 
   const failed: string[] = [];
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const tmpDir = await mkdtemp(join(tmpdir(), 'timeline-transcript-'));
   try {
     for (const [index, [key, clip]] of batch.entries()) {
@@ -104,17 +103,9 @@ export async function POST(request: Request) {
         } else {
           const audio = join(tmpDir, `speech-${index}.mp3`);
           await execFileAsync(ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-y', '-i', path, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-b:a', '48k', audio], { maxBuffer: 16 * 1024 * 1024 });
-          const result = await client.audio.transcriptions.create(
-            {
-              file: await toFile(await readFile(audio), 'speech.mp3'),
-              model: ENGINE(),
-              response_format: 'verbose_json',
-              prompt: 'VisioWave',
-              timestamp_granularities: ['word', 'segment'],
-            },
-            { signal: AbortSignal.timeout(120_000) },
-          );
-          row = { language: result.language || null, engine: ENGINE(), words: buildTranscriptWords(result.words || [], result.segments || []) };
+          // Every "um" is kept here, so the creator can choose what to cut.
+          const heard = await transcribeWords({ bytes: await readFile(audio), filename: 'speech.mp3', tidy: false });
+          row = { language: heard.language, engine: heard.engine, words: buildTranscriptWords(heard.words) };
         }
         const { error } = await supabase
           .from('timeline_transcripts')

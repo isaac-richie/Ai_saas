@@ -24,10 +24,9 @@ const textOf = (clips) => T.transcriptView(clips.filter((c) => c.track_id === TR
 const removedOf = (clips) => T.transcriptView(clips.filter((c) => c.track_id === TRACK), tr).filter((i) => i.kind === 'removed').map((i) => `${i.edge}:${i.words.map((w) => w.text).join(' ')}`);
 
 describe('Building a transcript from the speech engine', () => {
-  it('times words in ms, gives stable ids and flags unsure lines', () => {
+  it('times words in ms, gives stable ids and flags unsure words', () => {
     const built = T.buildTranscriptWords(
-      [{ word: ' Hi', start: 0.1, end: 0.4 }, { word: 'there', start: 0.5, end: 0.9 }, { word: '', start: 1, end: 1.2 }, { word: 'x', start: NaN, end: 1 }],
-      [{ start: 0, end: 0.45, avg_logprob: -0.2 }, { start: 0.45, end: 1, avg_logprob: -1.4 }],
+      [{ word: ' Hi', start: 0.1, end: 0.4 }, { word: 'there', start: 0.5, end: 0.9, low: true }, { word: '', start: 1, end: 1.2 }, { word: 'x', start: NaN, end: 1 }],
     );
     assert.deepEqual(built, [
       { id: 'w0', text: 'Hi', start_ms: 100, end_ms: 400 },
@@ -187,7 +186,7 @@ describe('Wiring', () => {
   });
   it('the route transcribes whole sources, a few per call, and a redo covers every round', () => {
     const route = src('../src/app/api/timeline/transcript/route.ts');
-    assert.match(route, /timestamp_granularities: \['word', 'segment'\]/);
+    assert.match(route, /transcribeWords\(\{ bytes: await readFile\(audio\), filename: 'speech\.mp3', tidy: false \}\)/);
     assert.match(route, /slice\(0, PER_CALL\)/);
     assert.match(route, /onConflict: 'timeline_id,source_key'/);
     assert.doesNotMatch(route, /-ss|trim_start_ms/, 'the whole source, so cut words can come back');

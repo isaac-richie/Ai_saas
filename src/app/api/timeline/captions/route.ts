@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import OpenAI, { toFile } from 'openai';
 import { z } from 'zod';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -10,6 +9,8 @@ import { createClient } from '@/infrastructure/supabase/server';
 import { checkRateLimit } from '@/core/utils/security/rate-limit';
 import { requireMediaRuntime, MediaRuntimeUnavailableError } from '@/core/utils/security/media-runtime';
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from '@/core/services/beta-access';
+import { canUseSpeech } from '@/core/services/speech/speak';
+import { transcribeWords } from '@/core/services/speech/transcribe';
 import { probeMedia } from '@/core/services/media-probe';
 import { isCaptionStyle, wordsToCaptionSegments } from '@/core/services/captions';
 import { audibleCues, buildSpeechMixArgs, type SpeechCue } from '@/core/services/caption-audio';
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
   if (!checkRateLimit(`timeline-captions:${user.id}`, { max: 3, windowMs: 60_000 }).allowed) {
     return NextResponse.json({ error: 'Please wait a moment before trying again.' }, { status: 429 });
   }
-  if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'Auto captions are not configured.' }, { status: 503 });
+  if (!canUseSpeech()) return NextResponse.json({ error: 'Auto captions are not configured.' }, { status: 503 });
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
@@ -93,19 +94,8 @@ export async function POST(request: Request) {
     const audio = join(tmpDir, 'speech.mp3');
     await execFileAsync(ffmpeg, buildSpeechMixArgs(cues, totalSec, audio), { maxBuffer: 16 * 1024 * 1024 });
 
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-    const transcript = await client.audio.transcriptions.create(
-      {
-        file: await toFile(await readFile(audio), 'speech.mp3'),
-        model: process.env.TRANSCRIBE_MODEL || 'whisper-1',
-        response_format: 'verbose_json',
-        // Spelling hint so the brand name comes out right.
-        prompt: 'VisioWave',
-        timestamp_granularities: ['word'],
-      },
-      { signal: AbortSignal.timeout(120_000) },
-    );
-    const words = (transcript.words || []).map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end }));
+    const heard = await transcribeWords({ bytes: await readFile(audio), filename: 'speech.mp3', tidy: true });
+    const words = heard.words.map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end }));
     const segments = wordsToCaptionSegments(words);
     if (segments.length === 0) {
       return NextResponse.json({ error: 'No speech was found. Add text captions instead.' }, { status: 422 });

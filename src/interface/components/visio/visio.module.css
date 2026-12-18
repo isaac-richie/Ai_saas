@@ -1,0 +1,84 @@
+.root { position: fixed; inset: 0; z-index: 120; pointer-events: none; }
+
+.orb {
+  pointer-events: auto; position: absolute; right: 24px; bottom: 24px;
+  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 999px;
+  background: #d9c08a; color: #1a160e;
+  box-shadow: 0 0 0 1px #f6eedc66, 0 0 34px -4px #d9c08aa6;
+  animation: breathe 3.2s ease-in-out infinite;
+  transition: transform 240ms, opacity 240ms, background-color 240ms;
+}
+.orb:hover { background: #ede0bf; }
+.orb:active { transform: scale(0.94); }
+.orb:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.orb[data-live] { animation: listening 1.1s ease-out infinite; }
+.orb[data-hide] { opacity: 0; visibility: hidden; }
+/* The ring follows the voice, so people can see they are being heard. */
+.orb[data-live]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #d9c08a;
+  transform: scale(calc(1 + var(--level, 0) * 0.7)); opacity: calc(0.35 + var(--level, 0)); transition: transform 90ms linear; pointer-events: none;
+}
+@keyframes breathe { 50% { box-shadow: 0 0 0 1px #f6eedc66, 0 0 52px 2px #d9c08acc; } }
+@keyframes listening { from { box-shadow: 0 0 0 0 #d9c08a99; } to { box-shadow: 0 0 0 26px #d9c08a00; } }
+
+.panel {
+  pointer-events: auto; position: absolute; right: 24px; bottom: 100px; width: 340px;
+  max-height: calc(100dvh - 130px); overflow-y: auto;
+  padding: 8px 12px 16px 18px; border-radius: 20px; border: 1px solid rgb(217 192 138 / 0.24);
+  background: #101210; box-shadow: 0 30px 80px -24px #000;
+}
+/* At the top while working, clear of the buttons Visio presses. */
+.panel[data-working] { top: 12px; bottom: auto; }
+.heard { margin: 2px 0 6px; font-size: 13px; line-height: 1.45; color: #a9aba3; }
+.primary, .secondary { min-height: 44px; flex: 1; border-radius: 12px; font-size: 14px; transition: background-color 200ms; }
+.primary { width: 100%; margin-top: 12px; background: #d9c08a; color: #1a160e; font-weight: 600; }
+.primary:hover { background: #ede0bf; }
+.secondary { border: 1px solid rgb(255 255 255 / 0.16); color: #ece6d6; }
+.secondary:hover { background: rgb(255 255 255 / 0.06); }
+.hearing { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #d9c08a; }
+.hearing span { width: 8px; height: 8px; border-radius: 999px; background: #d9c08a; transform: scale(calc(1 + var(--level, 0) * 1.6)); transition: transform 90ms linear; }
+.settings { margin-top: 12px; padding: 12px 0 4px; border-top: 1px solid rgb(255 255 255 / 0.1); }
+.settings label { display: block; font-size: 13px; color: #a9aba3; }
+.settings input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 14px; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 12px; background: transparent; color: #fff; font-size: 16px; outline: none; }
+.settings input:focus { border-color: #d9c08a; }
+.settings [role="radiogroup"] { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.settings [role="radio"] { min-height: 52px; padding: 6px 12px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 12px; text-align: left; font-size: 14px; color: #ece6d6; transition: border-color 200ms, background-color 200ms; }
+.settings [role="radio"]:hover { background: rgb(255 255 255 / 0.05); }
+.settings [role="radio"][aria-checked="true"] { border-color: #d9c08a; color: #f6eedc; }
+.settings small { display: block; font-size: 12px; color: #a9aba3; }
+.form { display: flex; align-items: center; margin-top: 12px; padding: 2px 4px 2px 14px; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 14px; }
+.form:focus-within { border-color: #d9c08a; }
+.example { display: block; min-height: 44px; margin-top: 6px; text-align: left; font-size: 13px; line-height: 1.4; color: #d9c08a; }
+.example:hover { color: #f6eedc; }
+.video { width: 100%; max-height: 40dvh; border-radius: 12px; background: #000; object-fit: contain; }
+
+.glow { position: absolute; border-radius: 16px; border: 2px solid #d9c08a; box-shadow: 0 0 34px -4px #d9c08a99; animation: appear 200ms ease-out; }
+@keyframes appear { from { opacity: 0; } }
+
+.cursor { position: absolute; left: 0; top: 0; will-change: transform; filter: drop-shadow(0 0 12px #d9c08abf); }
+.cursor svg { transform-origin: 0 0; transition: transform 140ms; }
+.cursor[data-press] svg { transform: scale(0.8); }
+.cursor span { position: absolute; left: 22px; top: 24px; padding: 2px 9px; border-radius: 999px; background: #d9c08a; color: #1a160e; font-size: 11.5px; font-weight: 600; }
+
+@media (max-width: 767px) {
+  .orb { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
+  .panel { left: 12px; right: 12px; width: auto; bottom: calc(164px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 190px); }
+  .panel[data-working] { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
+}
+/* Create keeps its button at the bottom of the screen on phones; stay off it. */
+@media (max-width: 767px) {
+  :global(body:has(.workspace-generate-bar)) .orb { bottom: calc(230px + env(safe-area-inset-bottom)); }
+  :global(body:has(.workspace-generate-bar)) .panel:not([data-working]) { bottom: calc(298px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 310px); }
+}
+@media (prefers-reduced-motion: reduce) { .orb, .orb[data-live], .glow { animation: none; } }
+:global(.motion-reduce-user) .orb, :global(.motion-reduce-user) .glow { animation: none; }
+
+.handsFree {
+  margin-block: 4px;
+  padding: 7px 12px;
+  border: 1px solid #d9c08a66;
+  border-radius: 999px;
+  color: #d9c08a;
+  font-size: 13px;
+}
+.handsFree[aria-pressed="true"] { background: #d9c08a; color: #141411; }

@@ -318,11 +318,10 @@ test("bold reel captions have a bold font to render with", () => {
 test("AI voiceover: speaking speed fits the script to the reel, within natural limits", () => {
   const words = (n) => Array.from({ length: n }, () => "word").join(" ")
   assert.equal(reels.narrationSpeed(words(39), 15), 1, "2.6 words a second is normal speed")
-  assert.equal(reels.narrationSpeed(words(60), 15), 1.25, "never faster than 1.25×")
+  assert.equal(reels.narrationSpeed(words(60), 15), 1.2, "never faster than 1.2×, the most ElevenLabs allows")
   assert.equal(reels.narrationSpeed(words(10), 15), 0.85, "never slower than 0.85×")
   assert.equal(reels.narrationSpeed("", 15), 1)
   assert.equal(reels.narrationSpeed(words(20), 0), 1)
-  assert.deepEqual(reels.REEL_VOICE_IDS, reels.REEL_VOICES.map((v) => v.id))
   const actions = read("../src/core/actions/reels.ts")
   assert.match(actions, /export async function narrateReel/)
   assert.match(actions, /\$\{g\.user\.id\}\/reels\/\$\{randomUUID\(\)\}\.mp3/, "stored in the creator's own reels folder, so assembly accepts it")

@@ -1,5 +1,6 @@
 'use client';
 
+import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import Link from 'next/link';
@@ -402,7 +403,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         )}
         <AnimatePresence>{props.render.status !== 'idle' && <RenderPill render={props.render} onClick={() => setExportOpen(true)} />}</AnimatePresence>
         {!phone && (
-          <button onClick={makeVideo} disabled={shots.length === 0} className="ed-gold flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold disabled:opacity-45">
+          <button {...voiceAction('editor_export', 'Render the current timeline as a video?', [props.projectId, clips, props.render.status], !busy)} onClick={makeVideo} disabled={shots.length === 0} className="ed-gold flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold disabled:opacity-45">
             <Clapperboard size={15} /> Export video
           </button>
         )}
@@ -599,7 +600,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                 ) : (
                   <motion.nav key="dock" initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 16, opacity: 0 }} transition={spring} aria-label="Editing tools" className={dockClass}>
                     {TABS.filter((t) => t.id !== 'clip').map(({ id, label, icon: Icon }) => (
-                      <button key={id} onClick={() => setSheet(id)} className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-[#c9c3b4] active:scale-95">
+                      <button key={id} data-editor-tool={id} onClick={() => setSheet(id)} className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-[#c9c3b4] active:scale-95">
                         <span className={`grid size-9 place-items-center rounded-xl transition-colors group-hover:bg-white/[0.06] ${id === 'ai' ? 'bg-gold-500/15' : 'text-[#e8e2d2]'}`}>
                           {id === 'ai' ? <span className="ed-orb block size-5" aria-hidden /> : <Icon size={19} strokeWidth={1.7} />}
                         </span>
@@ -607,7 +608,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                       </button>
                     ))}
                     {phone && (
-                      <button onClick={makeVideo} disabled={shots.length === 0} className="ed-gold ml-1 flex h-12 shrink-0 items-center gap-1.5 rounded-2xl px-4 text-sm font-semibold disabled:opacity-45">
+                      <button {...voiceAction('editor_export', 'Render the current timeline as a video?', [props.projectId, clips, props.render.status], !busy)} onClick={makeVideo} disabled={shots.length === 0} className="ed-gold ml-1 flex h-12 shrink-0 items-center gap-1.5 rounded-2xl px-4 text-sm font-semibold disabled:opacity-45">
                         <Clapperboard size={16} /> Make
                       </button>
                     )}

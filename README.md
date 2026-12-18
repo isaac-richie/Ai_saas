@@ -63,6 +63,7 @@ cp .env.local.example .env.local
 
 Recommended/optional:
 - `OPENAI_API_KEY` (required for Studio AD/OpenAI generation features)
+- `ELEVENLABS_API_KEY` (required for the Reels voiceover, captions, transcripts and Visio's voice)
 - `KIE_AI_API_KEY`
 - `TYPESAFE_API_KEY` (optional; enables Jev for server-side typed decisions)
 - `EXPORT_WORKER_SECRET` or `CRON_SECRET`

@@ -17,7 +17,7 @@ export interface TranscriptWord {
   text: string;
   start_ms: number;
   end_ms: number;
-  /** The speech engine was unsure about the line this word is in. */
+  /** The speech engine was unsure about this word. */
   low?: boolean;
   /** The creator corrected the spelling; `heard` keeps what the engine wrote. */
   fixed?: boolean;
@@ -41,22 +41,16 @@ export function sourceKeyOf(clip: Pick<Clip, 'take_id' | 'asset_url'>): string |
   return clip.take_id || clip.asset_url || null;
 }
 
-type RawWord = { word: string; start: number; end: number };
-type RawSegment = { start: number; end: number; avg_logprob?: number; no_speech_prob?: number };
-
-/** Turns the speech engine's words (seconds) into transcript words (ms), flagging unsure lines. */
-export function buildTranscriptWords(words: RawWord[], segments: RawSegment[] = []): TranscriptWord[] {
-  const unsure = segments.filter((s) => (s.avg_logprob ?? 0) < -1 || (s.no_speech_prob ?? 0) > 0.6);
+/** Turns the speech engine's words (seconds) into transcript words (ms). */
+export function buildTranscriptWords(words: { word: string; start: number; end: number; low?: boolean }[]): TranscriptWord[] {
   return words
-    .map((w) => ({ text: String(w.word ?? '').trim(), start: Number(w.start), end: Number(w.end) }))
+    .map((w) => ({ text: String(w.word ?? '').trim(), start: Number(w.start), end: Number(w.end), low: w.low }))
     .filter((w) => w.text && Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= 0)
     .sort((a, b) => a.start - b.start)
     .map((w, i) => {
       const start_ms = Math.round(w.start * 1000);
       const end_ms = Math.max(start_ms, Math.round(w.end * 1000));
-      const mid = (w.start + w.end) / 2;
-      const low = unsure.some((s) => mid >= s.start && mid <= s.end);
-      return { id: `w${i}`, text: w.text.slice(0, MAX_WORD_CHARS), start_ms, end_ms, ...(low ? { low: true } : {}) };
+      return { id: `w${i}`, text: w.text.slice(0, MAX_WORD_CHARS), start_ms, end_ms, ...(w.low ? { low: true } : {}) };
     });
 }
 

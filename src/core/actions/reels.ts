@@ -1,8 +1,10 @@
 "use server"
 
 import { randomUUID } from "crypto"
-import OpenAI, { toFile } from "openai"
 import { z } from "zod"
+import { STUDIO_VOICE_IDS, currentVoiceId } from "@/core/config/voices"
+import { canUseSpeech, speak } from "@/core/services/speech/speak"
+import { transcribeWords } from "@/core/services/speech/transcribe"
 import { createClient } from "@/infrastructure/supabase/server"
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
@@ -14,7 +16,7 @@ import { openAiDirectorModel } from "@/core/services/reels/openai-model"
 import { referenceNotesSchema } from "@/core/services/reels/reference-video"
 import { buildReelTimeline, ownsReelClipUrl, type ReelAssembly } from "@/core/services/reels/assemble"
 import {
-  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMAT_IDS, REEL_LENGTHS, REEL_VOICE_IDS, REFERENCE_VIDEO_EXTS, VOICE_EXTS,
+  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMAT_IDS, REEL_LENGTHS, REFERENCE_VIDEO_EXTS, VOICE_EXTS,
   isOwnReelUpload, narrationSpeed,
 } from "@/core/config/reels"
 
@@ -63,21 +65,15 @@ async function transcribe(db: Awaited<ReturnType<typeof createClient>>, path: st
   const { data: file } = await db.storage.from("elements").download(path)
   if (!file) return { error: "Your voice note couldn't be read. Upload it again." }
   if (file.size > MAX_VOICE_BYTES) return { error: "That voice note is too large. Keep it under 24 MB." }
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
   const ext = path.split(".").pop() || "mp3"
-  const t = await client.audio.transcriptions.create({
-    file: await toFile(Buffer.from(await file.arrayBuffer()), `voice.${ext}`),
-    model: process.env.TRANSCRIBE_MODEL || "whisper-1",
-    response_format: "verbose_json",
-    timestamp_granularities: ["word"],
-  }, { signal: AbortSignal.timeout(120_000) })
-  const durationS = Math.round(Number(t.duration) * 10) / 10
+  const t = await transcribeWords({ bytes: new Uint8Array(await file.arrayBuffer()), filename: `voice.${ext}`, tidy: true })
+  const durationS = Math.round(t.durationS * 10) / 10
   if (!(durationS > 0)) return { error: "Your voice note seems to be empty. Record it again." }
   if (durationS < 5) return { error: "Your voice note is shorter than 5 seconds. Record a little more." }
   if (durationS > MAX_VOICE_SEC) return { error: `Your voice note is ${Math.round(durationS)} s. Keep it under ${MAX_VOICE_SEC} s for a reel.` }
-  const words = (t.words ?? []).map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end }))
-  if (!words.length || !t.text?.trim()) return { error: "No speech was found in your voice note. Record it again, closer to the mic." }
-  return { voice: { path, url: publicElementsUrl(path), durationS, transcript: t.text.trim(), words } }
+  const words = t.words.map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end }))
+  if (!words.length || !t.text) return { error: "No speech was found in your voice note. Record it again, closer to the mic." }
+  return { voice: { path, url: publicElementsUrl(path), durationS, transcript: t.text, words } }
 }
 
 export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
@@ -121,7 +117,7 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
 const narrateSchema = z.object({
   script: z.string().trim().min(3).max(1500),
   targetS: z.number().min(5).max(MAX_VOICE_SEC),
-  voice: z.enum(REEL_VOICE_IDS).default("nova"),
+  voice: z.preprocess(currentVoiceId, z.enum(STUDIO_VOICE_IDS).default("stefanie")),
 })
 
 /**
@@ -133,21 +129,11 @@ export async function narrateReel(input: unknown): Promise<Result<ReelVoice>> {
   const g = await gate(); if ("error" in g) return { error: g.error }
   const parsed = narrateSchema.safeParse(input)
   if (!parsed.success) return { error: "There's no script to read yet." }
-  if (!process.env.OPENAI_API_KEY) return { error: "AI voiceover isn't set up on this server yet." }
+  if (!canUseSpeech()) return { error: "AI voiceover isn't set up on this server yet." }
   if (!checkRateLimit(`reel-narrate:${g.user.id}`, { max: 8, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before making another voiceover." }
   const { script, targetS, voice } = parsed.data
   try {
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 1 })
-    const speech = await client.audio.speech.create({
-      model: process.env.TTS_MODEL || "gpt-4o-mini-tts",
-      voice,
-      input: script,
-      instructions: "Narrate a short vertical social video. Natural, engaging and clear, with energy on the first line and a short pause between ideas.",
-      response_format: "mp3",
-      speed: narrationSpeed(script, targetS),
-    }, { signal: AbortSignal.timeout(90_000) })
-    const audio = Buffer.from(await speech.arrayBuffer())
-    if (!audio.length) return { error: "The voiceover came back empty. Try again." }
+    const audio = Buffer.from(await speak({ text: script, voice, style: "narration", speed: narrationSpeed(script, targetS) }))
     const path = `${g.user.id}/reels/${randomUUID()}.mp3`
     const { error } = await g.db.storage.from("elements").upload(path, audio, { contentType: "audio/mpeg", upsert: false })
     if (error) return { error: "Couldn't save the voiceover. Try again." }
