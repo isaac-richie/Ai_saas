@@ -1,5 +1,8 @@
 "use client"
 
+import { voiceAction } from "../visio/continuation"
+import { productionForm } from "./production-form"
+
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Check, ChevronDown, Clapperboard, Copy, ImagePlus, Loader2, RotateCcw, Sparkles, Trash2, Upload } from "@/interface/components/ui/icons"
 import { createClient } from "@/infrastructure/supabase/client"
@@ -48,6 +51,7 @@ const chip = "rounded-full border px-2 py-0.5 text-[10.5px]"
  */
 export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { actions?: MotionAdActions; isFree?: boolean }) {
   const [ad, setAd] = useState<MotionAdView | null>(null)
+  const [restored, setRestored] = useState(false)
   const [brief, setBrief] = useState("")
   const [lengthS, setLengthS] = useState<10 | 15 | 20>(15)
   const [aspect, setAspect] = useState<"16:9" | "9:16">("16:9")
@@ -72,8 +76,10 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
   useEffect(() => {
     let id: string | null = null
     try { id = localStorage.getItem(STORAGE_KEY) } catch { /* ignore */ }
-    if (!id) return
-    actions.get(id).then((r) => { if (r.data) show(r.data) }).catch(() => undefined)
+    if (!id) { setRestored(true); return }
+    let active = true
+    actions.get(id).then((r) => { if (active && r.data) show(r.data) }).catch(() => undefined)
+    return () => { active = false }
   }, [actions, show])
 
   // While a job runs elsewhere, check on it every few seconds.
@@ -143,7 +149,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
   const warningFor = (tag: string) => ad?.warnings.find((w) => w.tag === tag)
 
   return (
-    <details className="group/motion -mx-2 rounded-xl transition-colors open:bg-white/[0.02]" data-testid="motion-ad-card">
+    <details data-production="motion_ad" className="group/motion -mx-2 rounded-xl transition-colors open:bg-white/[0.02]" data-testid="motion-ad-card">
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><Clapperboard className="size-4" /></span>
         <span className="min-w-0 flex-1">
@@ -178,7 +184,13 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
             </details>
           </div>
           {ad?.voice && <p className="text-[12px] text-[#9aa1ab]">Length follows your voice file: {ad.voice.durationS.toFixed(1)} s.</p>}
-          <button type="button" onClick={() => void plan()} disabled={Boolean(busy) || !editable || brief.trim().length < 8}
+          <button type="button" data-plan="motion_ad"
+            ref={productionForm({
+              brief, write: setBrief, available: restored && !ad && !busy,
+              context: [lengthS, aspect, resolution],
+              action: `Plan a ${lengthS}-second ${aspect} motion ad storyboard`,
+            })}
+            onClick={() => void plan()} disabled={Boolean(busy) || !editable || brief.trim().length < 8}
             className={planReady
               ? "flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/15 text-[13px] font-medium text-[#ece6d6] hover:border-gold-300/50 disabled:opacity-45"
               : "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[13.5px] font-semibold text-[#1a160e] disabled:opacity-45"}>
@@ -264,7 +276,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                   I have the right to use these assets.
                 </label>
                 {rightsBanner && <p role="alert" className="rounded-lg border border-amber-300/50 bg-amber-300/[0.1] p-2 text-[12px] text-amber-100">Confirm you have the right to use these assets.</p>}
-                <button type="button" onClick={approve} disabled={Boolean(busy) || ad.state !== "awaiting_approval"}
+                <button type="button" {...voiceAction("motion_preview", "Approve this storyboard and build its preview?", [ad, rights], rights)} onClick={approve} disabled={Boolean(busy) || ad.state !== "awaiting_approval"}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[13.5px] font-semibold text-[#1a160e] disabled:opacity-45">
                   {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}Approve storyboard
                 </button>
@@ -292,7 +304,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                 <div className="space-y-2 rounded-xl border border-gold-300/30 bg-gold-300/[0.05] p-3 text-[12.5px] text-gold-100">
                   <p>The final {resolution === "4k" ? "4K" : "1080p"} render uses <strong>{units} generations</strong>.{isFree ? " Free-tier exports carry the Visiowave watermark." : ""}</p>
                   <div className="flex gap-2">
-                    <button type="button" autoFocus disabled={Boolean(busy)} onClick={() => void run("final", async () => { setConfirmFinal(false); return actions.final({ id: ad.id, resolution, shownUnits: units, idempotencyKey: key() }) })} className="rounded-lg bg-gold-200 px-3 py-1.5 font-semibold text-[#1a160e]">Confirm · {units} generations</button>
+                    <button type="button" {...voiceAction("motion_final", `Render this ${resolution} ad for ${units} generations?`, [ad, resolution, units], units > 0)} autoFocus disabled={Boolean(busy)} onClick={() => void run("final", async () => { setConfirmFinal(false); return actions.final({ id: ad.id, resolution, shownUnits: units, idempotencyKey: key() }) })} className="rounded-lg bg-gold-200 px-3 py-1.5 font-semibold text-[#1a160e]">Confirm · {units} generations</button>
                     <button type="button" onClick={() => setConfirmFinal(false)} className="rounded-lg px-3 py-1.5 text-white/60">Cancel</button>
                   </div>
                 </div>
@@ -322,11 +334,11 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
 
         {ad && (
           <div className="flex justify-between border-t border-white/[0.06] pt-2 text-[12px]">
-            {!confirmDelete && <button type="button" disabled={Boolean(busy) || WORKING.has(ad.state)} onClick={() => { setConfirmDelete(false); setAd(null); setBrief(""); setRights(false); try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ } }} className="text-gold-200">Start a new motion ad</button>}
+            {!confirmDelete && <button type="button" disabled={Boolean(busy) || WORKING.has(ad.state)} onClick={() => { setConfirmDelete(false); setAd(null); setRestored(true); setBrief(""); setRights(false); try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ } }} className="text-gold-200">Start a new motion ad</button>}
             {confirmDelete ? (
               <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Confirm delete">
                 <span className="text-rose-100">Delete this ad and its renders? This can&apos;t be undone.</span>
-                <button type="button" autoFocus disabled={Boolean(busy)} onClick={() => void run("delete", async () => { setConfirmDelete(false); const r = await actions.remove({ id: ad.id }); if (r.data) { setAd(null); setBrief(""); setRights(false); setConfirmFinal(false); try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ } } return { error: r.error } })} className="rounded-md bg-rose-300/90 px-2 py-0.5 font-semibold text-[#1a0e0e]">Delete</button>
+                <button type="button" autoFocus disabled={Boolean(busy)} onClick={() => void run("delete", async () => { setConfirmDelete(false); const r = await actions.remove({ id: ad.id }); if (r.data) { setAd(null); setRestored(true); setBrief(""); setRights(false); setConfirmFinal(false); try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ } } return { error: r.error } })} className="rounded-md bg-rose-300/90 px-2 py-0.5 font-semibold text-[#1a0e0e]">Delete</button>
                 <button type="button" onClick={() => setConfirmDelete(false)} className="text-white/60">Keep</button>
               </span>
             ) : (

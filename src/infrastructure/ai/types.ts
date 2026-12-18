@@ -30,6 +30,8 @@ export interface GenerationRequest {
      * missing or substituted. Never set for unlocked requests.
      */
     required_inputs?: { field: string; url: string }[];
+    /** Where the provider should report that this task ended. */
+    callback_url?: string;
 }
 
 export interface GenerationResult {

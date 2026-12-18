@@ -705,7 +705,8 @@ export async function pollShotStatus(shotOptionId: string) {
     const reservationTaskId = typeof parameters?.reservation_task_id === "string" ? parameters.reservation_task_id : taskId;
     // A take the provider never finishes must not spin forever: images get 3 minutes, videos 20.
     const startedAt = Date.parse(String((parameters?.fallback_started_at as string | undefined) || option.created_at || ""));
-    const limitMs = (outputType === "video" ? 20 : IMAGE_TIME_LIMIT_MINUTES) * 60_000;
+    // A background Quick video has its own checks; give a slow one longer before stopping it here.
+    const limitMs = (parameters?.background === true ? 24 * 60 : outputType === "video" ? 20 : IMAGE_TIME_LIMIT_MINUTES) * 60_000;
     const expired = Number.isFinite(startedAt) && Date.now() - startedAt > limitMs;
     const giveUp = async () => {
         const message = `The ${outputType === "video" ? "video" : "image"} service took too long on this take, so it was stopped. Try again; most ${outputType === "video" ? "videos finish in under 5 minutes" : "images finish in under a minute"}.`;

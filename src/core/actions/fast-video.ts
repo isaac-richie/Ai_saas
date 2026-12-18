@@ -2,6 +2,7 @@
 import { resolveLockedRoles, referenceConflicts } from "@/core/validation/media-reference"
 
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
 import { createClient } from "@/infrastructure/supabase/server"
 import { ProviderFactory } from "@/infrastructure/ai/factory"
 import { decrypt } from "@/core/utils/security/encryption"
@@ -16,7 +17,9 @@ import {
 } from "@/core/config/fast-video-presets"
 import * as ShotRepo from "@/infrastructure/repositories/shot.repository"
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
-import { attachReservationToTask, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
+import { attachReservationToTask, reservationStartedAt, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
+import { LOST_TASK_MESSAGE, isLostTask } from "@/core/services/lost-task"
+import { findBackgroundTake, finishBackgroundTake } from "@/core/services/background-takes"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
 import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
@@ -407,6 +410,14 @@ const persistRemoteMedia = async (
   }
 }
 
+/** Kie can only reach the public site, so previews and local runs rely on the open page and the nightly sweep. */
+async function kieCallbackUrl(): Promise<string | undefined> {
+  if (process.env.VERCEL_ENV !== "production") return undefined
+  // The host the creator is on: the bare domain redirects, and a redirected callback would be lost.
+  const host = (await headers()).get("host")
+  return host ? `https://${host}/api/kie/callback` : undefined
+}
+
 export async function generateFastVideo(input: unknown, previewOnly = false) {
   const debug = createFastVideoDebug()
   debug.push("request.received")
@@ -719,13 +730,14 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
       aspect_ratio: payload.prompt_inputs.aspect_ratio,
       duration_seconds: safeDuration,
       model: payload.settings.model?.trim() || undefined,
+      callback_url: payload.settings.save_to_gallery ? await kieCallbackUrl() : undefined,
     }
     // Stage provider-owned reference URLs before quota consumption. This is
     // deliberately separate from task creation: a bad asset must not cost a
     // generation or leave a remote render job behind.
     const preparedRequest = await provider.prepareRequest(generationRequest)
     // Fast Track charges by length: one allowance unit per 10 seconds started.
-    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, fastTrackUnitsForDuration(safeDuration))
+    const quota = await reserveUsageQuota(supabase, user.id, "fast_video", undefined, fastTrackUnitsForDuration(safeDuration), payload.settings.batch_key)
     if (!quota.allowed) {
       debug.push("quota.denied", { feature: "fast_video", message: quota.message || null })
       return { error: quota.message || "You've used all your Quick video generations on this plan." }
@@ -778,8 +790,22 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     // submitting (and charging for) another generation.
     const waitingForStorage = result.status === "completed" && Boolean(result.url) && !stableUrl
 
+    // From here the video no longer needs this tab. If this save fails the open page still finishes it.
+    let background = false
+    if (payload.settings.save_to_gallery && result.provider_check_id && !stableUrl) {
+      const saved = await insertGalleryTake(supabase, user.id, {
+        url: null, taskId: result.provider_check_id, prompt: compliance.prompt, subject: payload.prompt_inputs.text_subject,
+        durationSeconds: safeDuration, projectId: payload.project_id, mediaReferences: payload.prompt_inputs.media_references ?? [],
+        shotFrames: shotFrames ?? {}, modelFamilyId: getKieVideoModelFamilyByModel(payload.settings.model?.trim() || "")?.id ?? null,
+      }).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "unknown" }))
+      background = !("error" in saved)
+      if ("error" in saved) console.error("Quick video not saved as in progress:", saved.error)
+      debug.push("gallery.pending_saved", { background })
+    }
+
     return {
       data: {
+        background,
         taskId: result.provider_check_id || result.id || null,
         status: waitingForStorage ? "processing" : result.status,
         url: stableUrl || null,
@@ -838,6 +864,18 @@ export async function pollFastVideoStatus(taskId: string, traceId?: string) {
     const provider = ProviderFactory.create("kie", { apiKey: kie.data.apiKey })
     if (!provider.checkStatus) return { error: "Provider does not support polling" }
 
+    // Already saved as in progress: finish that one record, which the callback may have done first.
+    const take = await findBackgroundTake(supabase, taskId, user.id)
+    if (take) {
+      const outcome = await finishBackgroundTake(take, { db: supabase, checkStatus: (id) => provider.checkStatus!(id), settle: settleReservationForTask })
+        .catch((error: unknown) => {
+          console.error("Background video check failed:", error instanceof Error ? error.message : error)
+          return { status: "processing" as const, url: null, error: null }
+        })
+      debug.push("poll.background", { status: outcome.status })
+      return { data: { status: outcome.status, url: outcome.url, ...(outcome.error ? { error: outcome.error } : {}), debug: { traceId: activeTraceId, events: debug.events } } }
+    }
+
     const result = await provider.checkStatus(taskId)
     debug.push("poll.provider.status", {
       status: result.status,
@@ -858,6 +896,14 @@ export async function pollFastVideoStatus(taskId: string, traceId?: string) {
           debug: { traceId: activeTraceId, events: debug.events },
         },
       }
+    }
+
+    // Kie never recorded this task. Past the limit, stop waiting and give the units back.
+    const stateRaw = (result.debug as { stateRaw?: unknown } | undefined)?.stateRaw
+    if (result.status !== "completed" && stateRaw === "recordInfo_pending" && isLostTask(stateRaw, await reservationStartedAt(user.id, taskId))) {
+      await settleReservationForTask(user.id, taskId, false)
+      debug.push("poll.lost_task", { taskId })
+      return { data: { status: "failed", url: null, error: LOST_TASK_MESSAGE, debug: { traceId: activeTraceId, events: debug.events } } }
     }
 
     // Finished at the provider (it charged for it): the reservation becomes a spent generation.
@@ -1228,45 +1274,30 @@ async function recordShotFrames(
   if (updateError) console.warn("Generation frame columns skipped; apply migration 0034.", { code: updateError.code })
 }
 
-export async function saveFastVideoClipToGallery(input: {
-  url: string
-  prompt: string
-  subject: string
-  durationSeconds: number
-  projectId?: string | null
-  mediaReferences?: MediaReference[]
-  shotFrames?: ShotFrames | null
-  modelFamilyId?: string | null
-}) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) return { error: "Unauthorized" }
-
-  let mediaReferences: MediaReference[]
-  try { mediaReferences = validateOwnedReferences(input.mediaReferences, user.id) }
-  catch { return { error: "Invalid media references." } }
-  let shotFrames: ShotFrames
-  try { shotFrames = validateOwnedFrames(input.shotFrames, user.id) }
-  catch { return { error: "Invalid Start or End Frame." } }
-
-  const durableUrl = await persistRemoteMedia(supabase, {
-    url: input.url,
-    userId: user.id,
-    shotId: `gallery/${crypto.randomUUID()}`,
-    kind: "video",
-  })
-  if (!durableUrl) return { error: "The clip could not be stored yet. Retry saving this clip without regenerating it." }
-
+/** One clip in My videos. Without a url it is still being made: `taskId` is the job that will finish it. */
+async function insertGalleryTake(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  input: {
+    url: string | null
+    taskId?: string | null
+    prompt: string
+    subject: string
+    durationSeconds: number
+    projectId?: string | null
+    mediaReferences: MediaReference[]
+    shotFrames: ShotFrames
+    modelFamilyId?: string | null
+  },
+) {
+  const { mediaReferences, shotFrames } = input
   // If no project, use the creator's "My videos" project (older accounts have "My Videos")
-  let projectId = input.projectId
+  let projectId = input.projectId ?? null
   if (!projectId) {
     const { data: projects } = await supabase
       .from("projects")
       .select("id")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .in("name", ["My videos", "My Videos"])
       .order("created_at", { ascending: true })
       .limit(1)
@@ -1278,7 +1309,7 @@ export async function saveFastVideoClipToGallery(input: {
       const { data: created, error: createError } = await supabase
         .from("projects")
         .insert({
-          user_id: user.id,
+          user_id: userId,
           name: "My videos",
           description: "Videos saved from Quick video",
         })
@@ -1346,12 +1377,13 @@ export async function saveFastVideoClipToGallery(input: {
     .insert({
       shot_id: shot.id,
       prompt: input.prompt,
-      output_url: durableUrl,
-      status: "completed",
+      output_url: input.url,
+      status: input.url ? "completed" : "processing",
       parameters: {
         output_type: "video",
         duration_seconds: input.durationSeconds,
         source: "fast_video",
+        ...(input.taskId ? { task_id: input.taskId, background: true } : {}),
         media_references: mediaReferences,
         ...(hasShotFrames(shotFrames) ? { shot_frames: shotFrames } : {}),
       },
@@ -1363,10 +1395,53 @@ export async function saveFastVideoClipToGallery(input: {
     return { error: genError?.message || "Failed to save to gallery" }
   }
 
-  if (hasShotFrames(shotFrames)) await recordShotFrames(supabase, user.id, shot.id, generation.id, shotFrames, input.modelFamilyId)
+  if (hasShotFrames(shotFrames)) await recordShotFrames(supabase, userId, shot.id, generation.id, shotFrames, input.modelFamilyId)
 
   revalidatePath("/dashboard/gallery")
   return { data: { generationId: generation.id, shotId: shot.id, projectId } }
+}
+
+export async function saveFastVideoClipToGallery(input: {
+  url: string
+  prompt: string
+  subject: string
+  durationSeconds: number
+  projectId?: string | null
+  mediaReferences?: MediaReference[]
+  shotFrames?: ShotFrames | null
+  modelFamilyId?: string | null
+  taskId?: string | null
+}) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) return { error: "Unauthorized" }
+
+  let mediaReferences: MediaReference[]
+  try { mediaReferences = validateOwnedReferences(input.mediaReferences, user.id) }
+  catch { return { error: "Invalid media references." } }
+  let shotFrames: ShotFrames
+  try { shotFrames = validateOwnedFrames(input.shotFrames, user.id) }
+  catch { return { error: "Invalid Start or End Frame." } }
+
+  // Saved as in progress when it was made, and finished by the status check: never a second copy.
+  const existing = input.taskId ? await findBackgroundTake(supabase, input.taskId, user.id) : null
+  if (existing?.status === "completed") return { data: { generationId: existing.id, shotId: null, projectId: null }, error: undefined }
+
+  const durableUrl = await persistRemoteMedia(supabase, {
+    url: input.url,
+    userId: user.id,
+    shotId: `gallery/${crypto.randomUUID()}`,
+    kind: "video",
+  })
+  if (!durableUrl) return { error: "The clip could not be stored yet. Retry saving this clip without regenerating it." }
+
+  return insertGalleryTake(supabase, user.id, {
+    url: durableUrl, prompt: input.prompt, subject: input.subject, durationSeconds: input.durationSeconds,
+    projectId: input.projectId, mediaReferences, shotFrames, modelFamilyId: input.modelFamilyId,
+  })
 }
 
 export async function compilePromptPreview(input: {

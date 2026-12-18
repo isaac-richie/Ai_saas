@@ -84,9 +84,9 @@ describe('ASS generation', () => {
 
   it('uses the shipped font and sizes relative to the frame', () => {
     const ass = segmentsToAss([{ start_sec: 0, end_sec: 2, text: 'Bold' }], 'bold_center', 1920, 1080);
-    assert.ok(ass.includes('Style: bold_center,Noto Sans,118.8,'));
+    assert.ok(ass.includes('Style: bold_center,Noto Sans ExtraBold,118.8,'));
     const vertical = segmentsToAss([{ start_sec: 0, end_sec: 2, text: 'Bold' }], 'bold_center', 1080, 1920);
-    assert.ok(vertical.includes('Style: bold_center,Noto Sans,118.8,'), 'same size on the short side for vertical video');
+    assert.ok(vertical.includes('Style: bold_center,Noto Sans ExtraBold,118.8,'), 'same size on the short side for vertical video');
   });
 
   it('declares every style used by any caption', () => {

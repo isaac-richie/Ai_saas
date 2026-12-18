@@ -11,8 +11,11 @@ import { planTimelineAudio, videoClipFingerprint, type LockedAudioSnapshot } fro
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-// A job still "rendering" after this long was cut off by the platform time limit.
-const STALE_MS = 6 * 60 * 1000;
+// Every render step now stops itself before the platform limit and reports progress every few seconds,
+// so a job silent for this long was cut off (a crash or the platform), not slow.
+const STALE_MS = 3 * 60 * 1000;
+/** Seconds kept back from maxDuration to record a clear failure before the platform stops the function. */
+const DEADLINE_MARGIN_SEC = 25;
 const bodySchema = z.object({ timeline_id: z.string().uuid() });
 
 async function authorise() {
@@ -24,6 +27,7 @@ async function authorise() {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const auth = await authorise();
   if ('error' in auth) return auth.error;
   const { supabase, user } = auth;
@@ -96,6 +100,8 @@ export async function POST(request: Request) {
     supabase.from('timeline_render_jobs').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', job.id);
 
   after(async () => {
+    // The whole render must end before the platform's limit, counted from when the request began.
+    const deadline = startedAt + (maxDuration - DEADLINE_MARGIN_SEC) * 1000;
     try {
       await update({ status: 'rendering', progress: 2, stage: 'Starting' });
       const result = await renderTimeline({
@@ -104,6 +110,7 @@ export async function POST(request: Request) {
         timelineId,
         ffmpeg,
         lockedAudio,
+        deadline,
         onProgress: async (progress, stage) => {
           await update({ progress, stage });
         },

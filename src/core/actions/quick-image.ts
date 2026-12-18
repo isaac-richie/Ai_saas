@@ -16,11 +16,16 @@ import { quickImageModel } from "@/core/config/quick-image"
  * the creator can then animate as the clip's Start Frame. Counts as one Scene Studio generation,
  * held while Kie works and given back if the image fails.
  */
+/** Kie's Nano Banana takes up to 8 reference images. */
+const MAX_QUICK_IMAGE_REFERENCES = 8
+
 const startSchema = z.object({
   prompt: z.string().trim().min(2, "Write your idea first.").max(20_000),
   aspectRatio: z.string().trim().max(10).optional(),
   /** The Assistant Director's target: OpenAI means GPT Image; anything else uses the default model. */
   provider: z.enum(["openai", "runway", "kie"]).optional(),
+  /** Images the still must match (Reels' cast portraits): the same faces, hair and clothes. */
+  references: z.array(z.string().url().startsWith("https://").max(2000)).max(MAX_QUICK_IMAGE_REFERENCES).optional(),
 })
 
 const TASK_ID = /^[A-Za-z0-9_-]{6,120}$/
@@ -76,6 +81,7 @@ export async function startQuickImage(input: unknown): Promise<{ error: string }
       model,
       output_type: "image",
       aspect_ratio: parsed.data.aspectRatio || "16:9",
+      reference_image_urls: parsed.data.references?.length ? parsed.data.references : undefined,
     })
     const taskId = result.provider_check_id || null
     if (result.status === "failed" || !taskId) {

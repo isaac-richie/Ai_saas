@@ -34,7 +34,7 @@ export function parseFfmpegInfo(stderr: string): MediaInfo {
 
 export async function probeMedia(ffmpegPath: string, file: string): Promise<MediaInfo> {
   try {
-    const { stderr } = await execFileAsync(ffmpegPath, ['-hide_banner', '-i', file], { maxBuffer: 4 * 1024 * 1024 });
+    const { stderr } = await execFileAsync(ffmpegPath, ['-nostdin', '-hide_banner', '-i', file], { maxBuffer: 4 * 1024 * 1024, timeout: 30_000, killSignal: 'SIGKILL' });
     return parseFfmpegInfo(stderr);
   } catch (error) {
     // With no output file ffmpeg exits non-zero after printing the stream info we need.

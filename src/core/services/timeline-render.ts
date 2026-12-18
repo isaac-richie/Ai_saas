@@ -17,6 +17,8 @@ export interface NormalizeOptions {
   speed?: number;
   /** Fades picture and sound out at the end of this clip (used for the last shot). */
   fadeOut?: { sec: number; color: 'black' | 'white' };
+  /** The clip is the whole export (nothing re-encodes it later), so use the final settings. */
+  final?: boolean;
 }
 
 export function parseResolution(resolution: string | null | undefined): [number, number] {
@@ -64,6 +66,13 @@ export function clipFrames(startMs: number, endMs: number, footageSec: number, f
  * Re-encodes one clip (to a .mov) at the timeline's frame size, rate and grade. Every output gets a
  * stereo track (silence when the source has none) because the transition chain crossfades audio.
  */
+/**
+ * Encoder settings. Each clip is encoded once as a quick, near-lossless intermediate; the join (or a
+ * single clip) is the real encode. `medium` everywhere made a 5-clip export overrun the 5-minute limit.
+ */
+export const INTERMEDIATE_VIDEO = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p'];
+export const FINAL_VIDEO = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p'];
+
 export function buildNormalizeArgs(o: NormalizeOptions): string[] {
   const fps = renderFps(o.fps);
   const endFade = o.fadeOut && o.fadeOut.sec > 0 ? Math.min(o.fadeOut.sec, o.durationSec / 2) : 0;
@@ -99,7 +108,7 @@ export function buildNormalizeArgs(o: NormalizeOptions): string[] {
     '-map', o.hasAudio ? '0:a:0' : '1:a:0',
     '-vf', vf,
     '-af', af,
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    ...(o.final ? FINAL_VIDEO : INTERMEDIATE_VIDEO),
     // Uncompressed sound in a .mov: AAC would pad every clip to its frame size and the
     // padding adds up to audible drift across a long edit.
     '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2',

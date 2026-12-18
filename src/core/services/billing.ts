@@ -103,7 +103,9 @@ export async function reserveUsageQuota(
   userId: string,
   feature: BillingFeature,
   reservationId = crypto.randomUUID(),
-  units = 1
+  units = 1,
+  /** Clips that share a batch (one reel) count once toward the beta daily cap. */
+  batch?: string
 ): Promise<UsageQuotaResult> {
   if (!hasSupabaseAdminEnv()) return {
     allowed: false, usedCount: 0, maxCount: null, remaining: null,
@@ -117,12 +119,10 @@ export async function reserveUsageQuota(
   const wholeUnits = Math.max(1, Math.floor(units))
   // The people who run the studio are never held back by the beta balance or daily cap.
   if (isAdminEmail(viewer?.email)) await markUnlimited(viewer!.email!)
-  let { data, error } = await supabase.rpc("reserve_usage_quota", {
-    p_user_id: userId,
-    p_feature: feature,
-    p_reservation_id: reservationId,
-    p_units: wholeUnits,
-  })
+  const args = { p_user_id: userId, p_feature: feature, p_reservation_id: reservationId, p_units: wholeUnits }
+  let { data, error } = await supabase.rpc("reserve_usage_quota", batch ? { ...args, p_batch: batch } : args)
+  // Until migration 0065 is applied there is no p_batch: each clip counts on its own.
+  if (batch && error?.code === "PGRST202") ({ data, error } = await supabase.rpc("reserve_usage_quota", args))
   // Until migration 0042 is applied the database only has the one-unit function.
   // Fall back to it rather than block every generation.
   if (error?.code === "PGRST202") {
@@ -195,18 +195,43 @@ export async function settleReservationForTask(userId: string, taskId: string, c
   }
 }
 
+/** When the held reservation for a provider task was made, or null when none is held. */
+export async function reservationStartedAt(userId: string, taskId: string): Promise<string | null> {
+  if (!hasSupabaseAdminEnv() || !taskId) return null
+  try {
+    const { data } = await createAdminClient()
+      .from("usage_reservations")
+      .select("created_at")
+      .eq("user_id", userId)
+      .eq("provider_task_id", taskId)
+      .eq("status", "reserved")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    return data?.created_at ? String(data.created_at) : null
+  } catch {
+    return null
+  }
+}
+
 /** The beta balance for the settings page. Null before migration 0061 is applied. */
 async function readBetaSnapshot(userId: string): Promise<BillingSnapshot["beta"]> {
   if (!hasSupabaseAdminEnv()) return null
   try {
     const admin = createAdminClient()
-    const [{ data: settingsRow, error: settingsError }, { data: balance }, { count }] = await Promise.all([
+    const [{ data: settingsRow, error: settingsError }, { data: balance }, jobs] = await Promise.all([
       admin.from("beta_settings").select("starting_units, daily_generation_cap, generation_paused").maybeSingle(),
       admin.from("beta_balances").select("bonus_units, units_used, unlimited").eq("user_id", userId).maybeSingle(),
-      admin.from("usage_reservations").select("id", { count: "exact", head: true })
-        .eq("user_id", userId).eq("feature", "fast_video").neq("status", "released").gt("beta_units", 0)
-        .gte("created_at", utcDayStart().toISOString()),
+      admin.rpc("beta_jobs_today", { p_user_id: userId }),
     ])
+    // Before migration 0065 there is no beta_jobs_today: count each generation instead.
+    let count: number | null = jobs.error ? null : Number(jobs.data ?? 0)
+    if (count === null) {
+      const legacy = await admin.from("usage_reservations").select("id", { count: "exact", head: true })
+        .eq("user_id", userId).eq("feature", "fast_video").neq("status", "released").gt("beta_units", 0)
+        .gte("created_at", utcDayStart().toISOString())
+      count = legacy.count ?? 0
+    }
     if (settingsError) return null
     const settings: BetaSettings = settingsRow ? {
       startingUnits: Number(settingsRow.starting_units),

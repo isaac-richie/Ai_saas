@@ -497,8 +497,9 @@ export class KieProvider extends BaseProvider {
                 }
             }
 
-            if (process.env.KIE_AI_CALLBACK_URL) {
-                body.callBackUrl = process.env.KIE_AI_CALLBACK_URL;
+            const callbackUrl = request.callback_url || process.env.KIE_AI_CALLBACK_URL;
+            if (callbackUrl) {
+                body.callBackUrl = callbackUrl;
             }
 
             const res = await fetch(`${this.baseUrl}${this.createTaskPath}`, {

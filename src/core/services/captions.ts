@@ -12,8 +12,10 @@ export interface CaptionWord {
 }
 
 export const CAPTION_FONT = 'Noto Sans';
+/** Bold styles name the ExtraBold face directly: libass matches by family name, so asking for "Noto Sans" bold only smears the Regular face. */
+export const CAPTION_FONT_BOLD = 'Noto Sans ExtraBold';
 
-export type CaptionStyle = 'standard' | 'karaoke' | 'cinematic_lower_third' | 'bold_center';
+export type CaptionStyle = 'standard' | 'karaoke' | 'cinematic_lower_third' | 'bold_center' | 'reel' | 'reel_hook';
 
 export interface CaptionStyleConfig {
   label: string;
@@ -29,6 +31,10 @@ export interface CaptionStyleConfig {
   margin: number;
   bold: boolean;
   italic: boolean;
+  /** Left and right margins as a fraction of the width (default 0.06). */
+  side?: number;
+  /** Highlights each word as it is spoken, when word timings are known. */
+  wordByWord?: boolean;
 }
 
 // ASS colours are &HAABBGGRR.
@@ -48,6 +54,16 @@ export const CAPTION_STYLES: Record<CaptionStyle, CaptionStyleConfig> = {
   bold_center: {
     label: 'Big title', size: 0.11, primary_color: '&H00FFFFFF', secondary_color: '&H00FFFFFF',
     outline_color: '&H00000000', outline: 0.006, shadow: 0, alignment: 5, margin: 0, bold: true, italic: false,
+  },
+  // Reels: kept inside the area TikTok, Shorts and Reels never cover on 9:16 (290 px top, 670 px bottom,
+  // 190 px right on 1080x1920), centred with equal side margins wide enough for the right-hand buttons.
+  reel: {
+    label: 'Reel captions', size: 0.07, primary_color: '&H0000E1FF', secondary_color: '&H00FFFFFF',
+    outline_color: '&H00000000', outline: 0.006, shadow: 0, alignment: 2, margin: 0.36, bold: true, italic: false, side: 0.18, wordByWord: true,
+  },
+  reel_hook: {
+    label: 'Reel hook', size: 0.085, primary_color: '&H00FFFFFF', secondary_color: '&H00FFFFFF',
+    outline_color: '&H00000000', outline: 0.007, shadow: 0, alignment: 8, margin: 0.17, bold: true, italic: false, side: 0.18,
   },
 };
 
@@ -131,8 +147,8 @@ export function segmentsToAss(
     const c = CAPTION_STYLES[id];
     const px = (f: number) => Math.round(f * short * 10) / 10;
     const margin = Math.round(c.margin * videoHeight);
-    const side = Math.round(videoWidth * 0.06);
-    return `Style: ${id},${CAPTION_FONT},${px(c.size)},${c.primary_color},${c.secondary_color},${c.outline_color},&H80000000,${c.bold ? -1 : 0},${c.italic ? -1 : 0},0,0,100,100,0,0,1,${px(c.outline)},${px(c.shadow)},${c.alignment},${side},${side},${margin},1`;
+    const side = Math.round(videoWidth * (c.side ?? 0.06));
+    return `Style: ${id},${c.bold ? CAPTION_FONT_BOLD : CAPTION_FONT},${px(c.size)},${c.primary_color},${c.secondary_color},${c.outline_color},&H80000000,0,${c.italic ? -1 : 0},0,0,100,100,0,0,1,${px(c.outline)},${px(c.shadow)},${c.alignment},${side},${side},${margin},1`;
   });
 
   const header = [
@@ -156,7 +172,7 @@ export function segmentsToAss(
     .map((seg) => {
       const style = isCaptionStyle(seg.style) ? seg.style : fallback;
       let text = escapeAssText(seg.text);
-      if (style === 'karaoke' && seg.words?.length) {
+      if ((style === 'karaoke' || CAPTION_STYLES[style].wordByWord) && seg.words?.length) {
         text = seg.words
           .map((w) => `{\\kf${Math.max(0, Math.round((w.end_sec - w.start_sec) * 100))}}${escapeAssText(w.word)}`)
           .join(' ');
@@ -258,7 +274,7 @@ export function buildCaptionBurnInArgs(inputPath: string, assPath: string, outpu
   return [
     '-y', '-i', inputPath,
     '-vf', `ass=filename=${filterPath(assPath)}:fontsdir=${filterPath(fontsDir)}`,
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p',
     '-c:a', 'copy', '-movflags', '+faststart',
     outputPath,
   ];

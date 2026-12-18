@@ -1,5 +1,6 @@
 "use client"
 
+import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2 } from "@/interface/components/ui/icons"
 import {
@@ -218,7 +219,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
   }
 
   async function generate() {
-    if (!selected || !planned?.ok || busy) return
+    if (!selected || !planned?.ok || busy || !rights || uploadingRef) return
     setBusy("generate")
     setMessage(null)
     try {
@@ -464,7 +465,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 
                 <div className="space-y-3 border-t border-white/[0.06] pt-4">
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-white/45">Direction <span className="normal-case tracking-normal text-white/35">(optional)</span>
-                    <textarea value={draft.instructions} maxLength={MAX_MIMIC_INSTRUCTION_CHARS} rows={2} placeholder="Anything else to change or keep, in your own words" onChange={e => change({ instructions: e.target.value })}
+                    <textarea key={selected.id} data-mimic-direction={selected.id} value={draft.instructions} maxLength={MAX_MIMIC_INSTRUCTION_CHARS} rows={2} placeholder="Anything else to change or keep, in your own words" onChange={e => change({ instructions: e.target.value })}
                       className="mt-1.5 w-full resize-none rounded-xl border border-white/10 bg-black/40 p-3 text-[13px] normal-case tracking-normal text-white placeholder:text-white/30 focus:border-white/25 focus:outline-none" />
                   </label>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -534,7 +535,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                   </label>
                   {/* On phones the same button also rides in the bar at the bottom of the screen. */}
                   <div className="hidden gap-2 lg:flex">
-                    <GenerateButton planned={planned} rights={rights} busy={busy} onGenerate={() => void generate()} />
+                    <GenerateButton context={[selectedId, settings, rights, dirty]} uploading={Boolean(uploadingRef)} planned={planned} rights={rights} busy={busy} onGenerate={() => void generate()} />
                     <SaveButton dirty={dirty} busy={busy} onSave={() => { setBusy("save"); void save().then(saved => { if (saved) setMessage({ tone: "ok", text: "Saved." }) }).finally(() => setBusy(null)) }} />
                   </div>
                   <p className="text-[11px] leading-relaxed text-white/40">Counts toward your Generations, the same as Create. The result aims to keep your performance and match your references; that can&apos;t be guaranteed.</p>
@@ -553,7 +554,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
             <button type="button" onClick={() => document.getElementById("mimic-call-sheet")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="min-w-0 flex-1 text-left text-xs text-white/60 underline-offset-2 hover:underline">
               {planned.ok ? (rights ? "Ready when you are." : "Tick the rights box in the call sheet.") : `${planned.issues.length} thing${planned.issues.length === 1 ? "" : "s"} to fix first`}
             </button>
-            <GenerateButton planned={planned} rights={rights} busy={busy} onGenerate={() => void generate()} compact />
+            <GenerateButton context={[selectedId, settings, rights, dirty]} uploading={Boolean(uploadingRef)} planned={planned} rights={rights} busy={busy} onGenerate={() => void generate()} compact />
           </div>
         </div>
       )}
@@ -584,9 +585,9 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
   )
 }
 
-function GenerateButton({ planned, rights, busy, onGenerate, compact }: { planned: ReturnType<typeof planMimicRequest>; rights: boolean; busy: string | null; onGenerate: () => void; compact?: boolean }) {
+function GenerateButton({ context, uploading, planned, rights, busy, onGenerate, compact }: { context: unknown; uploading: boolean; planned: ReturnType<typeof planMimicRequest>; rights: boolean; busy: string | null; onGenerate: () => void; compact?: boolean }) {
   return (
-    <button type="button" disabled={!planned.ok || !rights || Boolean(busy)} onClick={onGenerate}
+    <button type="button" {...voiceAction("mimic_generate", planned.ok ? `Save these settings and generate the selected Mimic take for ${planned.plan.units} ${planned.plan.units === 1 ? "unit" : "units"}?` : "", context, planned.ok && rights && !uploading)} disabled={!planned.ok || !rights || Boolean(busy) || uploading} onClick={onGenerate}
       className={`${styles.goldButton} flex items-center justify-center gap-2 rounded-full font-medium ${compact ? "px-5 py-2.5 text-sm" : "flex-1 px-5 py-3 text-[15px]"}`}>
       {busy === "generate" && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {busy === "generate" ? "Submitting…" : planned.ok ? `Generate · ${planned.plan.units}` : "Generate"}

@@ -6,6 +6,8 @@ import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
 import { MobileTabBar } from "./MobileTabBar"
 import { cn } from "@/core/utils"
+import { VISIO_ENABLED } from "@/core/config/feature-flags"
+import { VisioDock } from "@/interface/components/visio/VisioDock"
 import { GuidedTour } from "@/interface/components/onboarding/GuidedTour"
 import { AnimatePresence, motion } from "framer-motion"
 
@@ -143,6 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <main id="main-content" ref={mainRef} className="h-full">
                     {children}
                 </main>
+                {VISIO_ENABLED && pathname.startsWith("/dashboard/editor") ? <VisioDock /> : null}
             </div>
         )
     }
@@ -231,6 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <MobileTabBar />
             <GuidedTour />
+            {VISIO_ENABLED && pathname.startsWith("/dashboard") ? <VisioDock /> : null}
         </div>
     )
 }

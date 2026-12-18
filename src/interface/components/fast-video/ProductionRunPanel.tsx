@@ -1,5 +1,6 @@
 "use client"
 
+import { voiceAction } from "../visio/continuation"
 import { CorrectionBox, type CorrectionClip } from "./CorrectionBox"
 import type { MentionReference } from "./MentionTextarea"
 import { useCallback, useEffect, useState } from "react"
@@ -306,7 +307,8 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
   return <section className="mt-5 rounded-xl border border-line bg-black/20 p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h4 className="text-lg font-medium text-white">The screening room</h4><p className="mt-1 text-xs text-white/60">Watch each shot. Choose your take. {shots.filter(shot => shot.approved_take_id).length} of {shots.length} shots selected.</p></div>
-      <button disabled={busy || generationInProgress || (!continuityGate && !continuityReadyShots.length)} onClick={() => continuityGate ? focusContinuityGate() : void generate(continuityReadyShots)} className="rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Submitting..." : continuityGate ? `${continuityGate.action === "inspect" ? "Review" : "Approve"} shot ${shots.findIndex(shot => shot.id === continuityGate.shotId) + 1}` : `${hasTakes ? "Generate next continuity take" : "Generate opening take"} (${continuityReadyShots.length} ${continuityReadyShots.length === 1 ? "generation" : "generations"})`}</button>
+      <button {...voiceAction("film_generate", continuityReadyShots.length === 1 ? "Generate the next film take using one generation?" : `Generate ${continuityReadyShots.length} ready film takes using ${continuityReadyShots.length} generations?`,
+        [productionId, shots, references], !continuityGate && !heldBatch && continuityReadyShots.length > 0)} disabled={busy || generationInProgress || (!continuityGate && !continuityReadyShots.length)} onClick={() => continuityGate ? focusContinuityGate() : void generate(continuityReadyShots)} className="rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Submitting..." : continuityGate ? `${continuityGate.action === "inspect" ? "Review" : "Approve"} shot ${shots.findIndex(shot => shot.id === continuityGate.shotId) + 1}` : `${hasTakes ? "Generate next continuity take" : "Generate opening take"} (${continuityReadyShots.length} ${continuityReadyShots.length === 1 ? "generation" : "generations"})`}</button>
     </div>
     {error && <p role="alert" className="mt-3 text-sm text-amber-200">{error}</p>}
     {heldBatch && <div role="alert" className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.06] p-4 text-sm text-amber-100">
