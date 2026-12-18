@@ -65,6 +65,8 @@ export type ReelBrief = {
   voice?: { durationS: number; transcript: string; lines?: { start_s: number; end_s: number; text: string }[] } | null
   /** A video whose format to copy, already studied. */
   reference?: Pick<ReelReference, "durationS" | "cuts" | "cutRate" | "notes"> | null
+  /** Characters the creator asked Visio to remember, for reuse by name. */
+  remembered?: { name: string; look: string }[]
 }
 
 /** Returns the model's raw JSON reply (already parsed) for the given instructions and input. */
@@ -84,7 +86,7 @@ export const DIRECTOR_INSTRUCTIONS = [
   "Write exactly 3 different hooks. A hook is the first 2 seconds: an opening visual plus on-screen text that stops the scroll (a bold claim the brief supports, a question, a surprising visual, or a promise). Never clickbait the payoff doesn't deliver.",
   `Shots: each lasts ${MIN_SHOT_S} to ${MAX_SHOT_S} seconds and their durations add up exactly to total_s. Number them from 1. The first shot is where the chosen hook plays, so write it to work with any of the three hooks.`,
   "Every shot changes something visually (new subject, angle, or scale). Motion is one short camera or subject move, in plain words.",
-  `Cast: list every recurring person (or animal or mascot), at most ${MAX_CAST}, with a short name and one fixed look of 20 to 300 characters: age, face, hair, and exact clothes with colours (for example \"late 20s, shoulder-length dark wavy hair, dark green chunky knit sweater, small gold hoops\"). The look never changes between shots. Leave cast empty when nobody recurs. In each shot, cast lists the names of who appears; refer to them by name in the still prompt, and don't re-describe their clothes differently.`,
+  `Cast: list every recurring person (or animal or mascot), at most ${MAX_CAST}, with a short name and one fixed look of 20 to 300 characters: age, face, hair, and exact clothes with colours (for example \"late 20s, shoulder-length dark wavy hair, dark green chunky knit sweater, small gold hoops\"). The look never changes between shots. Leave cast empty when nobody recurs. remembered_cast lists characters the creator saved earlier: when the brief names one of them (or asks for "my cast"), put them in the cast with exactly that name and look; otherwise ignore them. In each shot, cast lists the names of who appears; refer to them by name in the still prompt, and don't re-describe their clothes differently.`,
   "Each still prompt is a vertical 9:16 photographic or illustrated frame. Always ask for no text, letters, captions, logos or watermarks in the image (AI text comes out garbled), except a shot with prop_text, whose prompt asks for only those words. Keep one consistent look and the same main character or product across shots.",
   `Prop text: when the story depends on readable words on an object (a note, a sign, a phone screen), put those words, at most ${MAX_PROP_WORDS} words, in prop_text and show the object close up. Otherwise prop_text is empty.`,
   `On-screen text: at most ${MAX_ON_SCREEN_CHARS} characters, sentence case, one idea per shot; empty when the voice carries it.`,
@@ -107,6 +109,7 @@ export function directorInput(brief: ReelBrief) {
     creator_images: brief.imageCount,
     reference_video: referenceForDirector(brief.reference),
     voice: brief.voice ? { duration_s: brief.voice.durationS, transcript: brief.voice.transcript.slice(0, 4000), lines: (brief.voice.lines ?? []).slice(0, 80) } : null,
+    ...(brief.remembered?.length ? { remembered_cast: brief.remembered.slice(0, 12).map((c) => ({ name: c.name, look: c.look })) } : {}),
   })
 }
 
@@ -201,6 +204,23 @@ export function stillPrompt(
     : " No text, letters, captions, logos or watermarks."
   return `${shot.visual}${who}${look ? ` ${look}` : ""}${vibe ? ` Mood: ${vibe.toLowerCase()}.` : ""} Vertical 9:16 frame for a short-form reel.${text}`
 }
+/**
+ * One change to a still that already exists. The current still is the first reference image, so the
+ * edit keeps its people, clothes, setting and framing; only the requested change is made.
+ */
+export function revisionPrompt(
+  plan: Pick<ReelPlan, "title"> & { format?: string; cast?: CastMember[] },
+  shot: Pick<ReelShot, "visual"> & { cast?: string[]; prop_text?: string },
+  note: string,
+  withPortraits = false,
+) {
+  const cast = shotCast(plan, shot)
+  const who = cast.length && withPortraits ? " The other reference images are the cast's portraits: keep every face, hair and outfit matching them." : ""
+  const words = shot.prop_text?.trim().replace(/["“”]/g, "")
+  const text = words ? ` Any readable text stays exactly "${words}", spelled the same.` : " Add no new text, captions, logos or watermarks."
+  return `Edit the first reference image. Change only this: ${note.trim().replace(/[.!]+$/, "")}. Keep everything else exactly as it is: the same people, faces, hair, clothes, props, setting, framing, camera angle, lighting, colours and art style.${who}${text} Vertical 9:16 frame.`.slice(0, 4000)
+}
+
 /** The still is the first frame, so the clip prompt is about movement and keeping everything the same. */
 export function clipPrompt(shot: Pick<ReelShot, "visual" | "motion">) {
   return `${shot.motion}. Keep the same people, faces, clothes, props, setting and art style as the first frame; only this movement happens. Scene: ${shot.visual}`.slice(0, 1200)

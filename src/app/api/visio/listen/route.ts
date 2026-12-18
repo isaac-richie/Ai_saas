@@ -7,13 +7,17 @@ import { readBoundedBytes } from "@/core/utils/security/bounded-body"
 export const runtime = "nodejs"
 export const maxDuration = 45
 
-/** The recorder stops at 20 seconds; this leaves room for a high-bitrate browser. */
+/** The recorder stops at 45 seconds; this leaves room for a high-bitrate browser. */
 const MAX_BYTES = 3_000_000
 const EXTENSIONS: Record<string, string> = { "audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg", "audio/wav": "wav" }
 
-/** Turns one spoken request into text. The recording is not stored. */
+/**
+ * Turns one spoken request into text. The recording is not stored. `?interim=1` is the words so far
+ * while someone is still talking, shown on screen only, with its own allowance.
+ */
 export async function POST(request: Request) {
-  const blocked = await visioGate("listen", 20)
+  const interim = new URL(request.url).searchParams.get("interim") === "1"
+  const blocked = await visioGate(interim ? "peek" : "listen", interim ? 40 : 20)
   if (blocked) return blocked
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
   const extension = EXTENSIONS[type]

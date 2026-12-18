@@ -10,6 +10,7 @@ import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
 import { promptBudgetFor } from "@/core/config/prompt-limits"
 import { condensePrompt } from "@/core/services/prompt-condenser"
 import { quickImageModel } from "@/core/config/quick-image"
+import { returnToBudget, spendFromBudget } from "@/core/services/visio/budget"
 
 /**
  * Quick video's "Generate image" (developer brief, issue 1): one still from the idea, on Kie, that
@@ -26,6 +27,8 @@ const startSchema = z.object({
   provider: z.enum(["openai", "runway", "kie"]).optional(),
   /** Images the still must match (Reels' cast portraits): the same faces, hair and clothes. */
   references: z.array(z.string().url().startsWith("https://").max(2000)).max(MAX_QUICK_IMAGE_REFERENCES).optional(),
+  /** A Visio job's budget: the image counts against it before anything is reserved. */
+  budget: z.string().uuid().optional(),
 })
 
 const TASK_ID = /^[A-Za-z0-9_-]{6,120}$/
@@ -70,8 +73,14 @@ export async function startQuickImage(input: unknown): Promise<{ error: string }
   if (compliance.blocked) return { error: compliance.reason || "This idea can't be generated. Change it and try again." }
   const prompt = await fitPrompt(compliance.prompt, model)
 
+  const budget = parsed.data.budget
+  const allowed = await spendFromBudget(supabase, budget, 1)
+  if ("error" in allowed) return { error: allowed.error }
   const quota = await reserveUsageQuota(supabase, user.id, "studio")
-  if (!quota.allowed || !quota.reservationId) return { error: quota.message || "You've used all your image generations for now." }
+  if (!quota.allowed || !quota.reservationId) {
+    await returnToBudget(supabase, budget, 1)
+    return { error: quota.message || "You've used all your image generations for now." }
+  }
 
   try {
     const provider = ProviderFactory.create("kie", { apiKey })
@@ -86,6 +95,7 @@ export async function startQuickImage(input: unknown): Promise<{ error: string }
     const taskId = result.provider_check_id || null
     if (result.status === "failed" || !taskId) {
       await settleUsageQuota(user.id, quota.reservationId, false)
+      await returnToBudget(supabase, budget, 1)
       return { error: normalizeGenerationError(result.error, "The image couldn't be started. Try again.") }
     }
     // Held until the status check sees how it ended; if it can't be linked, it's spent now.

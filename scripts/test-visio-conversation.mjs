@@ -9,7 +9,7 @@ function load(file, globals = {}) {
   const source = readFileSync(new URL(`../src/interface/components/visio/${file}.ts`, import.meta.url), "utf8")
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-  } }).outputText, { exports, ...globals })
+  } }).outputText, { exports, require: (key) => key.startsWith("./") ? load(key.slice(2)) : undefined, ...globals })
   return exports
 }
 const { Conversation, endsConversation } = load("conversation")

@@ -3,7 +3,8 @@ import type { VisioCommand } from "@/core/services/visio/command"
 import { VisioProblem, type VisioShow } from "./VisioAgent"
 import type { Stage } from "./stage"
 
-import { prepareReelStep } from "./reel-steps"
+import { prepareReelJob, prepareReelStep, prepareRevision, reelRevisionContext, runMemory } from "./reel-steps"
+import { prepareFilmRevision } from "./film-revise"
 import { prepareMimic } from "./mimic-show"
 import { prepareProduction } from "./production-show"
 import { prepareContinuation } from "./continuation"
@@ -27,6 +28,10 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
       if (command.kind !== "edit" && command.kind !== "reel") {
         narrate("Opening the studio…")
         const next = command.kind === "reel_step" ? await prepareReelStep(stage, command, openReels)
+          // A change goes to the reel being checked; otherwise to the film on screen.
+          : command.kind === "revise" ? (!reelRevisionContext() && stage.look("[data-film-room]") ? await prepareFilmRevision(stage, command, narrate) : await prepareRevision(stage, command, openReels))
+          : command.kind === "reel_job" ? await prepareReelJob(stage, command, openReels)
+          : command.kind === "memory" ? await runMemory(stage, command, openReels)
           : command.kind === "mimic" ? await prepareMimic(stage, command, openMimic)
           : command.kind === "image" ? await prepareImage(stage, command.prompt, openCreate)
           : await prepareProduction(stage, command, openCreate)

@@ -2,8 +2,9 @@
 
 import { voiceAction } from "../visio/continuation"
 import { CorrectionBox, type CorrectionClip } from "./CorrectionBox"
+import { filmDrivers, type FilmDriver } from "../visio/film-hooks"
 import type { MentionReference } from "./MentionTextarea"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import { approveTake } from "@/core/actions/takes"
@@ -297,6 +298,46 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
   const continuityReadyShots = shots.filter((shot, index) => needsProductionTake(shot) && (index === 0 || hasApprovedContinuityFrame(shots[index - 1])))
   const continuityGate = findContinuityGate(shots)
   const generationInProgress = shots.some(shot => shot.generation_jobs.some(job => active.has(job.status)))
+  // ── Visio: point at a shot and say what's wrong; the crew proposes the fix, applied after a yes ──
+  const filmLive = useRef({ shots, focusedShot, focusedTakes, corrections })
+  filmLive.current = { shots, focusedShot, focusedTakes, corrections }
+  const takeFor = (n: number): { id: string; number: number } | null => {
+    const shot = filmLive.current.shots[n - 1]
+    if (!shot) return null
+    const takes = [...shot.shot_generations].sort((a, b) => b.take_number - a.take_number)
+    const take = takes.find((t) => t.id === filmLive.current.focusedTakes[shot.id]) ?? takes[0]
+    return take?.status === "completed" ? { id: take.id, number: take.take_number } : null
+  }
+  const takeForRef = useRef(takeFor); takeForRef.current = takeFor
+  const filmDriver = useRef<FilmDriver>({
+    shots: () => filmLive.current.shots.length,
+    picked: () => Math.max(1, filmLive.current.shots.findIndex((s) => s.id === (filmLive.current.focusedShot || filmLive.current.shots[0]?.id)) + 1),
+    takeFor: (n) => takeForRef.current(n),
+    focus: (n) => { const shot = filmLive.current.shots[n - 1]; if (shot) setFocusedShot(shot.id) },
+    propose: async (n, note) => {
+      const take = takeForRef.current(n)
+      if (!take) return { error: `Shot ${n} has no finished take to correct yet.` }
+      setReviewNotes((current) => ({ ...current, [take.id]: note }))
+      setCorrecting(take.id)
+      const result = await proposeTakeCorrection({ takeId: take.id, reviewerNote: note, referenceImageUrls: [], referenceClips: [] })
+        .catch(() => ({ error: "Couldn't reach the crew. Try again." })).finally(() => setCorrecting(null))
+      if (!("data" in result) || result.error || !result.data) return { error: result.error || "The crew couldn't propose a fix." }
+      setCorrections((current) => ({ ...current, [take.id]: result.data as Correction }))
+      return { changes: (result.data as Correction).changes }
+    },
+    apply: async (n) => {
+      const take = takeForRef.current(n)
+      const proposal = take && filmLive.current.corrections[take.id]
+      if (!take || !proposal) return "That fix is no longer on screen. Ask again."
+      const result = await applyTakeCorrection(proposal.revisionId).catch(() => ({ error: "Couldn't apply the fix. Try again." }))
+      if (result.error) return result.error
+      setCorrections((current) => { const next = { ...current }; delete next[take.id]; return next })
+      await refresh()
+      return null
+    },
+  })
+  const registerFilmRoom = useCallback((node: HTMLElement | null) => { if (node) filmDrivers.set(node, filmDriver.current) }, [])
+
   const focusContinuityGate = () => {
     if (!continuityGate) return
     setFocusedShot(continuityGate.shotId)
@@ -304,7 +345,7 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
     window.requestAnimationFrame(() => document.getElementById(`shot-workspace-${continuityGate.shotId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }))
   }
 
-  return <section className="mt-5 rounded-xl border border-line bg-black/20 p-4">
+  return <section ref={registerFilmRoom} data-film-room className="mt-5 rounded-xl border border-line bg-black/20 p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h4 className="text-lg font-medium text-white">The screening room</h4><p className="mt-1 text-xs text-white/60">Watch each shot. Choose your take. {shots.filter(shot => shot.approved_take_id).length} of {shots.length} shots selected.</p></div>
       <button {...voiceAction("film_generate", continuityReadyShots.length === 1 ? "Generate the next film take using one generation?" : `Generate ${continuityReadyShots.length} ready film takes using ${continuityReadyShots.length} generations?`,
@@ -319,7 +360,7 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
         <button className="rounded-full px-4 py-2 text-xs text-white/70 hover:bg-white/5" onClick={() => setHeldBatch(null)}>Cancel</button>
       </div>
     </div>}
-    <div className={styles.shotStrip} aria-label="Choose shot">{shots.map((shot, index) => <button type="button" key={shot.id} aria-pressed={(focusedShot || shots[0]?.id) === shot.id} onClick={() => setFocusedShot(shot.id)}><span>SHOT 0{index + 1}</span><strong>{shot.name}</strong><small>{continuityGate?.shotId === shot.id ? (continuityGate.action === "inspect" ? "Review take" : continuityGate.nextShotName ? "Approve to unlock the next" : "Approve take") : shot.approved_take_id ? (index < shots.length - 1 && !hasApprovedContinuityFrame(shot) ? "Selected · inspect to continue" : "Take selected") : index > 0 && !hasApprovedContinuityFrame(shots[index - 1]) ? "Waiting for previous handoff" : shot.shot_generations.some(take => take.status === "completed") ? "Ready for review" : "Ready for footage"}</small></button>)}</div>
+    <div className={styles.shotStrip} aria-label="Choose shot">{shots.map((shot, index) => <button type="button" key={shot.id} data-film-shot={index + 1} aria-pressed={(focusedShot || shots[0]?.id) === shot.id} onClick={() => setFocusedShot(shot.id)}><span>SHOT 0{index + 1}</span><strong>{shot.name}</strong><small>{continuityGate?.shotId === shot.id ? (continuityGate.action === "inspect" ? "Review take" : continuityGate.nextShotName ? "Approve to unlock the next" : "Approve take") : shot.approved_take_id ? (index < shots.length - 1 && !hasApprovedContinuityFrame(shot) ? "Selected · inspect to continue" : "Take selected") : index > 0 && !hasApprovedContinuityFrame(shots[index - 1]) ? "Waiting for previous handoff" : shot.shot_generations.some(take => take.status === "completed") ? "Ready for review" : "Ready for footage"}</small></button>)}</div>
     <div className="mt-4">{shots.filter(shot => shot.id === (focusedShot || shots[0]?.id)).map(shot => {
       const jobs = [...shot.generation_jobs].sort((a, b) => (b.created_at || b.id).localeCompare(a.created_at || a.id)); const job = jobs[0]
       const takes = [...shot.shot_generations].sort((a, b) => b.take_number - a.take_number)

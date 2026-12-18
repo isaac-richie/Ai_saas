@@ -3,6 +3,8 @@
 import { randomUUID } from "crypto"
 import { z } from "zod"
 import { STUDIO_VOICE_IDS, currentVoiceId } from "@/core/config/voices"
+import { sayAsRemembered, spellAsWritten } from "@/core/services/visio/memory"
+import { rememberedPronunciations } from "@/core/services/visio/memory-store"
 import { canUseSpeech, speak } from "@/core/services/speech/speak"
 import { transcribeWords } from "@/core/services/speech/transcribe"
 import { createClient } from "@/infrastructure/supabase/server"
@@ -56,6 +58,8 @@ const planSchema = z.object({
     cutRate: z.number().min(0).max(50),
     notes: referenceNotesSchema,
   }).nullish(),
+  /** Cast members Visio remembers, so a brief can bring them back by name. */
+  remembered: z.array(z.object({ name: z.string().trim().min(1).max(24), look: z.string().trim().min(3).max(300) })).max(12).default([]),
 })
 
 export type ReelVoice = { path: string; url: string; durationS: number; transcript: string; words: CaptionWord[]; /** Made by text-to-speech, not recorded. */ ai?: string }
@@ -100,6 +104,7 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
       text: b.brief, format: b.format, lengthS: b.lengthS, vibe: b.vibe ?? null, imageCount: b.imagePaths.length,
       voice: voice ? { durationS: voice.durationS, transcript: voice.transcript, lines } : null,
       reference: b.reference ?? null,
+      remembered: b.remembered,
     }
     const imageUrls = b.imagePaths.map(publicElementsUrl)
     const result = await directReel(openAiDirectorModel(), brief, imageUrls)
@@ -133,13 +138,16 @@ export async function narrateReel(input: unknown): Promise<Result<ReelVoice>> {
   if (!checkRateLimit(`reel-narrate:${g.user.id}`, { max: 8, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before making another voiceover." }
   const { script, targetS, voice } = parsed.data
   try {
-    const audio = Buffer.from(await speak({ text: script, voice, style: "narration", speed: narrationSpeed(script, targetS) }))
+    const say = await rememberedPronunciations(g.db, g.user.id)
+    const audio = Buffer.from(await speak({ text: sayAsRemembered(script, say), voice, style: "narration", speed: narrationSpeed(script, targetS) }))
     const path = `${g.user.id}/reels/${randomUUID()}.mp3`
     const { error } = await g.db.storage.from("elements").upload(path, audio, { contentType: "audio/mpeg", upsert: false })
     if (error) return { error: "Couldn't save the voiceover. Try again." }
     const heard = await transcribe(g.db, path)
     if ("error" in heard) return { error: heard.error }
-    return { data: { ...heard.voice, ai: voice } }
+    // Captions follow what was heard; names said differently are spelled the real way again.
+    const words = spellAsWritten(heard.voice.words, say)
+    return { data: { ...heard.voice, words, transcript: words.map((w) => w.word).join(" "), ai: voice } }
   } catch (error) {
     const status = (error as { status?: number }).status
     if (status === 429) return { error: "The voice service is busy. Try again in a minute." }

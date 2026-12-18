@@ -106,7 +106,7 @@ test("Done talking and permission timeout both release a late microphone", async
     const navigator = { mediaDevices: { getUserMedia: () => new Promise(resolve => { grant = resolve }) } }
     const source = read("../src/interface/components/visio/speech.ts")
     vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-      { exports, navigator, MediaRecorder: class {}, AbortController, clearInterval, clearTimeout, setTimeout: fn => { timeout = fn } })
+      { exports, navigator, MediaRecorder: class {}, AbortController, clearInterval, clearTimeout, setTimeout: fn => { timeout = fn }, require: speechImports })
     const ears = exports.listen("studio", { onDone: result => results.push(result.error), onLevel: () => {} })
     if (manual) ears.finish()
     else timeout()
@@ -200,9 +200,16 @@ test('spoken numbers and unrelated subjects stay in their own tools', () => {
   for (const answer of ['yes 别', 'go нет', 'yes?','go 2','no go','yes, but wait']) assert.notEqual(parseVisioAnswer(answer), 'go')
 })
 
+function speechImports(key) {
+  if (key !== "./turn-taking") return undefined
+  const exports = {}
+  vm.runInNewContext(ts.transpileModule(read("../src/interface/components/visio/turn-taking.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports })
+  return exports
+}
+
 test('no browser speech recognition leaves typing available without throwing', () => {
   const exports = {}
-  vm.runInNewContext(ts.transpileModule(read('../src/interface/components/visio/speech.ts'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports,window:{},clearTimeout})
+  vm.runInNewContext(ts.transpileModule(read('../src/interface/components/visio/speech.ts'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {exports,window:{},clearTimeout,require:speechImports})
   let error
   exports.listen('browser', {onDone: result => { error = result.error }}).cancel()
   assert.equal(error, 'unavailable')

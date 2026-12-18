@@ -1,5 +1,6 @@
 "use client"
 
+import { ugcBudget } from "@/interface/components/visio/budget-hooks"
 import { voiceAction } from "../visio/continuation"
 import { productionForm, quickForm } from "./production-form"
 
@@ -1191,6 +1192,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       settings: {
         duration_seconds: item.durationSeconds,
         model: selectedModel,
+        ...(campaignBudget.current ? { visio_budget: campaignBudget.current } : {}),
       },
     })
     } catch {
@@ -1257,6 +1259,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
   const remainingAds = campaignItems.filter(item => item.status === "planned" || item.status === "failed")
   const remainingUnits = remainingAds.reduce((sum, item) => sum + fastTrackUnitsForDuration(item.durationSeconds), 0)
+  /** Set by Visio for one batch it was asked to keep within a limit; cleared when the batch has started. */
+  const campaignBudget = useRef<string | null>(null)
+  const registerCampaignBudget = useCallback((node: HTMLSpanElement | null) => {
+    if (node) ugcBudget.set(node, (id) => { campaignBudget.current = id })
+  }, [])
+
   const handleGenerateCampaign = async () => {
     const planned = campaignItems.filter((item) => item.status === "planned" || item.status === "failed")
     if (planned.length === 0) {
@@ -1273,6 +1281,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Couldn't generate the ads")
     } finally {
+      campaignBudget.current = null
       setIsGeneratingCampaign(false)
     }
   }
@@ -3673,11 +3682,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       [campaignId, campaignItems, campaignSettings, campaignReferences, selectedProjectId, referenceImageUrl, aspectRatio, variation, stylePresetId, motionPresetId, lightingPresetId],
                       remainingUnits > 0 && !isCampaignReferenceBusy && !isPlanningCampaign && !isGeneratingCampaign)}
                     onClick={handleGenerateCampaign}
+                    data-units={remainingUnits}
                     disabled={isGeneratingCampaign || campaignItems.every((item) => item.status !== "planned" && item.status !== "failed")}
                     className="h-10 rounded-xl border border-gold-300/35 bg-gold-500/12 text-xs text-gold-100 hover:bg-gold-500/20 truncate"
                   >
                     {isGeneratingCampaign ? <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" /> : <Send className="mr-2 h-4 w-4 shrink-0" />}
                     <span className="truncate">Generate ads</span>
+                    <span hidden data-ugc-budget ref={registerCampaignBudget} />
                   </Button>
                   <Button
                     type="button"
