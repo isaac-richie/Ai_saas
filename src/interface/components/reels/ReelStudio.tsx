@@ -100,6 +100,9 @@ export function ReelStudio() {
   const [error, setError] = useState<string | null>(null)
   const [recent, setRecent] = useState<Recent[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [revision, setRevision] = useState("")
+  const [selectedFrame, selectFrame] = useState<string | null>(null)
+  const revisionLock = useRef(false)
   const [previewIndex, setPreviewIndex] = useState(0)
 
   const runsRef = useRef(runs); runsRef.current = runs
@@ -301,6 +304,23 @@ export function ReelStudio() {
     if ("error" in res) patchRun(i, "still", { status: "failed", error: res.error })
     else patchRun(i, "still", { status: "working", taskId: res.data.taskId, ticket: res.data.ticket })
   }, [plan, planned, hookIndex, vibe, patchRun])
+
+  async function reviseFrame(i: number) {
+    const original = runsRef.current[i]?.still.url
+    if (!plan || !original || selectedFrame !== original || !revision.trim() || revisionLock.current) return
+    revisionLock.current = true
+    const shot = effectiveShots(plan, hookIndex)[i]
+    const references = shotCast(plan, shot).flatMap(c => portraitsRef.current[c.name.toLowerCase()]?.url || [])
+    const prompt = [stillPrompt(plan, shot, vibe, true), "Edit reference one. Preserve the characters, faces, outfits and scene. Apply only this change:", revision.trim()].join("\n")
+    try {
+      const res = await startQuickImage({ prompt, references: [original, ...references], aspectRatio: "9:16" })
+      if ("error" in res) { setError(res.error); return }
+      setRuns(previous => previous.map((r, index) => index === i && r.still.url === original
+        ? { ...r, still: { ...r.still, status: "working", taskId: res.data.taskId, ticket: res.data.ticket, own: false }, clip: IDLE, approved: false } : r))
+      setRevision(""); selectFrame(null)
+    } catch { setError("Check your shot before retrying the revision.") }
+    finally { revisionLock.current = false }
+  }
 
   async function makeStills() {
     setError(null)
@@ -788,7 +808,7 @@ export function ReelStudio() {
               <ul className="mt-8 grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
                 {runs.map((r, i) => (
                   <li key={i}>
-                    <button type="button" onClick={() => setPreviewIndex(i)} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
+                    <button type="button" onClick={() => { setPreviewIndex(i); selectFrame(r.still.url ?? null); setRevision("") }} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
                       {r.still.status === "ready" && r.still.url
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={r.still.url} alt="" className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
@@ -810,6 +830,13 @@ export function ReelStudio() {
                   </li>
                 ))}
               </ul>
+              {selectedFrame && selectedFrame === runs[previewIndex]?.still.url && runs[previewIndex]?.still.status === "ready" && (
+                <div key={selectedFrame + previewIndex} className="my-4 grid gap-2">
+                  <label htmlFor="shot-revision">Revise shot {previewIndex + 1}</label>
+                  <textarea id="shot-revision" data-shot-revision={previewIndex + 1} value={revision} maxLength={500} disabled={busy} onChange={e => setRevision(e.target.value)} placeholder="Tell Visio “Revise this shot, make the note easier to read” or type here." />
+                  <button key={actionKey} type="button" data-submit-revision disabled={busy || !revision.trim()} className={styles.primary} onClick={() => void reviseFrame(previewIndex)}>Revise frame · 1 image</button>
+                </div>
+              )}
               <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void replaceStill(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
               <label className="mt-8 flex w-fit cursor-pointer items-center gap-3 text-[14px] text-white/70">

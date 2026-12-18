@@ -18,6 +18,22 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
     async prepare(stage, command, narrate) {
       const edit = command.kind === "edit"
       const editor = location.pathname.startsWith("/dashboard/editor")
+      if (command.kind === "revise_shot") {
+        const field = stage.look("textarea[data-shot-revision]") as HTMLTextAreaElement | null
+        if (!field || field.disabled || field.value) throw new VisioProblem("Tap a ready shot in the Reels stills view and clear any previous direction first.")
+        const url = location.href
+        await stage.type(field, command.prompt)
+        const button = stage.look("button[data-submit-revision]") as HTMLButtonElement | null
+        if (!button || button.disabled) throw new VisioProblem(changed)
+        pending.set(stage, async () => {
+          await stage.press(button, () => {
+            if (location.href !== url || !field.isConnected || !button.isConnected || field.value !== command.prompt || button.disabled) throw new VisioProblem(changed)
+            button.click()
+          })
+          return { line: "Revision requested. Review the new frame before animating." }
+        })
+        return `Revise shot ${field.dataset.shotRevision} using one image unit?`
+      }
       if (command.kind === "continue") {
         const next = await prepareContinuation(stage, command.action, message => new VisioProblem(message))
         pending.set(stage, next.submit)

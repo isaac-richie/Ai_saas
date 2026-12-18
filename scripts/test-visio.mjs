@@ -207,3 +207,10 @@ test('no browser speech recognition leaves typing available without throwing', (
   exports.listen('browser', {onDone: result => { error = result.error }}).cancel()
   assert.equal(error, 'unavailable')
 })
+
+test('shot revisions require a selected-shot command and a change', () => {
+  for (const phrase of ['revise this shot, enlarge the note','edit the selected shot: brighten the room'])
+    assert.equal(parseVisioCommand(phrase).kind,'revise_shot')
+  assert.equal(parseVisioCommand('revise this shot').kind,'unclear')
+  assert.equal(parseVisioCommand('make a video of someone editing this shot').kind,'fast_video')
+})

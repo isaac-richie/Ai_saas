@@ -2,6 +2,7 @@
 export type VisioCommand =
   | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null }
   | { kind: "reel"; prompt: string; genre: string; seconds: number | null }
+  | { kind: "revise_shot"; prompt: string }
   | { kind: "edit"; prompt: string }
   | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number }
   | { kind: "mimic"; prompt: string }
@@ -57,6 +58,9 @@ export function parseVisioCommand(raw: string, agentName = "Visio"): VisioComman
   const next = action.toLowerCase().replace(/^(?:please |now )+/, "").replace(/\b(?:the|this|my) /g, "")
   for (const [pattern, step] of CONTINUATIONS) if (pattern.test(next)) return { kind: "continue", action: step }
   if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over)\b/i.test(action)) return { kind: "unclear" }
+
+  const revision = request.match(/^(?:revise|change|edit) (?:this|the selected) shot\b[ ,:.-]*(.*)$/i)
+  if (revision) return revision[1].trim().length >= 3 ? { kind: "revise_shot", prompt: revision[1].trim() } : { kind: "unclear" }
 
   const edit = request.match(/^(?:(?:ai )?edit(?: (?:this|my|the) (?:video|project|clip))?[ ,:.-]+|(?=(?:trim|split|mute|unmute|cut|remove|add captions|add subtitles|fade in|fade out)\b))(.+)/i)
   if (edit) return edit[1].length >= 3 ? { kind: "edit", prompt: edit[1] } : { kind: "unclear" }
