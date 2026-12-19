@@ -143,7 +143,7 @@ const NEW_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoo
  * Reads a quick-video request. Only the opening ask ("make me a fast video of…") decides the tool,
  * so "a video of a woman watching a movie" is still a quick video.
  */
-export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number } = {}): VisioCommand {
+export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number; editing?: boolean } = {}): VisioCommand {
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   let text = raw.replace(/\s+/g, " ").trim()
   // Speech recognition often hears "Visio" as "visual" or "vizio".
@@ -168,6 +168,15 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (memory) return memory
   const open = readOpen(action)
   if (open) return open
+  // Inside the editor, a change is an edit of this video ("make it shorter", "add music"), unless it
+  // clearly asks for something new in another studio or is a question.
+  if (context.editing) {
+    const asksElsewhere = /^(?:make|create|generate|produce|plan|build|start) (?:me )?(?:a |an |another |new |\d+ |two |three |four |five )+.*?\b(?:reels?|ugc|ads?|campaign|films?|movies?|images?|pictures?|photos?|stills?|videos? (?:of|about|showing|with)|clips? (?:of|about|showing))\b/i.test(action)
+      || /^(?:mimic|plan a|make a reel|make a ugc)\b/i.test(action)
+    const question = /^(?:what|how|why|who|when|where|which|help|is it|are you|do you|can i)\b/i.test(action)
+    const prompt = action.replace(/^(?:(?:ai )?edit(?: (?:this|my|the) (?:video|project|clip|film|edit|cut))?[ ,:.-]+)/i, "").trim()
+    if (!asksElsewhere && !question && prompt.length >= 3) return { kind: "edit", prompt }
+  }
   if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over|remember|forget|finish|complete)\b/i.test(action)) return { kind: "unclear" }
   if (/^(?:make|create|generate|build|do|produce) (?:the |my |this |a |an )?(?:reel|video|clip|film|movie|ad|image|photo|picture|still)s?$/i.test(action)) return { kind: "unclear" }
   // A change to one shot: named ("in shot three, …"), or the shot picked on screen while checking stills.

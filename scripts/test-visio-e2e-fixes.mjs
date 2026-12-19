@@ -91,3 +91,30 @@ test("error pop-ups count as a failed step, and a UGC plan that ends empty is re
   assert.match(production, /The plan didn’t come back\. Check the page, then try again\./)
   assert.match(production, /failed: stalled \}\)/)
 })
+
+test("inside the editor, plain changes are edits of this video", () => {
+  const edits = ["make the video shorter", "add music to the video", "make the first clip slower", "add a title at the start", "change the music",
+    "put a transition between the clips", "add text that says 9 PM", "make it brighter", "speed up the last clip", "replace the music with something calmer",
+    "color grade the film", "delete the last clip", "reorder the clips", "move clip two to the end", "add a fade between shots", "Visio, make it 10 seconds shorter",
+    "can you make it more cinematic", "edit this video, fade in the first clip"]
+  for (const said of edits) assert.equal(read(said, { editing: true }).kind, "edit", said)
+  assert.deepEqual(read("edit this video, fade in the first clip", { editing: true }), { kind: "edit", prompt: "fade in the first clip" })
+  // Outside the editor the same words never become an edit request for a project that isn't open.
+  assert.notEqual(read("make the video shorter").kind, "edit")
+  const kept = { "export video": "continue", "open mimic": "open", "what do you remember": "memory", "make a reel about a cat": "reel",
+    "make three UGC ads for my mug": "ugc", "make a fast video of a woman running": "fast_video", "make an image of a beach": "image",
+    "make a film about a lighthouse": "film", "what can you do": "unclear", "no": "unclear", "stop": "unclear", "thanks": "unclear" }
+  for (const [said, kind] of Object.entries(kept)) assert.equal(read(said, { editing: true }).kind, kind, said)
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /editing: location\.pathname\.startsWith\("\/dashboard\/editor"\)/)
+})
+
+test("an AI edit is followed to the editor's own reply", () => {
+  const studio = src("interface/components/visio/studio-show.ts")
+  assert.match(studio, /const settled = \(\) => log\(\)\?\.getAttribute\("aria-busy"\) !== "true" && replies\(\)\.length > repliesBefore/)
+  assert.match(studio, /The edit didn’t work: /)
+  assert.doesNotMatch(studio, /Sent\. Review the result in AI Editor/)
+  const panel = src("interface/components/editor/AgentPanel.tsx")
+  assert.match(panel, /aria-busy=\{busy\} data-agent-log/)
+  assert.match(panel, /data-agent-reply=\{m\.role === 'agent' \? \(m\.tone \?\? 'ok'\) : undefined\}/)
+  assert.match(panel, /<span data-agent-text>\{m\.text\}<\/span>/)
+})
