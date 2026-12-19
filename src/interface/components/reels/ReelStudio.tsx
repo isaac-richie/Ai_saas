@@ -66,6 +66,14 @@ function readStore<T>(key: string): T | null {
   try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : null } catch { return null }
 }
 
+function StillPreview({url, label}: {url: string; label: string}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span role="img" aria-label={label + " unavailable"} className="text-xs">Preview unavailable</span>
+  const proxy = url.startsWith("https://tempfile.aiquickdraw.com/") || (process.env.NEXT_PUBLIC_SUPABASE_URL && url.startsWith(process.env.NEXT_PUBLIC_SUPABASE_URL + "/"))
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={proxy ? "/api/media/proxy?url=" + encodeURIComponent(url) : url} alt={label} onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
+}
+
 export function ReelStudio() {
   // ── Brief ──
   const [brief, setBrief] = useState("")
@@ -831,7 +839,7 @@ export function ReelStudio() {
                           <div className={`${styles.frame} !aspect-[3/4]`}>
                             {j.status === "ready" && j.url
                               // eslint-disable-next-line @next/next/no-img-element
-                              ? <img src={j.url} alt={`${c.name}'s portrait`} className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
+                              ? <StillPreview key={j.url} url={j.url} label={`${c.name} portrait`} />
                               : j.status === "working"
                                 ? <span className={styles.shimmer} />
                                 : j.status === "failed"
@@ -939,7 +947,7 @@ export function ReelStudio() {
                     <button type="button" data-shot={i + 1} onClick={() => setPreviewIndex(i)} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
                       {r.still.status === "ready" && r.still.url
                         // eslint-disable-next-line @next/next/no-img-element
-                        ? <img src={r.still.url} alt="" className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
+                        ? <StillPreview key={r.still.url} url={r.still.url} label={`Shot ${i + 1}`} />
                         : r.still.status === "working"
                           ? <span className={styles.shimmer} />
                           : r.still.status === "failed"
@@ -1268,7 +1276,7 @@ function PhonePreview({ videoUrl, stillUrl, text, hook, empty }: { videoUrl: str
           <video src={videoUrl} controls playsInline loop autoPlay muted className="size-full object-cover" />
         ) : stillUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={stillUrl} src={stillUrl} alt="" className={styles.fadeImg} onLoad={(e) => e.currentTarget.classList.add(styles.loaded)} />
+          <StillPreview key={stillUrl} url={stillUrl} label="Selected shot" />
         ) : (
           <div className="grid size-full place-items-center p-10 text-center">
             <p className={`${styles.display} text-[20px] leading-snug text-white/30`}>{empty ? "Your reel plays here." : "Frames appear here as they finish."}</p>
