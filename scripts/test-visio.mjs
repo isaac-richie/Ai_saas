@@ -79,7 +79,7 @@ test("Studio requests protect existing drafts, recheck changes and submit only o
   const draft = { isConnected: true, value: "unfinished", form: { querySelector: () => button } }
   const stage = { look: () => draft, find: async () => draft, type: async (el, text) => { el.value = text }, moveTo: async () => {}, press: async (_, act) => act() }
   const source = read("../src/interface/components/visio/studio-show.ts")
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, location, require: () => ({ VisioProblem: Error, REEL_LENGTHS: [15,30,60], pageAlerts: () => new Set(), awaitOutcome: async () => ({ ok: "slow" }) }) })
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, location, document: { querySelectorAll: () => [], querySelector: () => null }, require: () => ({ VisioProblem: Error, REEL_LENGTHS: [15,30,60], pageAlerts: () => new Set(), awaitOutcome: async () => ({ ok: "slow" }), plainProblem: (m) => m }) })
   const show = exports.studioShow(() => {})
   const prepare = () => show.prepare(stage, parseVisioCommand("trim the last clip"), () => {})
   await assert.rejects(prepare(), /existing draft/)
@@ -87,12 +87,12 @@ test("Studio requests protect existing drafts, recheck changes and submit only o
   draft.value = ""
   await prepare()
   draft.value = "different"
-  await assert.rejects(show.finish(stage), /changed/)
+  await assert.rejects(show.finish(stage, () => {}), /changed/)
   draft.value = ""
   await prepare()
   assert.equal(clicks, 0)
-  await show.finish(stage)
-  await assert.rejects(show.finish(stage), /changed/)
+  await show.finish(stage, () => {})
+  await assert.rejects(show.finish(stage, () => {}), /changed/)
   assert.equal(clicks, 1)
   location.pathname = "/dashboard/reels"
   await assert.rejects(show.prepare(stage, parseVisioCommand("make a 45 second reel about cats"), () => {}), /15, 30 or 60/)

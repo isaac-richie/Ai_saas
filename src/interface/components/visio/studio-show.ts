@@ -9,7 +9,7 @@ import { prepareMimic } from "./mimic-show"
 import { prepareProduction } from "./production-show"
 import { prepareContinuation } from "./continuation"
 import { prepareImage } from "./create-video-show"
-import { awaitOutcome, pageAlerts } from "./outcome"
+import { awaitOutcome, pageAlerts, plainProblem } from "./outcome"
 
 type Request = Exclude<VisioCommand, {kind:"fast_video" | "unsupported" | "unclear"}>
 const changed = "The project or request changed. Please ask again."
@@ -82,11 +82,27 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
       await stage.moveTo(button)
       pending.set(stage, async (narrate) => {
         const before = pageAlerts()
+        const replies = () => [...document.querySelectorAll<HTMLElement>("[data-agent-log] [data-agent-reply]")]
+        const repliesBefore = replies().length
         await stage.press(button, () => {
           if (!button.isConnected || button.disabled || !input.isConnected || location.href !== url || input.value !== prompt || !unchanged()) throw new VisioProblem(changed)
           button.click()
         })
-        if (edit) return { line: "Sent. Review the result in AI Editor." }
+        if (edit) {
+          // Wait for the AI editor's answer, then say what it did or why it couldn't.
+          narrate("The editor is working on it…")
+          const log = () => document.querySelector<HTMLElement>("[data-agent-log]")
+          const settled = () => log()?.getAttribute("aria-busy") !== "true" && replies().length > repliesBefore
+          const outcome = await awaitOutcome(stage, { before, timeoutMs: 3 * 60_000, done: settled })
+          if (outcome.ok === false) return { line: `The edit didn’t work: ${outcome.reason}` }
+          if (outcome.ok === "slow") return { line: "The editor is still working on it. The result will appear in the AI edit panel." }
+          const fresh = replies().slice(repliesBefore)
+          const say = (el: HTMLElement) => (el.querySelector("[data-agent-text]")?.textContent ?? "").replace(/\s+/g, " ").trim()
+          const failed = fresh.find((el) => el.dataset.agentReply === "error")
+          if (failed) return { line: `The edit didn’t work: ${plainProblem(say(failed))}` }
+          const summary = plainProblem(fresh.map(say).filter(Boolean).join(" "))
+          return { line: `${summary || "Done."} You can undo it in the edit panel.` }
+        }
         // Wait for the Director's answer instead of assuming it worked.
         narrate("The Director is planning your reel…")
         const root = () => document.querySelector<HTMLElement>("[data-testid=reel-studio]")

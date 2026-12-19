@@ -149,7 +149,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
 
   return (
     <div className="flex h-full min-h-[18rem] flex-1 flex-col">
-      <div ref={scroller} className="ed-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+      <div ref={scroller} className="ed-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite" aria-busy={busy} data-agent-log>
         {empty && (
           <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.06 } } }} className="space-y-4">
             <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="flex items-center gap-3.5 px-1 pt-1">
@@ -237,7 +237,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
         )}
 
         {messages.map((m, i) => (
-          <motion.div key={i} {...enter} className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : ''}`}>
+          <motion.div key={i} {...enter} data-agent-reply={m.role === 'agent' ? (m.tone ?? 'ok') : undefined} className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : ''}`}>
             {m.role === 'agent' && <span className="ed-orb mt-1 block size-6 shrink-0 [animation-duration:10s]" aria-hidden />}
             <div
               className={`max-w-[86%] rounded-[18px] px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
@@ -250,7 +250,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                       : 'rounded-tl-md border border-white/[0.07] bg-white/[0.04] text-[#ece7da]'
               }`}
             >
-              {m.text}
+              <span data-agent-text>{m.text}</span>
               {m.changes && m.changes.length > 0 && (
                 <ul className="mt-2.5 space-y-1.5 border-t border-white/[0.08] pt-2.5 text-[12.5px] text-[#d6d0c0]">
                   {m.changes.map((c, j) => (

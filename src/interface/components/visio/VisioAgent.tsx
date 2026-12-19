@@ -257,7 +257,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     setResult(null)
     setSettings(false)
     // While a reel's stills are on screen, a plain change ("make it warmer") is for the picked shot.
-    const command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots })
+    const command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing: location.pathname.startsWith("/dashboard/editor") })
     lastFast.current = command.kind === "fast_video" ? command : null
     if (command.kind === "unsupported" || command.kind === "unclear" || (command.kind !== "fast_video" && !studio)) {
       const message = command.kind === "unsupported"
@@ -422,6 +422,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
                   <summary className="cursor-pointer py-2 text-white">What can I say?</summary>
                   <ul className="space-y-2 pb-2">
                     <li>Open Mimic. Go to my videos. Take me to Scene Studio.</li>
+                    <li>In the editor, just say the change: make it shorter, add calm music, move clip two to the end.</li>
                     <li>Make a vertical video of a runner at dawn.</li>
                     <li>Create an image of a seaside café.</li>
                     <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>
