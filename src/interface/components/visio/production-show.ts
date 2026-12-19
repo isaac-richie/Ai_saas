@@ -54,16 +54,22 @@ export async function prepareProduction(
   const selector = `button[data-plan="${kind}"]`
   const button = await stage.find(selector) as HTMLButtonElement
   const draft = productionForms.get(button)
-  if (!draft?.available || draft.brief || field.value) {
-    throw new VisioProblem("Open a blank brief without references first. I left your draft alone.")
+  const form = kind === "ugc" ? "UGC form" : kind === "motion_ad" ? "motion ad form" : "film brief"
+  if (!draft?.available) {
+    throw new VisioProblem(kind === "film"
+      ? "The film brief has reference files attached or is busy. Finish it on the page or clear it, then ask me again. I left it alone."
+      : `The ${form} already has a plan, ads or reference photos in progress. Finish or clear them on the page, then ask me again. I left it alone.`)
   }
+  // An old brief left in the box is replaced, and put back if the person says no.
+  const old = draft.brief
+  if (field.value !== old) throw new VisioProblem(changed)
   const originalCount = draft.count
   const count = command.count ?? originalCount
   const context = JSON.stringify(draft.context)
   const url = location.href
-  function matches(value: string) {
+  function matches(value: string, original = false) {
     const current = productionForms.get(button)
-    return current?.available && current.count === (value ? count : originalCount) && current.brief === value && field.value === value && !field.disabled && !field.readOnly
+    return current?.available && current.count === (original ? originalCount : count) && current.brief === value && field.value === value && !field.disabled && !field.readOnly
       && location.href === url && stage.look(fields[kind]) === field && stage.look(selector) === button
       && JSON.stringify(current.context) === context
   }
@@ -71,10 +77,10 @@ export async function prepareProduction(
   let submitted = false
   // Check again after cursor movement, then update the controlled field in one step.
   await stage.press(field, () => {
-    if (!matches("")) throw new VisioProblem(changed)
+    if (!matches(old, true)) throw new VisioProblem(changed)
     stage.onCancel(() => {
       if (submitted || !matches(prompt)) return
-      draft.write("")
+      draft.write(old)
       if (originalCount !== undefined && count !== originalCount) draft.setCount?.(originalCount)
     })
     if (count !== undefined && count !== originalCount) draft.setCount?.(count)
@@ -83,10 +89,13 @@ export async function prepareProduction(
   if (!matches(prompt) || button.disabled) throw new VisioProblem(changed)
 
   let used = false
-  const planQuestion = `${productionForms.get(button)!.action}?`
+  const replaced = old.trim() && old.trim() !== prompt
+    ? `I replaced the old brief, “${old.trim().length > 60 ? old.trim().slice(0, 57).trimEnd() + "…" : old.trim()}”. Say no and I’ll put it back. `
+    : ""
+  const planQuestion = `${replaced}${productionForms.get(button)!.action}?`
   return {
     question: limit
-      ? `${planQuestion} Once it’s planned, I’ll generate the ads straight away if they cost ${limit} units or less, and stop before generating if they cost more.`
+      ? `${planQuestion} Once it’s planned, I’ll generate the ads straight away if they cost ${limit} ${limit === 1 ? "unit" : "units"} or less, and stop before generating if they cost more.`
       : `${planQuestion} This only requests a plan for review. No video will be generated.`,
     async submit() {
       if (used) throw new VisioProblem(changed)
@@ -123,7 +132,18 @@ async function followFilm(stage: Stage, before: Set<string>, filmBefore: string)
 async function followAds(stage: Stage, kind: "ugc" | "motion_ad", before: Set<string>, limit?: number): Promise<{ line: string }> {
   const selector = kind === "ugc" ? 'button[data-visio-action="ugc_generate"]' : 'button[data-visio-action="motion_preview"]'
   const ready = () => { const b = stage.look(selector) as HTMLButtonElement | null; return b && !b.disabled && (kind !== "ugc" || Number(b.dataset.units) > 0) ? b : null }
-  const outcome = await awaitOutcome(stage, { before, timeoutMs: 4 * 60_000, done: () => Boolean(ready()) })
+  // The plan button shows "busy" while planning. Once it's done with no ads to generate, the plan failed.
+  const plan = () => stage.look(`button[data-plan="${kind}"]`)
+  let busySeen = false
+  let idleSince = 0
+  const stalled = () => {
+    const busy = plan()?.getAttribute("aria-busy") === "true"
+    if (busy) { busySeen = true; idleSince = 0; return null }
+    if (!busySeen) return null
+    idleSince ||= Date.now()
+    return Date.now() - idleSince > 4000 ? "The plan didn’t come back. Check the page, then try again." : null
+  }
+  const outcome = await awaitOutcome(stage, { before, timeoutMs: 4 * 60_000, done: () => Boolean(ready()), failed: stalled })
   if (outcome.ok === false) return { line: `The plan didn’t work, so nothing was generated: ${outcome.reason}` }
   const generate = outcome.ok === true ? ready() : null
   if (!generate) return { line: limit ? "The plan isn’t ready yet, so I haven’t generated anything. When it is, say “generate ads”." : "Still planning. Review it here when it’s ready." }

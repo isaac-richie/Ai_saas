@@ -3508,6 +3508,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 })}
                 onClick={handlePlanCampaign}
                 disabled={isPlanningCampaign}
+                aria-busy={isPlanningCampaign}
                 className="h-11 w-full rounded-xl text-[13.5px]"
               >
                 {isPlanningCampaign ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ListChecks className="mr-2 size-4" />}

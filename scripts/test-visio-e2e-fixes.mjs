@@ -83,3 +83,11 @@ test("asking for another studio's button says where it is", () => {
   assert.match(c, /Say “open the editor”/)
   assert.match(src("interface/components/visio/VisioDock.tsx"), /\(path\) => router\.push\(path\)/)
 })
+
+test("error pop-ups count as a failed step, and a UGC plan that ends empty is reported", () => {
+  assert.match(src("interface/components/visio/outcome.ts"), /'\[role="alert"\], \[data-sonner-toast\]\[data-type="error"\]'/)
+  assert.match(src("interface/components/fast-video/FastVideoStudio.tsx"), /disabled=\{isPlanningCampaign\}\n\s+aria-busy=\{isPlanningCampaign\}/)
+  const production = src("interface/components/visio/production-show.ts")
+  assert.match(production, /The plan didn’t come back\. Check the page, then try again\./)
+  assert.match(production, /failed: stalled \}\)/)
+})
