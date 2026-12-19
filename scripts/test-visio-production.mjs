@@ -53,14 +53,25 @@ for (const kind of ["ugc", "motion_ad", "film"]) {
     assert.deepEqual(f.clicks, [kind === "film"])
     assert.equal(forms.takeFilmApproval(f.button), false)
   })
-  test(kind + " protects existing and late drafts", async () => {
+  test(kind + " replaces an old brief, puts it back on no, and protects late edits", async () => {
     const f = setup(kind)
-    f.draft.write("mine")
-    await assert.rejects(f.prepare())
-    f.draft.write("")
-    f.stage.before = () => f.draft.write("late edit")
-    await assert.rejects(f.prepare())
-    assert.equal(f.draft.brief, "late edit")
+    f.draft.write("my ceramic mug that keeps coffee hot")
+    const step = await f.prepare()
+    assert.equal(f.draft.brief, prompt)
+    assert.match(step.question, /I replaced the old brief, “my ceramic mug that keeps coffee hot”\. Say no and I’ll put it back\./)
+    f.stage.cancel()
+    assert.equal(f.draft.brief, "my ceramic mug that keeps coffee hot")
+    assert.deepEqual(f.clicks, [])
+    const same = setup(kind)
+    same.draft.write(prompt)
+    assert.doesNotMatch((await same.prepare()).question, /replaced/)
+    const late = setup(kind)
+    late.stage.before = () => late.draft.write("late edit")
+    await assert.rejects(late.prepare())
+    assert.equal(late.draft.brief, "late edit")
+    const busy = setup(kind)
+    busy.draft.available = false
+    await assert.rejects(busy.prepare(), kind === "film" ? /reference files attached or is busy/ : /already has a plan, ads or reference photos/)
   })
   test(kind + " rechecks context at click time", async () => {
     for (const change of [f => f.draft.context.push(4), f => f.draft.write("edited"), f => f.button.disabled = true, f => f.draft.available = false]) {

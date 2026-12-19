@@ -2,7 +2,8 @@ import type { Stage } from "./stage"
 
 /** Error messages the page shows right now, outside Visio's own panel. */
 export function pageAlerts(): Set<string> {
-  return new Set([...document.querySelectorAll<HTMLElement>('[role="alert"]')]
+  // Inline errors, and error pop-ups (which vanish after a few seconds).
+  return new Set([...document.querySelectorAll<HTMLElement>('[role="alert"], [data-sonner-toast][data-type="error"]')]
     .filter((el) => !el.closest("[data-visio]") && el.getClientRects().length > 0)
     .map((el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "")
     .filter(Boolean))
