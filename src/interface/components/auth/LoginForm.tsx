@@ -232,12 +232,12 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                                     name="email"
                                     render={({ field }) => (
                                         <FormItem className="space-y-3">
-                                            <FormLabel className="text-[10px] font-mono font-bold uppercase tracking-[0.4em] text-white/30">Email</FormLabel>
+                                            <FormLabel className="text-[10px] font-mono font-bold uppercase tracking-[0.3em] text-white/50">Email</FormLabel>
                                             <FormControl>
                                                 <div className="relative group">
                                                     <Input 
                                                         placeholder="operator@visiowave.studio" 
-                                                        className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 text-sm text-white/80 placeholder:text-white/10 focus:border-gold-500/80 focus-visible:ring-0 transition-all duration-500 font-mono tracking-widest selection:bg-gold-500/30 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white"
+                                                        className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 text-base sm:text-sm text-white/85 placeholder:text-white/25 focus:border-gold-500/80 focus-visible:ring-0 transition-all duration-500 font-mono tracking-wide sm:tracking-widest selection:bg-gold-500/30 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white"
                                                         {...field} 
                                                     />
                                                     <div className="absolute bottom-0 left-0 h-px w-0 bg-gold-500 transition-all duration-700 group-focus-within:w-full" />
@@ -256,8 +256,8 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                                     render={({ field }) => (
                                         <FormItem className="space-y-3">
                                             <div className="flex items-center justify-between">
-                                                <FormLabel className="text-[10px] font-mono font-bold uppercase tracking-[0.4em] text-white/20">Password</FormLabel>
-                                                <Link href="/forgot-password" className="text-[9px] font-mono font-bold uppercase tracking-widest text-white/20 hover:text-gold-500 transition-colors">
+                                                <FormLabel className="text-[10px] font-mono font-bold uppercase tracking-[0.3em] text-white/50">Password</FormLabel>
+                                                <Link href="/forgot-password" className="-my-3 py-3 text-[10px] font-mono font-bold uppercase tracking-widest text-white/50 hover:text-gold-500 transition-colors">
                                                     Lost Key?
                                                 </Link>
                                             </div>
@@ -266,7 +266,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                                                     <Input 
                                                         type={showPassword ? "text" : "password"} 
                                                         placeholder="••••••••••••" 
-                                                        className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 pr-10 text-sm text-white/80 placeholder:text-white/10 focus:border-gold-500/80 focus-visible:ring-0 transition-all duration-500 font-mono tracking-widest selection:bg-gold-500/30 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white"
+                                                        className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 pr-10 text-base sm:text-sm text-white/85 placeholder:text-white/25 focus:border-gold-500/80 focus-visible:ring-0 transition-all duration-500 font-mono tracking-wide sm:tracking-widest selection:bg-gold-500/30 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white"
                                                         {...field} 
                                                     />
                                                     <button
@@ -331,7 +331,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                             <Button
                                 type="button"
                                 variant="outline"
-                                className="h-12 rounded-none border-white/10 bg-black text-[9px] font-black uppercase tracking-[0.5em] text-white/30 hover:bg-white hover:text-black hover:border-white focus-visible:ring-white/10 transition-all shadow-xl group/node"
+                                className="h-12 w-full min-w-0 rounded-none border-white/10 bg-black px-3 text-[10px] font-bold uppercase tracking-[0.18em] sm:tracking-[0.4em] text-white/60 hover:bg-white hover:text-black hover:border-white focus-visible:ring-white/10 transition-all shadow-xl group/node"
                                 onClick={onSendOtpSignIn}
                                 disabled={otpPending || isPending || oauthPending}
                             >
@@ -341,7 +341,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                              <Button
                                 type="button"
                                 variant="outline"
-                                className="h-12 rounded-none border-white/10 bg-black text-[9px] font-black uppercase tracking-[0.5em] text-white/30 hover:bg-white hover:text-black hover:border-white focus-visible:ring-white/10 transition-all shadow-xl group/node"
+                                className="h-12 w-full min-w-0 rounded-none border-white/10 bg-black px-3 text-[10px] font-bold uppercase tracking-[0.18em] sm:tracking-[0.4em] text-white/60 hover:bg-white hover:text-black hover:border-white focus-visible:ring-white/10 transition-all shadow-xl group/node"
                                 onClick={onGoogleSignIn}
                                 disabled={oauthPending || otpPending}
                             >
@@ -353,9 +353,9 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
                 </Form>
 
                 <motion.div variants={itemVariants} className="pt-12 text-center">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-white/20">
+                    <p className="text-[10px] font-bold uppercase leading-loose tracking-[0.2em] sm:tracking-[0.4em] text-white/45">
                         Don&apos;t have an account?{" "}
-                        <Link href="/signup" className="text-gold-500 hover:text-gold-400 transition-colors ml-2 underline underline-offset-4">
+                        <Link href="/signup" className="inline-block text-gold-500 hover:text-gold-400 transition-colors ml-2 underline underline-offset-4">
                             Sign up
                         </Link>
                     </p>
