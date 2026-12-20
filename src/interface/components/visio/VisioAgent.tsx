@@ -13,7 +13,7 @@ import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { plainProblem } from "./outcome"
 import { pageControls, pickCorner, type Box, type Corner } from "./placement"
-import { freshQuestion, noteQuestion, understandSaid, type AskedQuestion } from "./understand-client"
+import { freshQuestion, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { rulesAreEnough } from "@/core/services/visio/understand"
 import styles from "./visio.module.css"
 
@@ -170,6 +170,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   }, [])
 
   const working = phase === "working" || phase === "finishing"
+  const opened = phase !== "closed"
+
+  // Wake the model's connection while the creator is still talking, so the first request is as quick as the rest.
+  useEffect(() => { if (opened) warmUp() }, [opened])
   const busy = working || phase === "confirm"
 
   // The box goes to the corner that covers the fewest of the page's controls, and never the one Visio points at.

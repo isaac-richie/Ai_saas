@@ -78,3 +78,31 @@ test("Visio asks the model, keeps its question for the answer, and can't be over
   assert.equal(client.freshQuestion(q, q.at + 121_000), null)
   assert.equal(client.freshQuestion(null), null)
 })
+
+test("only signed-in callers reach OpenAI, and the sign-in check runs alongside the model", async () => {
+  const req = (cookie) => new Request("https://x.test/api/visio/understand", { method: "POST", headers: cookie ? { cookie } : {} })
+  assert.equal(u.hasSessionCookie(req("sb-abc123-auth-token.0=xyz; sb-abc123-auth-token.1=more")), true)
+  assert.equal(u.hasSessionCookie(req("theme=dark; sb-abc123-auth-token=xyz")), true)
+  assert.equal(u.hasSessionCookie(req("theme=dark")), false)
+  assert.equal(u.hasSessionCookie(req("")), false)
+  assert.equal(u.hasSessionCookie(req("my-sb-abc-auth-token-ish=1; sb-x-auth-tokenfake=1")), false)
+  const route = src("app/api/visio/understand/route.ts")
+  const order = ["hasSessionCookie(request)", "visio-understand-ip:", "const reading = read(input, cancel.signal)", "await visioGate(\"understand\", 30)", "if (blocked) { cancel.abort(); return blocked }", "await reading"]
+  let at = -1
+  for (const step of order) { const next = route.indexOf(step); assert.ok(next > at, step); at = next }
+  assert.match(route, /AbortSignal\.any\(\[signal, AbortSignal\.timeout\(8_000\)\]\)/)
+  assert.match(route, /export async function GET/)
+  // Route files may only export route handlers and settings.
+  for (const m of route.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)) assert.ok(["POST", "GET", "runtime", "maxDuration"].includes(m[1]), m[1])
+})
+
+test("Visio wakes the model's connection when it opens, at most every four minutes", async () => {
+  const calls = []
+  globalThis.fetch = async (url, init) => { calls.push([url, init.method]); return new Response(null, { status: 204 }) }
+  const client = await loadTs("interface/components/visio/understand-client.ts")
+  assert.equal(client.warmUp(1_000_000), true)
+  assert.equal(client.warmUp(1_100_000), false)
+  assert.equal(client.warmUp(1_000_000 + 240_000), true)
+  assert.deepEqual(calls, [["/api/visio/understand", "GET"], ["/api/visio/understand", "GET"]])
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /useEffect\(\(\) => \{ if \(opened\) warmUp\(\) \}, \[opened\]\)/)
+})

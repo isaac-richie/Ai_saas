@@ -98,3 +98,8 @@ export function toCommand(reading: Understanding, input: { said: string; editing
 export function rulesAreEnough(command: VisioCommand): boolean {
   return !["fast_video", "image", "reel", "ugc", "film", "motion_ad", "mimic", "unsupported", "unclear"].includes(command.kind)
 }
+
+/** A Supabase sign-in cookie is present. Not proof of who it is (the gate checks that), but signed-out callers never reach OpenAI. */
+export function hasSessionCookie(request: Request): boolean {
+  return /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=/.test(request.headers.get("cookie") ?? "")
+}

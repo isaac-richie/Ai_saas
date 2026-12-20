@@ -39,3 +39,13 @@ export function noteQuestion(said: string, asked: string): AskedQuestion {
 export function freshQuestion(asked: AskedQuestion | null, now = Date.now()): { said: string; asked: string } | null {
   return asked && now - asked.at < 120_000 ? { said: asked.said, asked: asked.asked } : null
 }
+
+let warmedAt = 0
+
+/** Wakes the server's connection to the model when Visio opens, at most every four minutes, so the first request isn't slow. */
+export function warmUp(now = Date.now()): boolean {
+  if (now - warmedAt < 240_000) return false
+  warmedAt = now
+  void fetch("/api/visio/understand", { method: "GET", cache: "no-store" }).catch(() => {})
+  return true
+}
