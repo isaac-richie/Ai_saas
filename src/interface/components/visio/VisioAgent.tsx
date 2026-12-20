@@ -13,7 +13,7 @@ import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { plainProblem } from "./outcome"
 import { pageControls, pickCorner, type Box, type Corner } from "./placement"
-import { freshQuestion, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
+import { ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { rulesAreEnough } from "@/core/services/visio/understand"
 import styles from "./visio.module.css"
 
@@ -173,7 +173,12 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   const opened = phase !== "closed"
 
   // Wake the model's connection while the creator is still talking, so the first request is as quick as the rest.
-  useEffect(() => { if (opened) warmUp() }, [opened])
+  // The quick "got it" lines are fetched now too, so they play the instant the creator stops talking.
+  useEffect(() => {
+    if (!opened) return
+    warmUp()
+    if (!sound.current.muted) for (const line of ACKNOWLEDGEMENTS) prepareLine(line, sound.current.voice)
+  }, [opened])
   const busy = working || phase === "confirm"
 
   // The box goes to the corner that covers the fewest of the page's controls, and never the one Visio points at.
@@ -308,9 +313,14 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     let command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing })
     // Short exact commands go straight through. Anything else is said however people talk, so a model
     // picks the tool and the idea; the rules stay as the fallback when it can't be reached.
+    let acked = false
     if (!change && !rulesAreEnough(command)) {
       setPhase("ask")
-      setLine("One moment…")
+      // Say something at once: the model takes a second or two, and silence feels like nothing happened.
+      const ack = nextAcknowledgement()
+      setLine(ack.replace(/\.$/, "…"))
+      void speak(ack)
+      acked = true
       // A question only carries over to the next thing said within two minutes.
       const previous = freshQuestion(asked.current)
       const understood = await understandSaid(text, { editing, previous })
@@ -348,7 +358,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     finishing.current = false
     setDraft("")
     setPhase("working")
-    void speak("On it.")
+    // Visio already said "got it" while thinking; a second line straight after would only repeat it.
+    if (!acked) void speak("On it.")
     try {
       activeFinish.current = command.kind === "fast_video" ? show.finish : studio!.finish
       const narrate = (line: string) => { if (stage.current === mine && !finishing.current) setLine(line) }
