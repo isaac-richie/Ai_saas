@@ -49,3 +49,12 @@ export function warmUp(now = Date.now()): boolean {
   void fetch("/api/visio/understand", { method: "GET", cache: "no-store" }).catch(() => {})
   return true
 }
+
+/** What Visio says the moment it starts thinking, so there's no silent wait. Kept short and fetched ahead. */
+export const ACKNOWLEDGEMENTS = ["Got it.", "Okay, one sec.", "Sure, one moment."] as const
+let acknowledged = 0
+
+/** A different acknowledgement each time, so it doesn't sound like a recording. */
+export function nextAcknowledgement(): string {
+  return ACKNOWLEDGEMENTS[acknowledged++ % ACKNOWLEDGEMENTS.length]
+}
