@@ -105,7 +105,8 @@ test("inside the editor, plain changes are edits of this video", () => {
     "make three UGC ads for my mug": "ugc", "make a fast video of a woman running": "fast_video", "make an image of a beach": "image",
     "make a film about a lighthouse": "film", "what can you do": "unclear", "no": "unclear", "stop": "unclear", "thanks": "unclear" }
   for (const [said, kind] of Object.entries(kept)) assert.equal(read(said, { editing: true }).kind, kind, said)
-  assert.match(src("interface/components/visio/VisioAgent.tsx"), /editing: location\.pathname\.startsWith\("\/dashboard\/editor"\)/)
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /const editing = location\.pathname\.startsWith\("\/dashboard\/editor"\)/)
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /filmRevisionContext\(\)\?\.shots, editing \}\)/)
 })
 
 test("an AI edit is followed to the editor's own reply", () => {

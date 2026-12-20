@@ -13,6 +13,8 @@ import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { plainProblem } from "./outcome"
 import { pageControls, pickCorner, type Box, type Corner } from "./placement"
+import { freshQuestion, noteQuestion, understandSaid, type AskedQuestion } from "./understand-client"
+import { rulesAreEnough } from "@/core/services/visio/understand"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -71,6 +73,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   const root = useRef<HTMLDivElement>(null)
   const orb = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
+  /** Visio's last question and what prompted it, so a short answer ("Rolex") joins the request. */
+  const asked = useRef<AskedQuestion | null>(null)
+  /** Only the latest request may act once the model answers. */
+  const listening = useRef(0)
   const [place, setPlace] = useState<Corner>("br")
   // Long-running steps read the latest choice, not the one from when they began.
   const sound = useRef({ muted, voice })
@@ -107,6 +113,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
 
   const reset = useCallback((next: Phase, message = "") => {
     quiet()
+    // A request still being read is dropped too.
+    listening.current += 1
     if (next === "closed") enable(false)
     if (next === "done") stage.current?.stop()
     else stage.current?.cancel()
@@ -290,18 +298,40 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
     setHeard(text)
     setResult(null)
     setSettings(false)
+    const editing = location.pathname.startsWith("/dashboard/editor")
+    const turn = ++listening.current
     // While a reel's stills are on screen, a plain change ("make it warmer") is for the picked shot.
-    const command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing: location.pathname.startsWith("/dashboard/editor") })
+    let command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing })
+    // Short exact commands go straight through. Anything else is said however people talk, so a model
+    // picks the tool and the idea; the rules stay as the fallback when it can't be reached.
+    if (!change && !rulesAreEnough(command)) {
+      setPhase("ask")
+      setLine("One moment…")
+      // A question only carries over to the next thing said within two minutes.
+      const previous = freshQuestion(asked.current)
+      const understood = await understandSaid(text, { editing, previous })
+      if (turn !== listening.current) return
+      // When the model answers, its reading wins: the rules turn almost anything into a quick video.
+      if (understood && "command" in understood) command = understood.command
+      else if (understood) {
+        asked.current = noteQuestion(previous ? `${previous.said}. ${text}` : text, understood.question)
+        setLine(understood.question)
+        replyAndListen(understood.question)
+        return
+      }
+    }
     lastFast.current = command.kind === "fast_video" ? command : null
     if (command.kind === "unsupported" || command.kind === "unclear" || (command.kind !== "fast_video" && !studio)) {
       const message = command.kind === "unsupported"
-        ? `Please rephrase that request for ${command.tool} with one clear action.`
-        : "Tell me which tool to use and what to make."
+        ? `Sure, ${command.tool}. What should it be about? For example: “make a UGC ad for my perfume called Rolex”.`
+        : "I didn’t catch what to make. Say it any way you like, for example: “a UGC ad for my perfume called Rolex”."
+      asked.current = noteQuestion(text, message)
       setPhase("ask")
       setLine(message)
       replyAndListen(message)
       return
     }
+    asked.current = null
     stage.current?.cancel()
     const rect = orb.current?.getBoundingClientRect()
     const mine = new Stage(
