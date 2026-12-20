@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react"
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react"
 import { createPortal } from "react-dom"
 import { GearSix, Microphone, PaperPlaneTilt, Pause, Play, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react"
 import { cleanAgentName, parseVisioAnswer, parseVisioCommand, parseVisioTweak, type VisioCommand } from "@/core/services/visio/command"
@@ -12,6 +12,7 @@ import { Conversation, endsConversation } from "./conversation"
 import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { plainProblem } from "./outcome"
+import { pageControls, pickCorner, type Box, type Corner } from "./placement"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -69,6 +70,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   const ears = useRef<Ears | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const orb = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const [place, setPlace] = useState<Corner>("br")
   // Long-running steps read the latest choice, not the one from when they began.
   const sound = useRef({ muted, voice })
   useEffect(() => { sound.current = { muted, voice } }, [muted, voice])
@@ -159,6 +162,37 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
   }, [])
 
   const working = phase === "working" || phase === "finishing"
+  const busy = working || phase === "confirm"
+
+  // The box goes to the corner that covers the fewest of the page's controls, and never the one Visio points at.
+  useLayoutEffect(() => {
+    const box = panel.current
+    if (!box) return
+    const arrange = (margin = 1) => {
+      const mobile = innerWidth < 768
+      const order: Corner[] = mobile ? (busy ? ["tr", "br"] : ["br", "tr"]) : busy ? ["tr", "br", "tl", "bl"] : ["br", "tr", "bl", "tl"]
+      const was = box.dataset.place as Corner | undefined
+      const boxes: Partial<Record<Corner, Box>> = {}
+      for (const corner of order) {
+        box.dataset.place = corner
+        const { left, top, right, bottom } = box.getBoundingClientRect()
+        boxes[corner] = { left, top, right, bottom }
+      }
+      const target = glow ? { left: glow.left, top: glow.top, right: glow.right, bottom: glow.bottom } : null
+      const next = pickCorner(order, boxes, pageControls({ width: innerWidth, height: innerHeight }), target, was, margin)
+      box.dataset.place = next
+      setPlace(next)
+    }
+    const again = () => arrange()
+    again()
+    const resized = new ResizeObserver(again)
+    resized.observe(box)
+    addEventListener("resize", again)
+    // The page under the box changes too (Visio opens pages, things load), so look again now and then,
+    // moving only when another corner is clearly better.
+    const watch = setInterval(() => arrange(3), 1000)
+    return () => { resized.disconnect(); removeEventListener("resize", again); clearInterval(watch) }
+  }, [phase, busy, glow, line, heard, settings, result])
 
   // The person always wins: a real click, scroll or key on the page pauses Visio.
   useEffect(() => {
@@ -356,7 +390,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", ref }: {
       {glow ? <div aria-hidden className={styles.glow} style={{ left: glow.left - 6, top: glow.top - 6, width: glow.width + 12, height: glow.height + 12 }} /> : null}
 
       {open ? (
-        <section aria-label={name} className={styles.panel} data-working={working || phase === "confirm" ? "true" : undefined}>
+        <section ref={panel} aria-label={name} className={styles.panel} data-place={place}>
           <div className="flex items-center gap-1">
             <p className="mr-auto text-[13px] font-medium text-gold-200">{name}</p>
             {working ? <button type="button" className={iconButton} onClick={() => pause(!paused)} aria-label={paused ? "Carry on" : "Pause"}>{paused ? <Play className="size-4" weight="fill" /> : <Pause className="size-4" weight="fill" />}</button> : null}

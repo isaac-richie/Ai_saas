@@ -118,3 +118,47 @@ test("an AI edit is followed to the editor's own reply", () => {
   assert.match(panel, /data-agent-reply=\{m\.role === 'agent' \? \(m\.tone \?\? 'ok'\) : undefined\}/)
   assert.match(panel, /<span data-agent-text>\{m\.text\}<\/span>/)
 })
+
+test("Visio's box picks the corner that covers fewest controls and never the one it points at", async () => {
+  const { pickCorner } = await loadTs("interface/components/visio/placement.ts")
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom })
+  const boxes = { br: box(900, 500, 1240, 700), tr: box(900, 12, 1240, 212), bl: box(24, 576, 364, 776), tl: box(24, 12, 364, 212) }
+  const header = [box(950, 20, 1100, 50), box(1150, 20, 1230, 50)]
+  // Nothing in the way: the first choice wins.
+  assert.equal(pickCorner(["br", "tr", "bl", "tl"], boxes, [], null), "br")
+  assert.equal(pickCorner(["tr", "br", "tl", "bl"], boxes, [], null), "tr")
+  // Working wants the top, but the header buttons are there, so it goes to the clear bottom.
+  assert.equal(pickCorner(["tr", "br", "tl", "bl"], boxes, header, null), "br")
+  // Never over the button Visio is pressing, even if that corner is otherwise clearer.
+  const target = box(1000, 600, 1100, 640)
+  assert.equal(pickCorner(["br", "tr", "bl", "tl"], boxes, header, target), "bl")
+  // Stays put on a tie, and with a margin only moves when another corner is clearly better.
+  assert.equal(pickCorner(["br", "tr"], boxes, [], null, "tr"), "tr")
+  const one = [box(910, 510, 920, 520)]
+  assert.equal(pickCorner(["br", "tr"], boxes, one, null, "br", 3), "br")
+  assert.equal(pickCorner(["br", "tr"], boxes, one, null, "br"), "tr")
+  assert.equal(pickCorner(["br", "tr"], boxes, [], target, "br", 3), "tr")
+  // A corner it can't measure is never chosen.
+  assert.equal(pickCorner(["tl", "br"], { br: boxes.br }, [], null), "br")
+})
+
+test("Visio's box follows the chosen corner on desktop and phones", () => {
+  const agent = src("interface/components/visio/VisioAgent.tsx")
+  const css = src("interface/components/visio/visio.module.css")
+  assert.match(agent, /<section ref=\{panel\} aria-label=\{name\} className=\{styles\.panel\} data-place=\{place\}>/)
+  assert.match(agent, /setInterval\(\(\) => arrange\(3\), 1000\)/)
+  assert.doesNotMatch(css + agent, /data-working/)
+  for (const rule of ['.panel[data-place="tr"]', '.panel[data-place="bl"]', '.panel[data-place="tl"]', '.panel[data-place^="t"]', '.panel[data-place^="b"]']) assert.ok(css.includes(rule), rule)
+})
+
+test("sign-in forms don't zoom or spill on small phones", () => {
+  for (const file of ["LoginForm", "ForgotPasswordForm", "ResetPasswordForm"]) {
+    const form = src(`interface/components/auth/${file}.tsx`)
+    // iPhones zoom the page when a field's text is under 16px.
+    assert.doesNotMatch(form, /h-12 rounded-none border-0 border-b[^"]*(?<![:\w-])text-sm text-white/, file)
+    assert.match(form, /text-base/, file)
+  }
+  const login = src("interface/components/auth/LoginForm.tsx")
+  assert.doesNotMatch(login, /text-\[9px\] font-black uppercase tracking-\[0\.5em\]/)
+  assert.match(login, /tracking-\[0\.18em\] sm:tracking-\[0\.4em\]/)
+})

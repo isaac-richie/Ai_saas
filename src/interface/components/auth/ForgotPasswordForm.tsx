@@ -158,7 +158,7 @@ export function ForgotPasswordForm() {
                         <Input
                           type="email"
                           placeholder="operator@visiowave.studio"
-                          className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 pr-10 font-mono text-sm tracking-widest text-white/80 transition-all duration-500 placeholder:text-white/10 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white focus:border-gold-500/80 focus-visible:ring-0"
+                          className="h-12 rounded-none border-0 border-b border-white/5 bg-transparent px-0 pr-10 font-mono text-base tracking-wide text-white/85 sm:text-sm sm:tracking-widest transition-all duration-500 placeholder:text-white/25 autofill:shadow-[inset_0_0_0px_1000px_#050505] autofill:text-white focus:border-gold-500/80 focus-visible:ring-0"
                           {...field}
                         />
                         <Mail className="absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-white/20 transition-colors group-focus-within/input:text-gold-400" />
