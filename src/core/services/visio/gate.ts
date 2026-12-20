@@ -4,7 +4,7 @@ import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 
 /** Who may use Visio's voice, and how often. Null means go ahead. */
-export async function visioGate(feature: "speak" | "listen" | "peek", max: number): Promise<NextResponse | null> {
+export async function visioGate(feature: "speak" | "listen" | "peek" | "understand", max: number): Promise<NextResponse | null> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: "Please sign in." }, { status: 401 })
