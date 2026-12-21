@@ -156,3 +156,40 @@ test("preparing and saying an identical line shares one in-flight speech request
   prepareLine("Got it.","luana")
   assert.equal(calls,2)
 })
+
+/** Syllables with short dips between them, over a room's steady hum. Returns when each reading counted as talking. */
+function hear(loudness, room, { sensitivity = "auto", lead = 400, talk = 3500, tail = 2000 } = {}) {
+  const meter = turns.speechMeter(sensitivity)
+  let quiet = 0, longestGap = 0
+  for (let t = 0; t < lead + talk + tail; t += 60) {
+    const speaking = t >= lead && t < lead + talk
+    const syllable = speaking ? loudness * Math.abs(Math.sin((t - lead) / 130)) : 0
+    const talking = meter.add(Math.hypot(room, syllable), 60)
+    if (!speaking || t < lead + 300) { quiet = 0; continue }
+    quiet = talking ? 0 : quiet + 60
+    longestGap = Math.max(longestGap, quiet)
+  }
+  return { meter, longestGap }
+}
+
+test("a soft voice is heard to the end, and a room on its own is not a voice", () => {
+  for (const loudness of [0.2, 0.05, 0.02, 0.012]) {
+    const { meter, longestGap } = hear(loudness, 0.0012)
+    assert.ok(meter.speechMs >= 1800, `${loudness}: ${meter.speechMs}ms counted`)
+    // Silences this short never end a request.
+    assert.ok(longestGap < 1000, `${loudness}: a ${longestGap}ms gap mid-sentence`)
+  }
+  for (const room of [0.0005, 0.004, 0.02, 0.035]) assert.ok(hear(0, room).meter.speechMs < 180, `room ${room}`)
+  // Someone already talking when the microphone opens still counts.
+  assert.ok(hear(0.05, 0.0012, { lead: 0 }).meter.speechMs >= 1800)
+  // A voice over a loud fan.
+  assert.ok(hear(0.15, 0.02).meter.speechMs >= 1200)
+})
+
+test("a dead microphone is told apart from missed words, and the server records why without the words", () => {
+  assert.equal(hear(0, 0.0004).meter.tooQuiet, true)
+  assert.equal(hear(0.02, 0.0012).meter.tooQuiet, false)
+  const route = readFileSync(new URL("../src/app/api/visio/listen/route.ts", import.meta.url), "utf8")
+  assert.match(route, /if \(!text && !interim\) console\.warn/)
+  assert.doesNotMatch(route, /console\.\w+\([^\n]*\$\{(?:text|heard)/)
+})

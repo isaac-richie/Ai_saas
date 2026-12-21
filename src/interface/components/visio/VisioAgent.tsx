@@ -52,6 +52,7 @@ const HEARD_ERROR = {
   format: "I couldn’t read that recording. Try a shorter request or type below.",
   blocked: "The microphone is blocked. Allow it in your browser, or type it instead.",
   silent: "I didn't catch that. Tap the microphone to try again, or type it.",
+  quiet: "Your microphone is almost silent. Check it isn’t muted and that your browser is using the right one, or type below.",
   busy: "I couldn't hear that just now. Tap the microphone to try again, or type it.",
 }
 const readVoice = (raw: string) => STUDIO_VOICES.find((voice) => voice.id === raw)?.id ?? null

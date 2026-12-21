@@ -61,9 +61,39 @@ export function readSensitivity(raw: string): MicSensitivity | null {
 }
 
 export function voiceThreshold(floor: number, sensitivity: MicSensitivity = "auto") {
-  if (sensitivity === "quiet") return Math.max(0.006, floor * 1.8)
-  if (sensitivity === "noisy") return Math.max(0.024, floor * 3.4)
-  return Math.max(0.012, floor * 2.6)
+  if (sensitivity === "quiet") return Math.max(0.003, floor * 1.8)
+  if (sensitivity === "noisy") return Math.max(0.015, floor * 3.4)
+  return Math.max(0.005, floor * 2.6)
+}
+
+/** Below this the microphone is as good as silent: muted, the wrong one, or far away. */
+const BARELY_THERE = 0.003
+
+/**
+ * Tells talking from the room, reading by reading. The room is the quietest moment of the last second
+ * and a half: speech always dips between words, a fan never does. So a soft voice is never mistaken for
+ * the room, and once someone is talking the softer ends of their words still count.
+ */
+export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1_500, tailMs = 400 } = {}) {
+  const recent: { at: number; level: number }[] = []
+  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity
+  return {
+    add(level: number, stepMs: number): boolean {
+      now += stepMs
+      peak = Math.max(peak, level)
+      recent.push({ at: now, level })
+      while (recent[0].at < now - windowMs) recent.shift()
+      const floor = Math.min(0.04, ...recent.map((reading) => reading.level))
+      const bar = voiceThreshold(floor, sensitivity)
+      const talking = level > (now - lastTalk <= tailMs ? Math.max(bar * 0.6, floor * 1.4) : bar)
+      if (talking) { speechMs += stepMs; lastTalk = now }
+      return talking
+    },
+    get speechMs() { return speechMs },
+    get peak() { return peak },
+    /** Nothing worth calling a voice reached the microphone. */
+    get tooQuiet() { return peak < BARELY_THERE },
+  }
 }
 
 export function turnDelay(kind: TurnKind, speechMs: number, words: string, extraPause: boolean) {

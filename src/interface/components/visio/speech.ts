@@ -1,5 +1,5 @@
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, longestTurn, turnDelay, voiceThreshold, type MicSensitivity, type TurnKind } from "./turn-taking"
+import { bargeInDetector, longestTurn, speechMeter, turnDelay, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -7,7 +7,7 @@ import { bargeInDetector, longestTurn, turnDelay, voiceThreshold, type MicSensit
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format"; partial?: string }
+export type Heard = { text: string } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
@@ -166,13 +166,13 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
 // ── Listening ────────────────────────────────────────────────────────────────────────────────────
 
 /** Retry a brief once on a transient transport fault. Never replay a confirmation. */
-export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void): Promise<Heard> {
+export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void, about = ""): Promise<Heard> {
   const errors = { 401: "session", 403: "access", 413: "format", 415: "format", 429: "limit" } as const
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) return { error: "busy" }
     try {
       const response = await fetch("/api/visio/listen", {
-        method: "POST", headers: { "Content-Type": audio.type }, body: audio,
+        method: "POST", headers: { "Content-Type": audio.type, ...(about ? { "X-Visio-Audio": about } : {}) }, body: audio,
         signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
       })
       if (response.ok) {
@@ -223,6 +223,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   }
   const done = (heard: Heard) => { if (over) return; over = true; release(); onDone(heard) }
   let send = false
+  const voice = speechMeter(sensitivity)
+  let metered = false, startedAt = 0
+  /** Loudness and length only, so the server can say why a recording had no words in it. */
+  const soundFacts = () => `ms=${Math.round(performance.now() - startedAt)};speech=${Math.round(voice.speechMs)};peak=${voice.peak.toFixed(4)};metered=${metered ? 1 : 0}`
   const stop = (withSpeech: boolean) => {
     if (!recorder || recorder.state === "inactive") return
     clearInterval(timer)
@@ -255,10 +259,11 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       recorder.onstop = async () => {
         if (over) return
         release()
-        if (!send) return done({ error: "silent" })
+        if (!send) return done({ error: metered && voice.tooQuiet ? "quiet" : "silent" })
         onThinking()
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined)
+        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts())
+        if ("error" in result && result.error === "silent" && metered && voice.tooQuiet) result.error = "quiet"
         if ("error" in result && kind === "request" && soFar) result.partial = soFar
         done(result)
       }
@@ -284,8 +289,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (response.ok && body.text && !over && recorder?.state === "recording") { soFar = body.text; onInterim(body.text) }
         } catch { /* the final transcript still comes */ } finally { peeking = false }
       }
-      // The room's own noise sets the bar, so a fan doesn't count as talking.
-      let floor = 0.01, speechMs = 0, quietSince = started, last = started
+      startedAt = started
+      let quietSince = started, last = started
       recorder.start(250)
       onReady?.()
       timer = setInterval(() => {
@@ -295,8 +300,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         if (analyser && context?.state === "running") {
           analyser.getFloatTimeDomainData(samples)
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
-          const talking = loud > voiceThreshold(floor, sensitivity)
-          if (talking) { speechMs += step; quietSince = now } else floor = floor * 0.95 + loud * 0.05
+          metered = true
+          if (voice.add(loud, step)) quietSince = now
+          const speechMs = voice.speechMs
           onLevel(Math.min(1, loud * 9))
           if (speechMs >= MIN_SPEECH_MS && now - quietSince >= turnDelay(kind, speechMs, soFar, extraPause)) return stop(true)
           if (kind === "request" && speechMs >= 800 && !peeking && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) {
@@ -306,7 +312,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
         }
         // Without a level meter the person ends it by tapping, or the limit does.
-        if (now - started >= longest) stop(!analyser || context?.state !== "running" || speechMs >= MIN_SPEECH_MS)
+        if (now - started >= longest) stop(!analyser || context?.state !== "running" || voice.speechMs >= MIN_SPEECH_MS)
       }, 60)
     } catch { done({ error: "unavailable" }) }
   })()
