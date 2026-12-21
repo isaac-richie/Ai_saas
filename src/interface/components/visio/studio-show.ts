@@ -19,6 +19,7 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
   return {
     async prepare(stage, command, narrate) {
       if (command.kind === "open") {
+        if (command.place === "anime" && process.env.NEXT_PUBLIC_ANIME_STUDIO !== "true") throw new VisioAnswer("Anime Studio is still in private testing.")
         const place = VISIO_PLACES[command.place]
         const here = location.pathname + location.search
         if (here === place.path || (place.path !== "/dashboard" && !place.path.includes("?") && location.pathname.startsWith(place.path) && !location.search.includes("mode=film"))) throw new VisioAnswer(`You’re already in ${place.label}.`)

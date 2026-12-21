@@ -33,3 +33,16 @@ export function endsConversation(text: string, name: string) {
   }
   return /^(please )?(stop|stop listening|cancel|cancel that|never ?mind|goodbye|bye|end conversation|that's all|that’s all)( please)?$/.test(words)
 }
+
+/** Only reuse a recent quick-video brief for a narrowly scoped correction. */
+export function recentBrief<T>(entry: { at: number; value: T } | null, now = Date.now()) {
+  return entry && now >= entry.at && now - entry.at < 120_000 ? entry.value : null
+}
+
+export function rememberBrief<T>(value: T) {
+  return { at: Date.now(), value }
+}
+
+export function asksToRepeat(text: string) {
+  return /^(?:please )?(?:repeat(?: that)?|say that again|what did you say|one more time)(?: please)?[?.!]*$/i.test(text.trim().replace(/,/g, ""))
+}

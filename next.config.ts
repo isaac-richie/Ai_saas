@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_ANIME_STUDIO: process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_ANIME_STUDIO === "true" ? "true" : "false",
+  },
   turbopack: {
     root: process.cwd(),
   },

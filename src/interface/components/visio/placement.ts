@@ -5,17 +5,18 @@ export type Box = { left: number; top: number; right: number; bottom: number }
 const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
 /**
- * The corner that covers the fewest of the page's buttons and fields, and never the thing Visio is
- * pointing at. The box stays where it is unless another corner covers at least `margin` fewer, so it doesn't
+ * The corner that covers the fewest of the page's buttons and fields, and never `target` (the thing Visio
+ * is pointing at, or several things that must stay visible). The box stays where it is unless another corner covers at least `margin` fewer, so it doesn't
  * hop about; otherwise the first in `order` wins.
  */
-export function pickCorner(order: Corner[], boxes: Partial<Record<Corner, Box>>, controls: Box[], target: Box | null, current?: Corner, margin = 1): Corner {
+export function pickCorner<K extends string = Corner>(order: K[], boxes: Partial<Record<K, Box>>, controls: Box[], target: Box | Box[] | null, current?: K, margin = 1): K {
+  const avoid = target ? (Array.isArray(target) ? target : [target]) : []
   let best = order[0]
   let bestScore = Infinity
-  const score = (corner: Corner) => {
+  const score = (corner: K) => {
     const box = boxes[corner]
     if (!box) return Infinity
-    let covered = target && overlaps(box, target) ? 1000 : 0
+    let covered = avoid.some((spot) => overlaps(box, spot)) ? 1000 : 0
     for (const control of controls) if (overlaps(box, control)) covered += 1
     return covered
   }
@@ -30,9 +31,9 @@ export function pickCorner(order: Corner[], boxes: Partial<Record<Corner, Box>>,
 const CONTROLS = "button, a[href], input, textarea, select, [role=button], [role=tab], [role=radio], [role=slider], [role=switch], [contenteditable=true]"
 
 /** The page's own visible controls, leaving out Visio's. */
-export function pageControls(viewport: { width: number; height: number }): Box[] {
+export function pageControls(viewport: { width: number; height: number }, selector = CONTROLS): Box[] {
   const boxes: Box[] = []
-  for (const element of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
     if (element.closest("[data-visio]")) continue
     const rect = element.getBoundingClientRect()
     if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.top >= viewport.height || rect.left >= viewport.width) continue
@@ -40,3 +41,6 @@ export function pageControls(viewport: { width: number; height: number }): Box[]
   }
   return boxes
 }
+
+/** Buttons and fields, plus the words people read: headings, paragraphs, labels and list items. */
+export const CONTROLS_AND_WORDS = `${CONTROLS}, h1, h2, h3, h4, p, label, li, dt, dd, figcaption, blockquote`

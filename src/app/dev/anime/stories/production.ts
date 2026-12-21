@@ -1,0 +1,179 @@
+import { z } from 'zod';
+import { FPS } from '@/core/services/anime/preflight';
+import { drawingStyle, lookOf, sameLook } from '@/core/services/anime/looks';
+import type { Character } from '@/core/services/anime/characters';
+import type { Story } from '@/core/services/anime/story';
+
+export function productionShots(story: Story, mine: Character[]) {
+  const state = new Map(story.facts.map((f) => [f.id, f.start]));
+  return story.shots.map((shot) => {
+    const ids = [...shot.cast, shot.place, ...shot.props];
+    const designs = ids.map(
+      (id) => [...story.cast, ...story.places, ...story.props].find((d) => d.id === id)!
+    );
+    const refs: string[] = [];
+    const labels: string[] = [];
+    const versions: string[] = [];
+    let blocked = '';
+    for (const id of shot.cast) {
+      const c = story.cast.find((d) => d.id === id)!;
+      if (!c.pin) continue;
+      versions.push(c.pin.version);
+      const v = mine
+        .find((m) => m.id === c.pin?.character)
+        ?.versions.find((x) => x.id === c.pin?.version);
+      if (!v?.approved || !v.face || !v.body || !sameLook(v.style, story.look)) {
+        blocked = 'Check the saved pictures and drawing style for ' + c.name + ' in Cast & world.';
+        continue;
+      }
+      refs.push(v.face, v.body);
+      labels.push(c.name + ' (face, full body)');
+    }
+    const facts = story.facts.filter(
+      (f) => ids.includes(f.about) || shot.opens.some((o) => o.fact === f.id)
+    );
+    const opening = facts.map((f) => f.name + ' = ' + state.get(f.id)).join('; ');
+    const changes = shot.changes
+      .map((c) => {
+        state.set(c.fact, c.value);
+        return (
+          story.facts.find((f) => f.id === c.fact)?.name + ' becomes ' + c.value + ' via ' + c.how
+        );
+      })
+      .join('; ');
+    const style = drawingStyle(story.look);
+    const look = lookOf(story.look);
+    const scene = designs.map((d) => d.name + ': ' + d.look).join('\n');
+    const prompt = [
+      (story.aspectRatio === '16:9' ? 'Widescreen 16:9' : 'Portrait 9:16') +
+        ' Japanese 2D anime film, one full-bleed opening keyframe. ' +
+        style,
+      'Draw the instant BEFORE the action. Precise anatomy, structured hair locks, expressive eye lines and consistent facial landmarks. No panels or lettering.',
+      look
+        ? 'Paint the established location with ' +
+          look.background +
+          '. Preserve the scripted location and time.'
+        : '',
+      shot.camera,
+      shot.action,
+      scene,
+      'Start with: ' + opening,
+      labels.length ? 'Match references in order: ' + labels.join(', ') : '',
+      shot.words
+        ? 'Frame the message clearly. Show ink strokes, no legible letters. Exact text is overlaid in editing.'
+        : 'No lettering or captions.',
+    ].join('\n');
+    const seconds = +(shot.frames / FPS).toFixed(3);
+    const motion = [
+      'Animate from the supplied keyframe. Keep face landmarks, hair silhouette, costume details, props, light and screen direction fixed across the cut. No morphing or camera-axis reversal.',
+      look
+        ? 'Motion: ' + look.motion + '.'
+        : 'Natural weight transfer, anticipation and follow-through.',
+      shot.camera,
+      shot.action,
+      changes,
+      'Sound: sync natural movement, footsteps and contact sounds precisely to the action. Keep ambient sound consistent. No music.',
+      shot.line?.text
+        ? story.cast.find((c) => c.id === shot.line?.speaker)?.name +
+          ' says: “' +
+          shot.line.text +
+          '”'
+        : '',
+      shot.words ? 'Keep the message steady for two seconds. No generated text.' : 'No captions.',
+      'Complete action by ' + seconds + ' seconds, then hold.',
+    ].join('\n');
+    return {
+      key: JSON.stringify([shot.id, prompt, motion, versions]),
+      prompt,
+      motion,
+      refs,
+      blocked,
+      seconds,
+    };
+  });
+}
+
+const media = z.string().url().startsWith('https://');
+export const takeSchema = z.object({
+  anchors: z.array(media).max(3).optional(),
+  still: media.optional(),
+  stillApproved: z.boolean().optional(),
+  clip: media.optional(),
+  approved: z.boolean().optional(),
+  job: z
+    .discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('still'),
+        anchors: z.array(media).max(3).optional(),
+        taskId: z.string(),
+        ticket: z.string(),
+      }),
+      z.object({ kind: z.literal('clip'), taskId: z.string() }),
+    ])
+    .optional(),
+  error: z.string().optional(),
+});
+export type Take = z.infer<typeof takeSchema>;
+export function finish(t: Take, kind: 'still' | 'clip', url: string): Take {
+  const anchors =
+    kind === 'still' ? (t.job?.kind === 'still' ? t.job.anchors : undefined) : t.anchors;
+  const refs = anchors?.length ? { anchors } : {};
+  return kind === 'still'
+    ? { ...refs, still: url }
+    : { ...refs, still: t.still, stillApproved: true, clip: url };
+}
+export function exportProps(story: Story, takes: Take[]) {
+  if (
+    takes.length !== story.shots.length ||
+    !takes.every((t) => t.still && t.stillApproved && t.clip && t.approved && !t.job)
+  )
+    return null;
+  let frames = 0;
+  const durationsMs = story.shots.map((s) => {
+    const start = Math.round((frames * 1000) / FPS);
+    frames += s.frames;
+    return Math.round((frames * 1000) / FPS) - start;
+  });
+  return {
+    aspectRatio: story.aspectRatio ?? '9:16',
+    title: story.title,
+    urls: takes.map((t) => t.clip!),
+    durationsMs,
+  };
+}
+
+// A recurring character without a saved portrait must have an approved visual anchor.
+export function shotAnchors(story: Story, takes: Take[], index: number) {
+  const refs = new Map<string, string[]>();
+  for (const id of story.shots[index].cast) {
+    const design = story.cast.find((c) => c.id === id);
+    if (!design || design.pin) continue;
+    const first = story.shots.findIndex((s) => s.cast.includes(id));
+    if (first === index) continue;
+    const take = takes[first];
+    if (!take?.stillApproved || !take.still || take.job?.kind === 'still') {
+      return {
+        blocked:
+          'Approve the opening image for ' + design.name + ' in shot ' + (first + 1) + ' first.',
+        urls: [],
+        instruction: '',
+      };
+    }
+    refs.set(take.still, [...(refs.get(take.still) ?? []), design.name]);
+  }
+  return {
+    blocked: '',
+    urls: [...refs.keys()],
+    instruction: refs.size
+      ? 'Use the last ' +
+        refs.size +
+        ' reference image(s) for identity and outfit only, in order: ' +
+        [...refs.values()].map((names) => names.join(' and ')).join('; ') +
+        '. Follow the current action and prop state.'
+      : '',
+  };
+}
+
+export function referenceChanged(take: Take, urls: string[]) {
+  return Boolean(take.still && JSON.stringify(take.anchors ?? []) !== JSON.stringify(urls));
+}

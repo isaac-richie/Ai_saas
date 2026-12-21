@@ -163,3 +163,26 @@ test("sign-in forms don't zoom or spill on small phones", () => {
   assert.doesNotMatch(login, /text-\[9px\] font-black uppercase tracking-\[0\.5em\]/)
   assert.match(login, /tracking-\[0\.18em\] sm:tracking-\[0\.4em\]/)
 })
+
+test("the mic is smaller, moves off buttons and words, and tucks into the edge when every spot is busy", async () => {
+  const { pickCorner, CONTROLS_AND_WORDS } = await loadTs("interface/components/visio/placement.ts")
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom })
+  const spots = { br: box(1208, 728, 1256, 776), bl: box(24, 728, 72, 776), mr: box(1208, 400, 1256, 448), ml: box(24, 400, 72, 448) }
+  const words = [box(900, 700, 1250, 780), box(0, 380, 300, 460)]
+  assert.equal(pickCorner(["br", "bl", "mr", "ml"], spots, words, null), "bl")
+  // The box never covers the mic or the thing Visio points at, given together.
+  const panels = { br: box(916, 500, 1256, 700), tr: box(916, 12, 1256, 212) }
+  assert.equal(pickCorner(["br", "tr"], panels, [], [box(1208, 600, 1256, 648), box(0, 0, 10, 10)]), "tr")
+  for (const tag of ["button", "h2", "p", "label", "li"]) assert.ok(CONTROLS_AND_WORDS.includes(tag), tag)
+
+  const css = src("interface/components/visio/visio.module.css")
+  assert.match(css, /\.orb \{\n  pointer-events: auto; position: absolute; right: 24px; bottom: 24px;\n  display: grid; place-items: center; width: 48px; height: 48px;/)
+  assert.match(css, /\.orb \{ right: 12px; bottom: calc\(92px \+ env\(safe-area-inset-bottom\)\); width: 44px; height: 44px; \}/)
+  for (const rule of ['.orb[data-spot="bl"]', '.orb[data-spot="mr"]', '.orb[data-spot="ml"]', ".orb[data-tucked] { right: 0; transform: translateX(58%)", ".orb[data-scrolling]:not([data-live]):not(:hover):not(:focus-visible) { opacity: 0.35; }"]) assert.ok(css.includes(rule), rule)
+
+  const agent = src("interface/components/visio/VisioAgent.tsx")
+  assert.match(agent, /data-spot=\{spot\} data-tucked=\{tucked && !opened \? "true" : undefined\} data-scrolling=/)
+  // Only moves while Visio is closed, so it never jumps out from under a finger.
+  assert.match(agent, /if \(!button \|\| opened\) return/)
+  assert.match(agent, /if \(mic\?\.width && !orb\.current\?\.dataset\.hide\) keep\.push/)
+})

@@ -5,17 +5,21 @@
  */
 import OpenAI from "openai"
 import { zodTextFormat } from "openai/helpers/zod"
+import type { ZodType } from "zod"
 import { resolveProductionModel } from "@/core/config/production-model-routing"
 import { reelPlanSchema, type DirectorModel } from "./director"
 
-export function openAiDirectorModel(apiKey = process.env.OPENAI_API_KEY): DirectorModel {
-  if (!apiKey) throw new Error("The Reel Director isn't set up on this server yet.")
+type DirectorTask = { role: string; schema: ZodType; name: string }
+const REEL_TASK: DirectorTask = { role: "reel-director", schema: reelPlanSchema, name: "reel_plan" }
+
+export function openAiDirectorModel(apiKey = process.env.OPENAI_API_KEY, task = REEL_TASK): DirectorModel {
+  if (!apiKey) throw new Error("The Director isn't set up on this server yet.")
   const client = new OpenAI({ apiKey, maxRetries: 1 })
   return async (instructions, input, imageUrls) => {
     const result = await client.responses.parse({
-      model: resolveProductionModel("reel-director").model,
+      model: resolveProductionModel(task.role).model,
       store: false,
-      max_output_tokens: 8000,
+      max_output_tokens: task.role === "anime-director" ? 16000 : 8000,
       instructions,
       input: [{
         role: "user",
@@ -25,7 +29,7 @@ export function openAiDirectorModel(apiKey = process.env.OPENAI_API_KEY): Direct
         ],
       }],
       // Our own validation reports every problem, so the retry can be told exactly what to fix.
-      text: { format: { ...zodTextFormat(reelPlanSchema, "reel_plan") } },
+      text: { format: { ...zodTextFormat(task.schema, task.name) } },
     }, { signal: AbortSignal.timeout(90_000) })
     if (!result.output_text) return null
     try { return JSON.parse(result.output_text) } catch { return result.output_text }

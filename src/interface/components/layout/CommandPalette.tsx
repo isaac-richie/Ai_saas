@@ -41,6 +41,8 @@ export function CommandPalette() {
   const commands = useMemo<CommandItem[]>(
     () => [
       { id: "create", label: "Create a video", hint: "Quick video", keywords: "create fast video generate new make clip", run: () => router.push("/dashboard/fast-video") },
+      ...(process.env.NEXT_PUBLIC_ANIME_STUDIO === "true" ? [{ id: "anime", label: "Open Anime Studio", hint: "Animation", keywords: "anime animation story cast characters", run: () => router.push("/dashboard/anime") }] : []),
+      { id: "voice", label: "Open Voice Studio", hint: "Narration", keywords: "speak voiceover speech narration mp3", run: () => router.push("/dashboard/voice") },
       { id: "reels", label: "Make a reel", hint: "Reels", keywords: "reels reel tiktok shorts instagram vertical viral short", run: () => router.push("/dashboard/reels") },
       { id: "film", label: "Plan a longer film", hint: "Several shots", keywords: "film story shots plan storyboard", run: () => router.push("/dashboard/fast-video?mode=film") },
       { id: "dashboard", label: "Go home", hint: "Home", keywords: "dashboard overview home", run: () => router.push("/dashboard") },

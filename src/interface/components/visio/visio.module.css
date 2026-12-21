@@ -2,12 +2,27 @@
 
 .orb {
   pointer-events: auto; position: absolute; right: 24px; bottom: 24px;
-  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 999px;
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px;
   background: #d9c08a; color: #1a160e;
-  box-shadow: 0 0 0 1px #f6eedc66, 0 0 34px -4px #d9c08aa6;
+  box-shadow: 0 0 0 1px #f6eedc66, 0 0 18px -4px #d9c08a8c;
   animation: breathe 3.2s ease-in-out infinite;
   transition: transform 240ms, opacity 240ms, background-color 240ms;
 }
+.orb svg { width: 20px; height: 20px; }
+/* VisioAgent picks the spot that covers the fewest buttons and words. */
+.orb[data-spot="bl"] { right: auto; left: 24px; }
+.orb[data-spot="mr"] { bottom: auto; top: 50%; }
+.orb[data-spot="ml"] { right: auto; left: 24px; bottom: auto; top: 50%; }
+/* Every spot would cover something: tuck into the screen edge as a glowing tab, out again on hover or focus. */
+.orb[data-tucked] { right: 0; transform: translateX(58%); box-shadow: 0 0 0 1px #f6eedc66, 0 0 12px -4px #d9c08a8c; }
+.orb[data-tucked][data-spot="bl"], .orb[data-tucked][data-spot="ml"] { right: auto; left: 0; transform: translateX(-58%); }
+.orb[data-tucked]:hover, .orb[data-tucked]:focus-visible { transform: none; }
+.orb[data-tucked][data-spot="br"]:hover, .orb[data-tucked][data-spot="br"]:focus-visible,
+.orb[data-tucked][data-spot="mr"]:hover, .orb[data-tucked][data-spot="mr"]:focus-visible { right: 12px; }
+.orb[data-tucked][data-spot="bl"]:hover, .orb[data-tucked][data-spot="bl"]:focus-visible,
+.orb[data-tucked][data-spot="ml"]:hover, .orb[data-tucked][data-spot="ml"]:focus-visible { left: 12px; }
+/* Fades back while the page scrolls, so the words under it can be read; back at once on hover or focus. */
+.orb[data-scrolling]:not([data-live]):not(:hover):not(:focus-visible) { opacity: 0.35; }
 .orb:hover { background: #ede0bf; }
 .orb:active { transform: scale(0.94); }
 .orb:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
@@ -18,8 +33,8 @@
   content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #d9c08a;
   transform: scale(calc(1 + var(--level, 0) * 0.7)); opacity: calc(0.35 + var(--level, 0)); transition: transform 90ms linear; pointer-events: none;
 }
-@keyframes breathe { 50% { box-shadow: 0 0 0 1px #f6eedc66, 0 0 52px 2px #d9c08acc; } }
-@keyframes listening { from { box-shadow: 0 0 0 0 #d9c08a99; } to { box-shadow: 0 0 0 26px #d9c08a00; } }
+@keyframes breathe { 50% { box-shadow: 0 0 0 1px #f6eedc66, 0 0 26px -2px #d9c08ab3; } }
+@keyframes listening { from { box-shadow: 0 0 0 0 #d9c08a99; } to { box-shadow: 0 0 0 18px #d9c08a00; } }
 
 .panel {
   pointer-events: auto; position: absolute; right: 24px; bottom: 100px; width: 340px;
@@ -63,13 +78,17 @@
 .cursor span { position: absolute; left: 22px; top: 24px; padding: 2px 9px; border-radius: 999px; background: #d9c08a; color: #1a160e; font-size: 11.5px; font-weight: 600; }
 
 @media (max-width: 767px) {
-  .orb { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
+  .orb { right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+  .orb[data-spot="bl"], .orb[data-spot="ml"] { right: auto; left: 12px; }
+  .orb[data-spot^="m"] { bottom: auto; top: 50%; }
+  .orb[data-tucked]:not(:hover):not(:focus-visible) { right: 0; }
+  .orb[data-tucked][data-spot="bl"]:not(:hover):not(:focus-visible), .orb[data-tucked][data-spot="ml"]:not(:hover):not(:focus-visible) { right: auto; left: 0; }
   .panel, .panel[data-place] { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(164px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 190px); }
   .panel[data-place^="t"] { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
 }
 /* Create keeps its button at the bottom of the screen on phones; stay off it. */
 @media (max-width: 767px) {
-  :global(body:has(.workspace-generate-bar)) .orb { bottom: calc(230px + env(safe-area-inset-bottom)); }
+  :global(body:has(.workspace-generate-bar)) .orb:not([data-spot^="m"]) { bottom: calc(230px + env(safe-area-inset-bottom)); }
   :global(body:has(.workspace-generate-bar)) .panel[data-place^="b"] { bottom: calc(298px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 310px); }
 }
 @media (prefers-reduced-motion: reduce) { .orb, .orb[data-live], .glow { animation: none; } }
@@ -84,3 +103,35 @@
   font-size: 13px;
 }
 .handsFree[aria-pressed="true"] { background: #d9c08a; color: #141411; }
+
+.meter {
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #29281f, #191c18);
+  text-align: center;
+  color: #e6d1a5;
+  font-size: 13px;
+}
+.wave { display: flex; height: 36px; gap: 3px; align-items: center; justify-content: center; }
+.wave i { width: 4px; height: 3px; background: currentColor; border-radius: 5px; transition: height 65ms linear; }
+.wave i:nth-child(-n+8) { opacity: .5; }
+.wave i:nth-child(n+25) { color: #ffe5af; }
+.review { margin-top: 14px; font-size: 13px; color: #cec8b7; }
+.review textarea, .settings select {
+  display: block; width: 100%; padding: 10px 12px; margin: 6px 0 12px; border: 1px solid #ffffff30;
+  border-radius: 12px; color: #f9f5eb; background: #191c19; font-size: 16px; resize: vertical;
+}
+.review textarea:focus, .settings select:focus { outline: 1px solid #d9c08a; }
+.review button:disabled { opacity: .45; }
+.settings label.choice { display: flex; align-items: center; gap: 10px; min-height: 42px; color: #ece6d6; }
+.settings .choice input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: #d9c08a; }
+.panel .heard { overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .wave i { transition: none; } }
+:global(.motion-reduce-user) .wave i { transition: none; }
+.meter .heard { margin: 8px 0; padding-inline: 4px; text-align: left; color: #eee9dc; }
+@media (prefers-reduced-motion: no-preference) {
+  .review, .meter { animation: reveal 160ms ease-out; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(3px); } }
+:global(.motion-reduce-user) .review, :global(.motion-reduce-user) .meter { animation: none; }

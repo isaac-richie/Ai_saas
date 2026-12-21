@@ -1,0 +1,318 @@
+// Saved characters: privacy, permanent versions, pictures, and using them in stories.
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { loadTs } from './load-ts.mjs';
+const C = await loadTs('core/services/anime/characters.ts');
+const { sampleStory, platformSevenDraft } = await loadTs('core/services/anime/sample-story.ts');
+const { checkStory, storySchema } = await loadTs('core/services/anime/story.ts');
+const { compileStory, storyKey } = await loadTs('core/services/anime/compile.ts');
+const { directStory } = await loadTs('core/services/anime/director.ts');
+const { reviewAnime } = await loadTs('core/services/anime/preflight.ts');
+const { animeProject } = await loadTs('core/services/anime/projects.ts');
+const L = await loadTs('core/services/anime/looks.ts');
+const file = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+const sql = (n) => file('infrastructure/supabase/migrations/' + n);
+
+const db = new PGlite();
+const owner = randomUUID(), other = randomUUID();
+const text = { name: 'Maya', look: 'Adult courier, short black bob, green eyes, teal coat.', style: 'Ink lines' };
+const cmd = async (command, user = owner) =>
+  (await db.query('select anime_character_command($1,$2) as r', [user, JSON.stringify(command)])).rows[0].r;
+const get = async (id, user = owner) => (await cmd({ op: 'list' }, user)).find((c) => c.id === id);
+const path = (id, name, user = owner) => `${user}/${id}/${name}.png`;
+async function made(name = 'Maya') {
+  const { character, version } = await cmd({ op: 'create', ...text, name });
+  const ids = { character, version };
+  await cmd({ op: 'art', ...ids, view: 'face', path: path(character, 'face1'), uploaded: false });
+  await cmd({ op: 'art', ...ids, view: 'body', path: path(character, 'body1'), uploaded: false });
+  await cmd({ op: 'approve', ...ids });
+  return ids;
+}
+before(async () => {
+  await db.exec(`create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema storage;
+    create table auth.users(id uuid primary key);
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.uid')::uuid $$;
+    create table projects(id uuid primary key, user_id uuid not null);
+    grant usage on schema auth to authenticated; grant select on projects to authenticated;`);
+  await db.exec(sql('0067_anime_pilot.sql'));
+  await db.exec(sql('0068_anime_characters.sql'));
+  await db.exec(sql('0068_anime_characters.sql'));
+  await db.query('insert into auth.users values ($1),($2)', [owner, other]);
+});
+after(() => db.close());
+
+describe('privacy', () => {
+  it('strangers see nothing and can change nothing', async () => {
+    const ids = await made();
+    assert.equal(await get(ids.character, other), undefined);
+    for (const command of [
+      { op: 'draft', character: ids.character }, { op: 'delete', character: ids.character },
+      { op: 'archive', character: ids.character, archived: true }, { op: 'edit', ...ids, ...text }, { op: 'approve', ...ids },
+    ])
+      await assert.rejects(cmd(command, other), /Character unavailable/);
+    await db.exec('set role authenticated');
+    try {
+      for (const [user, seen] of [[owner, true], [other, false]]) {
+        await db.exec(`set test.uid='${user}'`);
+        for (const table of ['anime_characters', 'anime_character_versions'])
+          assert.equal((await db.query(`select 1 from ${table}`)).rows.length > 0, seen, table);
+      }
+      await db.exec(`set test.uid='${owner}'`);
+      await assert.rejects(db.query('update anime_characters set archived=true'), /permission denied/);
+      await assert.rejects(db.query('insert into anime_characters(user_id) values ($1)', [owner]), /permission denied/);
+      await assert.rejects(cmd({ op: 'list' }), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+    }
+  });
+  it('pictures live in a private bucket with no way in for the browser', async () => {
+    assert.equal((await db.query("select public from storage.buckets where id='anime-characters'")).rows[0].public, false);
+    assert.doesNotMatch(sql('0068_anime_characters.sql'), /on storage\.objects/);
+  });
+  it('a picture path from another person or character is refused', async () => {
+    const { character, version } = await cmd({ op: 'create', ...text });
+    for (const bad of [path(character, 'x', other), path(randomUUID(), 'x'), '', '../x'])
+      await assert.rejects(cmd({ op: 'art', character, version, view: 'face', path: bad }), /Wrong picture/);
+  });
+});
+
+describe('versions', () => {
+  it('needs both pictures, face first, and a new face clears the old body', async () => {
+    const { character, version } = await cmd({ op: 'create', ...text });
+    const ids = { character, version };
+    await assert.rejects(cmd({ op: 'art', ...ids, view: 'body', path: path(character, 'b') }), /Face first/);
+    await cmd({ op: 'art', ...ids, view: 'face', path: path(character, 'f') });
+    await assert.rejects(cmd({ op: 'approve', ...ids }), /Pictures missing/);
+    await cmd({ op: 'art', ...ids, view: 'body', path: path(character, 'b') });
+    await cmd({ op: 'art', ...ids, view: 'face', path: path(character, 'f') });
+    assert.ok((await get(character)).versions[0].body_path, 'the same face arriving twice changes nothing');
+    await cmd({ op: 'art', ...ids, view: 'face', path: path(character, 'f2'), uploaded: true });
+    const v = (await get(character)).versions[0];
+    assert.equal(v.body_path, null);
+    assert.ok(v.rights_at);
+  });
+  it('an approved version can never change, even for the server', async () => {
+    const ids = await made();
+    await assert.rejects(cmd({ op: 'edit', ...ids, ...text, name: 'Mia' }), /Draft changed/);
+    await assert.rejects(db.query('update anime_character_versions set look=$1 where id=$2', ['x'.repeat(20), ids.version]), /permanent/);
+  });
+  it('a new version starts from the last, and the old one survives its approval', async () => {
+    const ids = await made();
+    const a = await cmd({ op: 'draft', character: ids.character });
+    const b = await cmd({ op: 'draft', character: ids.character });
+    assert.equal(a.version, b.version, 'two tabs share one draft');
+    await cmd({ op: 'edit', ...a, ...text, look: 'Adult courier, now in a long red coat.' });
+    await cmd({ op: 'approve', ...a });
+    const { versions } = await get(ids.character);
+    assert.deepEqual(versions.map((v) => v.number), [1, 2]);
+    assert.equal(versions[0].look, text.look);
+    assert.match(versions[1].look, /red coat/);
+  });
+  it('discarding a draft keeps pictures the approved version still uses', async () => {
+    const ids = await made();
+    const d = await cmd({ op: 'draft', character: ids.character });
+    await cmd({ op: 'art', ...d, view: 'body', path: path(ids.character, 'body2') });
+    const { paths } = await cmd({ op: 'discard', ...d });
+    assert.deepEqual(paths, [path(ids.character, 'body2')]);
+    await assert.rejects(cmd({ op: 'art', ...d, view: 'body', path: path(ids.character, 'late') }), /Draft changed/);
+    const only = await cmd({ op: 'create', ...text });
+    await assert.rejects(cmd({ op: 'discard', ...only }), /Delete the character/);
+  });
+  it('stops at 50 characters', async () => {
+    const user = randomUUID();
+    await db.query('insert into auth.users values ($1)', [user]);
+    for (let i = 0; i < 50; i++) await cmd({ op: 'create', ...text }, user);
+    await assert.rejects(cmd({ op: 'create', ...text }, user), /limit reached/);
+  });
+});
+
+describe('deleting', () => {
+  it('is blocked while a saved film uses them, and lists every picture otherwise', async () => {
+    const ids = await made();
+    const saved = C.everyVersion(await cmd({ op: 'list' })).find((v) => v.version === ids.version);
+    const project = randomUUID();
+    await db.query('insert into projects values ($1,$2)', [project, owner]);
+    const store = animeProject(async (c) => (await db.query('select anime_pilot_command($1,$2,$3) as r', [owner, project, JSON.stringify(c)])).rows[0].r);
+    const story = C.castSaved(sampleStory(), 'c_maya', saved);
+    const c = compileStory(story);
+    await store.save(0, c.plan, c.policy, c.designs, story);
+    assert.deepEqual(await cmd({ op: 'delete', character: ids.character }), { films: 1 });
+    assert.ok(await get(ids.character));
+    await cmd({ op: 'archive', character: ids.character, archived: true });
+    assert.equal((await get(ids.character)).archived, true);
+    assert.equal(C.pinProblem(story, C.everyVersion(await cmd({ op: 'list' }))), null, 'hidden characters still work in films');
+    await db.query('delete from projects where id=$1', [project]);
+    const gone = await cmd({ op: 'delete', character: ids.character });
+    assert.deepEqual([...gone.paths].sort(), [path(ids.character, 'body1'), path(ids.character, 'face1')]);
+    assert.equal(await get(ids.character), undefined);
+  });
+});
+
+describe('in stories', () => {
+  const saved = { style: '', character: randomUUID(), version: randomUUID(), number: 1, name: 'Ade', look: 'Adult cyclist with silver braids and an orange rain jacket.' };
+  it('takes over a role everywhere it is named, and still passes', () => {
+    const story = C.castSaved(sampleStory(), 'c_maya', saved);
+    assert.equal(storySchema.safeParse(story).success, true);
+    assert.deepEqual(checkStory(story), []);
+    const c = compileStory(story);
+    assert.equal(reviewAnime(c.plan, c.policy).ready, true);
+    assert.match(story.shots[0].action, /^Ade lifts/);
+    assert.equal(story.facts[1].name, 'what Ade knows');
+    assert.doesNotMatch(JSON.stringify(story.shots.map((s) => s.action)), /Maya/);
+    assert.deepEqual(C.shotsWith(story, 'c_maya'), [1, 2, 3, 4, 5]);
+  });
+  it('renames whole words only, and copes with symbols in names', () => {
+    const s = sampleStory();
+    s.shots[0].action = 'Maya’s cat Mayanne sits by Maya.';
+    assert.equal(C.castSaved(s, 'c_maya', { ...saved, name: 'A$& (B)' }).shots[0].action, 'A$& (B)’s cat Mayanne sits by A$& (B).');
+    s.cast[0].name = '';
+    assert.equal(typeof C.castSaved(s, 'c_maya', saved), 'object');
+  });
+  it('one saved character can’t play two roles', () => {
+    const s = C.castSaved(sampleStory(), 'c_maya', saved);
+    s.cast.push({ id: 'c_two', name: 'Ren', look: 'Tall conductor in a navy uniform.' });
+    assert.match(C.castSaved(s, 'c_two', saved), /already in this story/);
+    s.cast[1].pin = { ...s.cast[0].pin };
+    assert.equal(storySchema.safeParse(s).success, false);
+  });
+  it('a new version changes the design even when the words don’t, and asks for approval again', () => {
+    const a = C.castSaved(sampleStory(), 'c_maya', saved), b = C.castSaved(a, 'c_maya', { ...saved, version: randomUUID(), number: 2 });
+    const v = (s) => compileStory(s).plan.shots[0].references[0].version;
+    assert.notEqual(v(a), v(b));
+    assert.notEqual(storyKey(a), storyKey(b));
+    assert.equal(C.unpin(b, 'c_maya').cast[0].pin, undefined);
+  });
+  it('the server refuses a pinned character that is altered, missing or someone else’s', () => {
+    const story = C.castSaved(sampleStory(), 'c_maya', saved);
+    assert.equal(C.pinProblem(story, [saved]), null);
+    assert.match(C.pinProblem(story, []), /no longer in your cast/);
+    story.cast[0].look += ' And a crown.';
+    assert.match(C.pinProblem(story, [saved]), /doesn’t match/);
+  });
+  it('the Director must use chosen characters, with the saved look winning', async () => {
+    const calls = [];
+    const d = structuredClone(platformSevenDraft);
+    const maya = { ...saved, name: 'Maya' };
+    const model = async (_, input) => (calls.push(input), d);
+    const good = await directStory(model, { idea: 'Maya finds a letter', saved: [maya] });
+    assert.equal(good.attempts, 1);
+    assert.equal(good.story.cast[0].look, saved.look);
+    assert.equal(good.story.cast[0].pin.version, saved.version);
+    assert.deepEqual(JSON.parse(calls[0]).saved_cast, [{ name: 'Maya', look: saved.look }]);
+    const bad = await directStory(model, { idea: 'Maya finds a letter', saved: [saved] });
+    assert.equal(bad.attempts, 2);
+    assert.match(calls[2], /Ade was chosen for this film/);
+    assert.match(bad.story.notes.join(), /Ade was chosen/);
+  });
+});
+
+describe('looks', () => {
+  const [ink, sun] = L.LOOKS;
+  it('there are eight, each original, complete and short enough to store', () => {
+    assert.deepEqual(L.LOOKS.map((l) => l.name), ['Shōnen Action','Seinen Drama','Shōjo Romance','Dark Fantasy','Cyberpunk','Slice of Life','Isekai','Retro 90s']);
+    for (const l of L.LOOKS) {
+      assert.ok(l.text.length <= 150 && l.text.startsWith(l.name + ':'));
+      assert.equal(C.characterProblem({ ...text, look: Object.values(l).join('. ').slice(0, 2000), style: l.text }), null);
+      assert.equal(L.lookOf('  ' + l.text.toUpperCase() + ' ')?.id, l.id);
+      assert.doesNotMatch(Object.values(l).join(' '), /style of|inspired by/i);
+    }
+    assert.equal(new Set(L.LOOKS.flatMap((l) => [l.line, l.shading, l.colour, l.background, l.motion])).size, 40);
+  });
+  it('hidden radio buttons stay inside their cards, or the page gets wider than a phone', () => {
+    assert.match(file('app/dev/anime/LookPicker.tsx'), /<label[^>]*className="[^"]*\brelative\b/);
+  });
+  it('own words are their own look, however they are edited', () => {
+    assert.equal(L.lookOf('soft pencil'), null);
+    assert.equal(L.sameLook('soft pencil', 'soft pencils'), true);
+    assert.equal(L.sameLook('', ink.text), false);
+    assert.equal(L.sameLook(ink.text, sun.text), false);
+  });
+  it('the Director gets the full direction, and the chosen look is kept word for word', async () => {
+    const calls = [];
+    const model = async (_, input) => (calls.push(input), { ...structuredClone(platformSevenDraft), look: 'Something the model made up.' });
+    const r = await directStory(model, { idea: 'Maya finds a letter', look: sun.text });
+    assert.equal(r.story.look, sun.text);
+    assert.deepEqual(JSON.parse(calls[0]).look, { style: sun.text, background: sun.background, motion: sun.motion });
+    const own = await directStory(model, { idea: 'Maya finds a letter', look: 'crayon' });
+    assert.equal(own.story.look, 'Something the model made up.');
+    assert.equal(JSON.parse(calls[1]).look, 'crayon');
+  });
+  it('changing the look changes every design, asks for approval again and still passes', () => {
+    for (const l of L.LOOKS) {
+      const a = sampleStory(), b = { ...a, look: l.text };
+      const v = (s) => compileStory(s).designs.map((d) => d.version);
+      assert.equal(v(a).filter((x) => v(b).includes(x)).length, 0);
+      assert.notEqual(storyKey(a), storyKey(b));
+      assert.deepEqual(checkStory(b), []);
+      const c = compileStory(b);
+      assert.equal(reviewAnime(c.plan, c.policy).ready, true);
+      assert.ok(c.designs.every((d) => d.description.length <= 500));
+    }
+  });
+  it('pictures remember the look they were drawn in, across versions', async () => {
+    const { character, version } = await cmd({ op: 'create', ...text, style: ink.text });
+    const ids = { character, version };
+    await cmd({ op: 'art', ...ids, view: 'face', path: path(character, 'f') });
+    await cmd({ op: 'art', ...ids, view: 'body', path: path(character, 'b') });
+    assert.equal(C.styleProblem((await get(character)).versions[0]), null);
+    await cmd({ op: 'approve', ...ids });
+    const next = await cmd({ op: 'draft', character });
+    await cmd({ op: 'edit', ...next, ...text, style: sun.text });
+    let v = (await get(character)).versions[1];
+    assert.equal(v.face_style, ink.text);
+    assert.match(C.styleProblem(v), /drawn in Shōnen Action\. Draw them again in Seinen Drama/);
+    await cmd({ op: 'art', ...next, view: 'face', path: path(character, 'f-sun') });
+    v = (await get(character)).versions[1];
+    assert.deepEqual([v.face_style, v.body_style, v.body_path], [sun.text, null, null]);
+    await cmd({ op: 'art', ...next, view: 'body', path: path(character, 'b-sun') });
+    assert.equal(C.styleProblem((await get(character)).versions[1]), null);
+    assert.equal((await get(character)).versions[0].face_style, ink.text);
+  });
+  it('a new look is drawn from the old face, keeping the person and dropping the old drawing', () => {
+    const p = C.artPrompt({ ...text, style: sun.text }, 'face', '', { current: true, face: false, restyle: true });
+    assert.match(p, /Keep the same person/);
+    assert.match(p, /Do not copy the old line work/);
+    assert.ok(p.includes(sun.line) && !p.includes(ink.line));
+    const s = file('core/actions/anime-characters.ts');
+    assert.ok(s.indexOf('Redraw the face in the new style first') < s.indexOf('await startQuickImage('));
+    assert.match(s, /styleProblem\(await draftRow/);
+  });
+});
+
+describe('pictures and the server', () => {
+  it('prompts match the references that are attached', () => {
+    const face = C.artPrompt(text, 'face', '', { current: false, face: false });
+    assert.match(face, /Head and shoulders/);
+    assert.doesNotMatch(face, /reference image/);
+    assert.match(C.artPrompt(text, 'body', '', { current: false, face: true }), /Match the reference image exactly/);
+    const edit = C.artPrompt(text, 'body', 'add a scarf.', { current: true, face: true });
+    assert.match(edit, /Change only this: add a scarf\. .*second reference image/);
+  });
+  it('famous characters are refused in words', () => {
+    assert.match(C.characterProblem({ ...text, look: 'Looks exactly like Pikachu' }), /original/);
+    assert.equal(C.characterProblem(text), null);
+  });
+  it('only finished, visible characters can be cast; older versions stay valid for films', async () => {
+    const ids = await made('Zed');
+    await cmd({ op: 'create', ...text, name: 'Unfinished' });
+    const list = C.characterView(await cmd({ op: 'list' }), new Map());
+    assert.ok(list.every((c) => !JSON.stringify(c).includes(owner)), 'storage paths never reach the browser');
+    const names = C.savedCharacters(list).map((c) => c.name);
+    assert.ok(names.includes('Zed') && !names.includes('Unfinished'));
+    await cmd({ op: 'approve', ...(await cmd({ op: 'draft', character: ids.character })) });
+    assert.equal(C.everyVersion(await cmd({ op: 'list' })).filter((v) => v.character === ids.character).length, 2);
+  });
+  it('every action checks access, and pictures are paid for only through the shared image action', () => {
+    const s = file('core/actions/anime-characters.ts');
+    assert.equal(s.match(/export async function/g).length, 5);
+    assert.equal(s.match(/await gate\(\)/g).length, 3);
+    assert.match(s, /startQuickImage\(/);
+    assert.doesNotMatch(s, /reserveUsageQuota|ProviderFactory/);
+    assert.ok(s.indexOf("'Face first'] }") < s.indexOf('await startQuickImage('));
+  });
+});
