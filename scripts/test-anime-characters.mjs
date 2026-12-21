@@ -316,3 +316,45 @@ describe('pictures and the server', () => {
     assert.ok(s.indexOf("'Face first'] }") < s.indexOf('await startQuickImage('));
   });
 });
+
+describe('tap-to-build', async () => {
+  const P = await loadTs('core/services/anime/character-picks.ts');
+  const groups = P.PICK_TABS.flatMap((t) => t.groups);
+  const group = (id) => groups.find((g) => g.id === id);
+  const pick = (id, name) => group(id).picks.find((p) => p.name === name);
+  it('every phrase belongs to exactly one pick', () => {
+    const all = groups.flatMap((g) => g.picks.map((p) => p.text));
+    assert.equal(new Set(all).size, all.length);
+    for (const t of all) assert.doesNotMatch(t, /,/);
+  });
+  it('swaps a pick, keeps typed words and can be undone', () => {
+    const typed = 'Carries a brass key, green eyes, limps slightly.';
+    assert.equal(P.picked(typed, group('iris')).name, 'Green');
+    const blue = P.withPick(typed, group('iris'), pick('iris', 'Blue'));
+    assert.equal(blue, 'blue eyes, Carries a brass key, limps slightly.');
+    const both = P.withPick(blue, group('eyes'), pick('eyes', 'Round'));
+    assert.match(both, /round eyes, blue eyes/);
+    assert.equal(P.withPick(blue, group('iris'), null), 'Carries a brass key, limps slightly.');
+  });
+  it('never goes past the limit or drops words to fit', () => {
+    const long = 'x'.repeat(295);
+    assert.equal(P.withPick(long, group('age'), pick('age', 'Adult')), null);
+    assert.equal(P.surprise(long), long);
+    const longest = groups.reduce((l, g) => P.withPick(l, g, g.picks.reduce((a, b) => (a.text.length >= b.text.length ? a : b))), '');
+    assert.ok(longest.length < 260, String(longest.length));
+  });
+  it('every pick and every surprise is a character we accept', () => {
+    for (const g of groups) for (const p of g.picks) {
+      const look = P.withPick('Quiet courier with a lantern', g, p);
+      assert.equal(C.characterProblem({ name: 'Maya', look, style: '' }), null, look);
+    }
+    for (let i = 0; i < 300; i++) {
+      const look = P.surprise('');
+      assert.ok(C.characterText.safeParse({ name: 'Maya', look }).success, look);
+      assert.match(look, /adult/);
+      assert.doesNotMatch(look, /shaved/);
+      for (const g of groups) assert.ok(P.picked(look, g), g.id);
+      assert.equal(C.characterProblem({ name: 'Maya', look, style: '' }), null, look);
+    }
+  });
+});
