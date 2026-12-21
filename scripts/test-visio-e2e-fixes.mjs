@@ -153,15 +153,33 @@ test("Visio's box follows the chosen corner on desktop and phones", () => {
 })
 
 test("sign-in forms don't zoom or spill on small phones", () => {
-  for (const file of ["LoginForm", "ForgotPasswordForm", "ResetPasswordForm"]) {
+  // Every form uses the shared field; iPhones zoom the page when a field's text is under 16px.
+  const kit = src("interface/components/auth/AuthKit.tsx")
+  assert.match(kit, /export const authField =\s+'[^']*(?<![:\w-])text-base /)
+  for (const file of ["LoginForm", "SignupForm", "ForgotPasswordForm", "ResetPasswordForm"]) {
     const form = src(`interface/components/auth/${file}.tsx`)
-    // iPhones zoom the page when a field's text is under 16px.
-    assert.doesNotMatch(form, /h-12 rounded-none border-0 border-b[^"]*(?<![:\w-])text-sm text-white/, file)
-    assert.match(form, /text-base/, file)
+    assert.match(form, /<AuthInput/, file)
+    assert.doesNotMatch(form, /<Input|uppercase|tracking-\[0\.\d+em\]/, file)
   }
-  const login = src("interface/components/auth/LoginForm.tsx")
-  assert.doesNotMatch(login, /text-\[9px\] font-black uppercase tracking-\[0\.5em\]/)
-  assert.match(login, /tracking-\[0\.18em\] sm:tracking-\[0\.4em\]/)
+  assert.match(src("interface/components/auth/VerifyOtpForm.tsx"), /className=\{\s*authField/)
+})
+
+test("sign-in keeps its safety rules after the redesign", () => {
+  const start = src("interface/components/auth/use-auth-start.ts")
+  // A code from the sign-in page must never quietly create an account.
+  assert.match(start, /shouldCreateUser: mode === 'signup'/)
+  assert.match(src("interface/components/auth/LoginForm.tsx"), /useAuthStart\('signin', nextPath\)/)
+  // An edited ?next= can't send someone to another site.
+  assert.match(src("app/(auth)/verify/page.tsx"), /sanitizeNextPath\(params\.next, "\/dashboard"\)/)
+  // Errors stay until the next try instead of vanishing on a timer.
+  for (const file of ["LoginForm", "SignupForm", "ForgotPasswordForm", "VerifyOtpForm"]) assert.doesNotMatch(src(`interface/components/auth/${file}.tsx`), /setTimeout/, file)
+})
+
+test("Home hands an idea to Create without starting anything", () => {
+  const idea = src("interface/components/dashboard/QuickIdea.tsx")
+  assert.match(idea, /sessionStorage\.setItem\(FAST_TRACK_HANDOFF_KEY/)
+  assert.doesNotMatch(idea, /fetch\(|core\/actions/)
+  assert.match(src("interface/components/dashboard/ProjectList.tsx"), /project\.thumbnail_url && !failed\.has\(project\.id\)/)
 })
 
 test("the mic is smaller, moves off buttons and words, and tucks into the edge when every spot is busy", async () => {

@@ -43,7 +43,7 @@ const WORKING = new Set(["planning", "building", "final_rendering"])
 const key = () => crypto.randomUUID()
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`
 const field = "studio-field w-full rounded-xl text-[13.5px] text-white placeholder:text-white/35"
-const chip = "rounded-full border px-2 py-0.5 text-[10.5px]"
+const chip = "min-h-8 rounded-full border px-3 py-0.5 text-[12px]"
 
 /**
  * Make a motion ad: plan a storyboard from a brief, add the images and voice, approve, preview, then the
@@ -205,7 +205,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
         {/* Storyboard */}
         {ad?.plan && (
           <section aria-label="Storyboard" className="space-y-2">
-            <p className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Storyboard · {ad.plan.total_s.toFixed(1)} s</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Storyboard · {ad.plan.total_s.toFixed(1)} s</p>
             <ol className="space-y-2">
               {ad.plan.shots.map((shot) => {
                 const tag = `@image${shot.idx}`
@@ -222,7 +222,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                           // eslint-disable-next-line @next/next/no-img-element
                           ? <img src={image.url} alt="" className="size-full object-cover" />
                           : busy === `upload-${tag}` ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
-                        <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[9.5px] text-white/80">{tag}</span>
+                        <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[11px] text-white/80">{tag}</span>
                       </button>
                       <div className="min-w-0 flex-1 space-y-1 text-[12px]">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -296,7 +296,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
         )}
         {latest?.previewUrl && (ad?.state === "preview_ready" || ad?.state === "final_rendering" || ad?.state === "done") && (
           <section aria-label="Preview" className="space-y-2">
-            <p className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-gold-300/80">{ad.state === "done" && latest.finalUrl ? "Final" : "Preview"} · version {latest.n}</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-300/80">{ad.state === "done" && latest.finalUrl ? "Final" : "Preview"} · version {latest.n}</p>
             <video src={ad.state === "done" && latest.finalUrl ? latest.finalUrl : latest.previewUrl} controls playsInline className="w-full rounded-xl bg-black" />
             <p className="text-[11.5px] text-[#7f8792]">Watch and listen at full speed before you publish: checks can&apos;t hear a mix.</p>
             {ad.state === "preview_ready" && (

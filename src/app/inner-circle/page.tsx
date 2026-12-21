@@ -111,7 +111,7 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
             <AnimatedBrandMark />
             <span className="text-[13px] font-semibold leading-tight tracking-[0.14em] text-[var(--ic-paper)]">
               VISIOWAVE
-              <small className="block text-[8px] font-normal tracking-[0.46em] text-white/60">STUDIOS</small>
+              <small className="block text-[11px] font-normal tracking-[0.46em] text-white/60">STUDIOS</small>
             </span>
           </div>
           <span className="inline-flex items-center gap-2.5 rounded-full border border-[var(--ic-line)] bg-black/30 px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] text-[var(--ic-gold-soft)] backdrop-blur">

@@ -644,7 +644,7 @@ export function ReelStudio() {
             <p role="status" data-visio-job={job.status} className="mb-8 flex items-start gap-3 border-l-2 border-gold-300/60 pl-4 text-sm text-white/80">
               <span className="min-w-0 flex-1">{job.status === "running" ? <>Visio is finishing this reel on its own, within <b className="font-medium text-white">{job.max} units</b>. It stops if anything fails.</> : job.note}</span>
               {job.status === "running"
-                ? <button type="button" onClick={() => setJob((j) => (j ? { ...j, status: "stopped", note: "Stopped. Anything already started will still finish." } : j))} className={`${styles.link} text-[13px]`}>Stop</button>
+                ? <button type="button" onClick={() => setJob((j) => (j ? { ...j, status: "stopped", note: "Stopped. Anything already started will still finish." } : j))} className={`${styles.link} min-h-9 text-[13px]`}>Stop</button>
                 : <button type="button" onClick={() => setJob(null)} aria-label="Dismiss" className="text-white/40 transition-colors hover:text-white"><X className="size-4" aria-hidden /></button>}
             </p>
           )}
@@ -685,7 +685,7 @@ export function ReelStudio() {
                 </div>
                 {!brief && (
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
-                    {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setBrief(ex)} className={`${styles.link} text-left text-[13px]`}>{ex.split(",")[0]}</button>)}
+                    {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setBrief(ex)} className={`${styles.link} min-h-9 text-left text-[13px]`}>{ex.split(",")[0]}</button>)}
                   </div>
                 )}
               </Question>
@@ -700,7 +700,7 @@ export function ReelStudio() {
                     <div key={img.path} className="group relative">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={img.url} alt={`Image ${i + 1}`} className="h-[88px] w-[50px] rounded-md object-cover" />
-                      <span className="absolute bottom-1 left-1 font-mono text-[9px] text-white [text-shadow:0_1px_2px_#000]">{i + 1}</span>
+                      <span className="absolute bottom-1 left-1 font-mono text-[11px] text-white [text-shadow:0_1px_2px_#000]">{i + 1}</span>
                       <button type="button" onClick={() => setImages((p) => p.filter((x) => x.path !== img.path))} aria-label={`Remove image ${i + 1}`} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-[#0b0c0b] text-white/70 opacity-0 ring-1 ring-white/20 transition-opacity group-hover:opacity-100 focus:opacity-100"><X className="size-3" aria-hidden /></button>
                     </div>
                   ))}
@@ -718,7 +718,7 @@ export function ReelStudio() {
                   <div className="flex items-center gap-3 text-[14px] text-gold-100">
                     <Mic className="size-4 text-gold-200" aria-hidden />
                     <span className="min-w-0 truncate">{voice.name}</span>
-                    <button type="button" onClick={() => setVoice(null)} className={`${styles.link} text-[13px]`}>Remove</button>
+                    <button type="button" onClick={() => setVoice(null)} className={`${styles.link} min-h-9 text-[13px]`}>Remove</button>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -740,7 +740,7 @@ export function ReelStudio() {
                       <Film className="size-4 text-gold-200" aria-hidden />
                       <span className="min-w-0 truncate">{reference.name}</span>
                       <span className="shrink-0 font-mono text-[11px] text-white/40">{Math.round(reference.durationS)} s · {reference.cuts} cuts</span>
-                      <button type="button" onClick={() => setReference(null)} className={`${styles.link} text-[13px]`}>Remove</button>
+                      <button type="button" onClick={() => setReference(null)} className={`${styles.link} min-h-9 text-[13px]`}>Remove</button>
                     </div>
                     <dl className="mt-3 grid gap-1.5 border-l border-white/10 pl-4 text-[13px] leading-relaxed text-white/55">
                       {(["hook", "pacing", "look", "captions", "audio"] as const).map((k) => reference.notes[k] && (
@@ -908,7 +908,7 @@ export function ReelStudio() {
                     {planned?.voice?.ai && narration.status !== "working" && (
                       <>
                         <audio controls src={planned.voice.url} className="h-8 max-w-[220px]" aria-label="Play the voiceover" />
-                        <button type="button" onClick={dropNarration} className={`${styles.link} text-[13px]`}>No voiceover</button>
+                        <button type="button" onClick={dropNarration} className={`${styles.link} min-h-9 text-[13px]`}>No voiceover</button>
                       </>
                     )}
                   </div>
@@ -1253,7 +1253,7 @@ function FormatSamples({ format }: { format: ReelFormat }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={sampleSrc(format, idx)} alt="" decoding="async" className="absolute inset-0 size-full object-cover" />
               <span className="absolute inset-0 bg-black/25" aria-hidden />
-              <span className="absolute left-3 top-3 font-mono text-[9px] uppercase tracking-[0.16em] text-white/45">Example</span>
+              <span className="absolute left-3 top-3 font-mono text-[11px] uppercase tracking-[0.16em] text-white/45">Example</span>
               <span className="absolute inset-x-[14%] top-[17%] text-center text-[7.5cqw] font-extrabold leading-tight text-white [text-shadow:0_2px_6px_#000]">{s.hook}</span>
               <span className="absolute inset-x-[14%] bottom-[34%] text-center text-[6cqw] font-extrabold leading-tight text-[#ffe100] [text-shadow:0_2px_6px_#000]">{s.line}</span>
             </button>

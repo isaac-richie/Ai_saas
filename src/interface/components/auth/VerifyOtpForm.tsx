@@ -1,160 +1,118 @@
-"use client"
+'use client';
 
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import Link from "next/link"
-import { Button } from "@/interface/components/ui/button"
-import { Input } from "@/interface/components/ui/input"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/interface/components/ui/card"
-import { CheckCircle2, ShieldCheck } from "@/interface/components/ui/icons"
-import { createClient } from "@/infrastructure/supabase/client"
-import { humanizeAuthError } from "@/interface/components/auth/auth-error-message"
+import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { Input } from '@/interface/components/ui/input';
+import { createClient } from '@/infrastructure/supabase/client';
+import { humanizeAuthError } from './auth-error-message';
+import {
+  AuthHeading,
+  AuthNotice,
+  AuthSwitch,
+  authField,
+  PrimaryButton,
+  QuietButton,
+} from './AuthKit';
 
 type VerifyOtpFormProps = {
-  email: string
-  nextPath: string
-  mode: "signin" | "signup"
-}
+  email: string;
+  nextPath: string;
+  mode: 'signin' | 'signup';
+};
 
 export function VerifyOtpForm({ email, nextPath, mode }: VerifyOtpFormProps) {
-  const router = useRouter()
-  const [code, setCode] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
-  const [resendPending, setResendPending] = useState(false)
+  const router = useRouter();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [pending, setPending] = useState<'check' | 'resend' | null>(null);
+  const address = email.trim().toLowerCase();
 
-  const normalizedEmail = email.trim().toLowerCase()
-
-  useEffect(() => {
-    if (!error) return
-    const timeoutId = window.setTimeout(() => setError(null), 3000)
-    return () => window.clearTimeout(timeoutId)
-  }, [error])
-
-  async function onVerify(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (!/^\d{6,8}$/.test(code.trim())) {
-      setError("Enter the OTP code sent to your email.")
-      return
+  async function onVerify(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSuccess(null);
+    if (!/^\d{6,8}$/.test(code)) {
+      setError('Enter the whole code from your email.');
+      return;
     }
-
+    setError(null);
+    setPending('check');
     try {
-      setPending(true)
-      setError(null)
-      setSuccess(null)
-
-      const supabase = createClient()
-      const { error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: code.trim(),
-        type: "email",
-      })
-
+      const { error } = await createClient().auth.verifyOtp({
+        email: address,
+        token: code,
+        type: 'email',
+      });
       if (error) {
-        setError(humanizeAuthError(error.message))
-        return
+        setError(humanizeAuthError(error.message));
+        return;
       }
-
-      setSuccess("Verification successful. Redirecting to dashboard...")
-      router.replace(nextPath)
+      setSuccess('You’re in. Opening your studio…');
+      router.replace(nextPath);
     } catch {
-      setError(humanizeAuthError("fetch failed"))
+      setError(humanizeAuthError('fetch failed'));
     } finally {
-      setPending(false)
+      setPending(null);
     }
   }
 
   async function onResend() {
+    setError(null);
+    setSuccess(null);
+    setPending('resend');
     try {
-      setResendPending(true)
-      setError(null)
-      setSuccess(null)
-      const supabase = createClient()
-      const { error } = await supabase.auth.signInWithOtp({
-        email: normalizedEmail,
-        options: {
-          shouldCreateUser: mode === "signup",
-        },
-      })
-      if (error) {
-        setError(humanizeAuthError(error.message))
-        return
-      }
-      setSuccess("A new OTP has been sent.")
+      const { error } = await createClient().auth.signInWithOtp({
+        email: address,
+        options: { shouldCreateUser: mode === 'signup' },
+      });
+      if (error) setError(humanizeAuthError(error.message));
+      else setSuccess('We sent you a new code.');
     } catch {
-      setError(humanizeAuthError("fetch failed"))
+      setError(humanizeAuthError('fetch failed'));
     } finally {
-      setResendPending(false)
+      setPending(null);
     }
   }
 
   return (
-    <Card className="w-full rounded-3xl border border-line bg-obsidian-900/95 text-white shadow-[0_30px_50px_-35px_rgba(0,0,0,0.95)] backdrop-blur-xl">
-      <CardHeader className="space-y-4">
-        <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] uppercase tracking-[0.12em] text-white/60">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Email Verification
-        </div>
-        <div>
-          <CardTitle className="text-3xl font-semibold tracking-tight text-white">Enter OTP code</CardTitle>
-          <CardDescription className="mt-2 text-sm text-white/60">
-            We sent a code to <span className="font-medium text-white/85">{normalizedEmail}</span>.
-          </CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onVerify} className="space-y-4">
-          {error && (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-sm text-emerald-100">
-              <span className="inline-flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4" />{success}</span>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label className="text-sm text-white/75">One-time password</label>
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="123456"
-              className="h-12 rounded-xl border-white/14 bg-obsidian-800 text-center text-2xl tracking-[0.4em] text-white placeholder:text-white/25 focus:border-gold-400/60 focus-visible:ring-gold-400/20"
-            />
-          </div>
-
-          <Button
-            type="submit"
-            className="w-full rounded-xl bg-gradient-to-r from-[#f3e5c0] via-[#d9c08a] to-[#b08d52] text-black hover:opacity-90"
-            disabled={pending}
+    <>
+      <AuthHeading title="Enter your code">
+        We sent it to <span className="text-white">{address}</span>.
+      </AuthHeading>
+      <form onSubmit={onVerify} noValidate aria-busy={pending !== null} className="space-y-5">
+        {error && <AuthNotice tone="error">{error}</AuthNotice>}
+        {success && <AuthNotice>{success}</AuthNotice>}
+        <label className="block space-y-2">
+          <span className="block text-[14px] text-white/75">Code</span>
+          <Input
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            aria-invalid={Boolean(error)}
+            className={
+              authField +
+              ' h-16 text-center text-[26px] tracking-[0.3em] tabular-nums md:text-[26px]'
+            }
+          />
+        </label>
+        <div className="space-y-3 pt-2">
+          <PrimaryButton disabled={pending !== null}>
+            {pending === 'check' ? 'Checking…' : 'Continue'}
+          </PrimaryButton>
+          <QuietButton
+            disabled={pending !== null}
+            className="border-transparent text-white/70"
+            onClick={() => void onResend()}
           >
-            {pending ? "Verifying..." : "Verify and Continue"}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full rounded-xl border-white/10 bg-white/5 text-white/85 hover:bg-white/10"
-            onClick={onResend}
-            disabled={resendPending || pending}
-          >
-            {resendPending ? "Resending..." : "Resend OTP"}
-          </Button>
-        </form>
-      </CardContent>
-      <CardFooter className="justify-center">
-        <p className="text-sm text-white/55">
-          Wrong email?{" "}
-          <Link href={mode === "signup" ? "/signup" : "/login"} className="font-medium text-gold-300 hover:underline">
-            Go back
-          </Link>
-        </p>
-      </CardFooter>
-    </Card>
-  )
+            {pending === 'resend' ? 'Sending…' : 'Send a new code'}
+          </QuietButton>
+        </div>
+      </form>
+      <AuthSwitch ask="Wrong email?" href={mode === 'signup' ? '/signup' : '/login'}>
+        Go back
+      </AuthSwitch>
+    </>
+  );
 }

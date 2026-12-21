@@ -137,7 +137,7 @@ export function QuickFlowSteps({ step, done }: { step: QuickFlowStep; done: bool
         return (
           <li key={label} aria-current={current ? "step" : undefined} className="flex min-w-0 items-center gap-1.5">
             {index ? <span aria-hidden className={`h-px w-3 sm:w-5 ${number <= step ? "bg-gold-400/50" : "bg-white/10"}`} /> : null}
-            <span className={`grid size-5 shrink-0 place-items-center rounded-full border text-[10.5px] ${complete ? "border-gold-400/60 bg-gold-400/20 text-gold-100" : current ? "border-gold-300 text-gold-100" : "border-white/15 text-white/40"}`}>
+            <span className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] ${complete ? "border-gold-400/60 bg-gold-400/20 text-gold-100" : current ? "border-gold-300 text-gold-100" : "border-white/15 text-white/40"}`}>
               {complete ? <Check className="size-3" /> : number}
             </span>
             <span className={`truncate ${current ? "text-gold-100" : complete ? "text-[#c9c2b0]" : "text-white/40"}`}>{label}</span>

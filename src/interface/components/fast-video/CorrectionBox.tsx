@@ -149,12 +149,12 @@ export function CorrectionBox({ note, onNote, references, busy, onSubmit }: {
                     <img src={item.thumbnail} alt={`Clip ${clipNumber}`} className="h-16 w-20 object-cover" />
                     <figcaption className="min-w-0 max-w-[9rem]">
                       <span className="block truncate text-[11.5px] text-gold-100">@clip{clipNumber}</span>
-                      <span className="block truncate text-[10.5px] text-white/55" title={item.name}>{item.name}</span>
-                      <span className="flex items-center gap-1 text-[10.5px] text-white/45"><Film className="size-3" />{formatClock(item.durationSec)}</span>
+                      <span className="block truncate text-[11px] text-white/55" title={item.name}>{item.name}</span>
+                      <span className="flex items-center gap-1 text-[11px] text-white/45"><Film className="size-3" />{formatClock(item.durationSec)}</span>
                     </figcaption>
                   </div>
                 )}
-                {item.kind === "image" ? <span className="absolute bottom-0.5 left-0.5 rounded-md bg-black/70 px-1 text-[9.5px] text-gold-100">Fix {index + 1}</span> : null}
+                {item.kind === "image" ? <span className="absolute bottom-0.5 left-0.5 rounded-md bg-black/70 px-1 text-[11px] text-gold-100">Fix {index + 1}</span> : null}
                 <button type="button" aria-label={`Remove ${item.name}`} disabled={working} onClick={() => remove(item)} className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-black/70 text-white/90 hover:text-rose-200">
                   <X className="size-3" />
                 </button>

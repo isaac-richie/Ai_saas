@@ -124,14 +124,14 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
 
       <div className="grid gap-2">
         <label className="block">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-[#8f9086]">Style</span>
+          <span className="text-[11px] uppercase tracking-[0.18em] text-[#8f9086]">Style</span>
           <select aria-label="Campaign style" value={value.style} disabled={disabled} onChange={(event) => onChange({ ...value, style: event.target.value })} className="mt-1 h-9 w-full rounded-xl border px-2.5 text-[12px]">
             {CAMPAIGN_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
           </select>
         </label>
         {both ? (
           <label className="block">
-            <span className="text-[10px] uppercase tracking-[0.18em] text-[#8f9086]">How they interact</span>
+            <span className="text-[11px] uppercase tracking-[0.18em] text-[#8f9086]">How they interact</span>
             <select aria-label="Character and product interaction" value={value.relationship} disabled={disabled} onChange={(event) => { setRelationshipTouched(true); onChange({ ...value, relationship: event.target.value }) }} className="mt-1 h-9 w-full rounded-xl border px-2.5 text-[12px]">
               {PRODUCT_RELATIONSHIPS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
@@ -145,7 +145,7 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
         </ul>
       ) : null}
       {mode !== "generic" ? (
-        <p className="text-[10.5px] leading-relaxed text-[#8f9086]">References guide the video model; they keep people and products consistent as closely as the model allows, not pixel-perfect.</p>
+        <p className="text-[11px] leading-relaxed text-[#8f9086]">References guide the video model; they keep people and products consistent as closely as the model allows, not pixel-perfect.</p>
       ) : null}
       {error ? <p role="alert" className="text-[11px] text-amber-100">{error}</p> : null}
 
@@ -217,11 +217,11 @@ function ReferenceSlot({ slot, reference, busy, disabled, onUpload, onGallery, o
           {reference && reference.name !== label ? <span className="truncate text-[11.5px] font-normal text-[#9aa1ab]">· {reference.name}</span> : null}
           {reference && onInsertTag ? (
             <button type="button" onClick={() => onInsertTag(slot.tag)} disabled={disabled} title={`Add ${slot.tag} to the brief`}
-              className="shrink-0 rounded-full border border-gold-300/30 px-1.5 py-px text-[10px] font-normal text-gold-200 transition hover:bg-gold-400/15">{slot.tag}</button>
+              className="shrink-0 rounded-full border border-gold-300/30 px-1.5 py-px text-[11px] font-normal text-gold-200 transition hover:bg-gold-400/15">{slot.tag}</button>
           ) : null}</span>
         {reference
-          ? <button type="button" onClick={onRemove} disabled={disabled} className="text-[10.5px] text-[#8f9086] hover:text-red-200">Remove</button>
-          : <span className="ml-2 shrink-0 rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] text-[#9aa1ab]">Optional</span>}
+          ? <button type="button" onClick={onRemove} disabled={disabled} className="text-[11px] text-[#8f9086] hover:text-red-200">Remove</button>
+          : <span className="ml-2 shrink-0 rounded-full border border-white/[0.08] px-2 py-0.5 text-[11px] text-[#9aa1ab]">Optional</span>}
       </div>
       {reference ? (
         <div className="mt-2 flex gap-1.5">
@@ -232,7 +232,7 @@ function ReferenceSlot({ slot, reference, busy, disabled, onUpload, onGallery, o
                   <ReferenceThumb assetPath={path} alt={`${label} reference`} />
                 </button>
               ) : <ReferenceThumb assetPath={path} alt={`${label} reference`} />}
-              {index === 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/70 px-0.5 text-center text-[8.5px] leading-[13px] text-gold-100">{label.replace("Character", "Char")}</span> : null}
+              {index === 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/70 px-0.5 text-center text-[11px] leading-[13px] text-gold-100">{label.replace("Character", "Char")}</span> : null}
               <button type="button" onClick={() => onRemoveImage(path)} disabled={disabled} aria-label={`Remove image from ${label}`} className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"><X className="h-2.5 w-2.5" /></button>
             </div>
           ))}
@@ -252,7 +252,7 @@ function ReferenceSlot({ slot, reference, busy, disabled, onUpload, onGallery, o
         </div>
       )}
       {reference ? (
-        <label className={`mt-2 flex items-start gap-2 rounded-lg border px-2 py-1.5 text-[10.5px] leading-snug ${reference.rightsConfirmed ? "border-[#b6ddd3]/30 text-[#d6efe8]" : "border-amber-300/35 text-amber-100"}`}>
+        <label className={`mt-2 flex items-start gap-2 rounded-lg border px-2 py-1.5 text-[11px] leading-snug ${reference.rightsConfirmed ? "border-[#b6ddd3]/30 text-[#d6efe8]" : "border-amber-300/35 text-amber-100"}`}>
           <input type="checkbox" checked={reference.rightsConfirmed} disabled={disabled} onChange={(event) => onRights(event.target.checked)} className="mt-0.5" />
           {kind === "character" ? "I have permission to use this person's likeness (or they're fictional)." : "I own or am authorised to use these product images and branding."}
         </label>
@@ -307,7 +307,7 @@ function SavedReferencePicker({ kind, onClose, onPick }: { kind: Kind | null; on
           {items.map((item) => (
             <button key={item.id} type="button" onClick={() => onPick(item)} className="flex items-center gap-2 rounded-lg border border-line p-1.5 pr-2.5 text-left transition hover:border-gold-400/45">
               <span className="relative size-9 overflow-hidden rounded-md bg-obsidian-900"><ReferenceThumb assetPath={item.assetPaths[0]} alt={item.name} /></span>
-              <span className="text-[11px] text-[#e8e2d2]">{item.name}<span className="block text-[9.5px] text-[#8f9086]">{item.assetPaths.length} image{item.assetPaths.length === 1 ? "" : "s"}</span></span>
+              <span className="text-[11px] text-[#e8e2d2]">{item.name}<span className="block text-[11px] text-[#8f9086]">{item.assetPaths.length} image{item.assetPaths.length === 1 ? "" : "s"}</span></span>
             </button>
           ))}
         </div>
@@ -317,7 +317,7 @@ function SavedReferencePicker({ kind, onClose, onPick }: { kind: Kind | null; on
 }
 
 const inputClass = "h-8 w-full rounded-lg border px-2 text-[11.5px]"
-const labelClass = "text-[9.5px] uppercase tracking-[0.16em] text-[#8f9086]"
+const labelClass = "text-[11px] uppercase tracking-[0.16em] text-[#8f9086]"
 
 function AdvancedSettings({ value, onChange, settings, onSettingsChange, effectiveModel, modelLabel, disabled }: {
   value: CampaignReferences
@@ -333,7 +333,7 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
   return (
     <details className="group rounded-xl border border-line bg-black/10">
       <summary className="flex cursor-pointer select-none list-none items-center justify-between px-3 py-2 text-[11.5px] text-[#c8c3b3] [&::-webkit-details-marker]:hidden">
-        Advanced <span className="flex items-center gap-1 text-[10px] text-[#77796f]">{modelLabel} · {settings.aspectRatio} · {settings.durationSeconds}s<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" /></span>
+        Advanced <span className="flex items-center gap-1 text-[11px] text-[#77796f]">{modelLabel} · {settings.aspectRatio} · {settings.durationSeconds}s<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" /></span>
       </summary>
       <div className="space-y-4 border-t border-line p-3">
         {references.map(({ slot, label, ref }) => {
@@ -374,7 +374,7 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
                 <LockChip label="Packaging" active={product.locks.packaging} onToggle={() => setProduct({ locks: { ...product.locks, packaging: !product.locks.packaging } })} />
                 <LockChip label="Colour & material" active={product.locks.colour} onToggle={() => setProduct({ locks: { ...product.locks, colour: !product.locks.colour } })} />
               </div>
-              {!(product.locks.shape && product.locks.logoText) ? <p role="status" className="flex items-start gap-1.5 text-[10.5px] text-amber-100"><Unlock className="mt-0.5 h-3 w-3 shrink-0" />{label} lock is off: its shape and label consistency are no longer guaranteed.</p> : null}
+              {!(product.locks.shape && product.locks.logoText) ? <p role="status" className="flex items-start gap-1.5 text-[11px] text-amber-100"><Unlock className="mt-0.5 h-3 w-3 shrink-0" />{label} lock is off: its shape and label consistency are no longer guaranteed.</p> : null}
               <Influence label={`${label} reference strength`} value={product.influence} onChange={(influence) => setProduct({ influence })} />
             </fieldset>
           )
@@ -388,8 +388,8 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
               <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option><option value="kling">Kling</option><option value="seedance">Seedance</option>
             </select></label>
           </div>
-          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[10.5px] text-[#a3a59a]">Kling needs 2 to 4 JPG/PNG images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}
-          {negatives.length ? <p className="text-[10px] leading-relaxed text-[#77796f]">Always avoided: {negatives.join(", ")}.</p> : null}
+          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[11px] text-[#a3a59a]">Kling needs 2 to 4 JPG/PNG images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}
+          {negatives.length ? <p className="text-[11px] leading-relaxed text-[#77796f]">Always avoided: {negatives.join(", ")}.</p> : null}
         </fieldset>
       </div>
     </details>
@@ -399,7 +399,7 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
 function LockChip({ label, active, onToggle }: { label: string; active: boolean; onToggle: () => void }) {
   return (
     <button type="button" role="switch" aria-checked={active} onClick={onToggle}
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition ${active ? "border-gold-300/60 bg-gold-400/15 text-gold-50" : "border-line text-[#8f9086] hover:text-gold-100"}`}>
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition ${active ? "border-gold-300/60 bg-gold-400/15 text-gold-50" : "border-line text-[#8f9086] hover:text-gold-100"}`}>
       {active ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}{label}
     </button>
   )
@@ -412,7 +412,7 @@ function Influence({ label, value, onChange }: { label: string; value: Character
       <div role="radiogroup" aria-label={label} className="mt-1 flex rounded-lg border border-line bg-black/20 p-0.5">
         {REFERENCE_INFLUENCES.map((item) => (
           <button key={item} type="button" role="radio" aria-checked={value === item} onClick={() => onChange(item)}
-            className={`flex-1 rounded-md py-1 text-[10.5px] capitalize transition ${value === item ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e]" : "text-[#a3a59a] hover:text-gold-100"}`}>
+            className={`flex-1 rounded-md py-1 text-[11px] capitalize transition ${value === item ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e]" : "text-[#a3a59a] hover:text-gold-100"}`}>
             {item}
           </button>
         ))}

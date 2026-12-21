@@ -54,7 +54,7 @@ export function GalleryPicker({ open, title, description = "Pick an image, or a 
                   ? <video src={sameOriginMediaUrl(asset.url)} muted preload="metadata" className="h-full w-full object-cover" />
                   // eslint-disable-next-line @next/next/no-img-element
                   : <img src={asset.url} alt={asset.shotName} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />}
-                <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pb-1 pt-4 text-[10px] text-white/85">{asset.type === "video" ? "▶ " : ""}{asset.shotName}</span>
+                <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pb-1 pt-4 text-[11px] text-white/85">{asset.type === "video" ? "▶ " : ""}{asset.shotName}</span>
               </button>
             ))}
           </div>

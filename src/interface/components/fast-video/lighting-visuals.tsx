@@ -316,7 +316,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
             <X className="h-3 w-3" />
           </button>
         ) : null}
-        <button type="button" disabled={disabled} onClick={() => setGalleryOpen(true)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] text-[#c9cdd3] transition hover:border-line-strong hover:text-white disabled:opacity-50">
+        <button type="button" disabled={disabled} onClick={() => setGalleryOpen(true)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] text-[#c9cdd3] transition hover:border-line-strong hover:text-white disabled:opacity-50">
           <LayoutGrid className="size-3.5" /> See all {LIGHTING_PRESETS.length}
         </button>
       </header>
@@ -332,7 +332,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
               aria-selected={group === item.id}
               title={item.hint}
               onClick={() => setGroup(item.id)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-3 text-[12px] transition-colors ${
+              className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-3 text-[12px] transition-colors ${
                 group === item.id ? "border-gold-300/60 bg-gold-400/[0.12] text-gold-50" : "border-white/[0.08] text-[#b0b8c4] hover:border-white/20 hover:text-white"
               }`}
             >
@@ -358,13 +358,13 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
             <span className={`relative grid w-full place-items-center bg-[radial-gradient(80%_80%_at_50%_30%,rgba(227,207,159,0.12),transparent_70%),#0c0d0c] text-gold-200/80 ${wide ? "h-[72px]" : "aspect-[4/5]"}`}>
               <span className="flex flex-col items-center gap-1.5">
                 <LightGlyph size={wide ? 22 : 26} />
-                <span className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#8f97a1]">Auto</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8f97a1]">Auto</span>
               </span>
             </span>
             {!value ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-[#E5A93C] text-[#1a160e] shadow"><Check className="size-3" strokeWidth={3} /></span> : null}
             <span className="block px-2.5 pb-2.5 pt-2">
               <span className={`block text-[12.5px] font-semibold ${!value ? "text-gold-50" : "text-[#ece6d6]"}`}>{noneLabel}</span>
-              {wide ? <span className="mt-1 line-clamp-2 text-[10.5px] leading-snug text-[#B0B8C4]">The light comes from your words and references.</span> : null}
+              {wide ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">The light comes from your words and references.</span> : null}
             </span>
           </button>
         ) : null}
@@ -410,13 +410,13 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
               {wide ? (
                 <span className="block px-2.5 pb-2.5 pt-2">
                   <span className={`block text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-[#ece6d6]"}`}>{preset.name}</span>
-                  <span className="mt-1 line-clamp-2 text-[10.5px] leading-snug text-[#B0B8C4]">{preset.description}</span>
-                  <span className="mt-1 block truncate text-[9.5px] font-medium uppercase tracking-[0.08em] text-[#D49B35]">{preset.mood}</span>
+                  <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">{preset.description}</span>
+                  <span className="mt-1 block truncate text-[11px] font-medium uppercase tracking-[0.08em] text-[#D49B35]">{preset.mood}</span>
                 </span>
               ) : (
                 <span className="block px-2.5 pb-2 pt-1.5">
                   <span className={`block truncate text-[12.5px] font-semibold ${active ? "text-gold-50" : "text-[#e8e2d2]"}`}>{preset.name}</span>
-                  <span className="block truncate text-[10.5px] text-[#9aa1ab]">{preset.mood}</span>
+                  <span className="block truncate text-[11px] text-[#9aa1ab]">{preset.mood}</span>
                 </span>
               )}
             </button>

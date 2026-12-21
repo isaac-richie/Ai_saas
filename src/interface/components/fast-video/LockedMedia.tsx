@@ -101,7 +101,7 @@ export function LockedMediaRow({ scene, shot, videos, status, audio, onEdit, onK
         <span className="min-w-0 flex-1 truncate text-white/80">
           Locked <span className={counts ? "tabular-nums text-white" : "text-white/45"}>· {counts || "None"}</span>
         </span>
-        <button type="button" disabled={disabled} onClick={onEdit} className="shrink-0 rounded-full border border-white/15 px-2.5 py-0.5 text-[11px] text-white/80 transition-colors hover:border-gold-300/50 hover:text-gold-50 disabled:opacity-40">
+        <button type="button" disabled={disabled} onClick={onEdit} className="shrink-0 rounded-full border border-white/15 min-h-8 px-3 py-0.5 text-[12px] text-white/80 transition-colors hover:border-gold-300/50 hover:text-gold-50 disabled:opacity-40">
           {counts ? "Edit" : "Add"}
         </button>
       </div>

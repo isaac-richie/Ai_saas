@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { UsersThree, ArrowRight, Check, PlayCircle } from '@phosphor-icons/react';
 import { planAnimeStory } from '@/core/actions/anime-story';
 import { FPS, reviewAnime, STORY_LENGTHS } from '@/core/services/anime/preflight';
 import { compileStory, storyKey } from '@/core/services/anime/compile';
@@ -35,16 +36,16 @@ import { lookName, sameLook } from '@/core/services/anime/looks';
 import LookPicker from '../LookPicker';
 import SavedPilot from '../SavedPilot';
 import AnimeProduction from './AnimeProduction';
-import StoryPreview, { ShotFrame } from './StoryPreview';
+import { StoryboardReview, ShotFrame } from './StoryPreview';
 
 const STORE = 'visiowave.anime.story.v1';
 const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
 const field =
-  'mt-2 w-full rounded-xl border border-white/15 bg-[#12141b] px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200';
+  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15';
 const button =
   'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
 const primary =
-  'min-h-11 rounded-xl bg-[#e8c78f] px-5 py-3 font-medium text-black disabled:opacity-50';
+  'min-h-11 rounded-xl bg-[#f1ce94] px-5 py-3 font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50';
 const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
 
 type Saved = StoryFormat & {
@@ -97,6 +98,12 @@ export default function StoryStudio({
   const { seconds: length = STORY_SECONDS, aspectRatio = STORY_ASPECT } = saved;
   const limits = shotLimits(saved);
   const [step, setStep] = useState(0);
+  const studio = useRef<HTMLElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current !== step) studio.current?.scrollIntoView({ block: 'start' });
+    previousStep.current = step;
+  }, [step]);
   const [index, setIndex] = useState(0);
   const [past, setPast] = useState<Story[]>([]);
   const [busy, setBusy] = useState(false);
@@ -266,153 +273,206 @@ export default function StoryStudio({
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-4 pb-28 text-[#f7f4eb] sm:px-8 sm:pt-8">
-      <header>
-        <p className={small}>Anime Studio</p>
-        <h1 className="mt-1 font-serif text-3xl break-words sm:text-5xl">
-          {story?.title || 'Your story'}
-        </h1>
-        <p className="mt-2 text-sm text-white/60">
-          {unsaved
-            ? 'This browser couldn’t save your story. Keep this tab open.'
-            : 'Saved in this browser. Planning uses no image or video credits.'}
-        </p>
+    <main
+      ref={studio}
+      className="@container mx-auto w-full max-w-[1280px] scroll-mt-24 pb-24 text-[#f7f4eb]"
+    >
+      <header className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight break-words @2xl:text-3xl">
+            {story?.title || 'Create your anime'}
+          </h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-5">
+          {!unsaved && (
+            <span className="hidden items-center gap-1.5 text-xs text-white/60 @2xl:flex">
+              <Check aria-hidden size={14} />
+              Saved in this browser
+            </span>
+          )}
+          <Link
+            className={button + ' inline-flex items-center gap-2'}
+            href={owner ? '/dashboard/anime/cast' : '/dev/anime/cast'}
+          >
+            <UsersThree size={18} aria-hidden />
+            My cast
+          </Link>
+        </div>
       </header>
-      <nav aria-label="Steps" className="my-5 flex gap-1 rounded-xl bg-white/5 p-1">
+      {unsaved && (
+        <p role="alert" className="mt-2 text-sm text-rose-200">
+          This browser couldn’t save your story. Keep this tab open.
+        </p>
+      )}
+      <nav aria-label="Steps" className="mt-4 mb-6 flex border-b border-white/10">
         {steps.map((name, i) => (
           <button
             key={name}
             disabled={i > 0 && !story}
             aria-current={step === i ? 'step' : undefined}
             className={
-              'min-h-11 flex-1 rounded-lg px-1 text-xs disabled:opacity-40 sm:text-sm ' +
-              (step === i ? 'bg-[#e8c78f] text-black' : 'text-white/75')
+              'flex min-h-12 flex-1 items-center justify-center gap-2 border-b-2 text-xs font-medium disabled:opacity-55 @lg:text-sm ' +
+              (step === i
+                ? 'border-[#edc88c] text-[#f5d39f]'
+                : 'border-transparent text-white/80 enabled:hover:bg-white/5')
             }
             onClick={() => setStep(i)}
           >
+            <span
+              aria-hidden
+              className={
+                'hidden size-6 place-items-center rounded-full text-xs @lg:grid ' +
+                (step === i ? 'bg-[#f1ce94] text-black' : 'bg-white/10')
+              }
+            >
+              {i + 1}
+            </span>
             {name}
           </button>
         ))}
       </nav>
-
       {step === 0 && (
-        <section className="max-w-2xl space-y-5">
-          <label className="block">
-            What happens?
-            <textarea
-              className={field}
-              rows={6}
-              maxLength={MAX_IDEA_CHARS}
-              placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
-              value={saved.idea}
-              onChange={(e) => setSaved({ ...saved, idea: e.target.value })}
-            />
-            <span className="mt-1 block text-xs text-white/50">
-              An idea or a script. {saved.idea.length} / {MAX_IDEA_CHARS}
-            </span>
-          </label>
-          {usable.length > 0 && (
-            <fieldset>
-              <legend>
-                From my cast <span className="text-white/50">(up to 3)</span>
-              </legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {usable.map((c) => (
-                  <button
-                    key={c.character}
-                    className={
-                      button + ' aria-pressed:border-amber-200 aria-pressed:text-amber-200'
-                    }
-                    aria-pressed={chosen.includes(c.character)}
-                    disabled={!chosen.includes(c.character) && picked.length >= 3}
-                    onClick={() =>
-                      setChosen(
-                        chosen.includes(c.character)
-                          ? chosen.filter((x) => x !== c.character)
-                          : [...picked.map((x) => x.character), c.character]
-                      )
-                    }
-                  >
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <label className="block">
-            Characters you have in mind <span className="text-white/50">(optional)</span>
-            <textarea
-              className={field}
-              rows={2}
-              maxLength={600}
-              placeholder="Tolu, a baker in her fifties with flour on her glasses"
-              value={saved.cast}
-              onChange={(e) => setSaved({ ...saved, cast: e.target.value })}
-            />
-          </label>
-          <LookPicker
-            value={saved.look}
-            empty="Leave it empty and the Director will choose."
-            onChange={(look) => setSaved({ ...saved, look })}
-          />
-          <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-            <label>
-              Length
-              <select
+        <section className="grid items-stretch gap-5 @3xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
+          <div className="min-w-0 space-y-5 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+            <label className="block">
+              <span className="font-semibold">What happens?</span>
+              <textarea
                 className={field}
-                value={length}
-                onChange={(e) =>
-                  setSaved({ ...saved, seconds: STORY_LENGTHS[e.target.selectedIndex] })
-                }
-              >
-                {STORY_LENGTHS.map((n) => (
-                  <option key={n} value={n}>
-                    {n} seconds
-                  </option>
-                ))}
-              </select>
+                rows={6}
+                maxLength={MAX_IDEA_CHARS}
+                placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
+                value={saved.idea}
+                onChange={(e) => setSaved({ ...saved, idea: e.target.value })}
+              />
+              <span className="mt-1 block text-xs text-white/50">
+                <span>
+                  {saved.idea.trim().length < 10
+                    ? 'Enter at least 10 characters'
+                    : 'Story or script'}
+                </span>
+                <span className="float-right tabular-nums">
+                  {saved.idea.length} / {MAX_IDEA_CHARS}
+                </span>
+              </span>
             </label>
-            <label>
-              Aspect ratio
-              <select
-                className={field}
-                value={aspectRatio}
-                onChange={(e) =>
-                  setSaved({ ...saved, aspectRatio: e.target.value === '16:9' ? '16:9' : '9:16' })
-                }
-              >
-                <option value="9:16">Vertical · 9:16</option>
-                <option value="16:9">Horizontal · 16:9</option>
-              </select>
-            </label>
-          </fieldset>
-          <p className="text-sm text-white/60">
-            The Director will plan {limits.min} to {limits.max} shots.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              className={primary}
-              disabled={busy || saved.idea.trim().length < 10}
-              onClick={() => void plan()}
-            >
-              {busy ? 'Planning your story…' : story ? 'Plan it again' : 'Plan my story'}
-            </button>
-            {busy ? (
-              <button className={button} onClick={stopPlanning}>
-                Cancel
-              </button>
-            ) : (
-              <button className={button} onClick={() => open(sampleStory())}>
-                Open the sample story · 15 s · 9:16
-              </button>
+            {usable.length > 0 && (
+              <fieldset>
+                <legend>
+                  From my cast <span className="text-white/50">(up to 3)</span>
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {usable.map((c) => (
+                    <button
+                      key={c.character}
+                      className={
+                        button + ' aria-pressed:border-amber-200 aria-pressed:text-amber-200'
+                      }
+                      aria-pressed={chosen.includes(c.character)}
+                      disabled={!chosen.includes(c.character) && picked.length >= 3}
+                      onClick={() =>
+                        setChosen(
+                          chosen.includes(c.character)
+                            ? chosen.filter((x) => x !== c.character)
+                            : [...picked.map((x) => x.character), c.character]
+                        )
+                      }
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
             )}
+            <label className="block">
+              Characters <span className="text-white/50">(optional)</span>
+              <textarea
+                className={field}
+                rows={3}
+                maxLength={600}
+                placeholder="Names, outfits and distinctive details…"
+                value={saved.cast}
+                onChange={(e) => setSaved({ ...saved, cast: e.target.value })}
+              />
+            </label>
+            <fieldset disabled={busy} className="grid grid-cols-2 gap-3 text-sm [&_select]:py-2">
+              <label>
+                Length
+                <select
+                  className={field + ' min-w-0 px-2 text-sm'}
+                  value={length}
+                  onChange={(e) =>
+                    setSaved({ ...saved, seconds: STORY_LENGTHS[e.target.selectedIndex] })
+                  }
+                >
+                  {STORY_LENGTHS.map((n) => (
+                    <option key={n} value={n}>
+                      {n} seconds
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Aspect ratio
+                <select
+                  className={field + ' min-w-0 px-2 text-sm'}
+                  value={aspectRatio}
+                  onChange={(e) =>
+                    setSaved({ ...saved, aspectRatio: e.target.value === '16:9' ? '16:9' : '9:16' })
+                  }
+                >
+                  <option value="9:16">9:16 · Vertical</option>
+                  <option value="16:9">16:9 · Wide</option>
+                </select>
+              </label>
+            </fieldset>
+          </div>
+          <div className="min-w-0 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+            <LookPicker
+              value={saved.look}
+              empty="Leave it empty and the Director will choose."
+              onChange={(look) => setSaved({ ...saved, look })}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 @3xl:col-span-2">
+            <p className="text-sm text-white/65">
+              <span className="font-medium text-white">
+                {limits.min}–{limits.max} shots
+              </span>{' '}
+              · Free to plan
+            </p>
+            <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+              <button
+                className={
+                  primary +
+                  ' inline-flex items-center justify-center gap-2 max-sm:w-full sm:order-last'
+                }
+                disabled={busy || saved.idea.trim().length < 10}
+                onClick={() => void plan()}
+              >
+                {busy ? 'Planning your story…' : story ? 'Plan it again' : 'Plan my story'}{' '}
+                <ArrowRight size={17} aria-hidden />
+              </button>
+              {busy ? (
+                <button className={button} onClick={stopPlanning}>
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  className="inline-flex min-h-11 items-center justify-center gap-2 text-sm text-white/75 hover:text-white max-sm:w-full"
+                  onClick={() => open(sampleStory())}
+                >
+                  <PlayCircle size={18} aria-hidden />
+                  Open sample · 15s
+                </button>
+              )}
+            </div>
           </div>
           {error && (
-            <p role="alert" className="text-rose-200">
+            <p role="alert" className="text-rose-200 @3xl:col-span-2">
               {error}
             </p>
           )}
-          <p role="status" className="text-sm text-white/60">
+          <p role="status" className="text-sm text-white/60 empty:hidden @3xl:col-span-2">
             {busy
               ? 'This can take up to a minute or two.'
               : story
@@ -424,8 +484,11 @@ export default function StoryStudio({
 
       {step > 0 && story && shot && (
         <>
-          <div className="mb-6 border-y border-white/10 py-4" role="status">
-            <p className="mb-2 text-sm">
+          <div
+            className="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm text-white/75"
+            role="status"
+          >
+            <p className="text-sm">
               {story.seconds ?? STORY_SECONDS} s · {story.aspectRatio ?? STORY_ASPECT} ·{' '}
               {story.shots.length} shots
             </p>
@@ -458,7 +521,7 @@ export default function StoryStudio({
             ) : ready ? (
               <p className="text-sm text-teal-200">
                 Story checks passed.{' '}
-                <span className="text-white/60">
+                <span hidden={approved} className="text-white/60">
                   A first pass takes {story.shots.length} stills and {story.shots.length} video
                   units.
                 </span>
@@ -474,101 +537,102 @@ export default function StoryStudio({
           </div>
 
           {step === 1 && (
-            <section className="max-w-3xl space-y-8">
-              {story.notes.length > 0 && (
-                <div className="text-sm text-white/70">
-                  <h2 className={small}>From the Director</h2>
-                  <ul className="mt-2 space-y-1">
-                    {story.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <label className="block">
-                Title
-                <input
-                  className={field}
-                  maxLength={60}
-                  value={story.title}
-                  onChange={(e) => edit({ ...story, title: e.target.value })}
-                />
-              </label>
-              <LookPicker
-                value={story.look}
-                empty="Describe the style in a few words."
-                onChange={(look, chosen) => edit({ ...story, look }, chosen)}
-              />
-              {(['cast', 'places', 'props'] as const).map(
-                (kind) =>
-                  story[kind].length > 0 && (
-                    <div key={kind}>
-                      <h2 className={small}>
-                        {{ cast: 'Characters', places: 'Places', props: 'Objects' }[kind]}
-                      </h2>
-                      {story[kind].map((d) => (
-                        <div
-                          key={d.id}
-                          className="grid gap-x-4 border-b border-white/10 py-4 sm:grid-cols-[12rem_1fr]"
-                        >
-                          <input
-                            className={field}
-                            aria-label="Name"
-                            maxLength={32}
-                            readOnly={kind === 'cast' && pinned(d.id)}
-                            value={d.name}
-                            onChange={(e) => patchDesign(kind, d.id, { name: e.target.value })}
-                          />
-                          <textarea
-                            className={field}
-                            aria-label={'How ' + (d.name || 'it') + ' looks'}
-                            rows={2}
-                            maxLength={300}
-                            readOnly={kind === 'cast' && pinned(d.id)}
-                            value={d.look}
-                            onChange={(e) => patchDesign(kind, d.id, { look: e.target.value })}
-                          />
-                          {kind === 'cast' && (
-                            <CastTools
-                              member={story.cast.find((c) => c.id === d.id)!}
-                              mine={mine}
-                              look={story.look}
-                              onRestyle={() => void restyle(d.id)}
-                              shots={shotsWith(story, d.id)}
-                              onCast={(who) => castAs(d.id, who)}
-                              onUnpin={() => edit(unpin(story, d.id), true)}
-                              onKeep={() => void keepInCast(d)}
-                            />
-                          )}
-                        </div>
+            <section className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+              <div className="min-w-0 space-y-6 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+                {story.notes.length > 0 && (
+                  <div className="text-sm text-white/70">
+                    <h2 className={small}>From the Director</h2>
+                    <ul className="mt-2 space-y-1">
+                      {story.notes.map((n, i) => (
+                        <li key={i}>{n}</li>
                       ))}
-                    </div>
-                  )
-              )}
-              <p role="status" className="text-sm text-amber-100 empty:hidden">
-                {castNote}
-              </p>
-              {story.facts.length > 0 && (
-                <div>
-                  <h2 className={small}>What must stay true</h2>
-                  <ul className="mt-2 divide-y divide-white/10 text-sm">
-                    {story.facts.map((f) => (
-                      <li key={f.id} className="py-3">
-                        <span className="first-letter:uppercase">{f.name}</span>{' '}
-                        <span className="text-white/70">
-                          starts as “{f.start}”
-                          {story.shots.flatMap((s, i) =>
-                            s.changes
-                              .filter((c) => c.fact === f.id)
-                              .map((c) => `, becomes “${c.value}” in shot ${i + 1}`)
-                          )}
-                          {f.permanent ? '. It can’t be undone.' : '.'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                    </ul>
+                  </div>
+                )}
+                <label className="block">
+                  Title
+                  <input
+                    className={field}
+                    maxLength={60}
+                    value={story.title}
+                    onChange={(e) => edit({ ...story, title: e.target.value })}
+                  />
+                </label>
+                <LookPicker
+                  value={story.look}
+                  empty="Describe the style in a few words."
+                  onChange={(look, chosen) => edit({ ...story, look }, chosen)}
+                />
+              </div>
+              <div className="min-w-0 space-y-8">
+                {(['cast', 'places', 'props'] as const).map(
+                  (kind) =>
+                    story[kind].length > 0 && (
+                      <div key={kind}>
+                        <h2 className={small}>
+                          {{ cast: 'Characters', places: 'Places', props: 'Objects' }[kind]}
+                        </h2>
+                        {story[kind].map((d) => (
+                          <div key={d.id} className="grid border-b border-white/10 pb-4">
+                            <input
+                              className={field}
+                              aria-label="Name"
+                              maxLength={32}
+                              readOnly={kind === 'cast' && pinned(d.id)}
+                              value={d.name}
+                              onChange={(e) => patchDesign(kind, d.id, { name: e.target.value })}
+                            />
+                            <textarea
+                              className={field}
+                              aria-label={'How ' + (d.name || 'it') + ' looks'}
+                              rows={2}
+                              maxLength={300}
+                              readOnly={kind === 'cast' && pinned(d.id)}
+                              value={d.look}
+                              onChange={(e) => patchDesign(kind, d.id, { look: e.target.value })}
+                            />
+                            {kind === 'cast' && (
+                              <CastTools
+                                member={story.cast.find((c) => c.id === d.id)!}
+                                mine={mine}
+                                look={story.look}
+                                onRestyle={() => void restyle(d.id)}
+                                shots={shotsWith(story, d.id)}
+                                onCast={(who) => castAs(d.id, who)}
+                                onUnpin={() => edit(unpin(story, d.id), true)}
+                                onKeep={() => void keepInCast(d)}
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                )}
+                <p role="status" className="text-sm text-amber-100 empty:hidden">
+                  {castNote}
+                </p>
+                {story.facts.length > 0 && (
+                  <div>
+                    <h2 className={small}>What must stay true</h2>
+                    <ul className="mt-2 divide-y divide-white/10 text-sm">
+                      {story.facts.map((f) => (
+                        <li key={f.id} className="py-3">
+                          <span className="first-letter:uppercase">{f.name}</span>{' '}
+                          <span className="text-white/70">
+                            starts as “{f.start}”
+                            {story.shots.flatMap((s, i) =>
+                              s.changes
+                                .filter((c) => c.fact === f.id)
+                                .map((c) => `, becomes “${c.value}” in shot ${i + 1}`)
+                            )}
+                            {f.permanent ? '. It can’t be undone.' : '.'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </section>
           )}
 
@@ -794,9 +858,9 @@ export default function StoryStudio({
               {approved ? (
                 <AnimeProduction key={storyKey(story)} story={story} mine={mine} />
               ) : (
-                <StoryPreview key={storyKey(story)} story={story} />
+                <StoryboardReview key={storyKey(story)} story={story} />
               )}
-              <div className="mx-auto mt-8 max-w-xl text-center">
+              <div className="mx-auto mt-5 max-w-xl text-center">
                 {story.cast.some((c) => {
                   const v = mine
                     .find((m) => m.id === c.pin?.character)
@@ -846,14 +910,8 @@ export default function StoryStudio({
           )}
         </>
       )}
-      <Link
-        className="mt-8 block text-sm text-white/60 underline"
-        href={owner ? '/dashboard/anime/cast' : '/dev/anime/cast'}
-      >
-        My cast
-      </Link>
       {savedJobs && (
-        <Link className="mt-3 block text-sm text-white/60 underline" href="/dev/anime">
+        <Link className="mt-1 block py-2.5 text-sm text-white/60 underline" href="/dev/anime">
           See the animated sample
         </Link>
       )}
@@ -891,7 +949,7 @@ function CastTools({
   );
   const others = savedCharacters(mine).filter((c) => c.character !== member.pin?.character);
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3 text-sm sm:col-start-2">
+    <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
       {member.pin ? (
         <>
           <span className="text-teal-200">From my cast · version {member.pin.number}</span>
@@ -924,7 +982,7 @@ function CastTools({
         <label>
           <span className="sr-only">Play {member.name} with a saved character</span>
           <select
-            className="min-h-11 rounded-xl border border-white/20 bg-[#12141b] px-3"
+            className="min-h-11 rounded-xl border border-white/20 bg-black/30 px-3"
             value=""
             onChange={(e) => e.target.value && onCast(e.target.value)}
           >

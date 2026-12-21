@@ -22,6 +22,10 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
     const [query, setQuery] = useState("")
     const [sortBy, setSortBy] = useState<"updated_desc" | "created_desc" | "name_asc" | "name_desc" | "shots_desc">("updated_desc")
 
+    // Saved covers can expire; the project then gets its own poster instead of a broken picture.
+    const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+    const coverFailed = (id: string) => setFailed((now) => new Set(now).add(id))
+
     const filteredProjects = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase()
         const base = normalizedQuery
@@ -108,7 +112,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                 <Link href={`/dashboard/projects/${project.id}`} className="block h-full rounded-3xl">
                     <Card className="lux-lift lux-spotlight h-full gap-3 overflow-hidden rounded-3xl py-0 pb-4 text-white transition-colors group-hover:border-gold-400/35">
                         <div className="relative aspect-[16/7] overflow-hidden border-b border-line bg-white/[0.02]">
-                            {project.thumbnail_url ? (
+                            {project.thumbnail_url && !failed.has(project.id) ? (
                                 project.thumbnail_url.endsWith(".mp4") ? (
                                     <video
                                         src={`/api/media/proxy?url=${encodeURIComponent(project.thumbnail_url)}`}
@@ -117,7 +121,12 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                                         loop
                                         playsInline
                                         autoPlay
+                                        ref={(video) => {
+                                            // It may have failed before the page became interactive.
+                                            if (video?.error) coverFailed(project.id)
+                                        }}
                                         preload="metadata"
+                                        onError={() => coverFailed(project.id)}
                                     />
                                 ) : (
                                     <Image
@@ -127,6 +136,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                                         sizes="(max-width: 1280px) 100vw, 33vw"
                                         className="object-cover transition-transform duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
                                         loading="lazy"
+                                        onError={() => coverFailed(project.id)}
                                     />
                                 )
                             ) : (

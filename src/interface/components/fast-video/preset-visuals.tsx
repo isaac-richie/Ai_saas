@@ -82,5 +82,5 @@ export function MotionGlyph({ id }: { id: string }) {
 }
 
 export function NoneTile() {
-  return <span aria-hidden className="grid h-full w-full place-items-center rounded-[inherit] border border-dashed border-gold-400/25 text-[10px] uppercase tracking-[0.2em] text-gold-300/60">none</span>
+  return <span aria-hidden className="grid h-full w-full place-items-center rounded-[inherit] border border-dashed border-gold-400/25 text-[11px] uppercase tracking-[0.2em] text-gold-300/60">none</span>
 }

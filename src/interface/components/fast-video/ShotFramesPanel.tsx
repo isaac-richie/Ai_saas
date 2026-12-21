@@ -85,10 +85,10 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
     <section className="space-y-3 rounded-2xl border border-line bg-[linear-gradient(180deg,rgba(217,192,138,0.05),transparent_45%)] p-3.5" aria-label="Start and End Frames">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-gold-300/80">Start / End Frame</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-gold-300/80">Start / End Frame</p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[#8f9086]">Optional. Pin where the shot begins and where it lands. Your media references stay as they are.</p>
         </div>
-        <span className="rounded-full border border-line px-2 py-0.5 text-[10px] text-[#a3a59a]">{modelLabel}: {capability.start ? (capability.endRequiresStart ? "start, or start + end" : "start and/or end") : "frames unavailable"}</span>
+        <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-[#a3a59a]">{modelLabel}: {capability.start ? (capability.endRequiresStart ? "start, or start + end" : "start and/or end") : "frames unavailable"}</span>
       </header>
 
       {!capability.start ? (
@@ -128,7 +128,7 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
 
       {capability.start ? (
         <label className="block">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-[#8f9086]">Transition direction</span>
+          <span className="text-[11px] uppercase tracking-[0.18em] text-[#8f9086]">Transition direction</span>
           <input
             value={frames.transitionDirection ?? ""}
             maxLength={300}
@@ -140,7 +140,7 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
         </label>
       ) : null}
 
-      <p className="text-[10px] leading-relaxed text-[#77796f]">Frame influence is a director instruction; these models do not expose a frame-strength control. Frames are checked before any generation is charged.</p>
+      <p className="text-[11px] leading-relaxed text-[#77796f]">Frame influence is a director instruction; these models do not expose a frame-strength control. Frames are checked before any generation is charged.</p>
       {error ? <p role="alert" className="rounded-lg border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2 text-[11px] text-amber-100">{error}</p> : null}
 
       <input
@@ -205,7 +205,7 @@ function FrameSlotCard({ slot, frame, busy, disabled, unavailableReason, orphane
     <div className={`overflow-hidden rounded-xl border transition-colors ${frame ? "border-gold-300/40 bg-gold-400/[0.04]" : "border-line bg-white/[0.02]"} ${orphaned ? "!border-amber-300/50" : ""}`}>
       <div className="flex items-center justify-between px-3 pt-2.5">
         <span className="text-[11px] font-medium text-[#e8e2d2]">{label}</span>
-        <span className="text-[9.5px] uppercase tracking-[0.16em] text-[#77796f]">{hint}</span>
+        <span className="text-[11px] uppercase tracking-[0.16em] text-[#77796f]">{hint}</span>
       </div>
       <div className="relative mx-3 mt-2 aspect-video overflow-hidden rounded-lg bg-obsidian-900">
         {busy ? (
@@ -216,24 +216,24 @@ function FrameSlotCard({ slot, frame, busy, disabled, unavailableReason, orphane
             <button type="button" onClick={onRemove} disabled={disabled} aria-label={`Remove ${label}`} className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-black/60 text-white/80 backdrop-blur transition hover:text-white">
               <X className="h-3 w-3" />
             </button>
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[9.5px] text-gold-100 backdrop-blur">
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-gold-100 backdrop-blur">
               {SOURCE_LABELS[frame.sourceType]}{frame.sourceTimestampMs != null ? ` · ${formatTimestamp(frame.sourceTimestampMs)}` : ""}
             </span>
           </>
         ) : unavailableReason ? (
-          <div className="absolute inset-0 grid place-items-center px-3 text-center text-[10.5px] leading-snug text-[#8f9086]"><span><Lock className="mx-auto mb-1 h-3.5 w-3.5 text-gold-400/50" />{unavailableReason}</span></div>
+          <div className="absolute inset-0 grid place-items-center px-3 text-center text-[11px] leading-snug text-[#8f9086]"><span><Lock className="mx-auto mb-1 h-3.5 w-3.5 text-gold-400/50" />{unavailableReason}</span></div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center border border-dashed border-line text-[10px] uppercase tracking-[0.2em] text-[#77796f]">Empty</div>
+          <div className="absolute inset-0 grid place-items-center border border-dashed border-line text-[11px] uppercase tracking-[0.2em] text-[#77796f]">Empty</div>
         )}
       </div>
-      {orphaned ? <p className="mx-3 mt-2 text-[10.5px] text-amber-100">This End Frame needs a Start Frame before you generate.</p> : null}
-      {frame?.sourceType === "previous_shot" && frame.sourceLabel ? <p className="mx-3 mt-1.5 truncate text-[10px] text-[#8f9086]">Chained from {frame.sourceLabel}</p> : null}
+      {orphaned ? <p className="mx-3 mt-2 text-[11px] text-amber-100">This End Frame needs a Start Frame before you generate.</p> : null}
+      {frame?.sourceType === "previous_shot" && frame.sourceLabel ? <p className="mx-3 mt-1.5 truncate text-[11px] text-[#8f9086]">Chained from {frame.sourceLabel}</p> : null}
       <div className="flex flex-wrap gap-1.5 p-3">
         {frame ? (
           <div role="radiogroup" aria-label={`${label} influence`} className="flex w-full rounded-lg border border-line bg-black/20 p-0.5">
             {FRAME_INFLUENCES.map((influence) => (
               <button key={influence} type="button" role="radio" aria-checked={frame.influence === influence} disabled={disabled} onClick={() => onInfluence(influence)}
-                className={`flex-1 rounded-md py-1 text-[10.5px] capitalize transition ${frame.influence === influence ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e]" : "text-[#a3a59a] hover:text-gold-100"}`}>
+                className={`flex-1 rounded-md py-1 text-[11px] capitalize transition ${frame.influence === influence ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e]" : "text-[#a3a59a] hover:text-gold-100"}`}>
                 {influence}
               </button>
             ))}

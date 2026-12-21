@@ -39,34 +39,34 @@ export function CampaignAssetMeta({ references, characterReferenceId, productRef
           if (ref.type === "character") {
             const locked = ref.locks.identity
             return (
-              <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-line text-[#a3a59a]"}`}>
+              <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-line text-[#a3a59a]"}`}>
                 <UserRound className="h-2.5 w-2.5" />{label} · {ref.name}{locked ? <Lock className="h-2.5 w-2.5" /> : null}
               </span>
             )
           }
           const locked = ref.locks.shape && ref.locks.logoText
           return (
-            <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-amber-300/30 text-amber-100"}`}>
+            <span key={label} title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${locked ? "bg-gold-400/15 text-gold-100" : "border border-amber-300/30 text-amber-100"}`}>
               <Package className="h-2.5 w-2.5" />{label} · {ref.name}{locked ? <Lock className="h-2.5 w-2.5" /> : " · unlocked"}
             </span>
           )
         })}
       </div>
       {completed && requireBrandSafety && !brandSafe ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/[0.06] px-2.5 py-1.5 text-[10.5px] text-amber-100">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] text-amber-100">
           <span className="flex items-center gap-1.5"><ShieldAlert className="h-3 w-3" />Check for competitor logos and unapproved claims before using this ad.</span>
-          {onApproveBrandSafety ? <button type="button" onClick={onApproveBrandSafety} className="rounded-full bg-gold-300 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a160e] transition hover:bg-gold-200">Looks brand-safe</button> : null}
+          {onApproveBrandSafety ? <button type="button" onClick={onApproveBrandSafety} className="rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-semibold text-[#1a160e] transition hover:bg-gold-200">Looks brand-safe</button> : null}
         </div>
       ) : null}
       {completed ? (
         <details className="rounded-lg border border-line bg-black/20 px-2.5 py-1.5">
-          <summary className="flex cursor-pointer select-none items-center justify-between text-[10.5px] text-[#c8c3b3]">
+          <summary className="flex cursor-pointer select-none items-center justify-between text-[11px] text-[#c8c3b3]">
             <span className="flex items-center gap-1.5"><ShieldAlert className="h-3 w-3 text-gold-400" />Review before publishing</span>
             <span className={flagged ? "text-amber-200" : "text-[#8f9086]"}>{flagged ? `${flagged} flagged` : `${reviewed}/${checks.length} checked`}</span>
           </summary>
           <ul className="mt-2 space-y-1">
             {checks.map((check) => (
-              <li key={check.id} className="flex items-center justify-between gap-2 text-[10.5px] text-[#a3a59a]">
+              <li key={check.id} className="flex items-center justify-between gap-2 text-[11px] text-[#a3a59a]">
                 <span className={flags[check.id] === "flag" ? "text-amber-100" : undefined}>{check.label}</span>
                 <span className="flex shrink-0 gap-1">
                   <button type="button" aria-pressed={flags[check.id] === "pass"} aria-label={`${check.label}: passes`} onClick={() => onFlag(check.id, "pass")}
@@ -77,7 +77,7 @@ export function CampaignAssetMeta({ references, characterReferenceId, productRef
               </li>
             ))}
           </ul>
-          {flagged ? <p className="mt-2 text-[10px] text-amber-100">Flagged assets should be retried before use. Retry keeps the same references.</p> : null}
+          {flagged ? <p className="mt-2 text-[11px] text-amber-100">Flagged assets should be retried before use. Retry keeps the same references.</p> : null}
         </details>
       ) : null}
     </div>

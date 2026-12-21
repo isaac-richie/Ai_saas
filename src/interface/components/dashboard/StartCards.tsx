@@ -1,82 +1,147 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import type { ReactNode } from 'react';
 import Image from 'next/image';
-import { CardClip } from './CardClip';
 import Link from 'next/link';
-import { ArrowRight, Clapperboard, Images, Sparkles } from '@/interface/components/ui/icons';
+import { ArrowRight } from '@/interface/components/ui/icons';
+import { LoopClip } from '@/interface/components/ui/LoopClip';
+import { cn } from '@/core/utils';
+import { QuickIdea } from './QuickIdea';
 
-const STARTS = [
-  {
-    href: '/dashboard/fast-video',
-    title: 'Quick video',
-    body: 'Type an idea, get a cinematic clip in minutes.',
-    cta: 'Start creating',
-    image: '/presets/style_cyberpunk_neon.jpg',
-    clip: '/home/quick.mp4',
-    icon: Sparkles,
-    featured: true,
-  },
-  {
-    href: '/dashboard/fast-video?mode=film',
-    title: 'Longer film',
-    body: 'Plan a few shots that tell one story.',
-    cta: 'Plan a film',
-    image: '/studio-plate-2.webp',
-    clip: '/home/film.mp4',
-    icon: Clapperboard,
-  },
-  {
-    href: '/dashboard/gallery',
-    title: 'My videos',
-    body: "Watch, download and share what you've made.",
-    cta: 'Open my videos',
-    image: '/presets/style_golden_hour_film.jpg',
-    clip: '/home/videos.mp4',
-    icon: Images,
-  },
-];
+const ANIME = process.env.NEXT_PUBLIC_ANIME_STUDIO === 'true';
+const REELS = ['short_film', 'travel', 'brand_film'];
+const LOOKS = ['shojo', 'shonen', 'cyberpunk'];
 
-/** A card plays its clip only once the file has been generated (film/gen/40-home-cards.mjs). */
-const hasClip = (clip: string) => fs.existsSync(path.join(process.cwd(), 'public', clip));
+const card =
+  'group relative isolate flex min-w-0 overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#111311] transition-colors duration-500 hover:border-gold-400/40';
 
-/** Home's first question: what do you want to make? Three big, plain starting points. */
+/** Home's first question: what do you want to make? The biggest card takes the idea right there. */
 export function StartCards() {
   return (
-    <section aria-label="Start something" className="grid gap-3 md:grid-cols-[1.35fr_1fr_1fr] md:gap-4">
-      {STARTS.map(({ href, title, body, cta, image, clip, icon: Icon, featured }) => (
+    <section aria-label="Start something" className="grid gap-4 md:gap-5 lg:grid-cols-12">
+      <div className={cn(card, 'min-h-[320px] items-end md:min-h-[420px] lg:col-span-8')}>
+        <LoopClip src="/home/quick.mp4" poster="/home/quick.webp" className="-z-20" />
+        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/60 to-transparent" />
+        <div className="w-full p-5 sm:p-8">
+          <h2 className="text-[32px] leading-none font-light tracking-[-0.035em] text-[#f6f1e5] md:text-[42px]">
+            Quick video
+          </h2>
+          <p className="mt-3 text-[15px] text-white/75">
+            Type an idea, get a cinematic clip in minutes.
+          </p>
+          <QuickIdea />
+        </div>
+      </div>
+
+      <Link
+        href="/dashboard/fast-video?mode=film"
+        className={cn(card, 'min-h-[240px] items-end lg:col-span-4')}
+      >
+        <LoopClip src="/home/film.mp4" poster="/home/film.webp" className="-z-20" />
+        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+        <Words title="Longer film" body="Plan a few shots that tell one story." />
+      </Link>
+
+      <div
+        className={cn(
+          'grid gap-4 sm:grid-cols-2 md:gap-5 lg:col-span-12',
+          ANIME && 'lg:grid-cols-3'
+        )}
+      >
+        <FanCard
+          href="/dashboard/reels"
+          title="Reels"
+          body="Vertical videos, ready to post."
+          frames={REELS.map((name) => (
+            <LoopClip
+              key={name}
+              src={`/reels/motion/${name}.mp4`}
+              poster={`/reels/samples/${name}-0.jpg`}
+            />
+          ))}
+        />
+        {ANIME && (
+          <FanCard
+            href="/dashboard/anime"
+            title="Anime Studio"
+            body="Turn a story into an animated short."
+            frames={LOOKS.map((name) => (
+              <Image
+                key={name}
+                src={`/anime/${name}.webp`}
+                alt=""
+                fill
+                sizes="140px"
+                className="object-cover"
+              />
+            ))}
+          />
+        )}
         <Link
-          key={title}
-          href={href}
-          className={`lux-sheen group relative isolate flex overflow-hidden rounded-3xl border transition-all duration-500 hover:-translate-y-0.5 ${
-            featured
-              ? 'min-h-[220px] border-gold-300/40 shadow-[0_24px_60px_-34px_rgba(217,192,138,0.75)] md:min-h-[300px]'
-              : 'min-h-[132px] border-line hover:border-gold-400/40 md:min-h-[300px]'
-          }`}
+          href="/dashboard/gallery"
+          className={cn(card, 'min-h-[200px] items-end', ANIME && 'sm:col-span-2 lg:col-span-1')}
         >
-          {hasClip(clip) ? (
-            <CardClip src={clip} poster={image} />
-          ) : (
-            <Image src={image} alt="" fill sizes="(max-width: 768px) 100vw, 40vw" className="-z-20 object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-105" />
-          )}
-          <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#070807] via-[#070807]/75 to-[#070807]/20" />
-          <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-4 p-5 md:p-6">
-            <span className="min-w-0 flex-1 basis-[210px]">
-              <span className={`mb-3 grid size-10 place-items-center rounded-xl ${featured ? 'bg-gold-300 text-[#1a160e]' : 'border border-gold-400/25 bg-black/40 text-gold-200 backdrop-blur'}`}>
-                <Icon className="size-5" strokeWidth={1.8} />
-              </span>
-              <span className={`block font-light tracking-tight text-[#f6f1e5] ${featured ? 'text-[28px] md:text-[34px]' : 'text-[22px]'}`}>{title}</span>
-              <span className="mt-1 block text-[14px] leading-snug text-[#c8cdd5]">{body}</span>
-            </span>
-            <span className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 ${
-              featured
-                ? 'bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] text-[#1a160e] group-hover:shadow-[0_10px_26px_-10px_rgba(217,192,138,0.9)]'
-                : 'hidden border border-gold-400/25 bg-black/30 text-gold-100 backdrop-blur md:flex'
-            }`}>
-              {cta} <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-            </span>
-          </span>
+          <Image
+            src="/presets/style_golden_hour_film.jpg"
+            alt=""
+            fill
+            sizes="(max-width: 640px) 100vw, 50vw"
+            className="-z-20 object-cover object-[50%_30%] transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
+          />
+          <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+          <Words title="My videos" body="Watch, download and share." />
         </Link>
-      ))}
+      </div>
     </section>
+  );
+}
+
+function Words({ title, body, className }: { title: string; body: string; className?: string }) {
+  return (
+    <span className={cn('flex w-full items-end justify-between gap-4 p-5 sm:p-7', className)}>
+      <span className="min-w-0">
+        <span className="block text-[24px] leading-tight font-light tracking-[-0.03em] text-[#f6f1e5]">
+          {title}
+        </span>
+        <span className="mt-1.5 block text-[14px] leading-snug text-white/70">{body}</span>
+      </span>
+      <ArrowRight className="text-gold-200 mb-1 size-5 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+    </span>
+  );
+}
+
+/** Three upright frames fanned like prints on a table; they spread a little when pointed at. */
+function FanCard({
+  href,
+  title,
+  body,
+  frames,
+}: {
+  href: string;
+  title: string;
+  body: string;
+  frames: ReactNode[];
+}) {
+  return (
+    <Link href={href} className={cn(card, 'min-h-[200px] flex-col')}>
+      <span aria-hidden="true" className="relative mx-auto mt-6 h-[150px] w-[270px] max-w-full">
+        {frames.map((frame, i) => (
+          <span
+            key={i}
+            className={cn(
+              'absolute top-0 left-1/2 h-[190px] w-[108px] overflow-hidden rounded-2xl bg-[#1a1c19] shadow-[0_18px_40px_-12px_#000] transition-transform duration-500 ease-out',
+              [
+                '-translate-x-[112%] translate-y-4 -rotate-6 group-hover:-translate-x-[120%]',
+                'z-10 -translate-x-1/2 group-hover:-translate-y-1.5',
+                'translate-x-[12%] translate-y-4 rotate-6 group-hover:translate-x-[20%]',
+              ][i]
+            )}
+          >
+            {frame}
+          </span>
+        ))}
+      </span>
+      <span className="relative z-20 mt-auto block w-full bg-gradient-to-t from-[#111311] from-60% to-transparent pt-8">
+        <Words title={title} body={body} />
+      </span>
+    </Link>
   );
 }

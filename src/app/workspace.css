@@ -137,9 +137,9 @@
 .workspace-nav-label {
   display: block;
   padding: 6px 12px 10px;
-  font-size: 9px;
-  letter-spacing: 0.22em;
-  color: #8a8a7e;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #8f8f83;
 }
 .workspace-sidebar nav a,
 .workspace-sidebar nav [aria-disabled='true'] {
@@ -231,9 +231,9 @@
   letter-spacing: 0.01em;
 }
 .workspace-topbar-crumb {
-  font-size: 9px;
-  letter-spacing: 0.22em;
-  color: #8a8a7e;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #8f8f83;
 }
 /* display comes from Tailwind classes so responsive `hidden` keeps working */
 .workspace-topbar-pill {
@@ -535,9 +535,9 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.16em;
   line-height: 1.8;
   color: #cbb47f;
   text-transform: uppercase;
@@ -645,14 +645,15 @@
   align-items: center;
   gap: 10px;
   color: #d9c08a;
-  font-size: 12.5px;
+  min-height: 32px;
+  font-size: 13.5px;
 }
 .workspace-text-link::after {
   content: '';
   position: absolute;
   left: 0;
   right: 26px;
-  bottom: -3px;
+  bottom: 3px;
   height: 1px;
   background: currentColor;
   transform: scaleX(0);
@@ -1416,10 +1417,11 @@
   background-color: #121412 !important;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23d9c08a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
-  background-repeat: no-repeat, no-repeat;
-  background-position: right 12px center, 0 0;
-  background-size: 12px 12px, 100% 100%;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01)) !important;
+  /* The shared field style sets the whole background, which would wipe the arrow. */
+  background-repeat: no-repeat, no-repeat !important;
+  background-position: right 12px center, 0 0 !important;
+  background-size: 12px 12px, 100% 100% !important;
   padding-right: 34px !important;
   border: 1px solid rgb(255 255 255 / 0.1) !important;
   border-radius: 12px !important;

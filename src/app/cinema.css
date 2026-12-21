@@ -71,9 +71,9 @@
 }
 .cinema-brand small {
   display: block;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 400;
-  letter-spacing: 0.48em;
+  letter-spacing: 0.16em;
   margin-top: 4px;
 }
 .cinema-desktop-nav {
@@ -124,7 +124,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.18em;
   line-height: 1.8;
@@ -228,7 +228,7 @@
   padding-block: 16px;
   display: flex;
   justify-content: space-between;
-  font-size: 8px;
+  font-size: 11px;
   color: var(--cinema-muted);
   letter-spacing: 0.17em;
 }
@@ -294,7 +294,7 @@
   position: absolute;
   right: 30px;
   bottom: 44px;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.2em;
   pointer-events: none;
 }
@@ -304,7 +304,7 @@
   border-bottom: 1px solid var(--cinema-line);
   padding: 20px 0;
   color: var(--cinema-muted);
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.16em;
 }
 .cinema-craft {
@@ -350,7 +350,7 @@
   align-items: center;
 }
 .cinema-features article > div span {
-  font-size: 10px;
+  font-size: 11px;
   color: #999d91;
 }
 .cinema-features h3 {
@@ -411,7 +411,7 @@
   align-items: center;
   gap: 14px;
   margin-top: 65px;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.15em;
   color: #5d635b;
 }
@@ -439,7 +439,7 @@
   padding-left: 10px;
 }
 .cinema-model-index {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--cinema-muted);
 }
 .cinema-model-list h3 {
@@ -449,7 +449,7 @@
   font-weight: 400;
 }
 .cinema-model-type {
-  font-size: 7px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   color: var(--cinema-muted);
 }
@@ -500,6 +500,7 @@
   font-size: 11px;
 }
 .cinema-footer nav a {
+  min-height: 32px;
   display: inline-flex;
   gap: 7px;
   align-items: center;
@@ -510,7 +511,7 @@
   margin-top: 60px;
   padding: 24px 0;
   color: #a2a79a;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.12em;
 }
 .cinema-skip {
@@ -527,133 +528,12 @@
 }
 
 /* Authentication shares the film identity, with a steady, readable form. */
-.cinema-auth {
-  display: grid;
-  grid-template-columns: 1.04fr 1fr;
-  min-height: 100svh;
-}
-.cinema-auth-art {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  min-height: 650px;
-  overflow: hidden;
-}
-.cinema-auth-art > img {
-  object-fit: cover;
-  object-position: 58% center;
-}
-.cinema-auth-art-overlay {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, #09100cd9, transparent 60%, #080d09bd),
-    linear-gradient(90deg, #101611a8, transparent);
-}
-.cinema-auth-art .cinema-brand {
-  position: absolute;
-  top: 42px;
-  left: 48px;
-}
-.cinema-auth-story {
-  position: absolute;
-  left: 48px;
-  right: 28px;
-  bottom: 120px;
-}
-.cinema-auth-story h2 {
-  font-size: clamp(55px, 6.4vw, 94px);
-  font-weight: 400;
-  line-height: 1.01;
-  letter-spacing: -0.05em;
-  margin: 30px 0 24px;
-}
-.cinema-auth-story h2 em {
-  color: #d8e5cc;
-}
-.cinema-auth-story p {
-  color: #d1d4c9;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.cinema-auth-credit {
-  position: absolute;
-  bottom: 32px;
-  left: 48px;
-  right: 32px;
-  border-top: 1px solid #ffffff35;
-  padding-top: 18px;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  font-size: 7px;
-  letter-spacing: 0.12em;
-  color: #c0c6b8;
-}
-.cinema-auth-panel {
-  min-width: 0;
-  padding: 40px 48px 24px;
-  display: flex;
-  flex-direction: column;
-  background: radial-gradient(ellipse at top right, #455a4615, transparent 65%), #131613;
-}
-.cinema-auth-panel > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  font-size: 11px;
-  color: var(--cinema-muted);
-}
-.cinema-auth-form {
-  width: min(100%, 405px);
-  margin: auto;
-  padding-block: 55px;
-}
-.cinema-auth-panel > footer {
-  font-size: 7px;
-  text-align: center;
-  color: #9da591;
-  letter-spacing: 0.18em;
-}
-.cinema-signup > .cinema-eyebrow {
-  font-size: 8px;
-  color: #bec9b5;
-}
-.cinema-signup h1 {
-  margin: 19px 0 13px;
-  font-size: clamp(36px, 3.6vw, 52px);
-  line-height: 1.05;
-  letter-spacing: -0.045em;
-  font-weight: 400;
-}
-.cinema-signup h1 em {
-  color: var(--cinema-accent);
-}
-.cinema-signup-intro {
-  color: var(--cinema-muted);
-  font-size: 12px;
-  margin-bottom: 28px;
-}
-.cinema-signup .cinema-google {
-  width: 100%;
-  height: 46px;
-  border: 1px solid #ffffff30;
-  color: var(--cinema-paper);
-  background: transparent;
-  font-size: 12px;
-  font-weight: 400;
-  border-radius: 4px;
-}
-.cinema-signup .cinema-google:hover {
-  background: #ffffff0c;
-}
 .cinema-divider {
   display: flex;
   gap: 14px;
   align-items: center;
   margin: 22px 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--cinema-muted);
 }
 .cinema-divider span {
@@ -708,7 +588,7 @@
 }
 .cinema-field-help {
   color: #a8b19d;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 .cinema-fields [data-slot='form-message'] {
@@ -724,36 +604,6 @@
   margin-bottom: 18px;
   line-height: 1.6;
   font-size: 12px;
-}
-.cinema-signup .cinema-submit {
-  margin-top: 24px;
-  width: 100%;
-  justify-content: space-between;
-  min-height: 49px;
-}
-.cinema-otp {
-  display: flex;
-  gap: 7px;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  min-height: 44px;
-  font-size: 10px;
-  color: #c7d0bd;
-  margin-top: 5px;
-}
-.cinema-signin {
-  margin-top: 24px;
-  text-align: center;
-  color: var(--cinema-muted);
-  font-size: 11px;
-}
-.cinema-signin a {
-  color: #eeeae1;
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  margin-left: 6px;
 }
 .cinema-success {
   border-top: 1px solid var(--cinema-line);
@@ -828,17 +678,6 @@
   .cinema-models {
     gap: 40px;
   }
-  .cinema-auth-panel {
-    padding-inline: 32px;
-  }
-  .cinema-auth-story,
-  .cinema-auth-art .cinema-brand {
-    left: 32px;
-  }
-  .cinema-auth-credit {
-    left: 32px;
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 760px) {
   .cinema-wrap {
@@ -860,7 +699,7 @@
   .cinema-nav-cta {
     margin-left: auto;
     padding: 10px 11px;
-    font-size: 10px;
+    font-size: 11px;
     gap: 12px;
   }
   .cinema-menu-toggle {
@@ -886,7 +725,7 @@
     padding-top: 45px;
   }
   .cinema-eyebrow {
-    font-size: 8px;
+    font-size: 11px;
     letter-spacing: 0.12em;
   }
   .cinema-title {
@@ -913,7 +752,7 @@
   }
   .cinema-reel-heading {
     margin-top: 35px;
-    font-size: 6px;
+    font-size: 11px;
     letter-spacing: 0.1em;
   }
   .cinema-reel-screen {
@@ -945,7 +784,7 @@
     display: none;
   }
   .cinema-reel-footer {
-    font-size: 6px;
+    font-size: 11px;
     gap: 10px;
   }
   .cinema-craft {
@@ -1002,7 +841,7 @@
     font-size: clamp(43px, 10vw, 65px);
   }
   .cinema-invitation-link {
-    font-size: 10px;
+    font-size: 11px;
   }
   .cinema-footer-top {
     flex-wrap: wrap;
@@ -1017,54 +856,11 @@
   }
   .cinema-footer-bottom {
     margin-top: 25px;
-    font-size: 6px;
+    font-size: 11px;
     gap: 15px;
   }
 }
 @media (max-width: 900px) {
-  .cinema-auth {
-    grid-template-columns: 1fr;
-  }
-  .cinema-auth-art {
-    position: relative;
-    height: 210px;
-    min-height: 0;
-  }
-  .cinema-auth-art .cinema-brand {
-    top: 24px;
-    left: 24px;
-  }
-  .cinema-auth-story {
-    left: 24px;
-    bottom: 24px;
-  }
-  .cinema-auth-story > .cinema-eyebrow,
-  .cinema-auth-story p,
-  .cinema-auth-credit {
-    display: none;
-  }
-  .cinema-auth-story h2 {
-    font-size: 32px;
-    margin: 0;
-  }
-  .cinema-auth-story h2 br {
-    display: none;
-  }
-  .cinema-auth-story h2 br::after {
-    content: ' ';
-  }
-  .cinema-auth-story h2 em {
-    display: block;
-  }
-  .cinema-auth-panel {
-    padding: 24px;
-  }
-  .cinema-auth-form {
-    padding-block: 35px 40px;
-  }
-  .cinema-signup h1 {
-    font-size: 43px;
-  }
   .cinema-input-wrap input {
     font-size: 16px;
   }
@@ -1074,13 +870,13 @@
     gap: 9px;
   }
   .cinema-nav-cta {
-    font-size: 9px;
+    font-size: 11px;
     gap: 7px;
     padding-inline: 9px;
     white-space: nowrap;
   }
   .cinema-brand > span:last-child {
-    font-size: 10px;
+    font-size: 11px;
   }
   .cinema-menu-toggle {
     min-width: 28px;

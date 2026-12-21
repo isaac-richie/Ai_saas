@@ -230,7 +230,7 @@ function PurposePicker({ value, onChange, comingSoon = [] }: { value: AudioPurpo
             <button key={p} type="button" aria-pressed={value === p} disabled={soon} onClick={() => onChange(p)} title={soon ? AI_VOICES_COMING_SOON : undefined} aria-label={soon ? `${AUDIO_PURPOSE_LABELS[p]}, coming soon` : undefined}
               className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs ${soon ? "cursor-not-allowed border-white/[0.06] text-white/35" : value === p ? "border-gold-300/70 bg-gold-200/10 text-gold-50" : "border-white/10 text-white/70 hover:border-white/25"}`}>
               <PurposeIcon purpose={p} className="size-3.5 shrink-0" />{AUDIO_PURPOSE_LABELS[p]}
-              {soon && <span className="ml-auto rounded-full border border-gold-300/25 px-1.5 py-px text-[10px] text-gold-200/80">Coming soon</span>}
+              {soon && <span className="ml-auto rounded-full border border-gold-300/25 px-1.5 py-px text-[11px] text-gold-200/80">Coming soon</span>}
             </button>
           )
         })}

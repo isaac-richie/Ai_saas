@@ -53,8 +53,10 @@ export function ShotFrame({ story, index }: { story: Story; index: number }) {
 export default function StoryPreview({
   story,
   takes,
+  jump,
 }: {
   story: Story;
+  jump?: { index: number };
   takes?: { still?: string; clip?: string }[];
 }) {
   const totalFrames = storyFrames(story);
@@ -96,43 +98,92 @@ export default function StoryPreview({
     if (!playing) v.pause();
   }, [playing, offset, index, take?.clip]);
 
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = strip.current;
+    const target = row?.children[index];
+    if (!row || !target) return;
+    const bounds = row.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    if (item.left < bounds.left) row.scrollLeft += item.left - bounds.left;
+    if (item.right > bounds.right) row.scrollLeft += item.right - bounds.right;
+  }, [index]);
+
+  const jumpFrame = starts[jump?.index ?? 0];
+  useEffect(() => {
+    if (!jump) return;
+    const id = requestAnimationFrame(() => seek(jumpFrame));
+    return () => cancelAnimationFrame(id);
+  }, [jump, jumpFrame]);
+
   function seek(f: number) {
     setPlaying(false);
     setFrame(f);
   }
   return (
-    <div className={story.aspectRatio === '16:9' ? 'mx-auto max-w-xl' : 'mx-auto max-w-[270px]'}>
-      {take?.clip ? (
-        <video
-          key={index}
-          ref={player}
-          muted
-          playsInline
-          poster={take.still}
-          src={take.clip}
-          className={
-            'w-full rounded-2xl object-cover ' +
-            (story.aspectRatio === '16:9' ? 'aspect-video' : 'aspect-[9/16]')
-          }
-        />
-      ) : take?.still ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={take.still}
-          alt={story.shots[index].action}
-          className={
-            'w-full rounded-2xl object-cover ' +
-            (story.aspectRatio === '16:9' ? 'aspect-video' : 'aspect-[9/16]')
-          }
-        />
-      ) : (
-        <ShotFrame story={story} index={index} />
-      )}
+    <div className="min-w-0 rounded-2xl border border-white/10 bg-[#141416] p-4 sm:p-6">
+      <div className="mb-3 flex items-center justify-between text-xs text-white/65">
+        <span className="font-medium text-white">
+          Shot {index + 1} of {story.shots.length}
+        </span>
+        <span>{take?.clip ? 'Video · muted' : take?.still ? 'Opening frame' : 'Storyboard'}</span>
+      </div>
+      <div className={story.aspectRatio === '16:9' ? 'mx-auto' : 'mx-auto max-w-[220px]'}>
+        {take?.clip ? (
+          <video
+            key={index}
+            ref={player}
+            muted
+            playsInline
+            poster={take.still}
+            src={take.clip}
+            className={
+              'w-full rounded-2xl object-cover ' +
+              (story.aspectRatio === '16:9' ? 'aspect-video' : 'aspect-[9/16]')
+            }
+          />
+        ) : take?.still ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={take.still}
+            alt={story.shots[index].action}
+            className={
+              'w-full rounded-2xl object-cover ' +
+              (story.aspectRatio === '16:9' ? 'aspect-video' : 'aspect-[9/16]')
+            }
+          />
+        ) : (
+          <ShotFrame story={story} index={index} />
+        )}
+      </div>
+      <div
+        ref={strip}
+        role="group"
+        aria-label="Jump to shot"
+        className="mt-5 flex gap-1.5 overflow-x-auto pb-1"
+      >
+        {story.shots.map((part, i) => (
+          <button
+            type="button"
+            key={part.id}
+            aria-label={'Jump to shot ' + (i + 1)}
+            aria-pressed={index === i}
+            className="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 px-1 text-xs tabular-nums hover:border-white/50 aria-pressed:border-amber-200 aria-pressed:bg-amber-200/10 aria-pressed:text-amber-100"
+            style={{ flexGrow: part.frames, flexBasis: 0 }}
+            onClick={() => seek(starts[i])}
+          >
+            {String(i + 1).padStart(2, '0')}
+            <span className="hidden text-white/60 @lg:inline">
+              {Number((part.frames / FPS).toFixed(1))}s
+            </span>
+          </button>
+        ))}
+      </div>
       <input
         type="range"
         aria-label="Position"
         aria-valuetext={`${(frame / FPS).toFixed(1)} seconds, shot ${index + 1}`}
-        className="mt-3 h-8 w-full accent-amber-200"
+        className="h-7 w-full accent-amber-200"
         min={0}
         max={totalFrames - 1}
         value={frame}
@@ -140,7 +191,7 @@ export default function StoryPreview({
       />
       <div className="flex items-center justify-between text-sm">
         <button
-          className="min-h-11 rounded-xl border border-white/20 px-4 hover:border-amber-100"
+          className="min-h-11 rounded-xl bg-[#f1ce94] px-4 font-medium text-black hover:bg-[#ffdfaa]"
           onClick={() => {
             from.current = frame >= totalFrames - 1 ? 0 : frame;
             setPlaying(!playing);
@@ -157,6 +208,37 @@ export default function StoryPreview({
         <span className="text-white/60 tabular-nums">
           {(frame / FPS).toFixed(1)} / {totalFrames / FPS} s
         </span>
+      </div>
+    </div>
+  );
+}
+
+export function StoryboardReview({ story }: { story: Story }) {
+  const [jump, setJump] = useState<{ index: number }>();
+  const screen = useRef<HTMLDivElement>(null);
+  return (
+    <div className="grid min-w-0 items-start gap-6 @3xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
+      <div ref={screen} className="min-w-0 scroll-mt-24 @3xl:sticky @3xl:top-20">
+        <StoryPreview story={story} jump={jump} />
+      </div>
+      <div className="space-y-3">
+        <h2 className="text-base font-semibold">Shot list</h2>
+        {story.shots.map((shot, i) => (
+          <button
+            key={shot.id}
+            className="block w-full rounded-xl border border-white/10 bg-[#151517] p-4 text-left text-sm hover:border-amber-200/60"
+            onClick={() => {
+              setJump({ index: i });
+              screen.current?.scrollIntoView({ block: 'nearest' });
+            }}
+          >
+            <span className="flex justify-between text-amber-100">
+              Shot {i + 1}
+              <span className="text-white/60">{Number((shot.frames / FPS).toFixed(1))}s</span>
+            </span>
+            <span className="mt-1 block break-words text-white/80">{shot.action}</span>
+          </button>
+        ))}
       </div>
     </div>
   );

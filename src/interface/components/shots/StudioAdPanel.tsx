@@ -250,12 +250,12 @@ export function StudioAdPanel({
             {checkingStatus ? (
               <div className="flex items-center gap-1.5 px-1.5 py-0.5 bg-white/5 rounded-md">
                 <Loader2 className="h-2 w-2 animate-spin text-white/40" />
-                <span className="text-[8px] text-white/40 uppercase tracking-tight">Syncing Engines...</span>
+                <span className="text-[11px] text-white/40 uppercase tracking-tight">Syncing Engines...</span>
               </div>
             ) : providerStatuses.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <div className={`h-1 w-1 rounded-full ${providerStatuses.every(s => s.ok) ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]' : 'bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.5)]'}`} />
-                <span className="text-[8px] text-white/40 font-medium uppercase tracking-tight">
+                <span className="text-[11px] text-white/40 font-medium uppercase tracking-tight">
                   {providerStatuses.every(s => s.ok) ? 'All Engines Live' : 'Limited Connectivity'}
                 </span>
               </div>

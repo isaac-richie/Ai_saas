@@ -74,7 +74,7 @@ export function TakesPanel({
           size="sm"
           onClick={onRetry}
           disabled={isRetrying}
-          className="h-7 px-2.5 text-[10px]"
+          className="h-7 px-2.5 text-[11px]"
         >
           <RotateCcw className="mr-1 h-3 w-3" />
           Generate with current settings
@@ -111,12 +111,12 @@ export function TakesPanel({
                   </span>
                   <div className="flex items-center gap-1">
                     {isApproved && (
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-300">
                         Approved
                       </span>
                     )}
                     <span
-                      className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
+                      className={`rounded-full border px-1.5 py-0.5 text-[11px] ${
                         isCompleted
                           ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-300/70"
                           : isFailed
@@ -128,10 +128,10 @@ export function TakesPanel({
                     </span>
                   </div>
                 </div>
-                <p className="mt-1.5 text-[10px] text-white/40 line-clamp-2">
+                <p className="mt-1.5 text-[11px] text-white/40 line-clamp-2">
                   {take.prompt?.slice(0, 80) || "No prompt"}
                 </p>
-                <p className="mt-1 text-[10px] text-white/30">
+                <p className="mt-1 text-[11px] text-white/30">
                   {new Date(take.createdAt).toLocaleString()}
                 </p>
               </button>
@@ -149,7 +149,7 @@ export function TakesPanel({
                       type="button"
                       variant="liquidMetal"
                       size="sm"
-                      className="h-6 px-2 text-[10px]"
+                      className="h-6 px-2 text-[11px]"
                       onClick={(e) => {
                         e.stopPropagation()
                         onApproveTake(take.id)
@@ -163,7 +163,7 @@ export function TakesPanel({
                     type="button"
                     variant="liquidMetal"
                     size="sm"
-                    className="h-6 px-2 text-[10px]"
+                    className="h-6 px-2 text-[11px]"
                     onClick={(e) => {
                       e.stopPropagation()
                       onSelectTake(take)
@@ -177,7 +177,7 @@ export function TakesPanel({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-6 px-2 text-[10px] border border-rose-400/20 bg-rose-500/10 text-rose-300"
+                      className="h-6 px-2 text-[11px] border border-rose-400/20 bg-rose-500/10 text-rose-300"
                       onClick={(e) => {
                         e.stopPropagation()
                         onDeleteTake(take.id)
