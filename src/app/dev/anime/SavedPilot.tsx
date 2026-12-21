@@ -2,14 +2,28 @@
 
 import { useState, useTransition } from 'react';
 import { pilotProjects, pilotOperation } from '@/core/actions/anime-pilot';
-import type { AnimePlan } from '@/core/services/anime/preflight';
 import type { animeProject } from '@/core/services/anime/projects';
+import { storySchema, type Story } from '@/core/services/anime/story';
 
 type Saved = Awaited<ReturnType<ReturnType<typeof animeProject>['load']>>;
 const button =
   'rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50';
 
-export default function SavedPilot({ plan, ready }: { plan: AnimePlan; ready: boolean }) {
+export default function SavedPilot({
+  command,
+  ready,
+  onOpen,
+}: {
+  /** What Save sends: the pilot's plan, or a creator's own story. */
+  command: Record<string, unknown>;
+  ready: boolean;
+  onOpen?: (story: Story) => void;
+}) {
+  function openStory() {
+    const story = storySchema.safeParse(record?.snapshot.story);
+    if (story.success) onOpen?.(story.data);
+    else setMessage('This version can’t be opened here.');
+  }
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [id, setId] = useState('');
   const [record, setRecord] = useState<Saved | null>(null);
@@ -96,9 +110,14 @@ export default function SavedPilot({ plan, ready }: { plan: AnimePlan; ready: bo
           <button
             className={button}
             disabled={!ready}
-            onClick={() => update(id, { op: 'save', revision: record?.revision ?? 0, plan })}
+            onClick={() => update(id, { ...command, revision: record?.revision ?? 0 })}
           >
             {empty ? 'Save first version' : 'Save new version'}
+          </button>
+        )}
+        {onOpen && record?.snapshot.story && (
+          <button className={button} onClick={openStory}>
+            Open this version
           </button>
         )}
         {record && (

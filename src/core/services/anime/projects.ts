@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { animePlanSchema, reviewAnime, type AnimePlan, type AnimePolicy } from './preflight';
+import type { Story } from './story';
 
 const take = z.object({
   id: z.uuid(),
@@ -26,6 +27,8 @@ type Snapshot = {
   designs: Design[];
   prices: Record<string, number>;
   cap: number;
+  /** The creator's own story, when the plan was compiled from one. */
+  story?: Story;
 };
 type Project = {
   balance: { held: number; spent: number; available: number };
@@ -61,7 +64,13 @@ export function animeProject(command: Command) {
       balance: { held, spent, available: data.snapshot.cap - held - spent },
     };
   }
-  async function save(revision: number, input: AnimePlan, policy: AnimePolicy, memory: Design[]) {
+  async function save(
+    revision: number,
+    input: AnimePlan,
+    policy: AnimePolicy,
+    memory: Design[],
+    story?: Story
+  ) {
     const plan = animePlanSchema.parse(input);
     const check = reviewAnime(plan, policy);
     if (!check.ready) throw Error(check.issues[0].message);
@@ -84,6 +93,7 @@ export function animeProject(command: Command) {
       designs,
       prices,
       cap: policy.cap,
+      ...(story ? { story } : {}),
     };
     return z
       .object({ revision: z.int().positive() })

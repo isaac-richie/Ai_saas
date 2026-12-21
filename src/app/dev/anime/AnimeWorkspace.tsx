@@ -473,9 +473,12 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
           Only the shot plan and original design library go to the test database. Save your local
           draft separately.
         </p>
-        <SavedPilot plan={plan} ready={check.ready} />
+        <SavedPilot command={{ op: 'save', plan }} ready={check.ready} />
       </details>
-      <Link className="mt-6 block text-sm text-white/60 underline" href="/dev/anime/checks">
+      <Link className="mt-6 block text-sm text-white/60 underline" href="/dev/anime/stories">
+        Make your own story
+      </Link>
+      <Link className="mt-3 block text-sm text-white/60 underline" href="/dev/anime/checks">
         Open continuity test cases
       </Link>
     </main>

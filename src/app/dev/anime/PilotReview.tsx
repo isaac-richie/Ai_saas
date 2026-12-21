@@ -94,7 +94,7 @@ export default function PilotReview() {
             })}
           </ol>
         </div>
-        <SavedPilot plan={plan} ready={result.ready} />
+        <SavedPilot command={{ op: 'save', plan }} ready={result.ready} />
       </div>
     </main>
   );

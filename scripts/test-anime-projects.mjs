@@ -279,3 +279,25 @@ test('restart the database with a running take and restore the same task without
     await rm(dir, { recursive: true, force: true });
   }
 });
+test('a creator’s own story saves, reloads and accepts an edited character as a new design', async () => {
+  const { compileStory } = await loadTs('core/services/anime/compile.ts');
+  const { sampleStory } = await loadTs('core/services/anime/sample-story.ts');
+  const { storySchema } = await loadTs('core/services/anime/story.ts');
+  const id = randomUUID();
+  await db.query('insert into projects values ($1,$2)', [id, owner]);
+  const store = animeProject(transport(id));
+  const save = (rev, story) => {
+    const c = compileStory(story);
+    return store.save(rev, c.plan, c.policy, c.designs, story);
+  };
+  const story = sampleStory();
+  await save(0, story);
+  const saved = (await store.load()).snapshot.story;
+  assert.deepEqual(storySchema.parse(saved), story);
+  assert.equal(compileStory(saved).designs[0].version, compileStory(story).designs[0].version);
+  story.cast[0].look += ' Red scarf.';
+  assert.deepEqual(await save(1, story), { revision: 2 });
+  for (const s of story.shots) await store.reserve(2, s.id);
+  assert.equal((await store.load()).balance.held, 50);
+  assert.doesNotMatch((await store.load(1)).snapshot.story.cast[0].look, /scarf/);
+});

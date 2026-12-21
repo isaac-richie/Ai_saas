@@ -7,6 +7,9 @@ import { hasBetaAccess } from '@/core/services/beta-access';
 import { animeProject, type PilotProvider } from '@/core/services/anime/projects';
 import { animePlanSchema } from '@/core/services/anime/preflight';
 import { pilotPolicy, pilotDesigns } from '@/core/services/anime/platform-seven';
+import { checkStory, storySchema } from '@/core/services/anime/story';
+import { everyVersion, pinProblem } from '@/core/services/anime/characters';
+import { compileStory } from '@/core/services/anime/compile';
 
 // No paid provider, external media, client-supplied pricing or production entry point.
 const simulated: PilotProvider = {
@@ -24,6 +27,12 @@ const revision = z.int().positive();
 const request = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('load'), revision: revision.optional() }),
   z.strictObject({ op: z.literal('save'), revision: z.int().nonnegative(), plan: animePlanSchema }),
+  // A custom story is compiled and checked again here; the browser never sends its rules or prices.
+  z.strictObject({
+    op: z.literal('save-story'),
+    revision: z.int().nonnegative(),
+    story: storySchema,
+  }),
   z.strictObject({
     op: z.literal('reserve'),
     revision,
@@ -62,6 +71,22 @@ export async function pilotOperation(projectId: string, input: unknown) {
         return { saved: await project.load(req.revision) };
       case 'save':
         return { data: await project.save(req.revision, req.plan, pilotPolicy, pilotDesigns) };
+      case 'save-story': {
+        const issue = checkStory(req.story)[0];
+        if (issue) return { error: issue.message };
+        if (req.story.cast.some((c) => c.pin)) {
+          const owned = await admin.rpc('anime_character_command', {
+            p_owner: user.id,
+            p_command: { op: 'list' },
+          });
+          if (owned.error)
+            return { error: 'Your saved characters couldn’t be checked. Try again.' };
+          const wrong = pinProblem(req.story, everyVersion(owned.data));
+          if (wrong) return { error: wrong };
+        }
+        const { plan, policy, designs } = compileStory(req.story);
+        return { data: await project.save(req.revision, plan, policy, designs, req.story) };
+      }
       case 'reserve':
         return { data: await project.reserve(req.revision, req.shot, req.attempt) };
       case 'advance':

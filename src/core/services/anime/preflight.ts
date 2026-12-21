@@ -49,8 +49,10 @@ const shot = z.strictObject({
     references: z.array(id).max(32),
   }),
 });
+export const STORY_LENGTHS = [15, 30, 45, 60] as const;
 export const animePlanSchema = z.strictObject({
-  seconds: z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60)]),
+  seconds: z.literal(STORY_LENGTHS),
+  aspectRatio: z.enum(['16:9', '9:16']).optional(),
   shots: z.array(shot).min(1).max(60),
 });
 const policy = z.strictObject({

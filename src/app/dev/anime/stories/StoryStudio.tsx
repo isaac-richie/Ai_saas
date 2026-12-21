@@ -1,0 +1,942 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { planAnimeStory } from '@/core/actions/anime-story';
+import { FPS, reviewAnime, STORY_LENGTHS } from '@/core/services/anime/preflight';
+import { compileStory, storyKey } from '@/core/services/anime/compile';
+import { sampleStory } from '@/core/services/anime/sample-story';
+import {
+  checkStory,
+  cutRange,
+  factValues,
+  moveShot,
+  removeShot,
+  setLength,
+  storySchema,
+  MAX_IDEA_CHARS,
+  shotLimits,
+  storyFormatSchema,
+  STORY_ASPECT,
+  type StoryFormat,
+  STORY_SECONDS,
+  type Story,
+  type StoryShot,
+} from '@/core/services/anime/story';
+import {
+  approvedOf,
+  castSaved,
+  savedCharacters,
+  shotsWith,
+  unpin,
+  type Character,
+} from '@/core/services/anime/characters';
+import { castApi } from '../cast/api';
+import { lookName, sameLook } from '@/core/services/anime/looks';
+import LookPicker from '../LookPicker';
+import SavedPilot from '../SavedPilot';
+import AnimeProduction from './AnimeProduction';
+import StoryPreview, { ShotFrame } from './StoryPreview';
+
+const STORE = 'visiowave.anime.story.v1';
+const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
+const field =
+  'mt-2 w-full rounded-xl border border-white/15 bg-[#12141b] px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200';
+const button =
+  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
+const primary =
+  'min-h-11 rounded-xl bg-[#e8c78f] px-5 py-3 font-medium text-black disabled:opacity-50';
+const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
+
+type Saved = StoryFormat & {
+  idea: string;
+  cast: string;
+  look: string;
+  story: Story | null;
+  approved: string | null;
+};
+const blank: Saved = { idea: '', cast: '', look: '', story: null, approved: null };
+function restore(store: string): Saved {
+  try {
+    const raw = JSON.parse(localStorage.getItem(store) ?? 'null');
+    if (!raw || typeof raw !== 'object') return blank;
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+    const story = storySchema.safeParse(raw.story);
+    const format = storyFormatSchema.safeParse(raw);
+    return {
+      ...(format.success ? format.data : {}),
+      idea: text(raw.idea, MAX_IDEA_CHARS),
+      cast: text(raw.cast, 600),
+      look: text(raw.look, 150),
+      story: story.success ? story.data : null,
+      approved: text(raw.approved, 40) || null,
+    };
+  } catch {
+    return blank;
+  }
+}
+const seconds = (frames: number) => (frames / FPS).toFixed(1).replace('.0', '') + ' s';
+
+export type StoryApi = {
+  plan: typeof planAnimeStory;
+  cast: typeof castApi.list;
+  change: typeof castApi.change;
+};
+const live: StoryApi = { plan: planAnimeStory, cast: castApi.list, change: castApi.change };
+
+export default function StoryStudio({
+  savedJobs,
+  api = live,
+  owner,
+}: {
+  savedJobs: boolean;
+  api?: StoryApi;
+  owner?: string;
+}) {
+  const store = owner ? STORE + '.' + owner : STORE;
+  const [saved, setSaved] = useState(() => restore(store));
+  const { seconds: length = STORY_SECONDS, aspectRatio = STORY_ASPECT } = saved;
+  const limits = shotLimits(saved);
+  const [step, setStep] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [past, setPast] = useState<Story[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [unsaved, setUnsaved] = useState(false);
+  const planning = useRef(0);
+  const [mine, setMine] = useState<Character[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [castNote, setCastNote] = useState('');
+  const usable = savedCharacters(mine);
+  const picked = usable.filter((c) => chosen.includes(c.character));
+  useEffect(() => {
+    let on = true;
+    // Signed out or not set up yet: the story still works without saved characters.
+    void api
+      .cast()
+      .then((r) => on && 'characters' in r && setMine(r.characters))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [api]);
+  const { story } = saved;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(store, JSON.stringify(saved));
+        setUnsaved(false);
+      } catch {
+        setUnsaved(true);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [saved, store]);
+  useEffect(() => {
+    // The last quarter second of typing is kept when the page closes.
+    const flush = () => {
+      try {
+        localStorage.setItem(store, JSON.stringify(saved));
+      } catch {}
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [saved, store]);
+
+  const issues = useMemo(() => (story ? checkStory(story) : []), [story]);
+  const compiled = useMemo(
+    () => (story && !issues.length ? compileStory(story) : null),
+    [story, issues]
+  );
+  const review = useMemo(() => compiled && reviewAnime(compiled.plan, compiled.policy), [compiled]);
+  const ready = Boolean(review?.ready);
+  const approved = Boolean(story && ready && saved.approved === storyKey(story));
+  const at = story ? Math.min(index, story.shots.length - 1) : 0;
+  const shot = story?.shots[at];
+  const pinned = (id: string) => Boolean(story?.cast.find((c) => c.id === id)?.pin);
+
+  /** Typing changes the story in place; structural changes can also be undone. */
+  function edit(next: Story, undoable = false) {
+    if (undoable && story) setPast([...past.slice(-19), story]);
+    setSaved((s) => ({ ...s, story: next }));
+  }
+  function open(next: Story) {
+    if (story) setPast([...past.slice(-19), story]);
+    setSaved((s) => ({ ...s, story: next, approved: null }));
+    setIndex(0);
+    setStep(1);
+    setError('');
+  }
+  function undo() {
+    const last = past.at(-1);
+    if (!last) return;
+    setPast(past.slice(0, -1));
+    setSaved((s) => ({ ...s, story: last }));
+  }
+  async function plan() {
+    const run = ++planning.current;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.plan({
+        seconds: length,
+        aspectRatio,
+        idea: saved.idea,
+        cast: saved.cast,
+        look: saved.look,
+        saved: picked.map((c) => c.version),
+      });
+      if (run !== planning.current) return;
+      if ('error' in result) setError(result.error);
+      else open(result.story);
+    } catch {
+      if (run === planning.current)
+        setError('Couldn’t reach the Director. Your idea is still here; try again.');
+    } finally {
+      if (run === planning.current) setBusy(false);
+    }
+  }
+  function stopPlanning() {
+    planning.current++;
+    setBusy(false);
+  }
+  function patchShot(patch: Partial<StoryShot>, undoable = false) {
+    if (!story) return;
+    edit(
+      { ...story, shots: story.shots.map((s, i) => (i === at ? { ...s, ...patch } : s)) },
+      undoable
+    );
+  }
+  function patchDesign(
+    kind: 'cast' | 'places' | 'props',
+    id: string,
+    patch: { name?: string; look?: string }
+  ) {
+    if (!story) return;
+    edit({ ...story, [kind]: story[kind].map((d) => (d.id === id ? { ...d, ...patch } : d)) });
+  }
+
+  function castAs(id: string, character: string) {
+    const who = usable.find((c) => c.character === character);
+    if (!story || !who) return;
+    const next = castSaved(story, id, who);
+    setCastNote(typeof next === 'string' ? next : '');
+    if (typeof next !== 'string') edit(next, true);
+  }
+  /** Opens a draft of a saved character in this film's look. Drawing it is a separate, priced step. */
+  async function restyle(id: string) {
+    const pin = story?.cast.find((c) => c.id === id)?.pin;
+    if (!story || !pin) return;
+    setCastNote('');
+    try {
+      const opened = await api.change({ op: 'draft', character: pin.character });
+      if ('error' in opened) return setCastNote(opened.error);
+      const draft = opened.characters
+        .find((c) => c.id === pin.character)
+        ?.versions.find((v) => !v.approved);
+      if (!draft) return setCastNote('That character changed. Try again.');
+      const r = await api.change({
+        op: 'edit',
+        character: pin.character,
+        version: draft.id,
+        text: { name: draft.name, look: draft.look, style: story.look },
+      });
+      if ('error' in r) return setCastNote(r.error);
+      setMine(r.characters);
+      setCastNote(
+        `${draft.name} has a draft in ${lookName(story.look)}. Draw the pictures in My cast, approve, then switch here.`
+      );
+    } catch {
+      setCastNote('Couldn’t reach your cast. Try again.');
+    }
+  }
+  async function keepInCast(d: { name: string; look: string }) {
+    setCastNote('');
+    try {
+      const r = await api.change({
+        op: 'create',
+        text: { name: d.name, look: d.look, style: story?.look ?? '' },
+      });
+      if ('error' in r) return setCastNote(r.error);
+      setMine(r.characters);
+      setCastNote(`${d.name} is in My cast as a draft. Add pictures there, then choose them here.`);
+    } catch {
+      setCastNote('Couldn’t reach your cast. Try again.');
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pt-4 pb-28 text-[#f7f4eb] sm:px-8 sm:pt-8">
+      <header>
+        <p className={small}>Anime Studio</p>
+        <h1 className="mt-1 font-serif text-3xl break-words sm:text-5xl">
+          {story?.title || 'Your story'}
+        </h1>
+        <p className="mt-2 text-sm text-white/60">
+          {unsaved
+            ? 'This browser couldn’t save your story. Keep this tab open.'
+            : 'Saved in this browser. Planning uses no image or video credits.'}
+        </p>
+      </header>
+      <nav aria-label="Steps" className="my-5 flex gap-1 rounded-xl bg-white/5 p-1">
+        {steps.map((name, i) => (
+          <button
+            key={name}
+            disabled={i > 0 && !story}
+            aria-current={step === i ? 'step' : undefined}
+            className={
+              'min-h-11 flex-1 rounded-lg px-1 text-xs disabled:opacity-40 sm:text-sm ' +
+              (step === i ? 'bg-[#e8c78f] text-black' : 'text-white/75')
+            }
+            onClick={() => setStep(i)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+
+      {step === 0 && (
+        <section className="max-w-2xl space-y-5">
+          <label className="block">
+            What happens?
+            <textarea
+              className={field}
+              rows={6}
+              maxLength={MAX_IDEA_CHARS}
+              placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
+              value={saved.idea}
+              onChange={(e) => setSaved({ ...saved, idea: e.target.value })}
+            />
+            <span className="mt-1 block text-xs text-white/50">
+              An idea or a script. {saved.idea.length} / {MAX_IDEA_CHARS}
+            </span>
+          </label>
+          {usable.length > 0 && (
+            <fieldset>
+              <legend>
+                From my cast <span className="text-white/50">(up to 3)</span>
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {usable.map((c) => (
+                  <button
+                    key={c.character}
+                    className={
+                      button + ' aria-pressed:border-amber-200 aria-pressed:text-amber-200'
+                    }
+                    aria-pressed={chosen.includes(c.character)}
+                    disabled={!chosen.includes(c.character) && picked.length >= 3}
+                    onClick={() =>
+                      setChosen(
+                        chosen.includes(c.character)
+                          ? chosen.filter((x) => x !== c.character)
+                          : [...picked.map((x) => x.character), c.character]
+                      )
+                    }
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <label className="block">
+            Characters you have in mind <span className="text-white/50">(optional)</span>
+            <textarea
+              className={field}
+              rows={2}
+              maxLength={600}
+              placeholder="Tolu, a baker in her fifties with flour on her glasses"
+              value={saved.cast}
+              onChange={(e) => setSaved({ ...saved, cast: e.target.value })}
+            />
+          </label>
+          <LookPicker
+            value={saved.look}
+            empty="Leave it empty and the Director will choose."
+            onChange={(look) => setSaved({ ...saved, look })}
+          />
+          <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+            <label>
+              Length
+              <select
+                className={field}
+                value={length}
+                onChange={(e) =>
+                  setSaved({ ...saved, seconds: STORY_LENGTHS[e.target.selectedIndex] })
+                }
+              >
+                {STORY_LENGTHS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} seconds
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Aspect ratio
+              <select
+                className={field}
+                value={aspectRatio}
+                onChange={(e) =>
+                  setSaved({ ...saved, aspectRatio: e.target.value === '16:9' ? '16:9' : '9:16' })
+                }
+              >
+                <option value="9:16">Vertical · 9:16</option>
+                <option value="16:9">Horizontal · 16:9</option>
+              </select>
+            </label>
+          </fieldset>
+          <p className="text-sm text-white/60">
+            The Director will plan {limits.min} to {limits.max} shots.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className={primary}
+              disabled={busy || saved.idea.trim().length < 10}
+              onClick={() => void plan()}
+            >
+              {busy ? 'Planning your story…' : story ? 'Plan it again' : 'Plan my story'}
+            </button>
+            {busy ? (
+              <button className={button} onClick={stopPlanning}>
+                Cancel
+              </button>
+            ) : (
+              <button className={button} onClick={() => open(sampleStory())}>
+                Open the sample story · 15 s · 9:16
+              </button>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="text-rose-200">
+              {error}
+            </p>
+          )}
+          <p role="status" className="text-sm text-white/60">
+            {busy
+              ? 'This can take up to a minute or two.'
+              : story
+                ? 'Planning again replaces the current plan. You can undo it.'
+                : ''}
+          </p>
+        </section>
+      )}
+
+      {step > 0 && story && shot && (
+        <>
+          <div className="mb-6 border-y border-white/10 py-4" role="status">
+            <p className="mb-2 text-sm">
+              {story.seconds ?? STORY_SECONDS} s · {story.aspectRatio ?? STORY_ASPECT} ·{' '}
+              {story.shots.length} shots
+            </p>
+            {issues.length ? (
+              <>
+                <p className="text-amber-200">
+                  {issues.length === 1 ? 'One thing to fix' : issues.length + ' things to fix'}
+                </p>
+                <ul className="mt-2 space-y-3">
+                  {issues.slice(0, 4).map((issue) => (
+                    <li
+                      key={issue.key}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+                    >
+                      <span className="min-w-0 flex-1 basis-64">{issue.message}</span>
+                      {issue.fix && (
+                        <button className={button} onClick={() => edit(issue.fix!.story, true)}>
+                          {issue.fix.label}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {issues.length > 4 && (
+                  <p className="mt-2 text-sm text-white/60">
+                    And {issues.length - 4} more after these.
+                  </p>
+                )}
+              </>
+            ) : ready ? (
+              <p className="text-sm text-teal-200">
+                Story checks passed.{' '}
+                <span className="text-white/60">
+                  A first pass takes {story.shots.length} stills and {story.shots.length} video
+                  units.
+                </span>
+              </p>
+            ) : (
+              <p className="text-sm text-amber-200">{review?.issues[0]?.message}</p>
+            )}
+            {past.length > 0 && (
+              <button className="mt-2 min-h-11 text-sm text-white/70 underline" onClick={undo}>
+                Undo last change
+              </button>
+            )}
+          </div>
+
+          {step === 1 && (
+            <section className="max-w-3xl space-y-8">
+              {story.notes.length > 0 && (
+                <div className="text-sm text-white/70">
+                  <h2 className={small}>From the Director</h2>
+                  <ul className="mt-2 space-y-1">
+                    {story.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <label className="block">
+                Title
+                <input
+                  className={field}
+                  maxLength={60}
+                  value={story.title}
+                  onChange={(e) => edit({ ...story, title: e.target.value })}
+                />
+              </label>
+              <LookPicker
+                value={story.look}
+                empty="Describe the style in a few words."
+                onChange={(look, chosen) => edit({ ...story, look }, chosen)}
+              />
+              {(['cast', 'places', 'props'] as const).map(
+                (kind) =>
+                  story[kind].length > 0 && (
+                    <div key={kind}>
+                      <h2 className={small}>
+                        {{ cast: 'Characters', places: 'Places', props: 'Objects' }[kind]}
+                      </h2>
+                      {story[kind].map((d) => (
+                        <div
+                          key={d.id}
+                          className="grid gap-x-4 border-b border-white/10 py-4 sm:grid-cols-[12rem_1fr]"
+                        >
+                          <input
+                            className={field}
+                            aria-label="Name"
+                            maxLength={32}
+                            readOnly={kind === 'cast' && pinned(d.id)}
+                            value={d.name}
+                            onChange={(e) => patchDesign(kind, d.id, { name: e.target.value })}
+                          />
+                          <textarea
+                            className={field}
+                            aria-label={'How ' + (d.name || 'it') + ' looks'}
+                            rows={2}
+                            maxLength={300}
+                            readOnly={kind === 'cast' && pinned(d.id)}
+                            value={d.look}
+                            onChange={(e) => patchDesign(kind, d.id, { look: e.target.value })}
+                          />
+                          {kind === 'cast' && (
+                            <CastTools
+                              member={story.cast.find((c) => c.id === d.id)!}
+                              mine={mine}
+                              look={story.look}
+                              onRestyle={() => void restyle(d.id)}
+                              shots={shotsWith(story, d.id)}
+                              onCast={(who) => castAs(d.id, who)}
+                              onUnpin={() => edit(unpin(story, d.id), true)}
+                              onKeep={() => void keepInCast(d)}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )
+              )}
+              <p role="status" className="text-sm text-amber-100 empty:hidden">
+                {castNote}
+              </p>
+              {story.facts.length > 0 && (
+                <div>
+                  <h2 className={small}>What must stay true</h2>
+                  <ul className="mt-2 divide-y divide-white/10 text-sm">
+                    {story.facts.map((f) => (
+                      <li key={f.id} className="py-3">
+                        <span className="first-letter:uppercase">{f.name}</span>{' '}
+                        <span className="text-white/70">
+                          starts as “{f.start}”
+                          {story.shots.flatMap((s, i) =>
+                            s.changes
+                              .filter((c) => c.fact === f.id)
+                              .map((c) => `, becomes “${c.value}” in shot ${i + 1}`)
+                          )}
+                          {f.permanent ? '. It can’t be undone.' : '.'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
+
+          {step === 2 && (
+            <section className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+              <div className="hidden md:block">
+                <ShotFrame story={story} index={at} />
+              </div>
+              <div className="min-w-0 space-y-5">
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Shots">
+                  {story.shots.map((s, i) => (
+                    <button
+                      key={s.id}
+                      aria-pressed={i === at}
+                      aria-label={`Shot ${i + 1}, ${seconds(s.frames)}`}
+                      onClick={() => setIndex(i)}
+                      style={{ flexGrow: s.frames }}
+                      className={
+                        'min-h-12 min-w-14 basis-0 border-b-2 px-1 text-sm ' +
+                        (i === at
+                          ? 'border-amber-200 text-amber-200'
+                          : 'border-white/20 text-white/70') +
+                        (issues.some((x) => x.shot === s.id) ? ' bg-amber-200/10' : '')
+                      }
+                    >
+                      {i + 1}
+                      <span className="block text-xs text-white/50">{seconds(s.frames)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={button}
+                    disabled={at === 0}
+                    onClick={() => {
+                      edit(moveShot(story, at, -1), true);
+                      setIndex(at - 1);
+                    }}
+                  >
+                    Move earlier
+                  </button>
+                  <button
+                    className={button}
+                    disabled={at === story.shots.length - 1}
+                    onClick={() => {
+                      edit(moveShot(story, at, 1), true);
+                      setIndex(at + 1);
+                    }}
+                  >
+                    Move later
+                  </button>
+                  <button
+                    className={button}
+                    disabled={story.shots.length <= shotLimits(story).min}
+                    onClick={() => edit(removeShot(story, at), true)}
+                  >
+                    Remove shot
+                  </button>
+                </div>
+                <label className="block">
+                  What happens in shot {at + 1}
+                  <textarea
+                    className={field}
+                    rows={3}
+                    maxLength={300}
+                    value={shot.action}
+                    onChange={(e) => patchShot({ action: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  Camera
+                  <input
+                    className={field}
+                    maxLength={120}
+                    value={shot.camera}
+                    onChange={(e) => patchShot({ camera: e.target.value })}
+                  />
+                </label>
+                {at < story.shots.length - 1 && (
+                  <label className="block">
+                    Length · {seconds(shot.frames)}
+                    <input
+                      type="range"
+                      className="mt-2 h-8 w-full accent-amber-200"
+                      min={cutRange(story, at).min}
+                      max={cutRange(story, at).max}
+                      value={shot.frames}
+                      onChange={(e) => edit(setLength(story, at, Number(e.target.value)))}
+                    />
+                    <span className="text-xs text-white/50">
+                      Shot {at + 2} makes up the difference.
+                    </span>
+                  </label>
+                )}
+                <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+                  <label className="block">
+                    Who speaks
+                    <select
+                      className={field}
+                      value={shot.line?.speaker ?? ''}
+                      onChange={(e) =>
+                        patchShot(
+                          {
+                            line: e.target.value
+                              ? { speaker: e.target.value, text: shot.line?.text ?? '' }
+                              : null,
+                          },
+                          true
+                        )
+                      }
+                    >
+                      <option value="">No one</option>
+                      {story.cast.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {shot.line && (
+                    <label className="block">
+                      Line
+                      <input
+                        className={field}
+                        maxLength={120}
+                        value={shot.line.text}
+                        onChange={(e) =>
+                          patchShot({ line: { speaker: shot.line!.speaker, text: e.target.value } })
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+                <label className="block">
+                  Words to read on screen <span className="text-white/50">(optional)</span>
+                  <input
+                    className={field}
+                    maxLength={40}
+                    value={shot.words}
+                    onChange={(e) => patchShot({ words: e.target.value })}
+                  />
+                </label>
+                {story.facts.length > 0 && (
+                  <details className="border-t border-white/10 pt-4">
+                    <summary className="min-h-11 cursor-pointer">Story rules in this shot</summary>
+                    {story.facts.map((f) => {
+                      const values = factValues(story, f.id);
+                      const opens = shot.opens.find((o) => o.fact === f.id)?.value ?? '';
+                      const becomes = shot.changes.find((c) => c.fact === f.id);
+                      return (
+                        <fieldset key={f.id} className="grid gap-x-4 py-3 sm:grid-cols-2">
+                          <legend className="text-sm text-white/70 first-letter:uppercase">
+                            {f.name}
+                          </legend>
+                          <label className="block text-sm">
+                            Begins as
+                            <select
+                              className={field}
+                              value={opens}
+                              onChange={(e) =>
+                                patchShot(
+                                  {
+                                    opens: [
+                                      ...shot.opens.filter((o) => o.fact !== f.id),
+                                      ...(e.target.value
+                                        ? [{ fact: f.id, value: e.target.value }]
+                                        : []),
+                                    ],
+                                  },
+                                  true
+                                )
+                              }
+                            >
+                              <option value="">Not shown</option>
+                              {values.map((v) => (
+                                <option key={v}>{v}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="mt-3 block text-sm sm:mt-0">
+                            Changes to
+                            <select
+                              className={field}
+                              value={becomes?.value ?? ''}
+                              onChange={(e) =>
+                                patchShot(
+                                  {
+                                    changes: [
+                                      ...shot.changes.filter((c) => c.fact !== f.id),
+                                      ...(e.target.value
+                                        ? [
+                                            {
+                                              fact: f.id,
+                                              value: e.target.value,
+                                              how: becomes?.how ?? 'It happens on screen.',
+                                              needs: becomes?.needs ?? [],
+                                            },
+                                          ]
+                                        : []),
+                                    ].slice(0, 4),
+                                  },
+                                  true
+                                )
+                              }
+                            >
+                              <option value="">No change</option>
+                              {values.map((v) => (
+                                <option key={v}>{v}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </fieldset>
+                      );
+                    })}
+                  </details>
+                )}
+              </div>
+            </section>
+          )}
+
+          {step === 3 && (
+            <section>
+              {approved ? (
+                <AnimeProduction key={storyKey(story)} story={story} mine={mine} />
+              ) : (
+                <StoryPreview key={storyKey(story)} story={story} />
+              )}
+              <div className="mx-auto mt-8 max-w-xl text-center">
+                {story.cast.some((c) => {
+                  const v = mine
+                    .find((m) => m.id === c.pin?.character)
+                    ?.versions.find((x) => x.id === c.pin?.version);
+                  return v && !sameLook(v.style, story.look);
+                }) && (
+                  <p className="mb-4 text-sm text-amber-100">
+                    A character was drawn in a different look. Cast & world shows who. You can still
+                    approve the story.
+                  </p>
+                )}
+                <button
+                  className={primary}
+                  disabled={!ready || approved}
+                  onClick={() => setSaved({ ...saved, approved: storyKey(story) })}
+                >
+                  {approved ? 'Plan approved' : 'Approve this plan'}
+                </button>
+                <p className="mt-3 text-sm text-white/60">
+                  {approved
+                    ? 'Any edit asks for your approval again. Unchanged shots are kept in this browser.'
+                    : ready
+                      ? 'Approving spends nothing.'
+                      : 'Fix the story notes above first.'}
+                </p>
+              </div>
+            </section>
+          )}
+
+          {step < 3 && (
+            <button className={primary + ' mt-8'} onClick={() => setStep(step + 1)}>
+              Next: {steps[step + 1]}
+            </button>
+          )}
+          {savedJobs && (
+            <details className="mt-12 border-t border-white/10 pt-5">
+              <summary className="cursor-pointer text-sm">
+                Save to a project · development only
+              </summary>
+              {!approved && (
+                <p className="mt-3 text-sm text-white/60">
+                  Approve the plan in Watch before saving.
+                </p>
+              )}
+              <SavedPilot command={{ op: 'save-story', story }} ready={approved} onOpen={open} />
+            </details>
+          )}
+        </>
+      )}
+      <Link
+        className="mt-8 block text-sm text-white/60 underline"
+        href={owner ? '/dashboard/anime/cast' : '/dev/anime/cast'}
+      >
+        My cast
+      </Link>
+      {savedJobs && (
+        <Link className="mt-3 block text-sm text-white/60 underline" href="/dev/anime">
+          See the animated sample
+        </Link>
+      )}
+    </main>
+  );
+}
+
+/** Links one role in the story to a character the creator keeps. */
+function CastTools({
+  member,
+  mine,
+  look,
+  shots,
+  onRestyle,
+  onCast,
+  onUnpin,
+  onKeep,
+}: {
+  member: Story['cast'][number];
+  mine: Character[];
+  look: string;
+  shots: number[];
+  onRestyle: () => void;
+  onCast: (character: string) => void;
+  onUnpin: () => void;
+  onKeep: () => void;
+}) {
+  const from = mine.find((c) => c.id === member.pin?.character);
+  const newest = from && approvedOf(from);
+  const drawn = from?.versions.find((v) => v.id === member.pin?.version);
+  const clash = Boolean(drawn && !sameLook(drawn.style, look));
+  // A newer version may already be drawn in this film's look; then switching is enough.
+  const waiting = Boolean(
+    newest && drawn && newest.number > drawn.number && sameLook(newest.style, look)
+  );
+  const others = savedCharacters(mine).filter((c) => c.character !== member.pin?.character);
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 text-sm sm:col-start-2">
+      {member.pin ? (
+        <>
+          <span className="text-teal-200">From my cast · version {member.pin.number}</span>
+          {newest && newest.number > member.pin.number && (
+            <button className={button} onClick={() => onCast(from.id)}>
+              Use version {newest.number}
+              {shots.length > 0 &&
+                ` · changes shot${shots.length > 1 ? 's' : ''} ${shots.join(', ')}`}
+            </button>
+          )}
+          {clash && !waiting && (
+            <p className="w-full text-amber-100">
+              {member.name} was drawn in {lookName(drawn!.style)}, but this film is in{' '}
+              {lookName(look)}. They need new pictures to match.{' '}
+              <button className="min-h-11 underline" onClick={onRestyle}>
+                Start a version in this look
+              </button>
+            </p>
+          )}
+          <button className={button} onClick={onUnpin}>
+            Edit only in this story
+          </button>
+        </>
+      ) : (
+        <button className={button} disabled={!member.name.trim()} onClick={onKeep}>
+          Keep in my cast
+        </button>
+      )}
+      {others.length > 0 && (
+        <label>
+          <span className="sr-only">Play {member.name} with a saved character</span>
+          <select
+            className="min-h-11 rounded-xl border border-white/20 bg-[#12141b] px-3"
+            value=""
+            onChange={(e) => e.target.value && onCast(e.target.value)}
+          >
+            <option value="">Play this role with…</option>
+            {others.map((c) => (
+              <option key={c.character} value={c.character}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}

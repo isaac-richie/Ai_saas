@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadTs } from './load-ts.mjs';
+const { sampleStory } = await loadTs('core/services/anime/sample-story.ts');
+const { productionShots, exportProps, finish, takeSchema } = await loadTs(
+  'app/dev/anime/stories/production.ts'
+);
+test('shot edits preserve unrelated media and changing the title is free', () => {
+  const story = sampleStory();
+  const keys = () => productionShots(story, []).map((s) => s.key);
+  const before = keys();
+  story.title += ' revised';
+  assert.deepEqual(keys(), before);
+  story.shots[0].camera += ' closer';
+  assert.notEqual(keys()[0], before[0]);
+  assert.deepEqual(keys().slice(1), before.slice(1));
+});
+test('pinned references must match and signed URL rotation preserves reuse', () => {
+  const story = sampleStory(),
+    c = story.cast[0];
+  c.pin = { character: 'c', version: 'v', number: 1 };
+  const shot = (mine) =>
+    productionShots(story, mine)[story.shots.findIndex((s) => s.cast.includes(c.id))];
+  const v = {
+    id: 'v',
+    style: story.look,
+    approved: true,
+    face: 'https://example.org/f',
+    body: 'https://example.org/b',
+  };
+  const mine = [{ id: 'c', versions: [v] }];
+  assert.ok(shot([]).blocked);
+  assert.deepEqual(shot(mine).refs, [v.face, v.body]);
+  const key = shot(mine).key;
+  v.face += '?new';
+  assert.equal(shot(mine).key, key);
+  c.pin.version = 'new';
+  assert.notEqual(shot(mine).key, key);
+});
+test('pending tickets resume, replacements clear downstream approvals and export requires every clip', () => {
+  const story = sampleStory();
+  const takes = story.shots.map((_, i) => ({
+    still: 'https://example.org/still',
+    stillApproved: true,
+    clip: 'https://example.org/' + i,
+    approved: true,
+  }));
+  const out = exportProps(story, takes);
+  assert.equal(
+    out.durationsMs.reduce((a, b) => a + b),
+    15000
+  );
+  assert.deepEqual(
+    out.urls,
+    takes.map((t) => t.clip)
+  );
+  takes[0].job = { kind: 'still', taskId: 'abcdef', ticket: 'ticket' };
+  assert.deepEqual(takeSchema.parse(JSON.parse(JSON.stringify(takes[0]))), takes[0]);
+  assert.equal(exportProps(story, takes), null);
+  takes[0] = finish(takes[0], 'still', 'https://example.org/new');
+  assert.deepEqual(takes[0], { still: 'https://example.org/new' });
+  takes[0] = finish({ ...takes[0], stillApproved: true }, 'clip', 'https://example.org/movie');
+  assert.equal(exportProps(story, takes), null);
+});
+test('recurring characters reuse approved reference frames and never take a pending replacement', async () => {
+  const { shotAnchors } = await loadTs('app/dev/anime/stories/production.ts');
+  const story = sampleStory();
+  const id = story.cast[0].id;
+  const indexes = story.shots
+    .map((shot, i) => (shot.cast.includes(id) ? i : -1))
+    .filter((i) => i >= 0);
+  const [first, next] = indexes;
+  assert.ok(next > first);
+  const takes = story.shots.map(() => ({}));
+  assert.ok(shotAnchors(story, takes, next).blocked);
+  takes[first] = { still: 'https://example.org/a', stillApproved: true };
+  assert.deepEqual(shotAnchors(story, takes, next).urls, [takes[first].still]);
+  takes[first].job = { kind: 'still' };
+  assert.ok(shotAnchors(story, takes, next).blocked);
+});
+
+test('all eight previews drive still and motion direction, with format passed through to export', async () => {
+  const { LOOKS, lookOf } = await loadTs('core/services/anime/looks.ts');
+  const { statSync } = await import('node:fs');
+  const story = sampleStory();
+  for (const preset of LOOKS) {
+    const shot = productionShots({ ...story, look: preset.text, aspectRatio: '16:9' }, [])[0];
+    assert.ok(
+      shot.prompt.includes('16:9') &&
+        shot.prompt.includes(preset.line) &&
+        shot.prompt.includes(preset.background)
+    );
+    assert.ok(shot.motion.includes(preset.motion));
+    assert.ok(
+      statSync(new URL('../public/anime/' + preset.id + '.webp', import.meta.url)).size > 10000
+    );
+  }
+  assert.equal(
+    lookOf('Ink & Rain: brushed black ink lines, deep blue shadows, wet streets, one warm lamp.')
+      .id,
+    'ink-rain'
+  );
+  const takes = story.shots.map(() => ({
+    still: 'a',
+    clip: 'b',
+    approved: true,
+    stillApproved: true,
+  }));
+  assert.equal(exportProps({ ...story, aspectRatio: '16:9' }, takes).aspectRatio, '16:9');
+  assert.equal(exportProps(story, takes).aspectRatio, '9:16');
+});
+test('approved reference changes survive reload and force a fresh comparison', async () => {
+  const { referenceChanged } = await loadTs('app/dev/anime/stories/production.ts');
+  const anchors = ['https://example.org/first'];
+  const still = finish(
+    { job: { kind: 'still', taskId: 'abcd', ticket: 'ticket', anchors } },
+    'still',
+    'https://example.org/second'
+  );
+  const clip = takeSchema.parse(finish(still, 'clip', 'https://example.org/clip'));
+  assert.equal(referenceChanged(clip, anchors), false);
+  assert.equal(referenceChanged(clip, ['https://example.org/new']), true);
+});
