@@ -77,6 +77,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const [phase, setPhase] = useState<Phase>("closed")
   const [line, setLine] = useState("")
   const [heard, setHeard] = useState("")
+  const [secondsLeft, setSecondsLeft] = useState(45)
   const [draft, setDraft] = useState("")
   const [paused, setPaused] = useState(false)
   const [cursor, setCursor] = useState<CursorState>({ x: 0, y: 0, visible: false, pressing: false })
@@ -372,7 +373,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     enable(false)
     reset("review", message)
     setHeard("")
-    setDraft(text.slice(0, 500))
+    setDraft(text)
   }
 
   function decline() {
@@ -503,7 +504,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     void conversation.reply(() => speakOpen(message, conversation.active), () => startListening(true))
   }
 
-  function startListening(followUp = false) {
+  function startListening(followUp = false, prefix = "") {
+    setSecondsLeft(45)
     if (document.hidden) return stopConversation()
     if (followUp) {
       quiet()
@@ -519,7 +521,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     setSettings(false)
     const current = conversation.turn()
     ears.current = capture(listenWith, {
-      kind: "request", sensitivity, extraPause,
+      kind: "request", sensitivity, extraPause, manual: !conversation.active,
+      onRemaining: (left) => { if (current()) setSecondsLeft(left) },
       onReady: () => { if (current()) setMicStatus("live") },
       onRetry: () => { if (current()) setMicStatus("retry") },
       onInterim: (text) => { if (current()) setHeard(text) },
@@ -531,15 +534,18 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
         setFollowing(false)
         setMicStatus(null)
         if ("text" in reply && reply.text.trim()) {
+          if (prefix || reply.atLimit) return editTranscript([prefix, reply.text].filter(Boolean).join(" "),
+            reply.atLimit ? "Time’s up. Continue recording to finish your request." : undefined)
           if (endsConversation(reply.text, name)) return stopConversation()
           if (routeTranscript(reply.text, conversation.active, review) === "review") {
-            return editTranscript(reply.text, reply.text.length >= 500 ? "This request reached the text limit. Check the ending." : undefined)
+            return editTranscript(reply.text)
           }
           byVoice.current = true
           void run(reply.text)
         } else {
           enable(false)
-          if ("error" in reply && reply.partial) return editTranscript(reply.partial, "I only caught part of that. Check or finish it below.")
+          if ("error" in reply && reply.partial) return editTranscript([prefix, reply.partial].filter(Boolean).join(" "), "Check the words I recovered before sending.")
+          if (prefix) return editTranscript(prefix, "Your earlier words are saved. Try continuing again.")
           if (!followUp || !("error" in reply && reply.error === "silent")) {
             if (!followUp) setPhase("ask")
             setLine(HEARD_ERROR["error" in reply ? reply.error : "silent"])
@@ -550,7 +556,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   }
 
   function submit(text: string) {
-    if (!text.trim()) return
+    if (!text.trim() || text.length > 500) return
     unlockSound()
     byVoice.current = false
     void run(text)
@@ -578,7 +584,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             <button type="button" className={iconButton} aria-label={working || phase === "confirm" ? "Stop" : "Close"} onClick={() => { reset("closed"); setSettings(false); setResult(null); setHeard(""); orb.current?.focus() }}><X className="size-4" /></button>
           </div>
 
-          {(canSet && phase !== "review" && !settings && !micStatus) || recording || handsFree ? (
+          {(canSet && phase !== "review" && !settings && !micStatus) || handsFree ? (
             <button type="button" className={styles.handsFree} aria-pressed={handsFree}
               onClick={() => {
                 if (handsFree) stopConversation()
@@ -591,6 +597,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             <div className={styles.meter}>
               <div className={styles.wave} ref={wave} aria-hidden="true">{Array.from({ length: 32 }, (_, i) => <i key={i} />)}</div>
               <p role="status">{micLabel}</p>
+              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{handsFree ? "Auto-stop after a pause" : "Tap Done talking when finished"} · {secondsLeft}s left</p>}
               {heard && <p ref={transcript} className={styles.heard}>“{heard}”</p>}
               <div className="mt-2 flex gap-2">
                 <button type="button" className={styles.secondary} onClick={stopConversation}>Cancel</button>
@@ -646,10 +653,12 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
           {phase === "review" && !settings ? (
             <form className={styles.review} onSubmit={e => { e.preventDefault(); submit(draft) }}>
               <label htmlFor="visio-transcript">Your request</label>
-              <textarea id="visio-transcript" rows={3} maxLength={500} value={draft} onChange={e => setDraft(e.target.value)} />
-              <div className="flex gap-2">
+              <textarea id="visio-transcript" rows={3} value={draft} onChange={e => setDraft(e.target.value)} />
+              {draft.length > 500 ? <p role="alert">Shorten by {draft.length - 500} characters to send.</p> : null}
+              <div className="flex flex-wrap gap-2">
+                {draft.trim() && draft.length < 500 ? <button type="button" className={styles.secondary} onClick={() => startListening(false, draft.trim())}>Continue recording</button> : null}
                 <button type="button" className={styles.secondary} onClick={() => startListening()}>Record again</button>
-                <button type="submit" className={styles.primary} style={{marginTop:0}} disabled={!draft.trim()}>Send</button>
+                <button type="submit" className={styles.primary} style={{marginTop:0}} disabled={!draft.trim() || draft.length > 500}>Send</button>
               </div>
               <button type="button" className={styles.example} onClick={() => { setDraft(""); stopConversation() }}>Discard</button>
             </form>

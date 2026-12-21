@@ -98,7 +98,7 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
 
 export function turnDelay(kind: TurnKind, speechMs: number, words: string, extraPause: boolean) {
   const natural = pauseEndsTurn(kind, speechMs, words)
-  return kind === "request" && extraPause ? natural + 1200 : natural
+  return kind === "answer" ? natural : Math.max(2500, natural) + (extraPause ? 1200 : 0)
 }
 
 /** A partial transcript is a draft only. Never use it as confirmation. */
@@ -106,4 +106,33 @@ export function routeTranscript(text: string, handsFree: boolean, review: boolea
   const words = text.trim()
   if (!words) return "empty"
   return (!handsFree && review) || words.length >= 500 ? "review" : "run"
+}
+
+/** One bounded, mono 16 kHz WAV for a quiet recording the first pass missed. */
+export function recoveryWav(samples: Float32Array): ArrayBuffer | null {
+  if (!samples.length || samples.length > 46 * 16000) return null
+  let peak = 0
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+  if (!Number.isFinite(peak) || peak < BARELY_THERE) return null
+  const bytes = samples.length * 2
+  const buffer = new ArrayBuffer(44 + bytes)
+  const view = new DataView(buffer)
+  const tag = (at: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(at + i, text.charCodeAt(i))
+  }
+  tag(0, "RIFF")
+  view.setUint32(4, 36 + bytes, true)
+  tag(8, "WAVEfmt ")
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, 16000, true)
+  view.setUint32(28, 32000, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  tag(36, "data")
+  view.setUint32(40, bytes, true)
+  const gain = Math.min(12, 0.9 / peak)
+  samples.forEach((sample, i) => view.setInt16(44 + 2 * i, Math.round(sample * gain * 32767), true))
+  return buffer
 }

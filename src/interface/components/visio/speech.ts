@@ -1,5 +1,5 @@
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, longestTurn, speechMeter, turnDelay, type MicSensitivity, type TurnKind } from "./turn-taking"
+import { bargeInDetector, recoveryWav, longestTurn, speechMeter, turnDelay, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -7,12 +7,14 @@ import { bargeInDetector, longestTurn, speechMeter, turnDelay, type MicSensitivi
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
+export type Heard = { text: string; atLimit?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
   kind?: TurnKind
   sensitivity?: MicSensitivity
+  manual?: boolean
+  onRemaining?: (seconds: number) => void
   extraPause?: boolean
   onRetry?: () => void
   onReady?: () => void
@@ -205,7 +207,7 @@ export function listen(mode: ListenMode, listener: Listener): Ears {
 }
 
 /** Records until the person stops talking, then has it transcribed. */
-function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, sensitivity, extraPause = false, kind = "request" }: Listener): Ears {
+function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, onRemaining, sensitivity, extraPause = false, kind = "request" }: Listener): Ears {
   let over = false
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
@@ -222,7 +224,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     onLevel(0)
   }
   const done = (heard: Heard) => { if (over) return; over = true; release(); onDone(heard) }
-  let send = false
+  let send = false, atLimit = false
   const voice = speechMeter(sensitivity)
   let metered = false, startedAt = 0
   /** Loudness and length only, so the server can say why a recording had no words in it. */
@@ -263,8 +265,27 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         onThinking()
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
         const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts())
+        // A second pass can only offer an editable draft. Never retry spoken approvals.
+        if (!over && kind === "request" && "error" in result && result.error === "silent" &&
+            !soFar && voice.speechMs >= MIN_SPEECH_MS && !voice.tooQuiet && context) {
+          try {
+            const decoded = await context.decodeAudioData(await audio.arrayBuffer())
+            if (over || decoded.duration > 46) return done(result)
+            const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000)
+            const source = offline.createBufferSource()
+            source.buffer = decoded
+            source.connect(offline.destination)
+            source.start()
+            const wav = recoveryWav((await offline.startRendering()).getChannelData(0))
+            if (wav && !over) {
+              const retry = await transcribeTurn(new Blob([wav], { type: "audio/wav" }), upload.signal)
+              if ("text" in retry) return done({ error: "silent", partial: retry.text })
+            }
+          } catch { /* Some browsers cannot decode their own recorder format. */ }
+        }
         if ("error" in result && result.error === "silent" && metered && voice.tooQuiet) result.error = "quiet"
         if ("error" in result && kind === "request" && soFar) result.partial = soFar
+        if (atLimit && "text" in result) result.atLimit = true
         done(result)
       }
 
@@ -291,10 +312,13 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       }
       startedAt = started
       let quietSince = started, last = started
+      let remaining = -1
       recorder.start(250)
       onReady?.()
       timer = setInterval(() => {
         const now = performance.now()
+        const left = Math.max(0, Math.ceil((longest - (now - started)) / 1000))
+        if (remaining !== left) { remaining = left; onRemaining?.(left) }
         const step = now - last
         last = now
         if (analyser && context?.state === "running") {
@@ -304,15 +328,18 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (voice.add(loud, step)) quietSince = now
           const speechMs = voice.speechMs
           onLevel(Math.min(1, loud * 9))
-          if (speechMs >= MIN_SPEECH_MS && now - quietSince >= turnDelay(kind, speechMs, soFar, extraPause)) return stop(true)
+          if (!manual && speechMs >= MIN_SPEECH_MS && now - quietSince >= turnDelay(kind, speechMs, soFar, extraPause)) return stop(true)
           if (kind === "request" && speechMs >= 800 && !peeking && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) {
             lastPeek = now
             void peek()
           }
-          if (speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
+          if (!manual && speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
         }
         // Without a level meter the person ends it by tapping, or the limit does.
-        if (now - started >= longest) stop(!analyser || context?.state !== "running" || voice.speechMs >= MIN_SPEECH_MS)
+        if (now - started >= longest) {
+          atLimit = true
+          stop(manual || !analyser || context?.state !== "running" || voice.speechMs >= MIN_SPEECH_MS)
+        }
       }, 60)
     } catch { done({ error: "unavailable" }) }
   })()

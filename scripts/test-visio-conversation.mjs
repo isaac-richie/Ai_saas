@@ -193,3 +193,44 @@ test("a dead microphone is told apart from missed words, and the server records 
   assert.match(route, /if \(!text && !interim\) console\.warn/)
   assert.doesNotMatch(route, /console\.\w+\([^\n]*\$\{(?:text|heard)/)
 })
+
+test("quiet recovery preserves both ends, caps gain and rejects silence and oversize clips", () => {
+  assert.equal(turns.recoveryWav(new Float32Array(16000)), null)
+  assert.equal(turns.recoveryWav(new Float32Array(46 * 16000 + 1)), null)
+  const wav = new DataView(turns.recoveryWav(new Float32Array([0.01,0,-0.01])))
+  assert.equal(wav.getUint32(24,true),16000)
+  assert.equal(wav.getUint32(40,true),6)
+  assert.equal(wav.getInt16(44,true),3932)
+  assert.equal(wav.getInt16(48,true),-3932)
+})
+
+test("tap to talk survives long pauses and only sends at Done or the stated limit", async () => {
+  for (const limit of [false,true]) {
+    let time=0, tick, recording, level=0, reply, calls=0
+    const {listen}=load("speech",{
+      Blob, AbortController, AbortSignal, setTimeout, clearTimeout, clearInterval(){}, setInterval(fn){tick=fn},
+      performance:{now:()=>time},
+      navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[]})}},
+      AudioContext:class {
+        state="running"
+        createAnalyser(){return {getFloatTimeDomainData:array=>array.fill(level)}}
+        createMediaStreamSource(){return {connect(){},disconnect(){}}}
+      },
+      MediaRecorder:class {
+        static isTypeSupported(){return true}
+        start(){this.state="recording";recording=this}
+        stop(){this.state="inactive";this.ondataavailable({data:new Blob(["end"])});void this.onstop()}
+      },
+      fetch:async(url,options)=>{calls++;assert.equal(await options.body.text(),"end");return {ok:true,json:async()=>({text:"open voice studio"})}}
+    })
+    const ears=listen("studio",{manual:true,onInterim(){},onLevel(){},onThinking(){},onDone:r=>{reply=r}})
+    await new Promise(resolve=>setImmediate(resolve))
+    for(time=60;time<=12000;time+=60){level=time>8500&&time<9000?0.04:0;tick()}
+    assert.equal(recording.state,"recording")
+    if(limit){time=45000;tick()}else ears.finish()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(calls,1)
+    assert.equal(reply.text,"open voice studio")
+    assert.equal(Boolean(reply.atLimit),limit)
+  }
+})

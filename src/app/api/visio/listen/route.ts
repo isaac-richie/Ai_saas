@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   let audio: Buffer
   try { audio = await readBoundedBytes(request, MAX_BYTES) } catch { return NextResponse.json({ error: "That recording is too long." }, { status: 413 }) }
   // Size and loudness only, never the words or the recording: enough to tell a silent microphone from a missed one.
-  const facts = /^[\w=.;]{1,80}$/.exec(request.headers.get("x-visio-audio") ?? "")?.[0] ?? "unknown"
+  const facts = /^ms=\d{1,7};speech=\d{1,7};peak=\d\.\d{4};metered=[01]$/.exec(request.headers.get("x-visio-audio") ?? "")?.[0] ?? "unknown"
   if (audio.byteLength < 500) {
     if (!interim) console.warn(`Visio heard nothing: recording too small, bytes=${audio.byteLength};type=${type};${facts}`)
     return NextResponse.json({ text: "" })
@@ -36,11 +36,11 @@ export async function POST(request: Request) {
       file: await toFile(audio, `request.${extension}`, { type }),
       model: plainTranscriptionModel(),
     }, { signal: AbortSignal.timeout(30_000) })
-    const text = (heard.text ?? "").trim().slice(0, 500)
+    const text = (heard.text ?? "").trim()
     if (!text && !interim) console.warn(`Visio heard nothing: no words in the recording, bytes=${audio.byteLength};type=${type};${facts}`)
     return NextResponse.json({ text })
   } catch (error) {
-    console.error("Visio could not hear:", error instanceof Error ? error.message : error)
+    console.error("Visio could not hear:", error instanceof OpenAI.APIError ? error.status : "transport error")
     return NextResponse.json({ error: "The listening service is busy." }, { status: 502 })
   }
 }
