@@ -13,6 +13,7 @@ import {
 } from '@/core/services/anime/characters';
 import { lookName, sameLook } from '@/core/services/anime/looks';
 import LookPicker from '../LookPicker';
+import CharacterBuilder from './CharacterBuilder';
 import { castApi, type CastApi } from './api';
 
 const PENDING = 'visiowave.anime.art.v1';
@@ -269,7 +270,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
             </button>
           )}
           {open === 'new' && (
-            <div className="max-w-xl space-y-5">
+            <div className="max-w-2xl space-y-6">
               <TextFields text={fresh} onChange={setFresh} />
               <button className={primary} disabled={busy} onClick={() => void create()}>
                 {busy ? 'Saving…' : 'Save and add pictures'}
@@ -388,14 +389,17 @@ function TextFields({
           onChange={(e) => onChange({ ...text, name: e.target.value })}
         />
       </label>
+      {!disabled && (
+        <CharacterBuilder look={text.look} onChange={(look) => onChange({ ...text, look })} />
+      )}
       <label className="block">
-        How they look
+        In words
         <textarea
           className={field}
           disabled={disabled}
           rows={4}
           maxLength={300}
-          placeholder="Age, face, hair, exact clothes with colours, and one detail people will remember"
+          placeholder="Tap above, or describe them yourself. Add anything we don’t list."
           value={text.look}
           onChange={(e) => onChange({ ...text, look: e.target.value })}
         />
@@ -591,7 +595,7 @@ function Editor({
           )}
         </>
       )}
-      <div className="max-w-xl space-y-5">
+      <div className="max-w-2xl space-y-6">
         <TextFields text={values} onChange={setText} disabled={!draft || Boolean(drawing)} />
       </div>
       {draft ? (
