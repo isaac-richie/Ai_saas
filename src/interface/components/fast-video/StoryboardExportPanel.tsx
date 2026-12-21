@@ -95,7 +95,7 @@ export function StoryboardExportPanel({ storyboardItems, projectId }: Storyboard
     <div className="rounded-3xl border border-line bg-gradient-to-b from-white/[0.035] to-black/30 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold-200/60">Final render</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-gold-200/60">Final render</p>
           <p className="mt-1 text-[11.5px] text-white/55">
             {hasItems
               ? `${exportableItems.length} of ${storyboardItems.length} shot${storyboardItems.length !== 1 ? "s" : ""} approved, rendered in storyboard order`

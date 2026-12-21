@@ -9,7 +9,7 @@ const { directStory, ANIME_INSTRUCTIONS } = await loadTs('core/services/anime/di
 const { platformSevenDraft, sampleStory } = await loadTs('core/services/anime/sample-story.ts');
 const { reviewAnime } = await loadTs('core/services/anime/preflight.ts');
 const { animeProject } = await loadTs('core/services/anime/projects.ts');
-const { animeStoriesOn } = await loadTs('core/services/anime/access.ts');
+const { animeStoriesOn, animePreviewOn } = await loadTs('core/services/anime/access.ts');
 const { zodTextFormat } = await import('openai/helpers/zod');
 
 const draft = (change = () => {}) => {
@@ -272,6 +272,7 @@ describe('the Director', () => {
 });
 
 describe('saving and access', () => {
+  const read = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
   it('saves the story with its compiled plan', async () => {
     const sent = [];
     const project = animeProject(async (c) => (sent.push(c), { revision: 1 }));
@@ -292,14 +293,22 @@ describe('saving and access', () => {
       assert.equal(S.storySchema.safeParse(s).success, false, change.toString());
     }
   });
-  it('is closed on the live site and open on previews', () => {
+  it('keeps development pages closed when the dashboard beta is enabled', () => {
+    const live = { VERCEL_ENV: 'production', NODE_ENV: 'production', NEXT_PUBLIC_ANIME_STUDIO: 'true' };
+    assert.equal(animeStoriesOn(live), true);
+    assert.equal(animePreviewOn(live), false);
+    for (const page of ['cast', 'stories']) {
+      assert.match(read('app/dev/anime/' + page + '/page.tsx'), /if \(!animePreviewOn\(\)\) notFound\(\)/);
+    }
+  });
+
+  it('defaults to closed on the live site and open on previews', () => {
     assert.equal(animeStoriesOn({ VERCEL_ENV: 'production', NODE_ENV: 'production' }), false);
     assert.equal(animeStoriesOn({ NODE_ENV: 'production' }), false);
     assert.equal(animeStoriesOn({ VERCEL_ENV: 'preview', NODE_ENV: 'production' }), true);
     assert.equal(animeStoriesOn({ NODE_ENV: 'development' }), true);
   });
   it('planning checks access before calling the model, and saved jobs stay development-only', () => {
-    const read = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
     const plan = read('core/actions/anime-story.ts');
     const order = ['animeStoriesOn()', 'auth.getUser()', 'hasBetaAccess(', 'checkRateLimit(', 'directStory('].map((t) => plan.lastIndexOf(t));
     assert.deepEqual([...order].sort((a, b) => a - b), order);

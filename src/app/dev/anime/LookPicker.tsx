@@ -20,11 +20,14 @@ export default function LookPicker({
   const active = LOOKS.find((l) => l.id === selected?.id);
   const [own, setOwn] = useState('');
   return (
-    <fieldset disabled={disabled} className="min-w-0">
-      <legend className="mb-2 font-medium">Art direction</legend>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <fieldset disabled={disabled} className="@container min-w-0">
+      <legend className="mb-3 font-semibold">Art direction</legend>
+      <div className="grid snap-x auto-cols-[42%] grid-flow-col gap-3 overflow-x-auto pb-2 @min-[360px]:grid-flow-row @min-[360px]:grid-cols-4">
         {LOOKS.map((l) => (
-          <label key={l.id} className="group relative cursor-pointer has-disabled:cursor-default">
+          <label
+            key={l.id}
+            className="group relative cursor-pointer snap-start has-disabled:cursor-default"
+          >
             <input
               type="radio"
               className="peer sr-only"
@@ -35,7 +38,7 @@ export default function LookPicker({
                 onChange(l.text, true);
               }}
             />
-            <span className="relative block aspect-[3/4] overflow-hidden rounded-xl border-2 border-white/10 peer-checked:border-[#f2cd91] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber-100">
+            <span className="relative block aspect-[3/4] max-h-[clamp(120px,19vh,192px)] overflow-hidden rounded-xl border-2 border-white/10 peer-checked:border-[#f2cd91] peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-amber-100">
               <Image
                 src={'/anime/' + l.id + '.webp'}
                 fill
@@ -43,14 +46,16 @@ export default function LookPicker({
                 alt=""
                 className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
               />
-              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/75 to-transparent px-2.5 pt-10 pb-3">
-                <span className="block text-sm font-semibold text-white">{l.name}</span>
-                <span className="block text-xs text-white/80">{l.hint}</span>
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/75 to-transparent px-1.5 pt-9 pb-2">
+                <span className="block text-xs font-semibold text-white @min-[510px]:text-sm">
+                  {l.name}
+                </span>
+                <span className="hidden text-xs text-white/80 @min-[520px]:block">{l.hint}</span>
               </span>
               {active?.id === l.id && (
                 <span
                   aria-hidden
-                  className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-[#f2cd91] font-bold text-black"
+                  className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-[#f2cd91] font-bold text-black"
                 >
                   ✓
                 </span>
@@ -59,7 +64,7 @@ export default function LookPicker({
           </label>
         ))}
       </div>
-      <div className="mt-3 flex items-start justify-between gap-3 text-sm">
+      <div className="mt-1 flex items-start justify-between gap-3 text-sm">
         <p className="text-white/70" aria-live="polite">
           {active
             ? active.text.slice(active.name.length + 2)

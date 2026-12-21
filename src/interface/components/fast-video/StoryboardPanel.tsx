@@ -356,7 +356,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
           <div className="text-center">
             <ImagePlus className="mx-auto h-6 w-6 text-gold-200" />
             <p className="mt-2 text-[12px] font-medium text-gold-50">Drop images to use in this shot</p>
-            <p className="mt-0.5 text-[10.5px] text-white/55">Characters, products or places. Tagged automatically.</p>
+            <p className="mt-0.5 text-[11px] text-white/55">Characters, products or places. Tagged automatically.</p>
           </div>
         </div>
       ) : null}
@@ -367,9 +367,9 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{shotNumber}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.subject || "Storyboard shot"}</p>
-          <p className="truncate text-[10.5px] text-white/40">{item.durationSeconds}s · {item.sceneGroup}</p>
+          <p className="truncate text-[11px] text-white/40">{item.durationSeconds}s · {item.sceneGroup}</p>
         </div>
-        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] ${REVIEW_STYLES[review].pill}`}>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] ${REVIEW_STYLES[review].pill}`}>
           <span className={`size-1.5 rounded-full ${REVIEW_STYLES[review].dot}`} />
           {SHOT_REVIEW_LABELS[review]}
         </span>
@@ -405,15 +405,15 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
             <p className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />Continuing from Shot {previousNumber ?? "before"}</p>
             {lockedNames.length ? <p className="mt-0.5 pl-5 text-white/55">{joinNames(lockedNames)} will stay consistent.</p> : null}
             <div className="mt-1.5 flex flex-wrap gap-1.5 pl-5">
-              {actions.onEditShot ? <button type="button" onClick={() => actions.onEditShot?.(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/70 transition hover:border-gold-300/40 hover:text-gold-50">Change references</button> : null}
-              <button type="button" onClick={() => actions.onStartNewScene(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/70 transition hover:border-gold-300/40 hover:text-gold-50">Start new scene instead</button>
+              {actions.onEditShot ? <button type="button" onClick={() => actions.onEditShot?.(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/70 transition hover:border-gold-300/40 hover:text-gold-50">Change references</button> : null}
+              <button type="button" onClick={() => actions.onStartNewScene(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/70 transition hover:border-gold-300/40 hover:text-gold-50">Start new scene instead</button>
             </div>
           </div>
         ) : null}
 
         <div>
             <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-0.5 text-[10.5px] text-white/40">Using</span>
+              <span className="mr-0.5 text-[11px] text-white/40">Using</span>
               {chips.map((chip) => (
                 <button
                   key={chip.id}
@@ -421,7 +421,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                   aria-expanded={openChipId === chip.id}
                   onClick={() => setOpenChipId((current) => (current === chip.id ? null : chip.id))}
                   title={chipTitle(chip)}
-                  className={`inline-flex max-w-[11rem] items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] transition ${
+                  className={`inline-flex max-w-[11rem] items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
                     chip.binding === "off" ? "border border-amber-300/30 text-amber-100"
                       : chip.binding === "sent" ? "bg-emerald-400/10 text-emerald-50 hover:bg-emerald-400/20"
                         : "border border-gold-400/20 text-[#d4cfc0] hover:border-gold-300/40"
@@ -433,11 +433,11 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                 </button>
               ))}
               {addingReferences ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-gold-400/20 px-2 py-0.5 text-[10.5px] text-gold-100"><Loader2 className="h-2.5 w-2.5 animate-spin" />Adding…</span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-gold-400/20 px-2 py-0.5 text-[11px] text-gold-100"><Loader2 className="h-2.5 w-2.5 animate-spin" />Adding…</span>
               ) : chips.length < 6 ? (
                 <button type="button" onClick={() => picker.current?.click()} disabled={!canAddReferences}
                   title="Add or drop character, product or location images"
-                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-gold-400/30 px-2 py-0.5 text-[10.5px] text-white/55 transition hover:border-gold-300/60 hover:text-gold-50 disabled:opacity-40">
+                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-gold-400/30 px-2 py-0.5 text-[11px] text-white/55 transition hover:border-gold-300/60 hover:text-gold-50 disabled:opacity-40">
                   <ImagePlus className="h-2.5 w-2.5" />{chips.length ? "Image" : "Add or drop images"}
                 </button>
               ) : null}
@@ -450,30 +450,30 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                     <p className="mt-0.5 text-white/50">
                       <span className="capitalize">{openChip.role}</span> · {openChip.locked ? "Locked for this shot" : "Not locked"} · {chipTitle(openChip)}
                     </p>
-                    {openChip.binding === "guide" ? <p className="mt-1 text-[10.5px] text-amber-100/80">Only one image goes to the video model per shot. To send this one instead, set it as the main image in Shot Builder.</p> : null}
+                    {openChip.binding === "guide" ? <p className="mt-1 text-[11px] text-amber-100/80">Only one image goes to the video model per shot. To send this one instead, set it as the main image in Shot Builder.</p> : null}
                   </div>
                   <button type="button" aria-label="Close" onClick={() => setOpenChipId(null)} className="text-white/40 hover:text-white/80"><X className="h-3.5 w-3.5" /></button>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {actions.onEditShot ? <button type="button" onClick={() => actions.onEditShot?.(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">Change</button> : null}
+                  {actions.onEditShot ? <button type="button" onClick={() => actions.onEditShot?.(item)} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">Change</button> : null}
                   {laterUses(openChip.assetPath) > 0 ? (
                     <>
-                      <span className="w-full text-[10.5px] text-white/45">Also used in {laterUses(openChip.assetPath)} later shot{laterUses(openChip.assetPath) === 1 ? "" : "s"}. Apply the change to:</span>
-                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "this")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
+                      <span className="w-full text-[11px] text-white/45">Also used in {laterUses(openChip.assetPath)} later shot{laterUses(openChip.assetPath) === 1 ? "" : "s"}. Apply the change to:</span>
+                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "this")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
                         {openChip.locked ? <Unlock className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}{openChip.locked ? "Unlock" : "Lock"}: this shot
                       </button>
-                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "later")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
+                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "later")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
                         {openChip.locked ? "Unlock" : "Lock"}: this and later shots
                       </button>
-                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "this") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-rose-200/80 hover:border-rose-300/40">Remove: this shot</button>
-                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "later") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-rose-200/80 hover:border-rose-300/40">Remove: this and later shots</button>
+                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "this") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-rose-200/80 hover:border-rose-300/40">Remove: this shot</button>
+                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "later") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-rose-200/80 hover:border-rose-300/40">Remove: this and later shots</button>
                     </>
                   ) : (
                     <>
-                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "this")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
+                      <button type="button" onClick={() => actions.onToggleReferenceLock(item, openChip.id, "this")} disabled={isSyncing} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/75 hover:border-gold-300/40 hover:text-gold-50">
                         {openChip.locked ? <><Unlock className="h-2.5 w-2.5" />Unlock for this shot</> : <><Lock className="h-2.5 w-2.5" />Lock for this shot</>}
                       </button>
-                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "this") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-rose-200/80 hover:border-rose-300/40">Remove from this shot</button>
+                      <button type="button" onClick={() => { setOpenChipId(null); actions.onRemoveReference(item, openChip.id, "this") }} disabled={isSyncing} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-rose-200/80 hover:border-rose-300/40">Remove from this shot</button>
                     </>
                   )}
                 </div>
@@ -482,7 +482,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
         </div>
 
         {item.startFrame ? (
-          <div className="flex items-center gap-2 text-[10.5px] text-white/50">
+          <div className="flex items-center gap-2 text-[11px] text-white/50">
             <span>Starts from</span>
             <span className="relative h-7 w-12 shrink-0 overflow-hidden rounded-md border border-gold-400/20">
               <FrameImage assetPath={item.startFrame.assetPath} alt="Start frame" />
@@ -496,19 +496,19 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] text-amber-100">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 flex-1">Drift flagged. Regenerate, or check the references this shot uses.</span>
-              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: null })} className="text-[10.5px] text-amber-100/70 hover:text-amber-50">Clear</button>
+              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: null })} className="text-[11px] text-amber-100/70 hover:text-amber-50">Clear</button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-white/50">
               <span className="mr-auto">Does this match the earlier shots?</span>
-              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: "ok" })} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/70 hover:border-emerald-300/40 hover:text-emerald-50">Looks consistent</button>
-              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: "flagged" })} className="rounded-full border border-white/10 px-2 py-0.5 text-[10.5px] text-white/70 hover:border-amber-300/40 hover:text-amber-50">Flag drift</button>
+              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: "ok" })} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/70 hover:border-emerald-300/40 hover:text-emerald-50">Looks consistent</button>
+              <button type="button" onClick={() => actions.onPatchItem(item.id, { driftReview: "flagged" })} className="rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/70 hover:border-amber-300/40 hover:text-amber-50">Flag drift</button>
             </div>
           )
         ) : null}
 
         <label className="block">
-          <span className="text-[10.5px] text-white/45">{hasVideo ? "What happens in this shot" : "What happens next?"}</span>
+          <span className="text-[11px] text-white/45">{hasVideo ? "What happens in this shot" : "What happens next?"}</span>
           <Textarea
             value={direction}
             onChange={(event) => actions.onUpdateDirection(item.id, event.target.value)}
@@ -545,13 +545,13 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
         </div>
 
         <details className="group/more rounded-xl border border-line bg-black/20">
-          <summary className="flex cursor-pointer select-none list-none items-center justify-between px-2.5 py-1.5 text-[10.5px] text-white/50 hover:text-white/80 [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer select-none list-none items-center justify-between px-2.5 py-1.5 text-[11px] text-white/50 hover:text-white/80 [&::-webkit-details-marker]:hidden">
             More options
             <ChevronDown className="h-3 w-3 transition group-open/more:rotate-180" />
           </summary>
           <div className="space-y-2.5 border-t border-gold-400/[0.08] px-2.5 pb-2.5 pt-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] text-white/60"><Wand2 className="h-3 w-3 text-gold-300" />Auto-enhance short directions</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-white/60"><Wand2 className="h-3 w-3 text-gold-300" />Auto-enhance short directions</span>
               <button type="button" role="switch" aria-checked={autoEnhance} aria-label="Auto-enhance short directions"
                 onClick={() => actions.onPatchItem(item.id, { autoEnhance: !autoEnhance })}
                 className={`relative h-5 w-9 rounded-full transition ${autoEnhance ? "bg-gold-400/70" : "bg-white/15"}`}>
@@ -560,7 +560,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
             </div>
             {autoEnhance && item.enhancedPrompt ? (
               <label className="block">
-                <span className="text-[10px] text-white/40">
+                <span className="text-[11px] text-white/40">
                   Full prompt sent to the model{(item.enhancedFrom || "").trim() !== direction.trim() ? " (rebuilt on next generate)" : ""}
                 </span>
                 <Textarea
@@ -568,12 +568,12 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                   onChange={(event) => actions.onPatchItem(item.id, { enhancedPrompt: event.target.value, enhancedFrom: direction.trim() }, false)}
                   onBlur={() => actions.onPatchItem(item.id, { enhancedPrompt: (item.enhancedPrompt || "").trim() || null })}
                   maxLength={20000}
-                  className="mt-1 min-h-20 rounded-xl border-line bg-black/30 text-[10.5px] leading-relaxed text-white/75"
+                  className="mt-1 min-h-20 rounded-xl border-line bg-black/30 text-[11px] leading-relaxed text-white/75"
                 />
               </label>
             ) : null}
             {hasVideo && chips.length ? (
-              <div className="text-[10.5px] text-white/45">
+              <div className="text-[11px] text-white/45">
                 <p>Sent with the last generation:</p>
                 <ul className="mt-1 space-y-0.5">
                   {chips.map((chip) => (
@@ -588,12 +588,12 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] text-white/45">Scene</span>
+              <span className="text-[11px] text-white/45">Scene</span>
               <div role="radiogroup" aria-label="Scene" className="inline-flex rounded-full border border-line bg-black/30 p-0.5">
                 {(["Scene A", "Scene B", "Scene C"] as const).map((group) => (
                   <button key={group} type="button" role="radio" aria-checked={item.sceneGroup === group} aria-label={group}
                     onClick={() => actions.onUpdateGroup(item.id, group)} disabled={isSyncing}
-                    className={`h-6 min-w-7 rounded-full px-2 text-[10.5px] transition ${item.sceneGroup === group ? "bg-gold-400/20 text-gold-50" : "text-white/45 hover:text-white/85"}`}>
+                    className={`h-6 min-w-7 rounded-full px-2 text-[11px] transition ${item.sceneGroup === group ? "bg-gold-400/20 text-gold-50" : "text-white/45 hover:text-white/85"}`}>
                     {group.replace("Scene ", "")}
                   </button>
                 ))}
@@ -608,24 +608,24 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                 className="min-h-12 rounded-xl border-line bg-black/30 text-[11px] text-white placeholder:text-white/30"
               />
             ) : (
-              <button type="button" onClick={() => setNoteOpen(true)} className="inline-flex items-center gap-1 text-[10.5px] text-white/50 hover:text-gold-100">
+              <button type="button" onClick={() => setNoteOpen(true)} className="inline-flex items-center gap-1 text-[11px] text-white/50 hover:text-gold-100">
                 <StickyNote className="h-3 w-3" />Add director note
               </button>
             )}
             <div className="flex items-center gap-1">
               {actions.onEditShot ? (
                 <button type="button" onClick={() => actions.onEditShot?.(item)} disabled={isSyncing}
-                  className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] text-white/60 transition hover:bg-gold-400/10 hover:text-gold-50">
+                  className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] text-white/60 transition hover:bg-gold-400/10 hover:text-gold-50">
                   <Pencil className="h-3 w-3" />Open in Shot Builder
                 </button>
               ) : null}
               <button type="button" onClick={() => actions.onDuplicateItem(item.id)} disabled={isSyncing}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] text-white/60 transition hover:bg-gold-400/10 hover:text-gold-50">
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] text-white/60 transition hover:bg-gold-400/10 hover:text-gold-50">
                 <Copy className="h-3 w-3" />Duplicate
               </button>
               {confirmingRemove ? (
                 <button type="button" autoFocus onBlur={() => setConfirmingRemove(false)} onClick={() => { setConfirmingRemove(false); actions.onRemoveItem(item.id) }} disabled={isSyncing}
-                  className="ml-auto h-7 rounded-full bg-rose-500/20 px-3 text-[10.5px] text-rose-100 hover:bg-rose-500/30">
+                  className="ml-auto h-7 rounded-full bg-rose-500/20 px-3 text-[11px] text-rose-100 hover:bg-rose-500/30">
                   Remove?
                 </button>
               ) : (

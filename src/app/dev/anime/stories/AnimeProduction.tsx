@@ -53,6 +53,8 @@ function Production({ story, mine, user }: Props & { user: string }) {
       }
     })
   );
+  const [jump, setJump] = useState<{ index: number }>();
+  const preview = useRef<HTMLDivElement>(null);
   const [warning, setWarning] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
   const lock = useRef(false);
@@ -119,121 +121,145 @@ function Production({ story, mine, user }: Props & { user: string }) {
   });
   const output = refs.some((r) => r.blocked || r.changed) ? null : exportProps(story, takes);
   return (
-    <div className="space-y-5">
-      <StoryPreview story={story} takes={takes} />
-      <h2 className="text-xl">
-        Shot review ·{' '}
-        {
-          takes.filter((t, i) => t.approved && !t.job && !refs[i].blocked && !refs[i].changed)
-            .length
-        }
-        /{takes.length} approved
-      </h2>
-      <p className="text-sm text-white/70">
-        Remaining first passes · {takes.filter((t) => !t.still && t.job?.kind !== 'still').length}{' '}
-        images · {takes.filter((t) => !t.clip && t.job?.kind !== 'clip').length} video units. Each
-        retry costs the same. Clips run 5 seconds and are trimmed for export. Progress stays in this
-        browser. Image links may expire.
-      </p>
-      {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
-      {shots.map((s, i) => {
-        const t = takes[i];
-        const { blocked, changed, urls } = refs[i];
-        return (
-          <article
-            key={s.key}
-            className="flex flex-wrap gap-4 rounded-2xl border border-white/15 p-4"
-          >
-            {t.still && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                className="w-28 self-start rounded-xl"
-                src={t.still}
-                alt={'Shot ' + (i + 1) + ' opening'}
-              />
-            )}
-            {t.clip && (
-              <video className="w-40 self-start rounded-xl" src={t.clip} playsInline controls />
-            )}
-            <div className="min-w-48 flex-1 space-y-3">
-              <h3 className="text-amber-100">
-                Shot {i + 1} · {s.seconds}s{' '}
-                {t.approved && !t.job && !blocked && !changed ? '· Approved' : ''}
-              </h3>
-              <p>{story.shots[i].action}</p>
-              {blocked && <p className="text-amber-200">{blocked}</p>}
-              {!blocked && changed && !t.job && (
-                <div className="space-y-2">
-                  <p className="text-sm text-amber-200">
-                    Character reference changed. Compare face, outfit and proportions before keeping
-                    this shot.
-                  </p>
-                  <div className="flex gap-2">
-                    {urls.map((url, n) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={url}
-                        className="h-24 rounded-lg"
-                        src={url}
-                        alt={'Updated character reference ' + (n + 1)}
-                      />
-                    ))}
+    <div className="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
+      <div ref={preview} className="min-w-0 scroll-mt-24 @3xl:sticky @3xl:top-20">
+        <StoryPreview story={story} takes={takes} jump={jump} />
+      </div>
+      <div className="min-w-0 space-y-3">
+        <h2 className="text-base font-semibold">
+          Shot review ·{' '}
+          {
+            takes.filter((t, i) => t.approved && !t.job && !refs[i].blocked && !refs[i].changed)
+              .length
+          }
+          /{takes.length} approved
+        </h2>
+        <details className="text-xs leading-relaxed text-white/65">
+          <summary className="cursor-pointer">
+            Remaining · {takes.filter((t) => !t.still && t.job?.kind !== 'still').length} images ·{' '}
+            {takes.filter((t) => !t.clip && t.job?.kind !== 'clip').length} video units
+          </summary>
+          Each retry costs the same. Five-second clips are trimmed for export. Progress stays in
+          this browser. Image links may expire.
+        </details>
+        {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
+        {shots.map((s, i) => {
+          const t = takes[i];
+          const { blocked, changed, urls } = refs[i];
+          return (
+            <article
+              key={s.key}
+              className="flex flex-wrap items-start gap-3 rounded-2xl border border-white/10 bg-[#151517] p-4"
+            >
+              <button
+                className="flex w-full items-center gap-3 text-left text-sm text-amber-100 hover:text-white"
+                onClick={() => {
+                  setJump({ index: i });
+                  preview.current?.scrollIntoView({ block: 'nearest' });
+                }}
+              >
+                {t.still && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="size-12 rounded-lg object-cover"
+                    src={t.still}
+                    alt={'Shot ' + (i + 1) + ' opening'}
+                  />
+                )}
+                <span className="flex-1 font-semibold">
+                  Shot {i + 1} · {s.seconds}s
+                </span>
+                <span className="text-xs text-white/70">
+                  {t.approved && !t.job && !blocked && !changed ? 'Approved' : 'Preview ↗'}
+                </span>
+              </button>
+              {t.clip && (
+                <video className="max-h-52 w-full rounded-xl" src={t.clip} playsInline controls />
+              )}
+              <div className="w-full min-w-0 space-y-3 text-sm leading-relaxed text-white/80">
+                <p>{story.shots[i].action}</p>
+                {blocked && <p className="text-amber-200">{blocked}</p>}
+                {!blocked && changed && !t.job && (
+                  <div className="space-y-2">
+                    <p className="text-sm text-amber-200">
+                      Character reference changed. Compare face, outfit and proportions before
+                      keeping this shot.
+                    </p>
+                    <div className="flex gap-2 overflow-x-auto">
+                      {urls.map((url, n) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={url}
+                          className="h-24 rounded-lg"
+                          src={url}
+                          alt={'Updated character reference ' + (n + 1)}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      className={button}
+                      onClick={() => save(i, { ...t, anchors: urls, approved: false })}
+                    >
+                      Keep after review
+                    </button>
                   </div>
-                  <button
-                    className={button}
-                    onClick={() => save(i, { ...t, anchors: urls, approved: false })}
-                  >
-                    Keep after review
-                  </button>
-                </div>
-              )}
-              {t.error && <p role="alert">{t.error}</p>}
-              {t.job ? (
-                <Pending take={t} save={(next) => save(i, next)} />
-              ) : starting === i ? (
-                'Starting…'
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {!blocked && !changed && t.clip && !t.approved && (
+                )}
+                {t.error && (
+                  <p role="alert" className="rounded-lg bg-rose-400/10 p-3 text-rose-200">
+                    {/credits insufficient|insufficient credits/i.test(t.error)
+                      ? 'The generation service is out of credits. Your existing shots are saved in this browser. Try again after the service balance is restored.'
+                      : t.error}
+                  </p>
+                )}
+                {t.job ? (
+                  <Pending take={t} save={(next) => save(i, next)} />
+                ) : starting === i ? (
+                  'Starting…'
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {!blocked && !changed && t.clip && !t.approved && (
+                      <button
+                        className={button}
+                        onClick={() => save(i, { ...t, approved: true, error: undefined })}
+                      >
+                        Approve clip
+                      </button>
+                    )}
+                    {!blocked && !changed && t.still && !t.stillApproved && (
+                      <button
+                        className={button}
+                        onClick={() => save(i, { ...t, stillApproved: true })}
+                      >
+                        Approve still
+                      </button>
+                    )}
+                    {!blocked && !changed && t.stillApproved && (
+                      <button
+                        disabled={starting !== null}
+                        className={button}
+                        onClick={() => start(i, 'clip')}
+                      >
+                        {t.clip ? 'Retry animation' : 'Animate'} · 1 video unit
+                      </button>
+                    )}
                     <button
+                      disabled={!!blocked || starting !== null}
                       className={button}
-                      onClick={() => save(i, { ...t, approved: true, error: undefined })}
+                      onClick={() => start(i, 'still')}
                     >
-                      Approve clip
+                      {t.still ? 'Replace shot' : 'Draw still'} · 1 image
                     </button>
-                  )}
-                  {!blocked && !changed && t.still && !t.stillApproved && (
-                    <button
-                      className={button}
-                      onClick={() => save(i, { ...t, stillApproved: true })}
-                    >
-                      Approve still
-                    </button>
-                  )}
-                  {!blocked && !changed && t.stillApproved && (
-                    <button
-                      disabled={starting !== null}
-                      className={button}
-                      onClick={() => start(i, 'clip')}
-                    >
-                      {t.clip ? 'Retry animation' : 'Animate'} · 1 video unit
-                    </button>
-                  )}
-                  <button
-                    disabled={!!blocked || starting !== null}
-                    className={button}
-                    onClick={() => start(i, 'still')}
-                  >
-                    {t.still ? 'Replace shot' : 'Draw still'} · 1 image
-                  </button>
-                </div>
-              )}
-            </div>
-          </article>
-        );
-      })}
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
       {output && starting === null && (
-        <AnimeExport {...output} words={story.shots.map((shot) => shot.words)} />
+        <div className="@3xl:col-span-2">
+          <AnimeExport {...output} words={story.shots.map((shot) => shot.words)} />
+        </div>
       )}
     </div>
   );

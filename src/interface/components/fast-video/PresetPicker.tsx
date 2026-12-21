@@ -177,8 +177,8 @@ function PresetCard({ index, compact, name, description, detail, visual, preview
             <span className={`line-clamp-2 text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-[#ece6d6]"}`}>{name}</span>
             {recent && !active ? <span className="mt-1.5 size-1 shrink-0 rounded-full bg-gold-400/70" title="Recently used" aria-label="Recently used" /> : null}
           </span>
-          {description ? <span className="mt-1 line-clamp-2 text-[10.5px] leading-snug text-[#B0B8C4]">{description}</span> : null}
-          {detail ? <span className="mt-1 line-clamp-2 text-[9.5px] font-medium uppercase leading-[1.3] tracking-[0.08em] text-[#D49B35]">{detail}</span> : null}
+          {description ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">{description}</span> : null}
+          {detail ? <span className="mt-1 line-clamp-2 text-[11px] font-medium uppercase leading-[1.3] tracking-[0.08em] text-[#D49B35]">{detail}</span> : null}
         </span>
       </button>
       {previewVideo ? (

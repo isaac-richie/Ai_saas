@@ -144,7 +144,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       <span className={styles.shotTop}><span>Shot {index + 1}</span><span className={styles.dot} data-ready={!!item.model && !!item.durationSeconds} /></span>
       <strong>{item.durationSeconds || "--"}<small>sec</small></strong>
       <span className={styles.shotModel}>{modelName(item.model)}</span>
-      {item.lighting ? <span className="mt-1 flex items-center gap-1.5 truncate text-[10.5px] text-gold-200/90"><LightingSwatch id={item.lighting} className="size-3.5 shrink-0 rounded-full" />{findLightingPreset(item.lighting)?.name}</span> : null}
+      {item.lighting ? <span className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-gold-200/90"><LightingSwatch id={item.lighting} className="size-3.5 shrink-0 rounded-full" />{findLightingPreset(item.lighting)?.name}</span> : null}
       <span className={styles.ruler} aria-hidden="true" />
     </button>)}</div>
 

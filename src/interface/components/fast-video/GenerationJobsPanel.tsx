@@ -81,7 +81,7 @@ export function GenerationJobsPanel() {
             Takes
           </p>
           {activeCount > 0 && (
-            <span className="rounded-full border border-gold-400/25 bg-gold-500/10 px-1.5 py-0.5 text-[9px] text-gold-300">
+            <span className="rounded-full border border-gold-400/25 bg-gold-500/10 px-1.5 py-0.5 text-[11px] text-gold-300">
               {activeCount} active
             </span>
           )}
@@ -109,10 +109,10 @@ export function GenerationJobsPanel() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   {isActive && <span className="lux-live-dot !size-1.5 shrink-0" />}
-                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] ${STATUS_COLORS[job.status]}`}>
+                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[11px] ${STATUS_COLORS[job.status]}`}>
                     {job.status}
                   </span>
-                  <span className="truncate text-[10px] text-white/50">
+                  <span className="truncate text-[11px] text-white/50">
                     {job.provider}{job.model ? ` · ${job.model}` : ""}
                   </span>
                 </div>
@@ -125,9 +125,9 @@ export function GenerationJobsPanel() {
                   </div>
                 )}
                 {job.errorMessage && (
-                  <p className="mt-1 truncate text-[10px] text-rose-300/60">{job.errorMessage}</p>
+                  <p className="mt-1 truncate text-[11px] text-rose-300/60">{job.errorMessage}</p>
                 )}
-                <p className="mt-0.5 text-[9px] text-white/25">
+                <p className="mt-0.5 text-[11px] text-white/25">
                   {new Date(job.createdAt).toLocaleString()}
                 </p>
               </div>

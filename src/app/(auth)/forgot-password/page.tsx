@@ -4,7 +4,7 @@ import { ForgotPasswordForm } from "@/interface/components/auth/ForgotPasswordFo
 export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
-  title: "Reset Password | AI Cinematography Dashboard",
+  title: "Reset your password",
   description: "Request a secure password reset link.",
 }
 

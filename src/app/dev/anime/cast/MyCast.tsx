@@ -17,12 +17,11 @@ import { castApi, type CastApi } from './api';
 
 const PENDING = 'visiowave.anime.art.v1';
 const field =
-  'mt-2 w-full rounded-xl border border-white/15 bg-[#12141b] px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 disabled:opacity-70';
+  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:ring-2 focus:ring-amber-200/15 focus:outline-none disabled:opacity-70';
 const button =
   'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
 const primary =
-  'min-h-11 rounded-xl bg-[#e8c78f] px-5 py-3 font-medium text-black disabled:opacity-50';
-const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
+  'min-h-11 rounded-xl bg-[#f1ce94] px-5 py-3 font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50';
 const VIEWS: { view: ArtView; label: string }[] = [
   { view: 'face', label: 'Face' },
   { view: 'body', label: 'Full body' },
@@ -50,7 +49,7 @@ function savedJobs(key: string): Job[] {
 const blank: CharacterText = { name: '', look: '', style: '' };
 
 export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?: string }) {
-  const pendingKey = owner ? PENDING + "." + owner : PENDING;
+  const pendingKey = owner ? PENDING + '.' + owner : PENDING;
   const [cast, setCast] = useState<Character[] | null>(null);
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [fresh, setFresh] = useState(blank);
@@ -61,15 +60,18 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
   const [visio, setVisio] = useState<{ name: string; look: string }[] | null>(null);
   const checking = useRef(new Set<string>());
 
-  const keep = useCallback((next: (list: Job[]) => Job[]) => {
-    setJobs((list) => {
-      const out = next(list);
-      try {
-        localStorage.setItem(pendingKey, JSON.stringify(out));
-      } catch {}
-      return out;
-    });
-  }, [pendingKey]);
+  const keep = useCallback(
+    (next: (list: Job[]) => Job[]) => {
+      setJobs((list) => {
+        const out = next(list);
+        try {
+          localStorage.setItem(pendingKey, JSON.stringify(out));
+        } catch {}
+        return out;
+      });
+    },
+    [pendingKey]
+  );
   useEffect(() => {
     let live = true;
     void api
@@ -178,16 +180,18 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
   const someHidden = cast?.some((c) => c.archived);
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-4 pb-28 text-[#f7f4eb] sm:px-8 sm:pt-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto w-full max-w-[1280px] pb-24 text-[#f7f4eb]">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className={small}>Anime Studio</p>
-          <h1 className="mt-1 font-serif text-3xl sm:text-5xl">My cast</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My cast</h1>
           <p className="mt-2 text-sm text-white/60">
             Design a character once, then use them in any story.
           </p>
         </div>
-        <Link className="text-sm text-white/70 underline" href={owner ? "/dashboard/anime" : "/dev/anime/stories"}>
+        <Link
+          className={button + ' inline-flex items-center'}
+          href={owner ? '/dashboard/anime' : '/dev/anime/stories'}
+        >
           Back to my story
         </Link>
       </header>
@@ -199,7 +203,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
           {message}
         </p>
       )}
-      <div className="mt-6 grid gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="mt-8 grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className={open ? 'hidden md:block' : ''}>
           <button
             className={primary + ' w-full'}
@@ -211,10 +215,8 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
             New character
           </button>
           {cast === null && <p className="py-4 text-sm text-white/60">Loading your cast…</p>}
-          {cast !== null && !shown.length && (
-            <p className="py-4 text-sm text-white/60">
-              {hidden ? 'Nobody is hidden.' : 'Nobody here yet.'}
-            </p>
+          {cast !== null && !shown.length && hidden && (
+            <p className="py-4 text-sm text-white/60">Nobody is hidden.</p>
           )}
           <ul className="mt-3 divide-y divide-white/10">
             {shown.map((c) => {
@@ -322,9 +324,30 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
             />
           )}
           {!open && cast !== null && (
-            <p className="hidden pt-3 text-white/60 md:block">
-              Choose a character, or make a new one.
-            </p>
+            <div className={shown.length ? 'hidden md:block' : ''}>
+              <div className="grid min-h-[360px] place-content-center justify-items-center rounded-3xl border border-white/10 bg-[#151517] p-8 text-center">
+                <div aria-hidden="true" className="flex -space-x-5">
+                  {['shojo', 'shonen', 'cyberpunk'].map((look) => (
+                    <Image
+                      key={look}
+                      src={`/anime/${look}.webp`}
+                      alt=""
+                      width={96}
+                      height={96}
+                      className="size-20 rounded-full object-cover object-top ring-4 ring-[#151517] sm:size-24"
+                    />
+                  ))}
+                </div>
+                <h2 className="mt-6 text-xl font-semibold tracking-tight">
+                  {shown.length ? 'Pick a character' : 'Your characters live here'}
+                </h2>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/60">
+                  {shown.length
+                    ? 'Choose someone from the list to see or change them.'
+                    : 'They keep the same face and outfit in every story you make.'}
+                </p>
+              </div>
+            </div>
           )}
         </section>
       </div>
@@ -334,7 +357,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
 
 function Portrait({ src, name }: { src: string | null; name: string }) {
   return (
-    <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-[#1a1d2e] font-serif">
+    <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-[#1a1b1d]">
       {src ? (
         <Image src={src} alt="" fill unoptimized className="object-cover" />
       ) : (
@@ -440,7 +463,7 @@ function Editor({
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-serif text-2xl break-words">{v.name}</h2>
+        <h2 className="text-2xl font-semibold tracking-tight break-words">{v.name}</h2>
         {draft || c.versions.length < 2 ? (
           <span className="text-sm text-white/60">
             {draft ? `Version ${v.number} · draft` : `Version ${v.number}`}
@@ -449,7 +472,7 @@ function Editor({
           <label className="text-sm text-white/60">
             <span className="sr-only">Version</span>
             <select
-              className="min-h-11 rounded-xl border border-white/15 bg-[#12141b] px-3"
+              className="min-h-11 rounded-xl border border-white/15 bg-black/30 px-3"
               value={v.id}
               onChange={(e) => setOlder(e.target.value)}
             >
@@ -468,7 +491,7 @@ function Editor({
           const waiting = drawing === view;
           return (
             <div key={view} className="min-w-0">
-              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#1a1d2e]">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#1a1b1d]">
                 {src && (
                   <Image
                     src={src}

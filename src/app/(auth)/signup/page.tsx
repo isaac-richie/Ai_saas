@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Create your studio account',
+  title: 'Create your account',
   description: 'Join Visiowave and bring your cinematic ideas to life.',
 };
 

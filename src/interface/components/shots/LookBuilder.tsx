@@ -59,7 +59,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
             <button key={item.id} type="button" role="tab" aria-selected={selected} onClick={() => setGroup(item.id)}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11.5px] transition-all duration-300 ${selected ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e] shadow-[0_6px_16px_-10px_rgba(217,192,138,0.9)]" : "text-[#a3a59a] hover:text-gold-100"}`}>
               {item.icon}<span className="hidden sm:inline">{item.label}</span>
-              {count ? <span className={`grid size-4 place-items-center rounded-full text-[9.5px] tabular-nums ${selected ? "bg-[#1a160e] text-gold-100" : "bg-gold-400/20 text-gold-100"}`}>{count}</span> : null}
+              {count ? <span className={`grid size-4 place-items-center rounded-full text-[11px] tabular-nums ${selected ? "bg-[#1a160e] text-gold-100" : "bg-gold-400/20 text-gold-100"}`}>{count}</span> : null}
             </button>
           )
         })}

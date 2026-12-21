@@ -5,8 +5,8 @@ import { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-    title: "Login | AI Cinematography Dashboard",
-    description: "Login to your account",
+    title: "Sign in",
+    description: "Sign in to your Visiowave studio.",
 };
 
 export default async function LoginPage({

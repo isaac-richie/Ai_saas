@@ -2065,7 +2065,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     generationSnapshotRef.current = null
   }
 
-  // Prompt handed over from Scene Builder ("Make video in Fast Track").
+  // Prompt handed over from Home, or from Scene Builder ("Make video in Fast Track").
   useEffect(() => {
     let prompt: string | null = null
     try {
@@ -2075,7 +2075,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     if (!prompt?.trim()) return
     setActiveTab("builder")
     setSubject(prompt.trim())
-    toast.success("Prompt brought over from Scene Builder", { id: "fast-track-handoff", description: "Pick a model and press Generate." })
+    toast.success("Your idea is ready", { id: "fast-track-handoff", description: "Pick a model and press Generate." })
   }, [])
 
   const handleGenerateRef = useRef(handleGenerate)
@@ -2595,8 +2595,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <label htmlFor="fast-video-prompt" className="text-[13px] font-medium text-[#ece6d6]">Your idea</label>
-                {currentReferences.some((ref) => ref.applied) && <span className={`text-[10px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">Prompt + references: {promptBudget.used.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
-                {!currentReferences.some((ref) => ref.applied) && subject.length > 600 && <span className={`text-[10px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">{subject.length.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
+                {currentReferences.some((ref) => ref.applied) && <span className={`text-[11px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">Prompt + references: {promptBudget.used.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
+                {!currentReferences.some((ref) => ref.applied) && subject.length > 600 && <span className={`text-[11px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">{subject.length.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
                 {promptBudget.overflow > 0 && <details className="text-xs text-white/70"><summary>Review automatic shortening</summary><p className="whitespace-pre-wrap">{fitReferencePrompt(continuityClause ? `${subject.trim()}, ${continuityClause}` : subject.trim(), buildGenerationReferences()).subject}</p><p>{fitReferencePrompt(continuityClause ? `${subject.trim()}, ${continuityClause}` : subject.trim(), buildGenerationReferences()).notes.join(" ")}</p><p>Additional frame, style and scene instructions are applied when the request is assembled.</p></details>}
               </div>
               <MentionTextarea
@@ -2968,7 +2968,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         <span className="pointer-events-none absolute bottom-5 right-5 h-7 w-7 border-b border-r border-gold-400/30" />
                         <span className="pointer-events-none absolute left-1/2 top-1/2 h-px w-10 -translate-x-1/2 bg-gold-400/25" />
                         <span className="pointer-events-none absolute left-1/2 top-1/2 h-10 w-px -translate-y-1/2 bg-gold-400/25" />
-                        <span className="absolute left-6 top-6 hidden items-center gap-1.5 pl-9 text-[9px] uppercase tracking-[0.24em] text-gold-200/60 sm:flex">
+                        <span className="absolute left-6 top-6 hidden items-center gap-1.5 pl-9 text-[11px] uppercase tracking-[0.24em] text-gold-200/60 sm:flex">
                           <span className="size-1.5 rounded-full bg-[#e0574a] shadow-[0_0_8px_#e0574a]" /> Standby
                         </span>
                         <div className="relative mt-24">
@@ -3158,7 +3158,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                     variant="liquidMetal"
                     size="sm"
                     onClick={handleClearAllClips}
-                    className="h-7 px-2.5 text-[10px]"
+                    className="h-7 px-2.5 text-[11px]"
                   >
                     Clear
                   </Button>
@@ -3183,16 +3183,16 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         onClick={() => handleLoadClip(clip)}
                       >
                         <p className="truncate text-xs font-medium text-white/85">{clip.subject || "Saved clip"}</p>
-                        <p className="mt-1 text-[10px] text-white/35">{new Date(clip.createdAt).toLocaleString()}</p>
+                        <p className="mt-1 text-[11px] text-white/35">{new Date(clip.createdAt).toLocaleString()}</p>
                       </button>
                       <div className="mt-2 flex items-center justify-between">
-                        <span className="text-[10px] text-gold-300/60">{getKieVideoModelFamily(clip.modelFamilyId).label}</span>
+                        <span className="text-[11px] text-gold-300/60">{getKieVideoModelFamily(clip.modelFamilyId).label}</span>
                         <div className="flex items-center gap-1">
                           <Button
                             type="button"
                             variant="liquidMetal"
                             size="sm"
-                            className="h-6 px-2 text-[10px]"
+                            className="h-6 px-2 text-[11px]"
                             onClick={() =>
                               addToStoryboard({
                                 sourceClipId: clip.id,
@@ -3313,7 +3313,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <label className="block text-xs uppercase tracking-[0.16em] text-white/50">Shot To Replace</label>
-                      {isSceneShotsLoading ? <span className="text-[10px] text-gold-100">Loading shots...</span> : null}
+                      {isSceneShotsLoading ? <span className="text-[11px] text-gold-100">Loading shots...</span> : null}
                     </div>
                     <select
                       value={replaceShotId}
@@ -3412,7 +3412,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               <div className="flex items-center gap-1.5">
                 {isCampaignHistoryLoading ? <Loader2 className="h-3 w-3 animate-spin text-white/45" /> : null}
                 {campaignEngineModel ? (
-                  <span className="rounded-full border border-gold-300/20 bg-gold-500/10 px-2 py-0.5 text-[10px] text-gold-100">
+                  <span className="rounded-full border border-gold-300/20 bg-gold-500/10 px-2 py-0.5 text-[11px] text-gold-100">
                     {campaignEngineModel}
                   </span>
                 ) : null}
@@ -3421,8 +3421,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             {campaignHistory.length > 0 ? (
               <div className="space-y-1.5 rounded-xl border border-line bg-white/[0.03] p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10.5px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Recent ad sets</p>
-                  <span className="text-[10px] text-white/40">{campaignHistory.length}</span>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Recent ad sets</p>
+                  <span className="text-[11px] text-white/40">{campaignHistory.length}</span>
                 </div>
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
                   {campaignHistory.map((campaign) => (
@@ -3436,7 +3436,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                     >
                       <button type="button" onClick={() => openCampaign(campaign)} className="block w-full text-left">
                         <p className="truncate text-[11px] font-medium text-white/80">{campaign.name}</p>
-                        <p className="mt-1 text-[10px] text-white/45">{campaign.status} · {campaign.items.length} assets</p>
+                        <p className="mt-1 text-[11px] text-white/45">{campaign.status} · {campaign.items.length} assets</p>
                       </button>
                       <Button
                         type="button"
@@ -3544,9 +3544,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{index + 1}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.title}</p>
-                          <p className="truncate text-[10.5px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
+                          <p className="truncate text-[11px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
                         </div>
-                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] capitalize ${
+                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] capitalize ${
                           item.status === "completed" ? "bg-emerald-400/10 text-emerald-100"
                             : item.status === "failed" ? "bg-rose-400/10 text-rose-100"
                               : item.status === "processing" || item.status === "queued" ? "bg-gold-400/10 text-gold-100"
@@ -3575,14 +3575,14 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                           </div>
                         )}
                         <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
-                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? (item.generationModel.includes("seedance") ? "seedance" : "kling") : campaignModel ?? item.modelFamilyId).label}</span>
-                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur">{item.durationSeconds}s · {item.aspectRatio}</span>
+                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? (item.generationModel.includes("seedance") ? "seedance" : "kling") : campaignModel ?? item.modelFamilyId).label}</span>
+                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">{item.durationSeconds}s · {item.aspectRatio}</span>
                         </div>
                       </div>
                       <div className="px-3 pb-3">
                         {planDetailsOpen ? <>
                           <p className="mt-2 line-clamp-2 text-[11px] text-white/55">{item.hook}</p>
-                          {item.productInteraction ? <p className="mt-1 line-clamp-2 text-[10.5px] text-gold-100/70">Interaction: {item.productInteraction}</p> : null}
+                          {item.productInteraction ? <p className="mt-1 line-clamp-2 text-[11px] text-gold-100/70">Interaction: {item.productInteraction}</p> : null}
                         </> : null}
                         <CampaignAssetMeta
                           references={campaignReferences}
@@ -3617,7 +3617,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                                 type="button"
                                 size="sm"
                                 onClick={() => void handleSaveEditPrompt(item)}
-                                className="h-6 rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 text-[10px] text-emerald-100 hover:bg-emerald-500/25"
+                                className="h-6 rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 text-[11px] text-emerald-100 hover:bg-emerald-500/25"
                               >
                                 <Check className="mr-1 h-3 w-3" />
                                 Save
@@ -3627,7 +3627,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleCancelEditPrompt}
-                                className="h-6 rounded-md border border-line bg-white/5 px-2 text-[10px] text-white/60 hover:bg-gold-400/[0.1]"
+                                className="h-6 rounded-md border border-line bg-white/5 px-2 text-[11px] text-white/60 hover:bg-gold-400/[0.1]"
                               >
                                 <X className="mr-1 h-3 w-3" />
                                 Cancel
@@ -3665,7 +3665,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                               type="button"
                               onClick={onClick}
                               disabled={disabled}
-                              className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] text-white/60 transition hover:bg-gold-400/[0.08] hover:text-gold-50 disabled:pointer-events-none disabled:opacity-35"
+                              className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] text-white/60 transition hover:bg-gold-400/[0.08] hover:text-gold-50 disabled:pointer-events-none disabled:opacity-35"
                             >
                               <Icon className="h-3.5 w-3.5" />
                               {label}

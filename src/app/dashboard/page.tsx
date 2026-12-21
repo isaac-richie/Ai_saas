@@ -19,7 +19,7 @@ export default async function DashboardPage() {
       <WorkspaceHeading
         label="HOME"
         title="What do you want to make today?"
-        description="Pick a starting point. You can switch any time."
+        description="Start with an idea, or pick a studio."
       />
       {result.error ? (
         <ErrorStatePanel
@@ -29,11 +29,6 @@ export default async function DashboardPage() {
         />
       ) : null}
       <StartCards />
-      {process.env.NEXT_PUBLIC_ANIME_STUDIO === 'true' && (
-        <Link className="workspace-text-link inline-flex items-center gap-2 py-3" href="/dashboard/anime">
-          Anime Studio · Create an animated short <ArrowUpRight size={16} />
-        </Link>
-      )}
       {projects.length > 0 ? (
         <section id="projects" className="workspace-section">
           <div className="workspace-section-title">

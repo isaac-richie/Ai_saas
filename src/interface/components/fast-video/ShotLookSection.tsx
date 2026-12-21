@@ -141,7 +141,7 @@ export function ShotLookSection({ className, style, motion, lighting, modelFamil
                     <span className={`flex items-center gap-1.5 text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-[#e8e2d2]"}`}>
                       {active ? <Check className="h-3 w-3 text-[#E5A93C]" strokeWidth={3} /> : null}{look.label}
                     </span>
-                    <span className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-[#B0B8C4]">{style?.name ?? "Any style"} · {motion?.name ?? "Any motion"}</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">{style?.name ?? "Any style"} · {motion?.name ?? "Any motion"}</span>
                   </span>
                 </button>
               )

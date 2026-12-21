@@ -69,8 +69,8 @@ export function ProductionPicker({ films, selectedId, disabled, onSelect, onDele
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] text-[#f3eee2]">{selected ? selected.title : "Start a new film"}</span>
         </span>
-        {selected?.aspectRatio ? <span className="hidden shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[10.5px] tabular-nums text-[#B0B8C4] sm:inline" title="Aspect ratio">{selected.aspectRatio}</span> : null}
-        {selected ? <span className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] sm:inline ${STATUS[selected.status].tone}`}>{STATUS[selected.status].label}</span> : null}
+        {selected?.aspectRatio ? <span className="hidden shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[11px] tabular-nums text-[#B0B8C4] sm:inline" title="Aspect ratio">{selected.aspectRatio}</span> : null}
+        {selected ? <span className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] sm:inline ${STATUS[selected.status].tone}`}>{STATUS[selected.status].label}</span> : null}
         <ChevronDown className={`size-4 shrink-0 text-gold-300/80 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
 

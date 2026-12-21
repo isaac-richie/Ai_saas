@@ -1,243 +1,141 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import Link from 'next/link';
-import { ArrowRight, Chrome, Zap, CheckCircle2, Eye, EyeOff } from '@/interface/components/ui/icons';
 import { signup } from '@/core/actions/auth';
-import { signupSchema, SignupInput } from '@/core/types/auth';
-import { createClient } from '@/infrastructure/supabase/client';
-import { Button } from '@/interface/components/ui/button';
-import { Input } from '@/interface/components/ui/input';
+import { signupSchema, type SignupInput } from '@/core/types/auth';
+import { Form, FormField } from '@/interface/components/ui/form';
+import { humanizeAuthError } from './auth-error-message';
+import { useAuthStart } from './use-auth-start';
 import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/interface/components/ui/form';
-import { humanizeAuthError } from '@/interface/components/auth/auth-error-message';
+  AuthHeading,
+  AuthInput,
+  AuthNotice,
+  AuthSwitch,
+  authLink,
+  GoogleButton,
+  OrDivider,
+  PasswordRules,
+  PrimaryButton,
+  QuietButton,
+} from './AuthKit';
 
 export function SignupForm() {
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [otpInfo, setOtpInfo] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [oauthPending, setOauthPending] = useState(false);
-  const [otpPending, setOtpPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const router = useRouter();
-
+  const { error, setError, pending, google, code } = useAuthStart('signup', '/dashboard');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [creating, startTransition] = useTransition();
   const form = useForm<SignupInput>({
     resolver: zodResolver(signupSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-      confirmPassword: '',
-    },
+    defaultValues: { email: '', password: '', confirmPassword: '' },
   });
+  const password = useWatch({ control: form.control, name: 'password' });
+  const busy = creating || pending !== null;
 
-  async function onSubmit(data: SignupInput) {
+  function onSubmit(data: SignupInput) {
     setError(null);
-    setSuccess(null);
-    setOtpInfo(null);
     startTransition(async () => {
-      let result;
       try {
-        result = await signup(data);
+        const result = await signup(data);
+        if (result?.error) setError(humanizeAuthError(result.error));
+        else if (result?.success) setSentTo(data.email);
       } catch {
-        setError('Could not connect. Please try again.');
-        return;
-      }
-      if (result?.error) {
-        setError(humanizeAuthError(result.error));
-      } else if (result?.success) {
-        setSuccess(result.message);
+        setError(humanizeAuthError('fetch failed'));
       }
     });
   }
 
-  async function onGoogleSignUp() {
-    try {
-      setError(null);
-      setOtpInfo(null);
-      setOauthPending(true);
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-        },
-      });
-      if (error) setError(humanizeAuthError(error.message));
-    } catch {
-      setError(humanizeAuthError('fetch failed'));
-    } finally {
-      setOauthPending(false);
-    }
-  }
-
-  async function onSendOtpSignup() {
-    const email = form.getValues('email')?.trim().toLowerCase();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Enter a valid email before requesting OTP.');
-      return;
-    }
-
-    try {
-      setError(null);
-      setSuccess(null);
-      setOtpInfo(null);
-      setOtpPending(true);
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: true,
-        },
-      });
-
-      if (error) {
-        setError(humanizeAuthError(error.message));
-        return;
-      }
-
-      setOtpInfo('OTP sent. Enter the code from your email to complete signup.');
-      router.push(
-        `/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent('/dashboard')}&mode=signup`
-      );
-    } catch {
-      setError(humanizeAuthError('fetch failed'));
-    } finally {
-      setOtpPending(false);
-    }
-  }
-
-  const busy = isPending || oauthPending || otpPending;
-  return (
-    <div className="cinema-signup">
-      <span className="cinema-eyebrow">YOUR CREATIVE CHAPTER STARTS HERE</span>
-      <h1>
-        Create your
-        <br />
-        <em>studio account.</em>
-      </h1>
-      <p className="cinema-signup-intro">A little setup. A world of possibilities.</p>
-      {success ? (
-        <div className="cinema-success" role="status">
-          <CheckCircle2 size={30} />
-          <h2>Check your inbox.</h2>
-          <p>{success}</p>
-          <Link className="cinema-text-link" href="/login">
-            Return to sign in <ArrowRight size={16} />
-          </Link>
-        </div>
-      ) : (
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate aria-busy={busy}>
-            {error && (
-              <div role="alert" className="cinema-form-error">
-                {error}
-              </div>
-            )}
-            {otpInfo && <p role="status">{otpInfo}</p>}
-            <Button
-              type="button"
-              className="cinema-google"
-              variant="outline"
-              onClick={onGoogleSignUp}
-              disabled={busy}
-            >
-              <Chrome size={17} />
-              {oauthPending ? 'Connecting...' : 'Continue with Google'}
-            </Button>
-            <div className="cinema-divider">
-              <span />
-              or create with email
-              <span />
-            </div>
-            <div className="cinema-fields">
-              {(['email', 'password', 'confirmPassword'] as const).map((name) => (
-                <FormField
-                  key={name}
-                  control={form.control}
-                  name={name}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        {name === 'email'
-                          ? 'Email address'
-                          : name === 'password'
-                            ? 'Password'
-                            : 'Confirm password'}
-                      </FormLabel>
-                      <div className="cinema-input-wrap">
-                        <FormControl>
-                          <Input
-                            {...field}
-                            type={name === 'email' ? 'email' : showPassword ? 'text' : 'password'}
-                            autoComplete={name === 'email' ? 'email' : 'new-password'}
-                            placeholder={
-                              name === 'email'
-                                ? 'you@example.com'
-                                : name === 'password'
-                                  ? 'Create a password'
-                                  : 'Repeat your password'
-                            }
-                            disabled={busy}
-                          />
-                        </FormControl>
-                        {name === 'password' && (
-                          <button
-                            type="button"
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            aria-pressed={showPassword}
-                            onClick={() => setShowPassword(!showPassword)}
-                          >
-                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                          </button>
-                        )}
-                      </div>
-                      {name === 'password' && (
-                        <FormDescription className="cinema-field-help">
-                          8+ characters, with uppercase, lowercase, and a number.
-                        </FormDescription>
-                      )}
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ))}
-            </div>
-            <Button
-              type="submit"
-              className="cinema-button cinema-primary cinema-submit"
-              disabled={busy}
-            >
-              {isPending ? 'Creating your account...' : 'Create account'}
-              <ArrowUpRightIcon />
-            </Button>
-            <button className="cinema-otp" type="button" disabled={busy} onClick={onSendOtpSignup}>
-              <Zap size={14} />
-              {otpPending ? 'Sending code...' : 'Prefer a code? Sign up with email OTP'}
-            </button>
-          </form>
-        </Form>
-      )}
-      <p className="cinema-signin">
-        Already have an account?{' '}
-        <Link href="/login">
-          Sign in <ArrowRight size={14} />
+  if (sentTo)
+    return (
+      <div role="status">
+        <AuthHeading title="Check your inbox">
+          We sent a link to <span className="text-white">{sentTo}</span>. Open it to confirm your
+          account.
+        </AuthHeading>
+        <Link href="/login" className={authLink + ' inline-block py-2 text-[15px]'}>
+          Back to sign in
         </Link>
-      </p>
-    </div>
-  );
-}
+      </div>
+    );
 
-function ArrowUpRightIcon() {
-  return <ArrowRight size={18} className="-rotate-45" />;
+  return (
+    <>
+      <AuthHeading
+        title={
+          <>
+            Create your <span className="lux-serif text-gold-300">studio</span>
+          </>
+        }
+      />
+      <Form {...form}>
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          noValidate
+          aria-busy={busy}
+          className="space-y-5"
+        >
+          <GoogleButton
+            pending={pending === 'google'}
+            disabled={busy}
+            onClick={() => void google()}
+          />
+          <OrDivider />
+          {error && <AuthNotice tone="error">{error}</AuthNotice>}
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <AuthInput
+                {...field}
+                label="Email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                disabled={busy}
+              />
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <AuthInput
+                {...field}
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                disabled={busy}
+                help={<PasswordRules value={password} />}
+                onChange={(e) => {
+                  field.onChange(e);
+                  // One field with a show button replaces typing it twice; the account rules still expect both.
+                  form.setValue('confirmPassword', e.target.value);
+                }}
+              />
+            )}
+          />
+          <div className="space-y-3 pt-2">
+            <PrimaryButton disabled={busy}>
+              {creating ? 'Creating your account…' : 'Create account'}
+            </PrimaryButton>
+            <QuietButton
+              disabled={busy}
+              className="border-transparent text-white/70"
+              onClick={() => {
+                // Only the email matters for a code, so drop any complaint about the password.
+                form.clearErrors();
+                void code(form.getValues('email'));
+              }}
+            >
+              {pending === 'code' ? 'Sending your code…' : 'Email me a code instead'}
+            </QuietButton>
+          </div>
+        </form>
+      </Form>
+      <AuthSwitch ask="Already have an account?" href="/login">
+        Sign in
+      </AuthSwitch>
+    </>
+  );
 }

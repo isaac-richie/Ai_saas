@@ -4,7 +4,7 @@ import { ResetPasswordForm } from "@/interface/components/auth/ResetPasswordForm
 export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
-  title: "Create New Password | AI Cinematography Dashboard",
+  title: "Choose a new password",
   description: "Set a new password for your account.",
 }
 
