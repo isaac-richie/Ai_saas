@@ -1,5 +1,5 @@
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, longestTurn, pauseEndsTurn, type TurnKind } from "./turn-taking"
+import { bargeInDetector, longestTurn, turnDelay, voiceThreshold, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -7,11 +7,15 @@ import { bargeInDetector, longestTurn, pauseEndsTurn, type TurnKind } from "./tu
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string } | { error: "unavailable" | "blocked" | "silent" | "busy" }
+export type Heard = { text: string } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
   kind?: TurnKind
+  sensitivity?: MicSensitivity
+  extraPause?: boolean
+  onRetry?: () => void
+  onReady?: () => void
 }
 export type Ears = { cancel: () => void; finish: () => void }
 
@@ -38,7 +42,17 @@ export function hush() {
   current = null
 }
 
-async function fetchLine(text: string, voice: StudioVoiceId): Promise<ArrayBuffer | null> {
+const pendingLines = new Map<string, Promise<ArrayBuffer | null>>()
+function fetchLine(text: string, voice: StudioVoiceId) {
+  const key = voice + ":" + text
+  const pending = pendingLines.get(key)
+  if (pending) return pending
+  const request = requestLine(text, voice).finally(() => pendingLines.delete(key))
+  pendingLines.set(key, request)
+  return request
+}
+
+async function requestLine(text: string, voice: StudioVoiceId): Promise<ArrayBuffer | null> {
   const key = `${voice}:${text}`
   const kept = spoken.get(key)
   if (kept) return kept
@@ -89,8 +103,13 @@ export async function say(text: string, { muted, voice, bargeIn = false }: { mut
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
 /** A microphone already open from an interruption, handed to the listening that follows. */
 let warm: { stream: MediaStream; at: number } | null = null
+let warmTimer: ReturnType<typeof setTimeout> | undefined
+export function releaseWarmMic() {
+  takeWarmMic()?.getTracks().forEach(track => track.stop())
+}
 
 function takeWarmMic(): MediaStream | null {
+  clearTimeout(warmTimer)
   const kept = warm
   warm = null
   if (kept && performance.now() - kept.at < 3_000 && kept.stream.getAudioTracks().every((track) => track.readyState === "live")) return kept.stream
@@ -116,7 +135,11 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
     clearInterval(timer)
     unhook.forEach((undo) => { try { undo() } catch { /* already gone */ } })
     if (!stream) return
-    if (keep) { takeWarmMic(); warm = { stream, at: performance.now() } }
+    if (keep) {
+      releaseWarmMic()
+      warm = { stream, at: performance.now() }
+      warmTimer = setTimeout(releaseWarmMic, 3000)
+    }
     else stream.getTracks().forEach((track) => track.stop())
   }
   void (async () => {
@@ -142,6 +165,35 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
 
 // ── Listening ────────────────────────────────────────────────────────────────────────────────────
 
+/** Retry a brief once on a transient transport fault. Never replay a confirmation. */
+export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void): Promise<Heard> {
+  const errors = { 401: "session", 403: "access", 413: "format", 415: "format", 429: "limit" } as const
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) return { error: "busy" }
+    try {
+      const response = await fetch("/api/visio/listen", {
+        method: "POST", headers: { "Content-Type": audio.type }, body: audio,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
+      })
+      if (response.ok) {
+        const body = await response.json().catch(() => null)
+        if (typeof body?.text !== "string") return { error: "busy" }
+        const text = body.text.trim()
+        return text ? { text } : { error: "silent" }
+      }
+      if (response.status in errors) return { error: errors[response.status as keyof typeof errors] }
+      if (![502, 504].includes(response.status)) return { error: "busy" }
+    } catch (error) {
+      if (navigator.onLine === false) return { error: "offline" }
+      if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) return { error: "busy" }
+    }
+    if (attempt || !onRetry || signal.aborted) break
+    onRetry()
+    await new Promise<void>(resolve => setTimeout(resolve, 450))
+  }
+  return { error: "busy" }
+}
+
 const MAX_LISTEN_MS = longestTurn("request")
 const NO_SPEECH_MS = 7_000
 const MIN_SPEECH_MS = 180
@@ -153,7 +205,7 @@ export function listen(mode: ListenMode, listener: Listener): Ears {
 }
 
 /** Records until the person stops talking, then has it transcribed. */
-function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request" }: Listener): Ears {
+function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, sensitivity, extraPause = false, kind = "request" }: Listener): Ears {
   let over = false
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
@@ -185,6 +237,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request"
       stream = takeWarmMic() ?? await navigator.mediaDevices.getUserMedia(MIC)
     } catch (error) {
       const name = error instanceof DOMException ? error.name : ""
+      if (name === "NotFoundError") return done({ error: "device" })
+      if (name === "NotReadableError" || name === "AbortError") return done({ error: "inUse" })
       return done({ error: name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "unavailable" })
     }
     clearTimeout(permissionTimer)
@@ -204,12 +258,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request"
         if (!send) return done({ error: "silent" })
         onThinking()
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-        try {
-          const response = await fetch("/api/visio/listen", { method: "POST", headers: { "Content-Type": audio.type }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(40_000)]) })
-          const body = (await response.json().catch(() => ({}))) as { text?: string }
-          if (!response.ok) return done({ error: "busy" })
-          done(body.text ? { text: body.text } : { error: "silent" })
-        } catch { done({ error: "busy" }) }
+        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined)
+        if ("error" in result && kind === "request" && soFar) result.partial = soFar
+        done(result)
       }
 
       unlockSound()
@@ -236,6 +287,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request"
       // The room's own noise sets the bar, so a fan doesn't count as talking.
       let floor = 0.01, speechMs = 0, quietSince = started, last = started
       recorder.start(250)
+      onReady?.()
       timer = setInterval(() => {
         const now = performance.now()
         const step = now - last
@@ -243,10 +295,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request"
         if (analyser && context?.state === "running") {
           analyser.getFloatTimeDomainData(samples)
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
-          const talking = loud > Math.max(0.012, floor * 2.6)
+          const talking = loud > voiceThreshold(floor, sensitivity)
           if (talking) { speechMs += step; quietSince = now } else floor = floor * 0.95 + loud * 0.05
           onLevel(Math.min(1, loud * 9))
-          if (speechMs >= MIN_SPEECH_MS && now - quietSince >= pauseEndsTurn(kind, speechMs, soFar)) return stop(true)
+          if (speechMs >= MIN_SPEECH_MS && now - quietSince >= turnDelay(kind, speechMs, soFar, extraPause)) return stop(true)
           if (kind === "request" && speechMs >= 800 && !peeking && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) {
             lastPeek = now
             void peek()
@@ -254,7 +306,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, kind = "request"
           if (speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
         }
         // Without a level meter the person ends it by tapping, or the limit does.
-        if (now - started >= longest) stop(!analyser || speechMs >= MIN_SPEECH_MS)
+        if (now - started >= longest) stop(!analyser || context?.state !== "running" || speechMs >= MIN_SPEECH_MS)
       }, 60)
     } catch { done({ error: "unavailable" }) }
   })()
@@ -274,7 +326,7 @@ type Recognition = {
   start(): void; stop?(): void; abort(): void
 }
 
-function listenBrowser({ onInterim, onDone }: Listener): Ears {
+function listenBrowser({ onInterim, onDone, onReady }: Listener): Ears {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition
   takeWarmMic()?.getTracks().forEach((track) => track.stop())
@@ -311,6 +363,6 @@ function listenBrowser({ onInterim, onDone }: Listener): Ears {
     cancel()
     onDone({ error: "silent" })
   }, MAX_LISTEN_MS)
-  try { rec.start() } catch { done({ error: "unavailable" }) }
+  try { rec.start(); onReady?.() } catch { done({ error: "unavailable" }) }
   return { cancel, finish: () => rec.stop?.() }
 }

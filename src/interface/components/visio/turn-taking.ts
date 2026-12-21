@@ -54,3 +54,26 @@ export function bargeInDetector({ frameMs = 50, learnMs = 450, holdMs = 200 } = 
     return heldMs >= holdMs
   }
 }
+
+export type MicSensitivity = "quiet" | "auto" | "noisy"
+export function readSensitivity(raw: string): MicSensitivity | null {
+  return raw === "quiet" || raw === "auto" || raw === "noisy" ? raw : null
+}
+
+export function voiceThreshold(floor: number, sensitivity: MicSensitivity = "auto") {
+  if (sensitivity === "quiet") return Math.max(0.006, floor * 1.8)
+  if (sensitivity === "noisy") return Math.max(0.024, floor * 3.4)
+  return Math.max(0.012, floor * 2.6)
+}
+
+export function turnDelay(kind: TurnKind, speechMs: number, words: string, extraPause: boolean) {
+  const natural = pauseEndsTurn(kind, speechMs, words)
+  return kind === "request" && extraPause ? natural + 1200 : natural
+}
+
+/** A partial transcript is a draft only. Never use it as confirmation. */
+export function routeTranscript(text: string, handsFree: boolean, review: boolean) {
+  const words = text.trim()
+  if (!words) return "empty"
+  return (!handsFree && review) || words.length >= 500 ? "review" : "run"
+}

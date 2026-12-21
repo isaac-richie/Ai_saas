@@ -1,5 +1,6 @@
 "use client"
 
+import { Audition } from "../voice/VoiceStudio"
 import Link from "next/link"
 import { isVoiceAnimation, reelDrivers, type ReelDriver } from "../visio/reel-steps"
 import { getCreativeMemory, rememberCastMember, rememberPreference, type MemoryView } from "@/core/actions/creative-memory"
@@ -838,7 +839,6 @@ export function ReelStudio() {
                         <li key={c.name} className="min-w-0">
                           <div className={`${styles.frame} !aspect-[3/4]`}>
                             {j.status === "ready" && j.url
-                              // eslint-disable-next-line @next/next/no-img-element
                               ? <StillPreview key={j.url} url={j.url} label={`${c.name} portrait`} />
                               : j.status === "working"
                                 ? <span className={styles.shimmer} />
@@ -898,10 +898,10 @@ export function ReelStudio() {
                   <h3 className={styles.label}>Voiceover <span className="normal-case tracking-normal text-white/25">· read by an AI voice, with word-by-word captions</span></h3>
                   <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Voice">
                     {STUDIO_VOICES.map((v) => {
-                      const on = planned?.voice?.ai === v.id || (!planned?.voice && narration.status === "working" && voiceId === v.id)
+                      const on = voiceId === v.id
                       return (
                         <button key={v.id} type="button" role="radio" aria-checked={on} title={v.hint} disabled={narration.status === "working"}
-                          onClick={() => { setVoiceId(v.id); void rememberPreference({ voice: v.id }).catch(() => {}); void narrate(plan, v.id) }} className={`${styles.pill} ${on ? styles.pillOn : ""}`}>{v.label}</button>
+                          onClick={() => setVoiceId(v.id)} className={`${styles.pill} ${on ? styles.pillOn : ""}`}>{v.label}</button>
                       )
                     })}
                     {narration.status === "working" && <span className="ml-1 inline-flex items-center gap-1.5 text-[13px] text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Recording the voiceover…</span>}
@@ -912,6 +912,15 @@ export function ReelStudio() {
                       </>
                     )}
                   </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                    <button type="button" className={styles.pill} disabled={narration.status === "working"} onClick={() => {
+                      void rememberPreference({ voice: voiceId }).catch(() => {})
+                      void narrate(plan, voiceId)
+                    }}>Apply voice to reel</button>
+                    <Link href="/dashboard/voice" className={styles.link}>Voice Studio</Link>
+                    {planned?.voice?.ai && <span>Current track · {STUDIO_VOICES.find(v => v.id === planned.voice?.ai)?.label}</span>}
+                  </div>
+                  <Audition voice={voiceId} text={plan.voiceover_script}/>
                   {narration.status === "failed" && <p role="alert" className="mt-2 text-[13px] text-red-200/85">{narration.error}</p>}
                   <p className="mt-3 max-w-[64ch] whitespace-pre-line border-l border-white/10 pl-4 text-[14px] leading-relaxed text-white/55">{plan.voiceover_script}</p>
                 </section>
@@ -946,7 +955,6 @@ export function ReelStudio() {
                   <li key={i}>
                     <button type="button" data-shot={i + 1} onClick={() => setPreviewIndex(i)} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
                       {r.still.status === "ready" && r.still.url
-                        // eslint-disable-next-line @next/next/no-img-element
                         ? <StillPreview key={r.still.url} url={r.still.url} label={`Shot ${i + 1}`} />
                         : r.still.status === "working"
                           ? <span className={styles.shimmer} />
@@ -1275,7 +1283,6 @@ function PhonePreview({ videoUrl, stillUrl, text, hook, empty }: { videoUrl: str
         {videoUrl ? (
           <video src={videoUrl} controls playsInline loop autoPlay muted className="size-full object-cover" />
         ) : stillUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <StillPreview key={stillUrl} url={stillUrl} label="Selected shot" />
         ) : (
           <div className="grid size-full place-items-center p-10 text-center">

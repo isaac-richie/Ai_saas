@@ -5,7 +5,31 @@ import { FastVideoStudio } from '@/interface/components/fast-video/FastVideoStud
 import { VisioAgent } from '@/interface/components/visio/VisioAgent';
 import { createVideoShow } from '@/interface/components/visio/create-video-show';
 
-export function DevVisio() {
+import type { listen } from '@/interface/components/visio/speech';
+
+// A deterministic microphone substitute for testing the real panel without recording anyone.
+const sample: typeof listen = (_, listener) => {
+  let ended = false;
+  let tick = 0;
+  const words = 'Make a quick video of a fox running through snow'.split(' ');
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    clearInterval(timer);
+    listener.onLevel(0);
+    listener.onDone(listener.kind === 'answer' ? { error: 'silent' } : { text: words.join(' ') });
+  };
+  const timer = setInterval(() => {
+    tick++;
+    listener.onLevel(0.15 + Math.abs(Math.sin(tick * .4)) * .7);
+    if (listener.kind !== 'answer' && tick % 5 === 0) listener.onInterim(words.slice(0, tick / 5).join(' '));
+    if (tick >= 60) finish();
+  }, 75);
+  listener.onReady?.();
+  return { finish, cancel() { ended = true; clearInterval(timer); } };
+};
+
+export function DevVisio({ demo = false }: { demo?: boolean }) {
   const [page, setPage] = useState<'home' | 'create'>('home');
 
   const show = useMemo(() => createVideoShow({
@@ -25,12 +49,12 @@ export function DevVisio() {
       {page === 'home' ? (
         <div className="max-w-xl py-[12vh]">
           <h1 className="text-balance text-[40px] font-light leading-[1.05] tracking-[-0.03em] text-white sm:text-[60px]">Say it. Visio makes it.</h1>
-          <p className="mt-5 text-[16px] leading-relaxed text-[#B0B8C4]">Tap the glowing microphone and tell Visio what you want to see.</p>
+          <p className="mt-5 text-[16px] leading-relaxed text-[#B0B8C4]">{demo ? 'Sample audio levels and transcript. Tap the microphone to rehearse without recording.' : 'Tap the glowing microphone and tell Visio what you want to see.'}</p>
         </div>
       ) : (
         <FastVideoStudio projects={[]} />
       )}
-      <VisioAgent show={show} idea="make me a fast video of a woman running" listenWith="browser" />
+      <VisioAgent show={show} idea="make me a fast video of a woman running" listenWith="browser" capture={demo ? sample : undefined} />
     </div>
   );
 }

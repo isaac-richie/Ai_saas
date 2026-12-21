@@ -70,3 +70,89 @@ for (const action of ["cancel", "timeout", "interim", "final"]) {
     assert.equal(aborted, Number(["cancel", "timeout"].includes(action)))
   })
 }
+
+const turns = load("turn-taking")
+const dialogue = load("conversation")
+
+test("tap-to-talk stops for edits, hands-free continues and truncated transcripts always stop", () => {
+  assert.equal(turns.routeTranscript("a forest", false, true), "review")
+  assert.equal(turns.routeTranscript("a forest", true, true), "run")
+  assert.equal(turns.routeTranscript("a forest", false, false), "run")
+  assert.equal(turns.routeTranscript("x".repeat(500), true, false), "review")
+  assert.equal(turns.routeTranscript("  ", true, false), "empty")
+})
+
+test("listening preferences affect briefs without stretching confirmations", () => {
+  assert.equal(turns.readSensitivity("unknown"), null)
+  assert.ok(turns.voiceThreshold(.01, "quiet") < turns.voiceThreshold(.01))
+  assert.ok(turns.voiceThreshold(.01) < turns.voiceThreshold(.01, "noisy"))
+  assert.equal(turns.turnDelay("answer", 400, "and", true), 1000)
+  assert.equal(turns.turnDelay("request", 400, "and", true), 4000)
+})
+
+test("repeating a question never implies approval and a recent brief expires", () => {
+  assert.equal(dialogue.asksToRepeat("Say that again, please"), true)
+  assert.equal(dialogue.asksToRepeat("go and repeat that"), false)
+  const previous = { at: 10, value: "draft" }
+  assert.equal(dialogue.recentBrief(previous, 120009), "draft")
+  assert.equal(dialogue.recentBrief(previous, 120010), null)
+  assert.equal(dialogue.recentBrief(null), null)
+})
+
+function transcriber(codes) {
+  const calls = []
+  const { transcribeTurn } = load("speech", {
+    AbortSignal, navigator: {onLine:true}, setTimeout(fn) { fn() },
+    fetch: async (url, options) => {
+      calls.push({url,options})
+      const status=codes.shift()
+      if(status===0)throw Error("offline")
+      return {status,ok:status===200,json:async()=>({text:"  blue sky  "})}
+    }
+  })
+  const controller=new AbortController()
+  return {calls,controller,run:retry=>transcribeTurn(new Blob(["voice"], {type:"audio/webm"}),controller.signal,retry)}
+}
+
+test("only brief transcription gets one bounded retry, never an approval or cancelled turn", async () => {
+  for(const fault of [502,504,0]){
+    const t = transcriber([fault,200])
+    let retries=0
+    assert.equal((await t.run(()=>retries++)).text,"blue sky")
+    assert.equal(retries,1)
+    assert.equal(t.calls[0].options.body,t.calls[1].options.body)
+    assert.ok(t.calls.every(c=>c.url==="/api/visio/listen"))
+  }
+  const answer=transcriber([502,200])
+  assert.equal((await answer.run()).error,"busy")
+  assert.equal(answer.calls.length,1)
+  const cancelled=transcriber([502,200])
+  await cancelled.run(()=>cancelled.controller.abort())
+  assert.equal(cancelled.calls.length,1)
+  const outage=transcriber([502,502,200])
+  assert.equal((await outage.run(()=>{})).error,"busy")
+  assert.equal(outage.calls.length,2)
+})
+
+test("permission, authentication and rate errors have separate recovery messages without replay",async()=>{
+  for(const [code,reason] of [[401,"session"],[403,"access"],[429,"limit"],[415,"format"],[413,"format"]]){
+    const t=transcriber([code,200])
+    assert.equal((await t.run(()=>{})).error,reason)
+    assert.equal(t.calls.length,1)
+  }
+  for(const [name,expected] of [["NotAllowedError","blocked"],["NotReadableError","inUse"],["NotFoundError","device"]]){
+    const {listen}=load("speech",{navigator:{mediaDevices:{getUserMedia:async()=>{throw new DOMException("denied",name)}}},DOMException,MediaRecorder:class{},AbortController,setTimeout,clearTimeout,clearInterval})
+    const heard=await new Promise(resolve=>listen("studio",{onDone:resolve,onLevel(){}}))
+    assert.equal(heard.error,expected)
+  }
+})
+
+test("preparing and saying an identical line shares one in-flight speech request",async()=>{
+  let calls=0
+  const {prepareLine}=load("speech",{AbortSignal,fetch:async()=>{calls++;return {ok:false}}})
+  prepareLine("Got it.","kevin")
+  prepareLine("Got it.","kevin")
+  assert.equal(calls,1)
+  prepareLine("Got it.","luana")
+  assert.equal(calls,2)
+})
