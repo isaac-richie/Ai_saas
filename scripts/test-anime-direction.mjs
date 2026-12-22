@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -163,4 +164,88 @@ test('director poses and cue approvals survive a browser reload', async () => {
   loaded.shots[0].cue.frame++;
   assert.notEqual(storyKey(story), storyKey(loaded));
   assert.equal(P.productionShots(story, [])[0].key, P.productionShots(loaded, [])[0].key);
+});
+
+test('Anime Studio sends Kling 4.5 Preview a numeric duration and only supported frame fields', async () => {
+  const { KieProvider } = await loadTs('infrastructure/ai/providers/kie.provider.ts');
+  const { supportsNegativePrompt } = await loadTs('core/utils/ai/avoid-clause.ts');
+  const provider = new KieProvider({ apiKey: 'test' });
+  const model = 'kling-4.5-preview/image-to-video';
+  const request = {
+    model,
+    prompt: 'Hold then advance.',
+    output_type: 'video',
+    duration_seconds: 5,
+    image_prompt: 'https://example.org/start.png',
+    aspect_ratio: '16:9',
+    negative_prompt: 'no text',
+    is_generate_audio: false,
+  };
+  assert.equal(provider.resolveModel(request), model);
+  assert.equal(supportsNegativePrompt(model), false);
+  const expected = {
+    prompt: request.prompt,
+    first_frame_url: request.image_prompt,
+    resolution: '1080p',
+    duration: 5,
+  };
+  assert.deepEqual(provider.buildMarketInput(request, model), expected);
+  const end = 'https://example.org/end.png';
+  assert.deepEqual(provider.buildMarketInput({ ...request, end_image_prompt: end }, model), {
+    ...expected,
+    last_frame_url: end,
+  });
+  assert.throws(
+    () => provider.buildMarketInput({ ...request, image_prompt: undefined }, model),
+    /opening image/
+  );
+  const source = readFileSync(
+    new URL('../src/app/dev/anime/stories/AnimeProduction.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(source.includes("model: '" + model + "'"));
+});
+
+test('new animation takes preserve choreography through trim and retiming without changing saved keys', () => {
+  const story = sampleStory();
+  story.shots[0].frames = 48;
+  story.shots[0].closingPose = 'Staff planted on the right';
+  const before = P.productionShots(story, [])[0];
+  const rhythm = {
+    seconds: story.shots.reduce((n, s) => n + s.frames, 0) / 24,
+    beats: [{ at: 0, motion: 'hold', direction: 'mixed' }],
+    markers: [
+      { at: 1, beat: 'contact' },
+      { at: 0, beat: 'anticipation' },
+      { at: 2, beat: 'recoil' },
+      { at: 0.2, beat: 'cut' },
+    ],
+  };
+  const trimmed = P.takeMotion(story, 0, before, false, rhythm);
+  assert.match(trimmed, /anticipation at 0.000s, contact at 1.000s/);
+  assert.match(trimmed, /Staff planted on the right/);
+  assert.doesNotMatch(trimmed, /recoil at|cut at/);
+  assert.match(P.takeMotion(story, 0, before, true, rhythm), /contact at 2.500s/);
+  story.shots[0].cue = { ...D.noCue, frame: 12, impact: 'ink' };
+  const after = P.productionShots(story, [])[0];
+  assert.equal(before.key, after.key);
+  const paired = P.takeMotion(story, 0, after, true, rhythm);
+  assert.match(paired, /contact at 1.250s/);
+  assert.doesNotMatch(paired, /contact at 2.500s/);
+  assert.match(P.takeMotion(story, 0, after, false), /contact at 0.500s/);
+});
+
+test('paired action timestamps match source timing and a smear alone never invents a hit', () => {
+  const story = sampleStory();
+  const shot = story.shots[0];
+  shot.frames = 48;
+  shot.action = 'At 0.50s pivot. Hold for one second. Keep the weapons apart.';
+  shot.changes = [{ fact: 'test', value: 'ready', how: 'Pivot at 0.50s' }];
+  shot.cue = { ...D.noCue, frame: 12, impact: 'smear' };
+  const prompt = P.productionShots(story, [])[0];
+  const paired = P.takeMotion(story, 0, prompt, true);
+  assert.match(paired, /At 1.250s pivot. Hold for 2.500s/);
+  assert.match(paired, /Pivot at 1.250s/);
+  assert.doesNotMatch(paired, /contact at|0.50s/);
+  assert.ok(P.takeMotion(story, 0, prompt, false).includes(shot.action));
 });

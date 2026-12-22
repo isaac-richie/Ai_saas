@@ -2,6 +2,7 @@
 import { useEffectEvent, useEffect, useState, useRef } from 'react';
 import { startQuickImage, pollQuickImage } from '@/core/actions/quick-image';
 import { generateFastVideo, pollFastVideoStatus } from '@/core/actions/fast-video';
+import type { Rhythm } from '@/core/services/anime/direction';
 import type { Story } from '@/core/services/anime/story';
 import type { Character } from '@/core/services/anime/characters';
 import { createClient } from '@/infrastructure/supabase/client';
@@ -9,6 +10,7 @@ import { storyKey } from '@/core/services/anime/compile';
 import {
   referenceChanged,
   shotAnchors,
+  takeMotion,
   productionShots,
   exportProps,
   finish,
@@ -18,7 +20,7 @@ import {
 import StoryPreview from './StoryPreview';
 import { AnimeExport } from './AnimeExport';
 
-type Props = { story: Story; mine: Character[] };
+type Props = { rhythm?: Rhythm; story: Story; mine: Character[] };
 export default function AnimeProduction(props: Props) {
   const [user, setUser] = useState<string | null>(null);
   useEffect(() => {
@@ -41,7 +43,7 @@ export default function AnimeProduction(props: Props) {
 
 const button =
   'min-h-11 rounded-xl border border-white/20 px-3 text-sm hover:border-amber-200 disabled:opacity-50';
-function Production({ story, mine, user }: Props & { user: string }) {
+function Production({ story, mine, user, rhythm }: Props & { user: string }) {
   const shots = productionShots(story, mine);
   const keys = shots.map((s) => 'anime.take.v1.' + user + '.' + s.key);
   const [takes, setTakes] = useState<Take[]>(() =>
@@ -104,14 +106,14 @@ function Production({ story, mine, user }: Props & { user: string }) {
         const r = await generateFastVideo({
           request_type: 'fast_video',
           prompt_inputs: {
-            text_subject: t.end ? s.pairedMotion : s.motion,
+            text_subject: takeMotion(story, i, s, !!t.end, rhythm),
             end_reference_image: t.end,
             aspect_ratio: story.aspectRatio ?? '9:16',
             reference_image: t.still,
             variation_setting: 'balanced',
           },
           settings: {
-            ...(t.end ? { model: 'kling-3.0/video' } : {}),
+            model: 'kling-4.5-preview/image-to-video',
             duration_seconds: 5,
             batch_key: 'reel-anime-' + storyKey(story),
           },
@@ -159,13 +161,15 @@ function Production({ story, mine, user }: Props & { user: string }) {
           }
           /{takes.length} approved
         </h2>
+        <p className="text-sm text-amber-100">New takes · Kling 4.5 Preview · 1080p</p>
         <details className="text-xs leading-relaxed text-white/65">
           <summary className="cursor-pointer">
             Remaining · {takes.filter((t) => !t.still && t.job?.kind !== 'still').length} images ·{' '}
             {takes.filter((t) => !t.clip && t.job?.kind !== 'clip').length} video units
           </summary>
-          Each retry costs the same. Paired frames use Kling and fit the full motion to the cut.
-          Other clips are trimmed. Progress stays in this browser. Image links may expire.
+          Each retry costs the same. Each take runs five seconds with generated audio. Paired frames
+          fit the full motion to the cut. Other clips are trimmed. Progress stays in this browser.
+          Image links may expire.
         </details>
         {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
         {shots.map((s, i) => {
