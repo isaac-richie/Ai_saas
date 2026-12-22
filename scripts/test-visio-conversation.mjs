@@ -327,3 +327,79 @@ test("starting again while the same words are read back is never cut off", async
   assert.equal(reply.text, "A woman running with a red umbrella.")
   assert.ok(doneAt > 8200)
 })
+
+/** Rooms that kept a real turn open to its limit: sound that comes and goes, unlike a steady fan. */
+const seeded = () => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647 }
+const ROOMS = {
+  "noise a microphone keeps switching off": r => () => r() < 0.15 ? 0.0005 : 0.003 + r() * 0.006,
+  "a room the microphone turns up": r => () => 0.004 + r() * r() * 0.03,
+  "small bumps": () => t => t % 900 < 120 ? 0.03 : 0.0015,
+  "single clicks": () => t => t % 700 < 60 ? 0.05 : 0.0008,
+  "chatter next door": () => t => 0.004 + Math.abs(Math.sin(t / 300)) * 0.02,
+}
+const inRoom = (name, loudness, ...spans) => {
+  const r = seeded(), room = ROOMS[name](r)
+  return t => {
+    const speaking = spans.some(([a, b]) => t >= a && t < b), noise = room(t)
+    return speaking && t % 420 >= 90 ? Math.hypot(noise, loudness * (0.6 + r() * 0.8)) : noise
+  }
+}
+
+test("a real, uneven room never holds a finished request open", async () => {
+  for (const name of Object.keys(ROOMS)) for (const loudness of [0.04, 0.12]) for (const reads of [1300, 2600]) {
+    let n = 0
+    // Noise makes a reading waver: a word is sometimes heard differently.
+    const words = t => t < 4400 ? "Make a video of a dog" : `Make a video of a dog ${n++ % 2 ? "surfing" : "surfin"} on big waves at sunset.`
+    const { reply, doneAt, calls } = await playTurn({ loud: inRoom(name, loudness, [600, 4600]), words, reads })
+    assert.match(reply.text, /at sunset/, name)
+    assert.ok(doneAt - 4600 <= (reads > 2000 ? 15000 : 8000), `${name}, voice ${loudness}, reads ${reads}: ${doneAt - 4600} ms`)
+    assert.ok(calls.interim <= 12, `${name}: ${calls.interim} early reads`)
+    if (process.env.SHOW) console.log(name.padEnd(40), loudness, reads, doneAt - 4600, "ms", calls)
+  }
+})
+
+test("someone who pauses to think in an uneven room still gets to finish", async () => {
+  for (const name of Object.keys(ROOMS)) for (const loudness of [0.04, 0.12]) {
+    const { reply, doneAt } = await playTurn({
+      loud: inRoom(name, loudness, [600, 3000], [5000, 8000]),
+      words: t => t < 5300 ? "A woman running with" : t < 7800 ? "A woman running with a red" : "A woman running with a red umbrella.",
+    })
+    assert.equal(reply.text, "A woman running with a red umbrella.", name)
+    assert.ok(doneAt > 8000, name)
+  }
+})
+
+test("starting again at any moment of a long pause never loses the rest", async () => {
+  const lost = []
+  for (const name of [null, ...Object.keys(ROOMS)]) for (let back = 3400; back <= 5600; back += 200) for (const reads of [1300, 2600]) {
+    // A silence of 2.5 seconds is the longest a slow read can keep the turn open for.
+    if (reads > 2000 && back > 5200) continue
+    const spans = [[600, 3000], [back, back + 2500]]
+    const { reply } = await playTurn({
+      loud: name ? inRoom(name, 0.08, ...spans) : talk(...spans), reads,
+      words: t => t < back + 300 ? "A woman running with" : t < back + 2400 ? "A woman running with a red" : "A woman running with a red umbrella.",
+    })
+    if (reply?.text !== "A woman running with a red umbrella.") lost.push(`${name ?? "quiet"} back at ${back}, reads ${reads}: ${reply?.text}`)
+  }
+  assert.deepEqual(lost, [])
+})
+
+test("a voice that drops towards the end of a sentence is still heard", () => {
+  const meter = turns.speechMeter("auto")
+  let gap = 0, longest = 0
+  for (let t = 0; t < 6000; t += 60) {
+    const fade = t < 3000 ? 1 : 0.35
+    gap = meter.add(Math.hypot(0.001, 0.08 * fade * Math.abs(Math.sin(t / 130))), 60) ? 0 : gap + 60
+    longest = Math.max(longest, gap)
+  }
+  assert.ok(longest < 450, `${longest} ms gap`)
+})
+
+test("a wavering reading is the same request; one more word is not", () => {
+  const said = (...texts) => { const done = turns.wordsStopped(); return texts.map((text, i) => done(text, i * 2500, 1200)).at(-1) }
+  assert.equal(said("A dog surfing on big waves at sunset", "A dog surfin' on big waves, at sunset."), true)
+  assert.equal(said("Make a reel", "Make a reel big"), false)
+  assert.equal(said("A woman with a red umbr", "A woman with a red umbrella"), false)
+  assert.equal(said("Go", "No"), false)
+  assert.equal(said("", ""), false)
+})

@@ -74,10 +74,14 @@ const BARELY_THERE = 0.003
  * Tells talking from the room, reading by reading. The room is the quietest moment of the last second
  * and a half: speech always dips between words, a fan never does. So a soft voice is never mistaken for
  * the room, and once someone is talking the softer ends of their words still count.
+ * Real rooms are uneven, so sound far below the voice already heard is the room too, and a silence is
+ * only broken by sound that lasts: one bump of the desk is not somebody talking.
  */
 export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1_500, tailMs = 400 } = {}) {
   const recent: { at: number; level: number }[] = []
-  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity
+  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity, wasLoud = false
+  // How loud this person has been lately. The middle reading, so a clap can't pass for their voice.
+  const voiced: number[] = []
   return {
     add(level: number, stepMs: number): boolean {
       now += stepMs
@@ -86,8 +90,13 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
       while (recent[0].at < now - windowMs) recent.shift()
       const floor = Math.min(0.04, ...recent.map((reading) => reading.level))
       const bar = voiceThreshold(floor, sensitivity)
-      const talking = level > (now - lastTalk <= tailMs ? Math.max(bar * 0.6, floor * 1.4) : bar)
-      if (talking) { speechMs += stepMs; lastTalk = now }
+      const usual = voiced.length < 10 ? 0 : [...voiced].sort((a, b) => a - b)[voiced.length >> 1]
+      const midSpeech = now - lastTalk <= tailMs
+      const loud = level > Math.max(midSpeech ? Math.max(bar * 0.6, floor * 1.4) : bar, Math.min(0.02, usual * 0.2))
+      const talking = loud && (midSpeech || wasLoud)
+      wasLoud = loud
+      if (loud) { speechMs += stepMs; voiced.push(level); if (voiced.length > 50) voiced.shift() }
+      if (talking) lastTalk = now
       return talking
     },
     get speechMs() { return speechMs },
@@ -105,16 +114,33 @@ export function turnDelay(kind: TurnKind, speechMs: number, words: string, extra
 /** The longest a pause waits for the words read during it, before the turn ends without them. */
 export const WORDS_WAIT_MS = 2_500
 
+/** How many words differ between two readings, counting swaps, extras and losses. */
+function wordsApart(a: string[], b: string[]) {
+  let row = b.map((_, i) => i + 1)
+  a.forEach((word, i) => {
+    let corner = i, left = i + 1
+    row = row.map((above, j) => {
+      left = Math.min(above + 1, left + 1, corner + (word === b[j] ? 0 : 1))
+      corner = above
+      return left
+    })
+  })
+  return row.at(-1) ?? a.length
+}
+
 /**
  * Music or a TV can sound like talking and hold a turn open. The words tell: when a later reading of
  * the recording still has the same ones, nobody has said anything new. Give it each reading and when
- * its recording was cut; true means the person has finished.
+ * its recording was cut; true means the person has finished. Noise makes a reading waver, so a word
+ * heard differently is still the same request, but one more word, or a new last word, is new speech.
  */
 export function wordsStopped() {
-  let words = "", since = 0
+  let words: string[] = [], since = 0
   return (text: string, at: number, delayMs: number): boolean => {
-    const next = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
-    if (!next || next !== words) { words = next; since = at; return false }
+    const next = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean)
+    const same = next.length > 0 && next.length <= words.length && next.at(-1) === words.at(-1) &&
+      wordsApart(words, next) <= Math.floor(words.length / 5)
+    if (!same) { words = next; since = at; return false }
     return at - since >= Math.max(2_000, delayMs)
   }
 }
