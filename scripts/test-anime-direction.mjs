@@ -249,3 +249,63 @@ test('paired action timestamps match source timing and a smear alone never inven
   assert.doesNotMatch(paired, /contact at|0.50s/);
   assert.ok(P.takeMotion(story, 0, prompt, false).includes(shot.action));
 });
+
+test('budget covers pending, reused and missing shots', () => {
+  assert.equal(P.estimateTakes([{}, {}, {}]), 717);
+  assert.equal(
+    P.estimateTakes([
+      { still: 'a' },
+      { job: { kind: 'still' } },
+      { still: 'b', job: { kind: 'clip' } },
+    ]),
+    442
+  );
+  assert.equal(P.estimateTakes([{ still: 'a', clip: 'b' }]), 0);
+});
+test('sample only retained motion and include contact after retiming', () => {
+  assert.deepEqual(P.reviewTimes(48, true, 12), [0, 1.25, 3.75, 4.958]);
+  assert.deepEqual(P.reviewTimes(48, false, 36), [0, 0.5, 1.5, 1.958]);
+  const story = sampleStory();
+  const notes = P.continuityNotes(story, 0);
+  for (const c of story.cast.filter((c) => story.shots[0].cast.includes(c.id)))
+    assert.ok(notes.includes(c.look));
+});
+
+test('quality estimates use generated seconds, highlight selection and missing work', () => {
+  const takes = [{}, {}, {}];
+  assert.equal(P.estimateTakes(takes, 'Economy'), 231);
+  assert.equal(P.estimateTakes(takes, 'Balanced', [1]), 393);
+  assert.equal(P.estimateTakes(takes, 'Cinematic'), 717);
+  takes[1] = { still: 'opening', clip: 'done' };
+  assert.equal(P.estimateTakes(takes, 'Balanced', [1]), 154);
+  const story = sampleStory();
+  story.shots[1].cue = { ...D.noCue, impact: 'ink' };
+  assert.deepEqual(P.initialHighlights(story), [1]);
+  const t = P.takeSchema.parse({ job: { kind: 'clip', taskId: 'abc', resolution: '480p' } });
+  assert.equal(P.finish(t, 'clip', 'url').resolution, '480p');
+});
+test('Anime quality survives request validation and reaches Kling', async () => {
+  const { fastVideoRequestSchema } = await loadTs('core/validation/fast-video.ts');
+  const { KieProvider } = await loadTs('infrastructure/ai/providers/kie.provider.ts');
+  const provider = new KieProvider({ apiKey: 'test' });
+  const model = 'kling-4.5-preview/image-to-video';
+  const request = (kling_resolution) => ({
+    request_type: 'fast_video',
+    prompt_inputs: {
+      text_subject: 'A wide shot',
+      variation_setting: 'balanced',
+      aspect_ratio: '16:9',
+    },
+    settings: { model, kling_resolution },
+  });
+  assert.equal(fastVideoRequestSchema.safeParse(request('720p')).success, false);
+  for (const resolution of ['480p', '1080p']) {
+    const { settings } = fastVideoRequestSchema.parse(request(resolution));
+    const payload = provider.buildMarketInput(
+      { ...settings, image_prompt: 'https://example.org/open.png', prompt: 'Move' },
+      model
+    );
+    assert.equal(payload.resolution, resolution);
+    assert.equal(payload.duration, 5);
+  }
+});

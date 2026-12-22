@@ -157,7 +157,7 @@ export class KieProvider extends BaseProvider {
                 prompt: request.prompt,
                 first_frame_url: request.image_prompt,
                 ...(request.end_image_prompt ? { last_frame_url: request.end_image_prompt } : {}),
-                resolution: "1080p",
+                resolution: request.kling_resolution ?? "1080p",
                 duration: Math.max(3, Math.min(45, Math.floor(request.duration_seconds ?? 5))),
             };
         }

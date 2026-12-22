@@ -17,6 +17,17 @@ import {
   takeSchema,
   type Take,
 } from './production';
+import ContinuityReview from './ContinuityReview';
+import {
+  continuityNotes,
+  estimateTakes,
+  modes,
+  type Mode,
+  resolutionFor,
+  initialHighlights,
+  clipCost,
+  imageCost,
+} from './production';
 import StoryPreview from './StoryPreview';
 import { AnimeExport } from './AnimeExport';
 
@@ -60,6 +71,48 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
   const [warning, setWarning] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
   const lock = useRef(false);
+  const ledger = 'anime.budget.v1.' + user;
+  const preference = ledger + '.mode.' + storyKey(story);
+  const [choice, setChoice] = useState<{ mode: Mode; high: number[] }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(preference) ?? 'null');
+      if (
+        saved &&
+        modes.includes(saved.mode) &&
+        Array.isArray(saved.high) &&
+        saved.high.every(Number.isInteger)
+      )
+        return saved;
+    } catch {}
+    return { mode: 'Economy', high: initialHighlights(story) };
+  });
+  const { mode, high } = choice;
+  function choose(next: Mode, selected = high) {
+    const value = { mode: next, high: selected };
+    setChoice(value);
+    try {
+      localStorage.setItem(preference, JSON.stringify(value));
+    } catch {
+      setWarning(true);
+    }
+  }
+  const [limit, setLimit] = useState(() => {
+    try {
+      return localStorage.getItem(ledger + '.limit') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [spent, setSpent] = useState(() => {
+    try {
+      return Number(localStorage.getItem(ledger) ?? 0);
+    } catch {
+      return 0;
+    }
+  });
+  const [notice, setNotice] = useState('');
+  const pending = starting !== null || takes.some((t) => !!t.job);
+
   function save(i: number, t: Take) {
     try {
       localStorage.setItem(keys[i], JSON.stringify(t));
@@ -74,6 +127,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
     const anchors = shotAnchors(story, takes, i);
     if (
       lock.current ||
+      pending ||
       t.job ||
       s.blocked ||
       anchors.blocked ||
@@ -81,6 +135,56 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
       (kind === 'clip' && t.end && !t.endApproved)
     )
       return;
+    const resolution = resolutionFor(mode, high.includes(i));
+    const cost = kind === 'clip' ? clipCost[resolution] : imageCost;
+    const action =
+      kind === 'clip'
+        ? 'Animate five seconds at ' + resolution
+        : kind === 'still'
+          ? 'Draw opening'
+          : 'Draw ending';
+    if (
+      kind === 'clip' &&
+      i > 0 &&
+      (!takes[i - 1].approved || refs[i - 1].changed || refs[i - 1].blocked)
+    )
+      return setNotice('Approve the previous clip first to catch continuity problems early.');
+    try {
+      const used = Number(localStorage.getItem(ledger) ?? 0);
+      const cap = localStorage.getItem(ledger + '.limit') ?? '';
+      if (!Number.isSafeInteger(used) || used < 0) throw Error();
+      if (cap && !(used + cost <= Number(cap)))
+        return setNotice(
+          'This request exceeds your browser budget. Review the limit before continuing.'
+        );
+      if (
+        !window.confirm(
+          action +
+            ' for shot ' +
+            (i + 1) +
+            '? Estimated ' +
+            cost +
+            ' Kie credits. Total requested here will be ' +
+            (used + cost) +
+            '.' +
+            (t.clip || (t.still && kind === 'still') || (t.end && kind === 'end')
+              ? ' Success replaces existing work for this shot.'
+              : '') +
+            (kind === 'clip' && !t.end ? ' No ending is locked. The final pose can drift.' : '')
+        )
+      )
+        return;
+      if (
+        Number(localStorage.getItem(ledger) ?? 0) !== used ||
+        (localStorage.getItem(ledger + '.limit') ?? '') !== cap
+      )
+        return setNotice('Budget changed in another tab. Refresh before spending.');
+      localStorage.setItem(ledger, String(used + cost));
+      setSpent(used + cost);
+      setNotice('');
+    } catch {
+      return setNotice('Browser storage unavailable. Generation paused to protect your budget.');
+    }
     lock.current = true;
     setStarting(i);
     try {
@@ -103,10 +207,14 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         if ('error' in r) return save(i, { ...t, error: r.error });
         save(i, { ...t, error: undefined, job: { kind, anchors: anchors.urls, ...r.data } });
       } else {
+        const motion = takeMotion(story, i, s, !!t.end, rhythm);
         const r = await generateFastVideo({
           request_type: 'fast_video',
           prompt_inputs: {
-            text_subject: takeMotion(story, i, s, !!t.end, rhythm),
+            text_subject:
+              motion +
+              '\nMaintain these cast and prop designs unless changed by the scripted action. ' +
+              continuityNotes(story, i).slice(0, Math.max(0, 1850 - motion.length)),
             end_reference_image: t.end,
             aspect_ratio: story.aspectRatio ?? '9:16',
             reference_image: t.still,
@@ -114,14 +222,16 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           },
           settings: {
             model: 'kling-4.5-preview/image-to-video',
+            kling_resolution: resolution,
             duration_seconds: 5,
             batch_key: 'reel-anime-' + storyKey(story),
           },
         });
         if (!r.data) return save(i, { ...t, error: r.error || 'Could not start animation.' });
         const d = r.data as { url?: string; taskId?: string };
-        if (d.url) save(i, finish(t, kind, d.url));
-        else if (d.taskId) save(i, { ...t, error: undefined, job: { kind, taskId: d.taskId } });
+        if (d.url) save(i, { ...finish(t, kind, d.url), resolution });
+        else if (d.taskId)
+          save(i, { ...t, error: undefined, job: { kind, taskId: d.taskId, resolution } });
         else save(i, { ...t, error: 'No video task returned. Check My videos before retrying.' });
       }
     } catch {
@@ -161,7 +271,93 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           }
           /{takes.length} approved
         </h2>
-        <p className="text-sm text-amber-100">New takes · Kling 4.5 Preview · 1080p</p>
+        <fieldset disabled={pending} className="min-w-0 space-y-2">
+          <legend className="text-sm font-semibold">New takes · Kling 4.5 Preview</legend>
+          <div className="grid grid-cols-3 gap-1">
+            {modes.map((m) => (
+              <button
+                type="button"
+                key={m}
+                aria-pressed={mode === m}
+                onClick={() => choose(m)}
+                className={
+                  'min-w-0 rounded-xl border py-2 text-xs ' +
+                  (mode === m
+                    ? 'border-amber-200 bg-amber-200/10 text-amber-100'
+                    : 'border-white/15 text-white/75')
+                }
+              >
+                <span className="block font-semibold">{m}</span>
+                {m === 'Balanced' ? 'Mixed' : resolutionFor(m, false)}
+                <span className="mt-1 block tabular-nums">~{estimateTakes(takes, m, high)} cr</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-white/75">
+            Estimated Kie credits for missing openings and clips. Each take bills five seconds even
+            when trimmed. Changing mode keeps existing clips.
+          </p>
+          {mode === 'Balanced' && (
+            <div className="flex flex-wrap gap-1">
+              <p className="w-full text-xs">Select shots for 1080p. Others use 480p.</p>
+              {shots.map((_, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  aria-pressed={high.includes(i)}
+                  className={
+                    'min-h-11 rounded-lg border px-3 text-xs ' +
+                    (high.includes(i) ? 'border-amber-200 text-amber-100' : 'border-white/15')
+                  }
+                  onClick={() =>
+                    choose(mode, high.includes(i) ? high.filter((n) => n !== i) : [...high, i])
+                  }
+                >
+                  Shot {i + 1} · {resolutionFor(mode, high.includes(i))}
+                </button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <details className="rounded-xl border border-white/15 p-3 text-sm">
+          <summary className="cursor-pointer text-amber-100">
+            Budget · ~{estimateTakes(takes, mode, high)} Kie credits to finish
+          </summary>
+          <p className="my-2">
+            Estimate per request · {imageCost} per drawing, {clipCost['480p']} at 480p or{' '}
+            {clipCost['1080p']} at 1080p. Excludes optional endings, retries and cast. Reuse
+            matching endings for free.
+          </p>
+          <label>
+            Shot budget across stories in this browser
+            <input
+              type="number"
+              min="0"
+              placeholder="No limit"
+              className="w-full rounded bg-black/40 p-2"
+              value={limit}
+              onChange={(e) => {
+                try {
+                  localStorage.setItem(ledger + '.limit', e.target.value);
+                  setLimit(e.target.value);
+                  setNotice('');
+                } catch {
+                  setNotice('Could not save limit.');
+                }
+              }}
+            />
+          </label>
+          <p>
+            Requested here · {spent} estimated credits. Includes failed attempts. This is a local
+            safeguard only. Other devices and browsers have separate totals. Increase the limit to
+            allow more requests.
+          </p>
+        </details>
+        {notice && (
+          <p role="alert" className="text-amber-200">
+            {notice}
+          </p>
+        )}
         <details className="text-xs leading-relaxed text-white/65">
           <summary className="cursor-pointer">
             Remaining · {takes.filter((t) => !t.still && t.job?.kind !== 'still').length} images ·{' '}
@@ -174,6 +370,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
         {shots.map((s, i) => {
           const t = takes[i];
+          const resolution = resolutionFor(mode, high.includes(i));
           const { blocked, changed, urls } = refs[i];
           return (
             <article
@@ -196,7 +393,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                   />
                 )}
                 <span className="flex-1 font-semibold">
-                  Shot {i + 1} · {s.seconds}s
+                  Shot {i + 1} · {s.seconds}s{' '}
+                  {t.clip && t.resolution ? ' · Saved ' + t.resolution : ''}
                 </span>
                 <span className="text-xs text-white/70">
                   {t.approved && !t.job && !blocked && !changed ? 'Approved' : 'Preview ↗'}
@@ -207,6 +405,14 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
               )}
               <div className="w-full min-w-0 space-y-3 text-sm leading-relaxed text-white/80">
                 <p>{story.shots[i].action}</p>
+                <details>
+                  <summary className="cursor-pointer text-xs text-amber-100">
+                    Cast, gear & choreography
+                  </summary>
+                  <p className="whitespace-pre-line">{continuityNotes(story, i)}</p>
+                  <p>Start · {story.shots[i].openingPose || 'Check the opening drawing'}</p>
+                  <p>Finish · {story.shots[i].closingPose || 'Check the ending drawing'}</p>
+                </details>
                 {blocked && <p className="text-amber-200">{blocked}</p>}
                 {!blocked && changed && !t.job && (
                   <div className="space-y-2">
@@ -293,20 +499,32 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                       (!t.end || t.endApproved) &&
                       t.clip &&
                       !t.approved && (
-                        <button
-                          className={button}
-                          onClick={() => save(i, { ...t, approved: true, error: undefined })}
-                        >
-                          Approve clip
-                        </button>
+                        <ContinuityReview
+                          key={t.clip}
+                          clip={t.clip}
+                          refs={[...s.refs, ...urls, t.still!, ...(t.end ? [t.end] : [])]}
+                          frames={story.shots[i].frames}
+                          paired={!!t.end}
+                          hit={story.shots[i].cue?.frame}
+                          notes={continuityNotes(story, i) + '\n' + story.shots[i].action}
+                          accept={() => save(i, { ...t, approved: true, error: undefined })}
+                        />
                       )}
                     {!blocked && !changed && t.still && !t.stillApproved && (
-                      <button
-                        className={button}
-                        onClick={() => save(i, { ...t, stillApproved: true })}
-                      >
-                        Approve still
-                      </button>
+                      <ContinuityReview
+                        key={'opening' + t.still}
+                        drawing="opening"
+                        clip={t.still}
+                        refs={[...s.refs, ...urls]}
+                        notes={
+                          continuityNotes(story, i) +
+                          '\nOpening pose: ' +
+                          (story.shots[i].openingPose ?? '')
+                        }
+                        frames={story.shots[i].frames}
+                        paired={false}
+                        accept={() => save(i, { ...t, stillApproved: true })}
+                      />
                     )}
                     {!blocked &&
                       !changed &&
@@ -320,7 +538,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                       story.shots[i - 1].place === story.shots[i].place && (
                         <button
                           className={button}
-                          disabled={starting !== null}
+                          disabled={pending}
                           onClick={() =>
                             save(i, {
                               still: takes[i - 1].end,
@@ -333,37 +551,42 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                         </button>
                       )}
                     {!blocked && !changed && t.stillApproved && !t.clip && (
-                      <button
-                        disabled={starting !== null}
-                        className={button}
-                        onClick={() => start(i, 'end')}
-                      >
-                        {t.end ? 'Redraw ending' : 'Draw ending'} · 1 image
+                      <button disabled={pending} className={button} onClick={() => start(i, 'end')}>
+                        {t.end ? 'Redraw ending' : 'Draw ending'} · ~{imageCost} cr
                       </button>
                     )}
                     {!blocked && !changed && t.stillApproved && t.end && !t.endApproved && (
-                      <button
-                        className={button}
-                        onClick={() => save(i, { ...t, endApproved: true })}
-                      >
-                        Approve ending
-                      </button>
+                      <ContinuityReview
+                        key={'ending' + t.end}
+                        drawing="ending"
+                        clip={t.end}
+                        refs={[...s.refs, ...urls, t.still!]}
+                        notes={
+                          continuityNotes(story, i) +
+                          '\nEnding pose: ' +
+                          (story.shots[i].closingPose ?? story.shots[i].action)
+                        }
+                        frames={story.shots[i].frames}
+                        paired={false}
+                        accept={() => save(i, { ...t, endApproved: true })}
+                      />
                     )}
                     {!blocked && !changed && t.stillApproved && (!t.end || t.endApproved) && (
                       <button
-                        disabled={starting !== null}
+                        disabled={pending}
                         className={button}
                         onClick={() => start(i, 'clip')}
                       >
-                        {t.clip ? 'Retry animation' : 'Animate'} · 1 video unit
+                        {t.clip ? 'Retry animation' : 'Animate'} · {resolution} · ~
+                        {clipCost[resolution]} cr
                       </button>
                     )}
                     <button
-                      disabled={!!blocked || starting !== null}
+                      disabled={!!blocked || pending}
                       className={button}
                       onClick={() => start(i, 'still')}
                     >
-                      {t.still ? 'Replace shot' : 'Draw still'} · 1 image
+                      {t.still ? 'Replace shot' : 'Draw still'} · ~{imageCost} cr
                     </button>
                   </div>
                 )}

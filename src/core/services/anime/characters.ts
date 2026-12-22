@@ -108,7 +108,7 @@ export function artPrompt(
     } The character is ${t.look}${style} ${CLEAN}`;
   return view === 'face'
     ? `${who} Head and shoulders, facing forward, calm expression, whole face and hair visible. One large front view with smaller matching three-quarter and profile studies beside it, showing determination and surprise.${style} ${CLEAN}`
-    : `${who} Full body from head to shoes, standing straight, facing forward, arms relaxed, complete outfit visible. Add a consistent smaller rear view to clarify silhouette and costume details.${
+    : `${who} Full body from head to shoes, standing straight, facing forward, arms relaxed, complete outfit visible. Add matching side and rear views. Keep the same height, costume layers, colour blocks, handedness and weapon dimensions in every view.${
         from.face ? ' Match the reference image exactly: same face, hair and colours.' : ''
       }${style} ${CLEAN}`;
 }
