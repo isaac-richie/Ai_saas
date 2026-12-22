@@ -234,3 +234,96 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
     assert.equal(Boolean(reply.atLimit),limit)
   }
 })
+
+/** Plays a turn on a pretend clock. `loud(t)` is the room, `words(t)` what a recording cut at t contains. */
+async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000 }) {
+  let time = 0, tick, level = 0, reply, doneAt
+  const waiting = [], calls = { interim: 0, full: 0 }
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
+  const { listen } = load("speech", {
+    Blob, AbortController, AbortSignal, setTimeout, clearTimeout, clearInterval() { tick = () => {} }, setInterval(fn) { tick = fn },
+    performance: { now: () => time },
+    navigator: { onLine: true, mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } },
+    AudioContext: class {
+      state = "running"
+      createAnalyser() { return { getFloatTimeDomainData: array => array.fill(level) } }
+      createMediaStreamSource() { return { connect() {}, disconnect() {} } }
+    },
+    MediaRecorder: class {
+      static isTypeSupported() { return true }
+      start() { this.state = "recording" }
+      stop() { this.state = "inactive"; this.ondataavailable({ data: new Blob(["end"]) }); void this.onstop() }
+    },
+    fetch: (url, options) => {
+      const interim = url.includes("interim"), text = words(time)
+      calls[interim ? "interim" : "full"]++
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(new Error("aborted")))
+        const ok = !interim || interimOk
+        waiting.push({ at: time + reads, go: () => resolve({ ok, status: ok ? 200 : 429, json: async () => ({ text }) }) })
+      })
+    },
+  })
+  listen("studio", { extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
+  await settle()
+  for (time = 60; time <= until && !reply; time += 60) {
+    level = loud(time)
+    tick()
+    for (const one of waiting.filter(w => w.at <= time)) { waiting.splice(waiting.indexOf(one), 1); one.go() }
+    await settle()
+  }
+  return { reply, doneAt, calls }
+}
+// Speech dips between words; a steady level is a fan.
+const talk = (...spans) => t => spans.some(([a, b]) => t >= a && t < b) ? (t % 420 < 90 ? 0.004 : 0.06) : 0.0005
+
+test("a tapped request ends by itself and is read during the pause, not after it", async () => {
+  const { reply, doneAt, calls } = await playTurn({ loud: talk([500, 3000]), words: () => "A dog surfing at sunset." })
+  assert.equal(reply.text, "A dog surfing at sunset.")
+  assert.ok(doneAt - 3000 <= 2300, `waited ${doneAt - 3000} ms`)
+  assert.equal(calls.full, 0, "the same recording is never sent twice")
+})
+
+test("stopping mid-sentence keeps the turn open and nothing said later is lost", async () => {
+  const full = "A woman running with her dog on the beach."
+  const { reply, doneAt } = await playTurn({ loud: talk([500, 3000], [5500, 7500]), words: t => t < 5600 ? "A woman running with" : full })
+  assert.equal(reply.text, full)
+  assert.ok(doneAt > 7500)
+})
+
+test("someone who carries on while the pause is being read is not cut off", async () => {
+  const { reply } = await playTurn({ loud: talk([500, 3000], [4000, 6000]), words: t => t < 4100 ? "Make a reel." : "Make a reel. Nine by sixteen." })
+  assert.equal(reply.text, "Make a reel. Nine by sixteen.")
+})
+
+test("music in the room no longer holds the turn open until the limit", async () => {
+  // Swings enough to pass for speech the whole time.
+  const { reply, doneAt } = await playTurn({ loud: t => (Math.floor(t / 240) % 2 ? 0.07 : 0.004), words: t => t < 3000 ? "A perfume" : "A perfume bottle on marble." })
+  assert.equal(reply.text, "A perfume bottle on marble.")
+  assert.ok(doneAt < 12000, `took ${doneAt} ms`)
+})
+
+test("when the early read fails the turn still ends and is read once in full", async () => {
+  const { reply, doneAt, calls } = await playTurn({ loud: talk([500, 3000]), words: () => "A dog surfing.", interimOk: false })
+  assert.equal(reply.text, "A dog surfing.")
+  assert.equal(calls.full, 1)
+  assert.ok(doneAt - 3000 <= 4500, `waited ${doneAt - 3000} ms`)
+})
+
+test("a slow read never holds the turn for long, and longer pauses are respected", async () => {
+  const slow = await playTurn({ loud: talk([500, 3000]), words: () => "A dog surfing.", reads: 6000 })
+  assert.equal(slow.reply.text, "A dog surfing.")
+  assert.ok(slow.doneAt - 3000 <= 9000, `waited ${slow.doneAt - 3000} ms`)
+  const patient = await playTurn({ loud: talk([500, 3000]), words: () => "A dog surfing.", extraPause: true })
+  assert.ok(patient.doneAt - 3000 >= 2200, `waited ${patient.doneAt - 3000} ms`)
+})
+
+test("starting again while the same words are read back is never cut off", async () => {
+  // A cough mid-pause asks for the same words twice; the person then carries on.
+  const { reply, doneAt } = await playTurn({
+    loud: talk([500, 2400], [4400, 4600], [6000, 8200]),
+    words: t => t < 6200 ? "A woman running with" : "A woman running with a red umbrella.",
+  })
+  assert.equal(reply.text, "A woman running with a red umbrella.")
+  assert.ok(doneAt > 8200)
+})

@@ -17,7 +17,7 @@ const EXTENSIONS: Record<string, string> = { "audio/webm": "webm", "audio/mp4": 
  */
 export async function POST(request: Request) {
   const interim = new URL(request.url).searchParams.get("interim") === "1"
-  const blocked = await visioGate(interim ? "peek" : "listen", interim ? 40 : 20)
+  const blocked = await visioGate(interim ? "peek" : "listen", interim ? 60 : 20)
   if (blocked) return blocked
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
   const extension = EXTENSIONS[type]

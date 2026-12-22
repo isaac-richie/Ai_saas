@@ -64,7 +64,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const [name, setName] = useStoredValue<string>("visiowave.visio.name", "Visio", cleanAgentName)
   const [voice, setVoice] = useStoredValue<StudioVoiceId>("visiowave.visio.voice", "stefanie", readVoice)
   const [muted, setMuted] = useStoredValue<boolean>("visiowave.visio.muted", false, readFlag)
-  const [review, setReview] = useStoredValue("visiowave.visio.review", true, readFlag)
+  const [review, setReview] = useStoredValue("visiowave.visio.review", false, readFlag)
+  const [tapToFinish, setTapToFinish] = useStoredValue("visiowave.visio.tapToFinish", false, readFlag)
   const [extraPause, setExtraPause] = useStoredValue("visiowave.visio.extraPause", false, readFlag)
   const [sensitivity, setSensitivity] = useStoredValue<MicSensitivity>("visiowave.visio.sensitivity", "auto", readSensitivity)
   const [micStatus, setMicStatus] = useState<"opening" | "live" | "reading" | "retry" | null>(null)
@@ -521,7 +522,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     setSettings(false)
     const current = conversation.turn()
     ears.current = capture(listenWith, {
-      kind: "request", sensitivity, extraPause, manual: !conversation.active,
+      kind: "request", sensitivity, extraPause, manual: tapToFinish && !conversation.active,
       onRemaining: (left) => { if (current()) setSecondsLeft(left) },
       onReady: () => { if (current()) setMicStatus("live") },
       onRetry: () => { if (current()) setMicStatus("retry") },
@@ -597,7 +598,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             <div className={styles.meter}>
               <div className={styles.wave} ref={wave} aria-hidden="true">{Array.from({ length: 32 }, (_, i) => <i key={i} />)}</div>
               <p role="status">{micLabel}</p>
-              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{handsFree ? "Auto-stop after a pause" : "Tap Done talking when finished"} · {secondsLeft}s left</p>}
+              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{tapToFinish && !handsFree ? "Tap Done talking when finished" : "Pause when you’re done"} · {secondsLeft}s left</p>}
               {heard && <p ref={transcript} className={styles.heard}>“{heard}”</p>}
               <div className="mt-2 flex gap-2">
                 <button type="button" className={styles.secondary} onClick={stopConversation}>Cancel</button>
@@ -628,6 +629,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
                 <option value="auto">Automatic</option><option value="quiet">Higher · soft voice</option><option value="noisy">Lower · noisy room</option>
               </select>
               <label className={styles.choice}><input type="checkbox" checked={extraPause} onChange={e => setExtraPause(e.target.checked)} />Give me longer pauses</label>
+              <label className={styles.choice}><input type="checkbox" checked={tapToFinish} onChange={e => setTapToFinish(e.target.checked)} />Wait until I tap Done talking</label>
               <label className={styles.choice}><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />Review tap-to-talk requests</label>
               <p className="mb-3 text-xs text-white/60">Hands-free sends requests automatically. You still confirm before generation.</p>
               <label htmlFor="visio-name">Name</label>
