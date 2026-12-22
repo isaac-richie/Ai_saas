@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/interface/providers/theme-provider";
 import { AppShell } from "@/interface/components/layout/AppShell";
 import { Toaster } from "@/interface/components/ui/sonner";
 import { DeploymentRecovery } from "@/interface/components/system/DeploymentRecovery";
+import { NewVersionNotice } from "@/interface/components/system/NewVersionNotice";
 
 // viewport-fit=cover lets the phone tab bar sit clear of the home indicator via safe-area insets.
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#080908" }
@@ -39,6 +40,7 @@ export default function RootLayout({
           <DeploymentRecovery />
           <AppShell>{children}</AppShell>
           <Toaster />
+          <NewVersionNotice />
         </ThemeProvider>
       </body>
     </html>

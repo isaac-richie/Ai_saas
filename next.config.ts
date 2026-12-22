@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_ANIME_STUDIO: process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_ANIME_STUDIO === "true" ? "true" : "false",
+    // Written into both the page and the server, so an open tab can tell a newer build is live. Empty when run locally.
+    NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "",
   },
   turbopack: {
     root: process.cwd(),
