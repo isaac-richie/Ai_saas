@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { markersForShot, type Rhythm } from '@/core/services/anime/direction';
 import { FPS } from '@/core/services/anime/preflight';
 import { drawingStyle, lookOf, sameLook } from '@/core/services/anime/looks';
 import type { Character } from '@/core/services/anime/characters';
@@ -79,24 +80,30 @@ export function productionShots(story: Story, mine: Character[]) {
       labels.length ? 'Identity references first: ' + labels.join(', ') : '',
     ].join('\n');
     const seconds = +(shot.frames / FPS).toFixed(3);
-    const motion = [
-      'Animate from the supplied keyframe. Keep face landmarks, hair silhouette, costume details, props, light and screen direction fixed across the cut. No morphing or camera-axis reversal.',
-      look
-        ? 'Motion: ' + look.motion + '.'
-        : 'Natural weight transfer, anticipation and follow-through.',
-      shot.camera,
-      shot.action,
-      changes,
-      'Sound: sync natural movement, footsteps and contact sounds precisely to the action. Keep ambient sound consistent. No music.',
-      shot.line?.text
-        ? story.cast.find((c) => c.id === shot.line?.speaker)?.name +
-          ' says: “' +
-          shot.line.text +
-          '”'
-        : '',
-      shot.words ? 'Keep the message steady for two seconds. No generated text.' : 'No captions.',
-      'Complete action by ' + seconds + ' seconds, then hold.',
-    ].join('\n');
+    const motionPrompt = (paired: boolean) =>
+      [
+        'Animate from the supplied keyframe. Keep face landmarks, hair silhouette, costume details, props, light and screen direction fixed across the cut. No morphing or camera-axis reversal.',
+        look
+          ? 'Motion: ' + look.motion + '.'
+          : 'Natural weight transfer, anticipation and follow-through.',
+        shot.camera,
+        paired ? retimeAction(shot.action, shot.frames) : shot.action,
+        paired ? retimeAction(changes, shot.frames) : changes,
+        'Sound: sync natural movement, footsteps and contact sounds precisely to the action. Keep ambient sound consistent. No music.',
+        shot.line?.text
+          ? story.cast.find((c) => c.id === shot.line?.speaker)?.name +
+            ' says: “' +
+            shot.line.text +
+            '”'
+          : '',
+        shot.words ? 'Keep the message steady for two seconds. No generated text.' : 'No captions.',
+        paired
+          ? 'Use all five seconds to travel from the exact approved first frame to the supplied last frame. Land on ' +
+            (shot.closingPose || 'the final pose') +
+            '.'
+          : 'Complete action by ' + seconds + ' seconds, then hold.',
+      ].join('\n');
+    const motion = motionPrompt(false);
     return {
       key: JSON.stringify([
         shot.id,
@@ -106,11 +113,7 @@ export function productionShots(story: Story, mine: Character[]) {
         ...(shot.openingPose || shot.closingPose ? [shot.openingPose, shot.closingPose] : []),
       ]),
       endPrompt,
-      pairedMotion:
-        motion.slice(0, motion.lastIndexOf('Complete action by')) +
-        'Use all five seconds to travel from the exact approved first frame to the supplied last frame. Land on ' +
-        (shot.closingPose || 'the final pose') +
-        '.',
+      pairedMotion: motionPrompt(true),
       prompt,
       motion,
       refs,
@@ -214,4 +217,52 @@ export function shotAnchors(story: Story, takes: Take[], index: number) {
 
 export function referenceChanged(take: Take, urls: string[]) {
   return Boolean(take.still && JSON.stringify(take.anchors ?? []) !== JSON.stringify(urls));
+}
+
+// Only apply direction to newly requested motion. Editorial timing changes must
+// leave paid takes and their approved source drawings available for review.
+export function takeMotion(
+  story: Story,
+  index: number,
+  shotPrompt: { motion: string; pairedMotion: string },
+  paired: boolean,
+  rhythm?: Rhythm
+) {
+  const shot = story.shots[index];
+  const beats = markersForShot(rhythm, story.shots, index);
+  const cue = shot.cue;
+  if (cue && (cue.impact === 'ink' || cue.impact === 'flare' || cue.sound === 'strike')) {
+    // A manually placed hit replaces reference contacts in this cut.
+    for (let i = beats.length - 1; i >= 0; i--) if (beats[i].beat === 'contact') beats.splice(i, 1);
+    beats.push({ beat: 'contact', frame: cue.frame, at: 0 });
+  }
+  const timing = beats
+    .filter((b) => b.beat !== 'cut')
+    .sort((a, b) => a.frame - b.frame)
+    .map((b) => {
+      const time = paired ? (5 * b.frame) / shot.frames : b.frame / FPS;
+      return b.beat + ' at ' + time.toFixed(3) + 's';
+    });
+  const motion = paired ? shotPrompt.pairedMotion : shotPrompt.motion;
+  return [
+    'One continuous hand-drawn anime shot. Preserve scale, handedness, weapon ownership and screen sides through movement. No extra cuts.',
+    timing.length ? 'Motion timing within this take: ' + timing.join(', ') + '.' : '',
+    !paired && shot.closingPose ? 'Finish in this pose before the hold: ' + shot.closingPose : '',
+    motion,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function retimeAction(text: string, frames: number) {
+  // A paired clip is played in full. Script timestamps are in the shorter edit.
+  return text.replace(
+    /\b(\d+(?:\.\d+)?|one|two|three|four|five)\s*(?:seconds?|secs?|s)\b/gi,
+    (original, token: string) => {
+      const seconds = Number.isNaN(Number(token))
+        ? ['one', 'two', 'three', 'four', 'five'].indexOf(token.toLowerCase()) + 1
+        : Number(token);
+      return seconds <= frames / FPS ? ((seconds * 5 * FPS) / frames).toFixed(3) + 's' : original;
+    }
+  );
 }

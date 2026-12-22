@@ -881,7 +881,12 @@ export default function StoryStudio({
           {step === 3 && (
             <section>
               {approved ? (
-                <AnimeProduction key={storyKey(story)} story={story} mine={mine} />
+                <AnimeProduction
+                  key={storyKey(story)}
+                  story={story}
+                  mine={mine}
+                  rhythm={saved.rhythm}
+                />
               ) : (
                 <StoryboardReview key={storyKey(story)} story={story} />
               )}

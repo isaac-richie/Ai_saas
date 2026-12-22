@@ -28,6 +28,12 @@ export const KIE_MODEL_CATALOG: KieModelDefinition[] = [
     mode: "image-to-video",
   },
   {
+    slug: "kling-4.5-preview/image-to-video",
+    type: "video",
+    label: "Kling 4.5 Preview (1080p)",
+    mode: "image-to-video",
+  },
+  {
     slug: "kling-3.0/video",
     type: "video",
     label: "Kling 3.0 (Video)",

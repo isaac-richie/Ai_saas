@@ -150,6 +150,18 @@ export class KieProvider extends BaseProvider {
 
         const normalizedModel = model.toLowerCase();
 
+        // Kling 4.5 Preview infers aspect ratio from the opening image and always generates audio.
+        if (normalizedModel === "kling-4.5-preview/image-to-video") {
+            if (!request.image_prompt) throw new Error("Kling 4.5 Preview needs an opening image.");
+            return {
+                prompt: request.prompt,
+                first_frame_url: request.image_prompt,
+                ...(request.end_image_prompt ? { last_frame_url: request.end_image_prompt } : {}),
+                resolution: "1080p",
+                duration: Math.max(3, Math.min(45, Math.floor(request.duration_seconds ?? 5))),
+            };
+        }
+
         // GPT Image 1.5 has a small schema: unknown fields (seed, negative prompt…) are not sent.
         if (normalizedModel.startsWith("gpt-image/")) {
             const ratio = (request.aspect_ratio || "").toLowerCase();
@@ -221,7 +233,7 @@ export class KieProvider extends BaseProvider {
         }
 
         if (model.toLowerCase().includes("kling-3.0")) {
-            // Kie's Kling 3.0 schema requires a mode; "pro" is Kling's best quality tier.
+            // Keep Kling 3.0 on its existing Pro mode.
             if (normalizedModel === "kling-3.0/video") {
                 input.mode = "pro";
                 input.multi_shots = false;
