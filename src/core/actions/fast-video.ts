@@ -722,6 +722,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
       negative_prompt: compliance.negativePrompt,
       image_prompt: payload.prompt_inputs.reference_image || undefined,
       end_image_prompt: endFramePrompt,
+      kling_resolution: payload.settings.kling_resolution,
       audio_url: lipSyncAudioUrl,
       reference_image_urls: locked?.reference_image_urls?.length ? locked.reference_image_urls : referenceImageUrls,
       reference_video_urls: locked?.reference_video_urls?.length ? locked.reference_video_urls : referenceVideoUrls,

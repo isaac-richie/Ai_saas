@@ -132,6 +132,7 @@ export const takeSchema = z.object({
   endApproved: z.boolean().optional(),
   linkedFrom: media.optional(),
   clip: media.optional(),
+  resolution: z.enum(['480p', '1080p']).optional(),
   approved: z.boolean().optional(),
   job: z
     .discriminatedUnion('kind', [
@@ -142,7 +143,11 @@ export const takeSchema = z.object({
         ticket: z.string(),
       }),
       z.object({ kind: z.literal('end'), taskId: z.string(), ticket: z.string() }),
-      z.object({ kind: z.literal('clip'), taskId: z.string() }),
+      z.object({
+        kind: z.literal('clip'),
+        resolution: z.enum(['480p', '1080p']).optional(),
+        taskId: z.string(),
+      }),
     ])
     .optional(),
   error: z.string().optional(),
@@ -155,7 +160,13 @@ export function finish(t: Take, kind: 'still' | 'end' | 'clip', url: string): Ta
   if (kind === 'still') return { ...refs, still: url };
   const base = { ...refs, still: t.still, stillApproved: true, linkedFrom: t.linkedFrom };
   if (kind === 'end') return { ...base, end: url, endApproved: false };
-  return { ...base, end: t.end, endApproved: t.endApproved, clip: url };
+  return {
+    ...base,
+    end: t.end,
+    endApproved: t.endApproved,
+    clip: url,
+    resolution: t.job?.kind === 'clip' ? t.job.resolution : undefined,
+  };
 }
 export function exportProps(story: Story, takes: Take[]) {
   if (
@@ -264,5 +275,57 @@ function retimeAction(text: string, frames: number) {
         : Number(token);
       return seconds <= frames / FPS ? ((seconds * 5 * FPS) / frames).toFixed(3) + 's' : original;
     }
+  );
+}
+
+export function continuityNotes(story: Story, index: number) {
+  const s = story.shots[index];
+  return [
+    ...story.cast.filter((c) => s.cast.includes(c.id)),
+    ...story.props.filter((p) => s.props.includes(p.id)),
+  ]
+    .map((d) => d.name + ' — ' + d.look)
+    .join('\n');
+}
+export function reviewTimes(frames: number, paired: boolean, hit?: number) {
+  const duration = paired ? 5 : frames / FPS;
+  const mid = hit === undefined ? duration / 2 : (hit * duration) / frames;
+  return [
+    ...new Set(
+      [0, duration * 0.25, mid, duration * 0.75, duration - 1 / FPS].map(
+        (t) => Math.round(t * 1000) / 1000
+      )
+    ),
+  ].sort((a, b) => a - b);
+}
+
+export const modes = ['Economy', 'Balanced', 'Cinematic'] as const;
+export type Mode = (typeof modes)[number];
+export const imageCost = 18;
+// Kling 4.5 Preview bills the five generated seconds, even for a shorter edit.
+export const clipCost = { '480p': 59, '1080p': 221 };
+export function resolutionFor(mode: Mode, high: boolean) {
+  return mode === 'Cinematic' || (mode === 'Balanced' && high) ? '1080p' : '480p';
+}
+export function initialHighlights(story: Story) {
+  const weights: number[] = story.shots.map(({ cue }) =>
+    cue?.impact === 'flare' || cue?.impact === 'ink'
+      ? 3
+      : cue?.sound === 'strike'
+        ? 2
+        : cue?.impact === 'smear'
+          ? 1
+          : 0
+  );
+  const max = Math.max(...weights);
+  return [max ? weights.indexOf(max) : Math.floor(weights.length / 2)];
+}
+export function estimateTakes(takes: Take[], mode: Mode = 'Cinematic', high: number[] = []) {
+  return takes.reduce(
+    (n, t, i) =>
+      n +
+      (!t.still && t.job?.kind !== 'still' ? imageCost : 0) +
+      (!t.clip && t.job?.kind !== 'clip' ? clipCost[resolutionFor(mode, high.includes(i))] : 0),
+    0
   );
 }

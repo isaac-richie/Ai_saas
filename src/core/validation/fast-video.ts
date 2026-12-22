@@ -44,6 +44,7 @@ export const fastVideoRequestSchema = z.object({
     variation_setting: z.enum(FAST_VIDEO_VARIATIONS),
   }),
   settings: z.object({
+    kling_resolution: z.enum(["480p", "1080p"]).optional(),
     duration_seconds: z.number().int().min(MIN_FAST_TRACK_SECONDS).max(MAX_FAST_TRACK_SECONDS).default(5),
     /** One reel's clips share this key so they count once toward the beta daily cap. */
     batch_key: z.string().regex(/^reel-[a-z0-9-]{8,60}$/).optional(),

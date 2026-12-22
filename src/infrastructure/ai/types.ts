@@ -4,6 +4,7 @@ export interface GenerationRequest {
     image_prompt?: string; // Used for image-to-video as starting frame or reference
     /** Driving audio for lip-sync models (Kling AI Avatar): the real waveform, not a transcript. */
     audio_url?: string;
+    kling_resolution?: "480p" | "1080p";
     end_image_prompt?: string; // Target last frame; only with image_prompt on models that support first+last frames
     reference_image_urls?: string[]; // Seedance multimodal references; never combined with first/last frames
     reference_video_urls?: string[]; // Seedance 2.5 reference videos (2–30 s each, 30 s total); never with first/last frames
