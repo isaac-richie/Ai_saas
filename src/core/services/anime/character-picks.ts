@@ -206,13 +206,24 @@ export function withPick(look: string, group: PickGroup, pick: Pick | null): str
   return next.length <= MAX_LOOK ? next : null;
 }
 
+/** Hair styles that don't go with a length. People can still choose them; a surprise won't. */
+const CLASH: Record<string, string[]> = {
+  afro: ['shoulder-length hair', 'waist-length hair'],
+  'spiky hair': ['shoulder-length hair', 'waist-length hair'],
+  'braided hair': ['short hair'],
+  'tied in a ponytail': ['short hair', 'chin-length hair'],
+};
+
 /** A whole new person around whatever the creator typed. Always an adult, so it suits any story. */
 export function surprise(look: string, random: () => number = Math.random): string {
   let next = look;
   for (const group of GROUPS) {
+    const soFar = parts(next).map(tidy);
     const from = group.picks.filter((p) =>
       // A shaved head has no style to wear.
-      group.id === 'age' ? p.text.includes('adult') : p.text !== 'shaved hair'
+      group.id === 'age'
+        ? p.text.includes('adult')
+        : p.text !== 'shaved hair' && !CLASH[p.text]?.some((l) => soFar.includes(l))
     );
     next = withPick(next, group, from[Math.floor(random() * from.length)]) ?? next;
   }

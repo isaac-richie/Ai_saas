@@ -353,6 +353,8 @@ describe('tap-to-build', async () => {
       assert.ok(C.characterText.safeParse({ name: 'Maya', look }).success, look);
       assert.match(look, /adult/);
       assert.doesNotMatch(look, /shaved/);
+      assert.doesNotMatch(look, /(shoulder|waist)-length hair, (afro|spiky)/);
+      assert.doesNotMatch(look, /short hair, (braided|tied)|chin-length hair, tied/);
       for (const g of groups) assert.ok(P.picked(look, g), g.id);
       assert.equal(C.characterProblem({ name: 'Maya', look, style: '' }), null, look);
     }
