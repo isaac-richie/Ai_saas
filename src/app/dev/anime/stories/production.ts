@@ -44,24 +44,39 @@ export function productionShots(story: Story, mine: Character[]) {
     const style = drawingStyle(story.look);
     const look = lookOf(story.look);
     const scene = designs.map((d) => d.name + ': ' + d.look).join('\n');
-    const prompt = [
-      (story.aspectRatio === '16:9' ? 'Widescreen 16:9' : 'Portrait 9:16') +
-        ' Japanese 2D anime film, one full-bleed opening keyframe. ' +
-        style,
-      'Draw the instant BEFORE the action. Precise anatomy, structured hair locks, expressive eye lines and consistent facial landmarks. No panels or lettering.',
-      look
-        ? 'Paint the established location with ' +
-          look.background +
-          '. Preserve the scripted location and time.'
-        : '',
-      shot.camera,
-      shot.action,
+    const openingPrompt = (pose: string) =>
+      [
+        (story.aspectRatio === '16:9' ? 'Widescreen 16:9' : 'Portrait 9:16') +
+          ' Japanese 2D anime film, one full-bleed opening keyframe. ' +
+          style,
+        'Draw the instant BEFORE the action. Precise anatomy, structured hair locks, expressive eye lines and consistent facial landmarks. No panels or lettering.',
+        look
+          ? 'Paint the established location with ' +
+            look.background +
+            '. Preserve the scripted location and time.'
+          : '',
+        shot.camera,
+        pose,
+        scene,
+        'Start with: ' + opening,
+        labels.length ? 'Match references in order: ' + labels.join(', ') : '',
+        shot.words
+          ? 'Frame the message clearly. Show ink strokes, no legible letters. Exact text is overlaid in editing.'
+          : 'No lettering or captions.',
+      ].join('\n');
+    const legacyPrompt = openingPrompt(shot.action);
+    // Keep old take keys so a prompt upgrade cannot strand paid images.
+    const prompt = openingPrompt(
+      shot.openingPose || 'Show the starting posture and current state only. Hold before movement.'
+    );
+    const endPrompt = [
+      'Use the final reference as this exact shot’s opening image. Draw ONE closing keyframe, same camera axis, location, anatomy, hair, wardrobe and lighting. No text or panels.',
+      style,
       scene,
-      'Start with: ' + opening,
-      labels.length ? 'Match references in order: ' + labels.join(', ') : '',
-      shot.words
-        ? 'Frame the message clearly. Show ink strokes, no legible letters. Exact text is overlaid in editing.'
-        : 'No lettering or captions.',
+      shot.camera,
+      'Ending pose: ' + (shot.closingPose || shot.action),
+      'Final state: ' + facts.map((f) => f.name + ' = ' + state.get(f.id)).join('; '),
+      labels.length ? 'Identity references first: ' + labels.join(', ') : '',
     ].join('\n');
     const seconds = +(shot.frames / FPS).toFixed(3);
     const motion = [
@@ -83,7 +98,19 @@ export function productionShots(story: Story, mine: Character[]) {
       'Complete action by ' + seconds + ' seconds, then hold.',
     ].join('\n');
     return {
-      key: JSON.stringify([shot.id, prompt, motion, versions]),
+      key: JSON.stringify([
+        shot.id,
+        legacyPrompt,
+        motion,
+        versions,
+        ...(shot.openingPose || shot.closingPose ? [shot.openingPose, shot.closingPose] : []),
+      ]),
+      endPrompt,
+      pairedMotion:
+        motion.slice(0, motion.lastIndexOf('Complete action by')) +
+        'Use all five seconds to travel from the exact approved first frame to the supplied last frame. Land on ' +
+        (shot.closingPose || 'the final pose') +
+        '.',
       prompt,
       motion,
       refs,
@@ -98,6 +125,9 @@ export const takeSchema = z.object({
   anchors: z.array(media).max(3).optional(),
   still: media.optional(),
   stillApproved: z.boolean().optional(),
+  end: media.optional(),
+  endApproved: z.boolean().optional(),
+  linkedFrom: media.optional(),
   clip: media.optional(),
   approved: z.boolean().optional(),
   job: z
@@ -108,22 +138,29 @@ export const takeSchema = z.object({
         taskId: z.string(),
         ticket: z.string(),
       }),
+      z.object({ kind: z.literal('end'), taskId: z.string(), ticket: z.string() }),
       z.object({ kind: z.literal('clip'), taskId: z.string() }),
     ])
     .optional(),
   error: z.string().optional(),
 });
 export type Take = z.infer<typeof takeSchema>;
-export function finish(t: Take, kind: 'still' | 'clip', url: string): Take {
+export function finish(t: Take, kind: 'still' | 'end' | 'clip', url: string): Take {
   const anchors =
     kind === 'still' ? (t.job?.kind === 'still' ? t.job.anchors : undefined) : t.anchors;
   const refs = anchors?.length ? { anchors } : {};
-  return kind === 'still'
-    ? { ...refs, still: url }
-    : { ...refs, still: t.still, stillApproved: true, clip: url };
+  if (kind === 'still') return { ...refs, still: url };
+  const base = { ...refs, still: t.still, stillApproved: true, linkedFrom: t.linkedFrom };
+  if (kind === 'end') return { ...base, end: url, endApproved: false };
+  return { ...base, end: t.end, endApproved: t.endApproved, clip: url };
 }
 export function exportProps(story: Story, takes: Take[]) {
   if (
+    takes.some(
+      (t, i) =>
+        (t.end && !t.endApproved) ||
+        (t.linkedFrom && (takes[i - 1]?.end !== t.linkedFrom || !takes[i - 1]?.endApproved))
+    ) ||
     takes.length !== story.shots.length ||
     !takes.every((t) => t.still && t.stillApproved && t.clip && t.approved && !t.job)
   )
@@ -139,6 +176,7 @@ export function exportProps(story: Story, takes: Take[]) {
     title: story.title,
     urls: takes.map((t) => t.clip!),
     durationsMs,
+    direction: story.shots.map((s, i) => ({ cue: s.cue, paired: !!takes[i].end })),
   };
 }
 

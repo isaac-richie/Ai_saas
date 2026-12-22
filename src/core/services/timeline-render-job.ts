@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import type { TimelineClip, TimelineTrack, TransitionType } from '@/core/types/timeline';
+import {cueSchema,validCue,cueSamples} from './anime/direction';
 import { buildXfadeFilter, TRANSITION_REGISTRY, type ClipTransitionPair } from '@/core/services/transitions';
 import { getGradeById, buildColorGradeFilter } from '@/core/services/color-grading';
 import {
@@ -157,7 +158,17 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
 
       const grade = getGradeById(clip.color_grade_id || timeline.color_grade_id || 'natural');
       const outPath = join(tmpDir, `norm-${i}.mov`);
+      const rawCue=cueSchema.safeParse((clip.metadata as Record<string,unknown>|null)?.animeCue);
+      const frameCount=Math.round(durationSec*fps);
+      const animeCue=rawCue.success&&fps===24&&validCue(rawCue.data,frameCount)?rawCue.data:undefined;
+      let cueFile:string|undefined;
+      if(animeCue&&animeCue.sound!=='silence'&&animeCue.sound!=='none'&&!mutedClips.has(clip.id)){
+        cueFile=join(tmpDir,'cue-'+i+'.pcm');
+        const pcm=cueSamples(animeCue,Math.min(frameCount,120));
+        await writeFile(cueFile,Buffer.from(pcm.buffer));
+      }
       await ff(buildNormalizeArgs({
+        animeCue,cueFile,
         input: sourcePath,
         output: outPath,
         trimStartSec,

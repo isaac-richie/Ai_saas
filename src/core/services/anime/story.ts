@@ -3,6 +3,7 @@
  * The Director only fills in a draft that uses names. Everything exact (IDs, frames, limits) is
  * worked out here, and checkStory compares what each shot claims with what earlier shots left behind.
  */
+import { cueSchema, validCue } from './direction';
 import { z } from 'zod';
 import { enforcePromptCompliance } from '@/core/utils/ai/prompt-compliance';
 import { FPS, animePlanSchema } from './preflight';
@@ -78,10 +79,20 @@ export const storyDraftSchema = z.strictObject({
     .max(MAX_STORY_SHOTS),
   notes: z.array(z.string().trim().max(200)).max(5),
 });
-export function draftSchemaFor(format: StoryFormat) {
+export function draftSchemaFor(format: StoryFormat, directed = false) {
   const { min, max } = shotLimits(format);
   return storyDraftSchema.extend({
-    shots: z.array(storyDraftSchema.shape.shots.element).min(min).max(max),
+    shots: z
+      .array(
+        directed
+          ? storyDraftSchema.shape.shots.element.extend({
+              openingPose: z.string().trim().min(4).max(180),
+              closingPose: z.string().trim().min(4).max(180),
+            })
+          : storyDraftSchema.shape.shots.element
+      )
+      .min(min)
+      .max(max),
   });
 }
 export type StoryDraft = z.infer<typeof storyDraftSchema>;
@@ -119,6 +130,9 @@ export const storySchema = z
           id,
           frames: z.int().min(MIN_SHOT_FRAMES).max(MAX_SHOT_FRAMES),
           action: typed(300),
+          openingPose: typed(180).optional(),
+          closingPose: typed(180).optional(),
+          cue: cueSchema.optional(),
           camera: typed(120),
           place: id,
           cast: z.array(id).max(3),
@@ -370,6 +384,8 @@ export function storyText(s: Story) {
     ...s.facts.flatMap((f) => [f.name, f.start]),
     ...s.shots.flatMap((x) => [
       x.action,
+      x.openingPose ?? '',
+      x.closingPose ?? '',
       x.camera,
       x.words,
       x.line?.text ?? '',
@@ -523,6 +539,8 @@ export function checkStory(s: Story): StoryIssue[] {
     const at = `Shot ${i + 1}`;
     const push = (key: string, message: string, fix?: { label: string; story: Story }) =>
       issues.push({ key: x.id + ':' + key, message, shot: x.id, fix });
+    if (x.cue && !validCue(x.cue, x.frames))
+      push('action', 'Move the impact or sound inside shot ' + (i + 1) + '.');
     if (x.action.trim().length < 5) push('action', `Say what happens in shot ${i + 1}.`);
     if (x.camera.trim().length < 3) push('camera', `Describe the camera in shot ${i + 1}.`);
     if (x.line && !x.line.text.trim())

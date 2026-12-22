@@ -22,6 +22,7 @@ import {
 
 export type StoryBrief = StoryFormat & {
   idea: string;
+  rhythm?: import('./direction').Rhythm;
   cast?: string;
   look?: string;
   saved?: SavedCharacter[];
@@ -47,6 +48,8 @@ function instructions(format: StoryFormat) {
     'A character may act on or say something only after the shot where they learn it. When they learn it by reading, the words appear in that shot.',
     `words: at most ${MAX_WORDS} words that viewers must read on an object in the shot, such as a note or sign, otherwise empty. A shot with words lasts at least 2 seconds.`,
     'line: at most one short spoken line per shot, about 2 words per second of the shot, otherwise null. Many shots should have none.',
+    'openingPose and closingPose are two distinct, static drawings. Describe positions, grip, facing, distances and prop condition at each boundary. Never put contact or a changed object in the opening pose if it only happens during the shot. Match the preceding closing pose on continuous cuts. Keep camera directions free of future events.',
+    'If motion_reference is provided, interpret the half-second samples as screen movement estimates. Scale their timing to this story. Choreography markers are intentional beats at exact source seconds. Prioritize them over estimates and stage the corresponding action in the matching shot. Use holds for anticipation, bursts for contact or cuts, and travel direction for staging. Follow explicit script instructions first.',
     'action: what visibly happens, one clear movement. camera: framing and at most one simple move. Change the angle or size of the framing from shot to shot.',
     'Only original characters. Never depict real or famous people, existing characters, brand logos, sexual content or graphic gore. Keep any children in safe, wholesome situations.',
     'Write names, lines and words in the language the idea asks for; everything else in plain English. notes: short remarks for the creator about anything changed or left out, otherwise empty.',
@@ -60,6 +63,7 @@ export async function directStory(model: DirectorModel, brief: StoryBrief): Prom
   const saved = brief.saved ?? [];
   const input = JSON.stringify({
     idea: brief.idea,
+    motion_reference: brief.rhythm,
     cast_notes: brief.cast || null,
     look: lookBrief(brief.look ?? ''),
     saved_cast: saved.map((c) => ({ name: c.name, look: c.look })),
@@ -75,7 +79,8 @@ export async function directStory(model: DirectorModel, brief: StoryBrief): Prom
         : input,
       []
     );
-    const parsed = draftSchemaFor(brief).safeParse(raw);
+    const directed = draftSchemaFor(brief, true).safeParse(raw);
+    const parsed = directed.success ? directed : draftSchemaFor(brief).safeParse(raw);
     if (!parsed.success) {
       errors = parsed.error.issues
         .slice(0, 12)
@@ -83,6 +88,19 @@ export async function directStory(model: DirectorModel, brief: StoryBrief): Prom
       continue;
     }
     const { story: drafted, problems } = toStory(parsed.data, brief);
+    if (directed.success)
+      directed.data.shots.forEach((shot, i) => {
+        if (
+          'openingPose' in shot &&
+          typeof shot.openingPose === 'string' &&
+          'closingPose' in shot &&
+          typeof shot.closingPose === 'string' &&
+          drafted.shots[i]
+        ) {
+          drafted.shots[i].openingPose = shot.openingPose;
+          drafted.shots[i].closingPose = shot.closingPose;
+        }
+      });
     // One of our looks is kept word for word, so every picture gets the same direction.
     const chosen = lookOf(brief.look ?? '');
     const story = pinSaved(chosen ? { ...drafted, look: chosen.text } : drafted, saved);

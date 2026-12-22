@@ -6,7 +6,7 @@
 import type { AnimePlan, AnimePolicy } from './preflight';
 import { drawingStyle } from './looks';
 import type { Design } from './projects';
-import { shotLimits, STORY_ASPECT, READ_FRAMES, STORY_SECONDS, type Story } from './story';
+import { storySchema, shotLimits, STORY_ASPECT, READ_FRAMES, STORY_SECONDS, type Story } from './story';
 
 const CLIP_SECONDS = 5;
 const RATE = 2;
@@ -24,7 +24,13 @@ const token = (v: string) =>
   'v' + fingerprint(v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' '));
 
 /** One stable key for a whole story, used to notice edits after approval. */
-export const storyKey = (s: Story) => fingerprint(JSON.stringify({ ...s, notes: [] }));
+export function storyKey(s: Story) {
+  // Pose and cue edits append keys in a different order than the saved story parser.
+  // Use the same order across a reload without changing legacy approval keys.
+  const directed = s.shots.some((x) => x.cue || x.openingPose !== undefined || x.closingPose !== undefined);
+  const ordered = directed ? storySchema.safeParse(s).data ?? s : s;
+  return fingerprint(JSON.stringify({ ...ordered, notes: [] }));
+}
 
 export function compileStory(s: Story): {
   plan: AnimePlan;

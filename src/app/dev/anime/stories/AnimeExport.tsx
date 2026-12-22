@@ -6,6 +6,7 @@ import { getExportDownloadLink, getLatestRenderJob } from '@/core/actions/timeli
 import { animeExportTiming, animeResolutions } from '@/core/services/anime/export';
 
 type Props = {
+  direction?: { paired: boolean; cue?: import('@/core/services/anime/direction').Cue }[];
   words: string[];
   urls: string[];
   durationsMs: number[];

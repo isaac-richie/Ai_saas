@@ -15,6 +15,8 @@ export interface NormalizeOptions {
   fit?: FrameFit;
   /** Plays the footage faster (2) or in slow motion (0.5); 1 when not given. */
   speed?: number;
+  animeCue?:import('./anime/direction').Cue;
+  cueFile?:string;
   /** Fades picture and sound out at the end of this clip (used for the last shot). */
   fadeOut?: { sec: number; color: 'black' | 'white' };
   /** The clip is the whole export (nothing re-encodes it later), so use the final settings. */
@@ -77,6 +79,13 @@ export function buildNormalizeArgs(o: NormalizeOptions): string[] {
   const fps = renderFps(o.fps);
   const endFade = o.fadeOut && o.fadeOut.sec > 0 ? Math.min(o.fadeOut.sec, o.durationSec / 2) : 0;
   const speed = Number.isFinite(o.speed) && o.speed! > 0 ? Math.max(0.25, Math.min(4, o.speed!)) : 1;
+  const cue=o.animeCue;
+  const at=cue?.frame??0;
+  const impact:string[]=[];
+  if(cue?.impact==='ink'||cue?.impact==='flare'){
+    impact.push("lutyuv=y='if(gt(val,116),235,16)':u=128:v=128:enable='eq(n,"+at+")'");
+    if(cue.impact==='flare')impact.push("lutyuv=y='val+40':u='val-45':v='val+40':enable='between(n,"+(at+1)+","+(at+3)+")'");
+  }else if(cue?.impact==='smear')impact.push("gblur=sigma=15:sigmaV=0:enable='eq(n,"+at+")'");
   const vf = [
     // Retime first, so the frame rate and padding below work on the new timing.
     ...(speed !== 1 ? [`setpts=PTS/${speed.toFixed(4)}`] : []),
@@ -85,14 +94,14 @@ export function buildNormalizeArgs(o: NormalizeOptions): string[] {
     `fps=${fps}`,
     // Holds the last frame if the picture ends before the sound, so every clip is exactly -t long.
     'tpad=stop_mode=clone:stop=-1',
-    ...(o.colorFilter ? [o.colorFilter] : []),
+    ...(o.colorFilter ? [o.colorFilter] : []),...impact,
     ...(endFade ? [`fade=t=out:st=${(o.durationSec - endFade).toFixed(3)}:d=${endFade.toFixed(3)}:color=${o.fadeOut!.color}`] : []),
   ].join(',');
 
   const volume = Number.isFinite(o.volume) ? Math.max(0, Math.min(2, o.volume)) : 1;
   // apad + -t makes the sound exactly as long as the picture, so joined clips stay in sync.
   const af = [
-    `volume=${volume.toFixed(3)}`, 'aresample=48000', 'aformat=channel_layouts=stereo',
+    `volume=${(cue?.sound==='silence'?0:volume).toFixed(3)}`, 'aresample=48000', 'aformat=channel_layouts=stereo',
     ...(speed !== 1 && o.hasAudio ? atempoChain(speed) : []),
     ...(endFade ? [`afade=t=out:st=${(o.durationSec - endFade).toFixed(3)}:d=${endFade.toFixed(3)}`] : []),
     'apad',
@@ -102,12 +111,15 @@ export function buildNormalizeArgs(o: NormalizeOptions): string[] {
   if (o.trimStartSec > 0) args.push('-ss', o.trimStartSec.toFixed(3));
   args.push('-i', o.input);
   if (!o.hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+  const audio=o.hasAudio?'0:a:0':'1:a:0';
+  if(o.cueFile)args.push('-f','f32le','-ar','48000','-ac','1','-i',o.cueFile,
+    '-filter_complex','['+audio+']'+af+'[bed];['+(o.hasAudio?1:2)+':a]aformat=channel_layouts=stereo[hit];[bed][hit]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:latency=1[mix]');
   args.push(
     '-t', o.durationSec.toFixed(3),
     '-map', '0:v:0',
-    '-map', o.hasAudio ? '0:a:0' : '1:a:0',
+    '-map', o.cueFile?'[mix]':audio,
     '-vf', vf,
-    '-af', af,
+    ...(o.cueFile?[]:['-af',af]),
     ...(o.final ? FINAL_VIDEO : INTERMEDIATE_VIDEO),
     // Uncompressed sound in a .mov: AAC would pad every clip to its frame size and the
     // padding adds up to audible drift across a long edit.

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { cueSamples } from '@/core/services/anime/direction';
 import { FPS } from '@/core/services/anime/preflight';
 import { storyFrames, type Story } from '@/core/services/anime/story';
 
@@ -57,7 +58,7 @@ export default function StoryPreview({
 }: {
   story: Story;
   jump?: { index: number };
-  takes?: { still?: string; clip?: string }[];
+  takes?: { still?: string; clip?: string; end?: string }[];
 }) {
   const totalFrames = storyFrames(story);
   const [frame, setFrame] = useState(0);
@@ -88,15 +89,63 @@ export default function StoryPreview({
   }, [playing, totalFrames]);
 
   const take = takes?.[index];
+  const [effects, setEffects] = useState(false);
+  const audio = useRef<AudioContext | null>(null);
+  useEffect(
+    () => () => {
+      void audio.current?.close();
+    },
+    []
+  );
+  useEffect(() => {
+    const ctx = audio.current;
+    if (!ctx || !playing || !effects) return;
+    const start = from.current;
+    const nodes: AudioBufferSourceNode[] = [];
+    let cursor = 0;
+    const base = ctx.currentTime;
+    for (const shot of story.shots) {
+      if (
+        shot.cue &&
+        !['none', 'silence'].includes(shot.cue.sound) &&
+        cursor + shot.frames > start
+      ) {
+        const data = cueSamples(shot.cue, shot.frames);
+        const buffer = ctx.createBuffer(1, data.length, 48000);
+        buffer.getChannelData(0).set(data);
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(ctx.destination);
+        node.start(base + Math.max(0, cursor - start) / FPS, Math.max(0, start - cursor) / FPS);
+        nodes.push(node);
+      }
+      cursor += shot.frames;
+    }
+    return () => nodes.forEach((n) => n.stop());
+  }, [story, playing, effects]);
+  const cue = story.shots[index].cue;
+  const delta = frame - starts[index] - (cue?.frame ?? 0);
+  const filter =
+    !effects || !cue || cue.impact === 'none'
+      ? undefined
+      : delta === 0
+        ? cue.impact === 'smear'
+          ? 'blur(4px)'
+          : 'grayscale(1) contrast(30)'
+        : cue.impact === 'flare' && delta > 0 && delta <= 3
+          ? 'sepia(1) saturate(4) brightness(1.4)'
+          : undefined;
   const player = useRef<HTMLVideoElement>(null);
-  const offset = (frame - starts[index]) / FPS;
+  const speed = take?.end ? (5 * FPS) / story.shots[index].frames : 1;
+  const offset = ((frame - starts[index]) / FPS) * speed;
   useEffect(() => {
     const v = player.current;
     if (!v) return;
+    v.playbackRate = speed;
     if (!playing || Math.abs(v.currentTime - offset) > 0.2) v.currentTime = offset;
     if (playing && v.paused) void v.play().catch(() => {});
     if (!playing) v.pause();
-  }, [playing, offset, index, take?.clip]);
+  }, [playing, offset, index, take?.clip, speed]);
 
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -128,7 +177,34 @@ export default function StoryPreview({
         </span>
         <span>{take?.clip ? 'Video · muted' : take?.still ? 'Opening frame' : 'Storyboard'}</span>
       </div>
-      <div className={story.aspectRatio === '16:9' ? 'mx-auto' : 'mx-auto max-w-[220px]'}>
+      {story.shots.some((s) => s.cue) && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={effects}
+              onChange={(e) => {
+                setPlaying(false);
+                setEffects(e.target.checked);
+                if (e.target.checked) {
+                  audio.current ??= new AudioContext();
+                  void audio.current.resume();
+                }
+              }}
+            />{' '}
+            Preview added sound & flashes
+          </label>
+          {cue && (
+            <button className="text-amber-100" onClick={() => seek(starts[index] + cue.frame)}>
+              Go to frame {cue.frame + 1}
+            </button>
+          )}
+        </div>
+      )}
+      <div
+        style={{ filter }}
+        className={story.aspectRatio === '16:9' ? 'mx-auto' : 'mx-auto max-w-[220px]'}
+      >
         {take?.clip ? (
           <video
             key={index}

@@ -66,24 +66,37 @@ function Production({ story, mine, user }: Props & { user: string }) {
     }
     setTakes((prev) => prev.map((old, j) => (i === j ? t : old)));
   }
-  async function start(i: number, kind: 'still' | 'clip') {
+  async function start(i: number, kind: 'still' | 'end' | 'clip') {
     const t = takes[i],
       s = shots[i];
     const anchors = shotAnchors(story, takes, i);
     if (
       lock.current ||
       t.job ||
-      (kind === 'still' ? s.blocked || anchors.blocked : !t.stillApproved || !t.still)
+      s.blocked ||
+      anchors.blocked ||
+      (kind !== 'still' && (!t.stillApproved || !t.still || referenceChanged(t, anchors.urls))) ||
+      (kind === 'clip' && t.end && !t.endApproved)
     )
       return;
     lock.current = true;
     setStarting(i);
     try {
-      if (kind === 'still') {
+      if (kind !== 'clip') {
         const r = await startQuickImage({
-          prompt: [s.prompt, anchors.instruction].filter(Boolean).join('\n'),
+          prompt: [
+            kind === 'end' ? s.endPrompt : s.prompt,
+            kind === 'end'
+              ? anchors.instruction.replace(
+                  'Use the last',
+                  'Before the final opening reference use the preceding'
+                )
+              : anchors.instruction,
+          ]
+            .filter(Boolean)
+            .join('\n'),
           aspectRatio: story.aspectRatio ?? '9:16',
-          references: [...s.refs, ...anchors.urls],
+          references: [...s.refs, ...anchors.urls, ...(kind === 'end' ? [t.still!] : [])],
         });
         if ('error' in r) return save(i, { ...t, error: r.error });
         save(i, { ...t, error: undefined, job: { kind, anchors: anchors.urls, ...r.data } });
@@ -91,12 +104,17 @@ function Production({ story, mine, user }: Props & { user: string }) {
         const r = await generateFastVideo({
           request_type: 'fast_video',
           prompt_inputs: {
-            text_subject: s.motion,
+            text_subject: t.end ? s.pairedMotion : s.motion,
+            end_reference_image: t.end,
             aspect_ratio: story.aspectRatio ?? '9:16',
             reference_image: t.still,
             variation_setting: 'balanced',
           },
-          settings: { duration_seconds: 5, batch_key: 'reel-anime-' + storyKey(story) },
+          settings: {
+            ...(t.end ? { model: 'kling-3.0/video' } : {}),
+            duration_seconds: 5,
+            batch_key: 'reel-anime-' + storyKey(story),
+          },
         });
         if (!r.data) return save(i, { ...t, error: r.error || 'Could not start animation.' });
         const d = r.data as { url?: string; taskId?: string };
@@ -116,7 +134,14 @@ function Production({ story, mine, user }: Props & { user: string }) {
     return {
       ...anchor,
       blocked: s.blocked || anchor.blocked,
-      changed: referenceChanged(takes[i], anchor.urls),
+      changed:
+        referenceChanged(takes[i], anchor.urls) ||
+        !!(
+          takes[i].linkedFrom &&
+          (takes[i - 1]?.end !== takes[i].linkedFrom ||
+            !takes[i - 1]?.endApproved ||
+            takes[i - 1]?.job)
+        ),
     };
   });
   const output = refs.some((r) => r.blocked || r.changed) ? null : exportProps(story, takes);
@@ -139,8 +164,8 @@ function Production({ story, mine, user }: Props & { user: string }) {
             Remaining · {takes.filter((t) => !t.still && t.job?.kind !== 'still').length} images ·{' '}
             {takes.filter((t) => !t.clip && t.job?.kind !== 'clip').length} video units
           </summary>
-          Each retry costs the same. Five-second clips are trimmed for export. Progress stays in
-          this browser. Image links may expire.
+          Each retry costs the same. Paired frames use Kling and fit the full motion to the cut.
+          Other clips are trimmed. Progress stays in this browser. Image links may expire.
         </details>
         {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
         {shots.map((s, i) => {
@@ -198,11 +223,52 @@ function Production({ story, mine, user }: Props & { user: string }) {
                     </div>
                     <button
                       className={button}
-                      onClick={() => save(i, { ...t, anchors: urls, approved: false })}
+                      onClick={() =>
+                        save(i, {
+                          ...t,
+                          linkedFrom: undefined,
+                          anchors: urls,
+                          stillApproved: false,
+                          endApproved: false,
+                          approved: false,
+                        })
+                      }
                     >
                       Keep after review
                     </button>
                   </div>
+                )}
+                {t.still && (
+                  <details
+                    open={!t.stillApproved || !!(t.end && !t.endApproved)}
+                    className="rounded-lg bg-black/25 p-2"
+                  >
+                    <summary className="cursor-pointer text-xs text-amber-100">
+                      Compare identity & poses
+                    </summary>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      {[...s.refs, ...urls, t.still, ...(t.end ? [t.end] : [])].map((src, n) => (
+                        <figure key={n}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={src}
+                            className="w-full rounded object-contain"
+                            alt={'Continuity check ' + (n + 1)}
+                          />
+                          <figcaption className="text-xs">
+                            {n < s.refs.length + urls.length
+                              ? 'Cast reference ' + (n + 1)
+                              : n === s.refs.length + urls.length
+                                ? 'Opening'
+                                : 'Ending'}
+                          </figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs">
+                      Check faces, clothing, prop state and screen direction before approval.
+                    </p>
+                  </details>
                 )}
                 {t.error && (
                   <p role="alert" className="rounded-lg bg-rose-400/10 p-3 text-rose-200">
@@ -217,14 +283,19 @@ function Production({ story, mine, user }: Props & { user: string }) {
                   'Starting…'
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    {!blocked && !changed && t.clip && !t.approved && (
-                      <button
-                        className={button}
-                        onClick={() => save(i, { ...t, approved: true, error: undefined })}
-                      >
-                        Approve clip
-                      </button>
-                    )}
+                    {!blocked &&
+                      !changed &&
+                      t.stillApproved &&
+                      (!t.end || t.endApproved) &&
+                      t.clip &&
+                      !t.approved && (
+                        <button
+                          className={button}
+                          onClick={() => save(i, { ...t, approved: true, error: undefined })}
+                        >
+                          Approve clip
+                        </button>
+                      )}
                     {!blocked && !changed && t.still && !t.stillApproved && (
                       <button
                         className={button}
@@ -233,7 +304,48 @@ function Production({ story, mine, user }: Props & { user: string }) {
                         Approve still
                       </button>
                     )}
-                    {!blocked && !changed && t.stillApproved && (
+                    {!blocked &&
+                      !changed &&
+                      !t.still &&
+                      i > 0 &&
+                      takes[i - 1].endApproved &&
+                      takes[i - 1].end &&
+                      !takes[i - 1].job &&
+                      !refs[i - 1].changed &&
+                      !refs[i - 1].blocked &&
+                      story.shots[i - 1].place === story.shots[i].place && (
+                        <button
+                          className={button}
+                          disabled={starting !== null}
+                          onClick={() =>
+                            save(i, {
+                              still: takes[i - 1].end,
+                              linkedFrom: takes[i - 1].end,
+                              anchors: urls,
+                            })
+                          }
+                        >
+                          Use previous ending · free
+                        </button>
+                      )}
+                    {!blocked && !changed && t.stillApproved && !t.clip && (
+                      <button
+                        disabled={starting !== null}
+                        className={button}
+                        onClick={() => start(i, 'end')}
+                      >
+                        {t.end ? 'Redraw ending' : 'Draw ending'} · 1 image
+                      </button>
+                    )}
+                    {!blocked && !changed && t.stillApproved && t.end && !t.endApproved && (
+                      <button
+                        className={button}
+                        onClick={() => save(i, { ...t, endApproved: true })}
+                      >
+                        Approve ending
+                      </button>
+                    )}
+                    {!blocked && !changed && t.stillApproved && (!t.end || t.endApproved) && (
                       <button
                         disabled={starting !== null}
                         className={button}
@@ -277,7 +389,7 @@ function Pending({ take, save }: { take: Take; save: (t: Take) => void }) {
     async function check() {
       try {
         const r =
-          job.kind === 'still' ? await pollQuickImage(job) : await pollFastVideoStatus(job.taskId);
+          job.kind !== 'clip' ? await pollQuickImage(job) : await pollFastVideoStatus(job.taskId);
         if (!active) return;
         if ('error' in r || !r.data)
           return setPaused(('error' in r && r.error) || 'Status unavailable.');
@@ -285,7 +397,7 @@ function Pending({ take, save }: { take: Take; save: (t: Take) => void }) {
         if (d.status === 'completed' && d.url) complete(finish(take, job.kind, d.url));
         else if (d.status === 'failed')
           complete({ ...take, job: undefined, error: d.error || 'Generation failed. Try again.' });
-        else if (Date.now() - started > (job.kind === 'still' ? 180000 : 600000))
+        else if (Date.now() - started > (job.kind !== 'clip' ? 180000 : 600000))
           setPaused('Still waiting. Resume checks without starting a new generation.');
         else timer = setTimeout(check, 4000);
       } catch {
@@ -314,6 +426,6 @@ function Pending({ take, save }: { take: Take; save: (t: Take) => void }) {
       </button>
     </div>
   ) : (
-    <p role="status">{job.kind === 'still' ? 'Drawing…' : 'Animating…'}</p>
+    <p role="status">{job.kind !== 'clip' ? 'Drawing…' : 'Animating…'}</p>
   );
 }
