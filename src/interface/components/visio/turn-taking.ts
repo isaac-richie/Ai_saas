@@ -9,14 +9,15 @@ export type TurnKind = "request" | "answer"
 const MID_THOUGHT = /\b(?:and|with|of|the|a|an|to|in|on|at|for|but|or|um|uh|erm|hmm|like|so|then|where|who|that|about|maybe|into|from|over|under|through|near|by|around|while|because|if|when|very|really|my|your|our|is|was|are)$/i
 
 /**
- * How long a silence ends the turn. A short answer ("go") ends quickly; a creative brief gets time to
- * think, and more if the last words heard so far stop mid-sentence.
+ * How long a silence ends the turn. A short answer ("go") ends quickly. A brief ends after a natural
+ * pause once its words are known and read as finished, later when they stop mid-sentence, and somewhere
+ * between while they aren't known yet.
  */
 export function pauseEndsTurn(kind: TurnKind, speechMs: number, wordsSoFar = ""): number {
   if (kind === "answer") return 1_000
   const last = wordsSoFar.trim().replace(/[\s.,!?…:;-]+$/u, "")
-  if (last && MID_THOUGHT.test(last)) return 2_800
-  return speechMs < 2_500 ? 1_300 : 2_000
+  if (last) return MID_THOUGHT.test(last) ? 2_800 : 1_200
+  return speechMs < 2_500 ? 1_300 : 1_800
 }
 
 /** The longest turn: a brief can take a while to say, an answer can't. */
@@ -98,7 +99,24 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
 
 export function turnDelay(kind: TurnKind, speechMs: number, words: string, extraPause: boolean) {
   const natural = pauseEndsTurn(kind, speechMs, words)
-  return kind === "answer" ? natural : Math.max(2500, natural) + (extraPause ? 1200 : 0)
+  return kind === "answer" ? natural : natural + (extraPause ? 1200 : 0)
+}
+
+/** The longest a pause waits for the words read during it, before the turn ends without them. */
+export const WORDS_WAIT_MS = 2_500
+
+/**
+ * Music or a TV can sound like talking and hold a turn open. The words tell: when a later reading of
+ * the recording still has the same ones, nobody has said anything new. Give it each reading and when
+ * its recording was cut; true means the person has finished.
+ */
+export function wordsStopped() {
+  let words = "", since = 0
+  return (text: string, at: number, delayMs: number): boolean => {
+    const next = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    if (!next || next !== words) { words = next; since = at; return false }
+    return at - since >= Math.max(2_000, delayMs)
+  }
 }
 
 /** A partial transcript is a draft only. Never use it as confirmation. */
