@@ -200,9 +200,11 @@ const MAX_LISTEN_MS = longestTurn("request")
 const NO_SPEECH_MS = 7_000
 const MIN_SPEECH_MS = 180
 /** How often a request's words so far are shown while someone is still talking. */
-const PEEK_EVERY_MS = 3_000
+const PEEK_EVERY_MS = 2_000
 /** A pause this long may be the end, so its words are read now instead of after the turn ends. */
 const READ_AHEAD_MS = 450
+/** Small noises make many short pauses. This many reads may overlap, and none is thrown away for a newer one. */
+const MAX_READS = 2
 
 export function listen(mode: ListenMode, listener: Listener): Ears {
   return mode === "studio" ? listenStudio(listener) : listenBrowser(listener)
@@ -307,27 +309,34 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       const longest = longestTurn(kind)
       // The words so far: shown while someone talks, and a hint that they're mid-sentence.
       let soFar = "", lastPeek = started, quietSince = started
-      let peeking: AbortController | null = null
+      let reading = 0, newest = 0
+      // When sound last came back after a pause, and a finished turn's second look at whether it's a voice.
+      let resumed = started
+      let ending: { at: number; since: number } | null = null
       // Which silence was read ahead, and which one's words arrived. A new word starts a new silence.
       let asked = -1, settled = -1
       const finished = wordsStopped()
+      const soundSince = (at: number) => resumed > at && performance.now() - quietSince < 150
       const peek = async (silence = -1) => {
-        peeking?.abort()
-        const mine = peeking = new AbortController()
+        reading++
         const at = lastPeek = performance.now()
         try {
           const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-          const response = await fetch("/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type }, body: audio, signal: AbortSignal.any([upload.signal, mine.signal, AbortSignal.timeout(8_000)]) })
+          const response = await fetch("/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
           const body = (await response.json().catch(() => ({}))) as { text?: string }
-          if (!response.ok || !body.text || over || mine.signal.aborted || recorder?.state !== "recording") return
+          if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
+          newest = at
           soFar = body.text
           onInterim(body.text)
           if (silence === quietSince) settled = silence
           // Where pauses can be heard they decide, so this waits longer there. Someone may have just started
           // again, so the whole recording is read once more rather than trusting these words.
           const patience = turnDelay(kind, voice.speechMs, body.text, extraPause) + (asked < 0 ? 0 : 2_300)
-          if (finished(body.text, at, patience) && !manual) stop(true)
-        } catch { /* the final transcript still comes */ } finally { if (peeking === mine) peeking = null }
+          if (!finished(body.text, at, patience) || manual) return
+          // They may have started again since this was recorded. A bump is over in a moment, a voice isn't.
+          if (soundSince(at)) ending = { at: performance.now() + 300, since: at }
+          else stop(true)
+        } catch { /* the final transcript still comes */ } finally { reading-- }
       }
       startedAt = started
       let last = started
@@ -344,18 +353,27 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           analyser.getFloatTimeDomainData(samples)
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
           metered = true
-          if (voice.add(loud, step)) quietSince = now
+          if (voice.add(loud, step)) {
+            if (now - quietSince >= READ_AHEAD_MS) resumed = now
+            quietSince = now
+          }
           const speechMs = voice.speechMs
           onLevel(Math.min(1, loud * 9))
+          if (ending && now >= ending.at) {
+            const { since } = ending
+            ending = null
+            if (!soundSince(since)) return stop(true)
+          }
           const silence = now - quietSince
           const known = settled === quietSince ? soFar : ""
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const wait = turnDelay(kind, speechMs, known, extraPause)
-          const waiting = asked === quietSince && !known && peeking
+          const waiting = !known && reading > 0
           if (!manual && speechMs >= MIN_SPEECH_MS && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait)) return stop(true, known)
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
-            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) { asked = quietSince; void peek(quietSince) }
-            else if (speechMs >= 800 && !peeking && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
+              if (reading < MAX_READS) { asked = quietSince; void peek(quietSince) }
+            } else if (speechMs >= 800 && !reading && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
         }
