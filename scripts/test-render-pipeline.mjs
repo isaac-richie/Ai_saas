@@ -84,6 +84,38 @@ describe('full timeline render', () => {
     };
   }
 
+  it('keeps a 16-cut anime edit at 1080 frames with a single impact and delayed audio', async () => {
+    const fixture = join(dir, 'source.mov');
+    await run(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'color=c=blue:s=96x64:r=24:d=5', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '5', '-c:a','pcm_s16le',fixture]);
+    sources['source.mov'] = await readFile(fixture);
+    let start = 0;
+    const lengths = [2,3,2,2,2,5,3,2,3,3,3,2,3,2,3,5];
+    const cuts = lengths.map((sec,i) => {
+      const at = start;
+      start += sec * 1000;
+      return clip('cut'+i,'v',at,start,{
+        asset_url:'https://x/source.mov',
+        metadata:{speed:5/sec,...(i===11?{animeCue:{impact:'flare',sound:'strike',level:65,frame:6,delay:2}}:{})}
+      });
+    });
+    const {ctx, uploads} = scenario({
+      timeline_projects:[{id:'tl',project_id:'p1',fps:24,resolution:'192x108'}],
+      timeline_clips:cuts
+    });
+    const result=await renderTimeline(ctx);
+    const out=join(dir,'sequence.mp4');
+    await writeFile(out,uploads['renders/'+result.storageKey]);
+    const decode=async (args)=>(await run(ffmpeg,['-loglevel','error','-i',out,...args,'-'],{encoding:'buffer',maxBuffer:6000000})).stdout;
+    const frames=await decode(['-vf','scale=4:4','-pix_fmt','rgb24','-f','rawvideo']);
+    assert.equal(frames.length,1080*48);
+    const dark=Array.from({length:1080},(_,i)=>i).filter(i=>frames[i*48+2]<40);
+    assert.deepEqual(dark,[726]);
+    const pcm=await decode(['-ac','1','-ar','48000','-f','s16le']);
+    let startSample=0;
+    while(startSample*2<pcm.length && Math.abs(pcm.readInt16LE(startSample*2))<500)startSample++;
+    assert.ok(Math.abs(startSample-728*2000)<160, 'strike at sample '+startSample);
+  });
+
   it('renders picture, transitions, grade, music and captions into one uploaded file', async () => {
     const { ctx, uploads, progress } = scenario();
     const result = await renderTimeline(ctx);

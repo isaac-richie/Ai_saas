@@ -1,5 +1,6 @@
 'use server';
 
+import { rhythmSchema } from '@/core/services/anime/direction';
 import { z } from 'zod';
 import { createClient } from '@/infrastructure/supabase/server';
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from '@/core/services/beta-access';
@@ -18,6 +19,7 @@ import {
 
 const request = z.strictObject({
   ...storyFormatSchema.shape,
+  rhythm: rhythmSchema.optional(),
   idea: z.string().trim().max(MAX_IDEA_CHARS),
   cast: z.string().trim().max(600).default(''),
   look: z.string().trim().max(150).default(''),
@@ -58,7 +60,7 @@ export async function planAnimeStory(
     }
     const model = openAiDirectorModel(undefined, {
       role: 'anime-director',
-      schema: draftSchemaFor(parsed.data),
+      schema: draftSchemaFor(parsed.data, true),
       name: 'anime_story',
     });
     const result = await directStory(model, { ...parsed.data, saved });

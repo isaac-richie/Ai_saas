@@ -73,9 +73,22 @@ export async function assembleAnimeExport(
       voiceUrl: null,
     });
     if (built.durationMs !== plan.durationMs) throw new Error();
+    const footage = built.video.map((clip, i) => {
+      const d = plan.direction?.[i];
+      if (!d) return clip;
+      const frames = Math.round(((clip.end_ms - clip.start_ms) * 24) / 1000);
+      return {
+        ...clip,
+        metadata: {
+          ...clip.metadata,
+          ...(d.paired ? { speed: 120 / frames } : {}),
+          ...(d.cue ? { animeCue: d.cue } : {}),
+        },
+      };
+    });
     await db
       .from('timeline_clips')
-      .insert([...built.video, ...built.captions], { defaultToNull: false })
+      .insert([...footage, ...built.captions], { defaultToNull: false })
       .throwOnError();
     await db
       .from('timeline_projects')

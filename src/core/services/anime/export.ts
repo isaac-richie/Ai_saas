@@ -1,3 +1,4 @@
+import { cueSchema, validCue } from './direction';
 import { z } from 'zod';
 import { ownsReelClipUrl } from '@/core/services/reels/assemble';
 
@@ -41,6 +42,10 @@ const request = z.strictObject({
   words: z.array(lettering).min(3).max(MAX_STORY_SHOTS).optional(),
   urls: z.array(z.string().max(2048)).min(3).max(MAX_STORY_SHOTS),
   durationsMs: durations,
+  direction: z
+    .array(z.strictObject({ paired: z.boolean(), cue: cueSchema.optional() }))
+    .max(MAX_STORY_SHOTS)
+    .optional(),
   aspectRatio: z.enum(['9:16', '16:9']).default(STORY_ASPECT),
   resolution: z.enum([...animeResolutions['9:16'], ...animeResolutions['16:9']]),
 });
@@ -68,7 +73,19 @@ export function animeExportPlan(
   if (!animeResolutions[aspectRatio].some((value) => value === resolution)) return null;
   const timing = animeExportTiming(durationsMs);
   if (!timing) return null;
+  const direction = parsed.data.direction;
+  if (
+    direction &&
+    (direction.length !== urls.length ||
+      direction.some(
+        (d, i) =>
+          (d.paired && timing.lengths[i] < 1250) ||
+          (d.cue && !validCue(d.cue, Math.round((timing.lengths[i] * 24) / 1000)))
+      ))
+  )
+    return null;
   return {
+    ...(direction ? { direction } : {}),
     aspectRatio,
     durationMs: timing.seconds * 1000,
     resolution,

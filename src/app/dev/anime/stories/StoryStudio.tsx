@@ -1,5 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import ReferenceStudy from './ReferenceStudy';
+import DirectionControls from './DirectionControls';
+import { markersForShot, rhythmSchema, type Rhythm } from '@/core/services/anime/direction';
 import Link from 'next/link';
 import { UsersThree, ArrowRight, Check, PlayCircle } from '@phosphor-icons/react';
 import { planAnimeStory } from '@/core/actions/anime-story';
@@ -49,6 +52,7 @@ const primary =
 const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
 
 type Saved = StoryFormat & {
+  rhythm?: Rhythm;
   idea: string;
   cast: string;
   look: string;
@@ -65,6 +69,7 @@ function restore(store: string): Saved {
     const format = storyFormatSchema.safeParse(raw);
     return {
       ...(format.success ? format.data : {}),
+      rhythm: rhythmSchema.safeParse(raw.rhythm).data,
       idea: text(raw.idea, MAX_IDEA_CHARS),
       cast: text(raw.cast, 600),
       look: text(raw.look, 150),
@@ -106,6 +111,7 @@ export default function StoryStudio({
   }, [step]);
   const [index, setIndex] = useState(0);
   const [past, setPast] = useState<Story[]>([]);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [unsaved, setUnsaved] = useState(false);
@@ -189,6 +195,7 @@ export default function StoryStudio({
         seconds: length,
         aspectRatio,
         idea: saved.idea,
+        rhythm: saved.rhythm,
         cast: saved.cast,
         look: saved.look,
         saved: picked.map((c) => c.version),
@@ -355,6 +362,12 @@ export default function StoryStudio({
                 </span>
               </span>
             </label>
+            <ReferenceStudy
+              reading={setReading}
+              busy={busy}
+              value={saved.rhythm}
+              change={(rhythm) => setSaved((prev) => ({ ...prev, rhythm }))}
+            />
             {usable.length > 0 && (
               <fieldset>
                 <legend>
@@ -446,10 +459,16 @@ export default function StoryStudio({
                   primary +
                   ' inline-flex items-center justify-center gap-2 max-sm:w-full sm:order-last'
                 }
-                disabled={busy || saved.idea.trim().length < 10}
+                disabled={busy || reading || saved.idea.trim().length < 10}
                 onClick={() => void plan()}
               >
-                {busy ? 'Planning your story…' : story ? 'Plan it again' : 'Plan my story'}{' '}
+                {reading
+                  ? 'Reading reference…'
+                  : busy
+                    ? 'Planning your story…'
+                    : story
+                      ? 'Plan it again'
+                      : 'Plan my story'}{' '}
                 <ArrowRight size={17} aria-hidden />
               </button>
               {busy ? (
@@ -702,6 +721,12 @@ export default function StoryStudio({
                     onChange={(e) => patchShot({ action: e.target.value })}
                   />
                 </label>
+                <DirectionControls
+                  markers={markersForShot(saved.rhythm, story.shots, at)}
+                  key={shot.id}
+                  shot={shot}
+                  patch={patchShot}
+                />
                 <label className="block">
                   Camera
                   <input
