@@ -206,7 +206,7 @@ function Production({ story, mine, user }: Props & { user: string }) {
                 )}
                 {t.error && (
                   <p role="alert" className="rounded-lg bg-rose-400/10 p-3 text-rose-200">
-                    {/credits insufficient|insufficient credits/i.test(t.error)
+                    {/credits insufficient|insufficient credits|out of credits/i.test(t.error)
                       ? 'The generation service is out of credits. Your existing shots are saved in this browser. Try again after the service balance is restored.'
                       : t.error}
                   </p>

@@ -63,3 +63,20 @@ test("deleting a production removes the whole film: its original and every revis
   const desk = read("../src/interface/components/fast-video/ProductionDesk.tsx")
   assert.match(desk, /onDeleted=\{ids => \{ setJobs\(current => current\.filter\(job => !ids\.includes\(job\.id\)\)\)/)
 })
+
+test("an empty provider account never tells the creator to top up", () => {
+  const { normalizeGenerationError: say, PROVIDER_EMPTY_MESSAGE } = load("../src/core/utils/ai/error-normalization.ts")
+  for (const raw of [
+    "Credits insufficient : Your current balance isn’t enough to run this request. Please top up to continue.",
+    "Credits insufficient: your current balance isn't enough to run this request.",
+    "You exceeded your current quota, please check your plan and billing details.",
+    "insufficient_quota",
+  ]) {
+    assert.equal(say(raw), PROVIDER_EMPTY_MESSAGE)
+    assert.equal(say(say(raw)), PROVIDER_EMPTY_MESSAGE, "safe to apply twice")
+  }
+  assert.doesNotMatch(PROVIDER_EMPTY_MESSAGE, /top up/i)
+  for (const other of ["You've used all your image generations for now.", "The image is too large.", "Insufficient detail in the prompt."]) {
+    assert.equal(say(other), other)
+  }
+})

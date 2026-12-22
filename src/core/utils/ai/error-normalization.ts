@@ -1,9 +1,16 @@
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, " ").trim()
 
+/** The account that pays the provider is empty. That is usually ours, so never tell the creator to top up. */
+const PROVIDER_EMPTY = /credits? insufficient|insufficient[ _](credits?|balance|funds|quota)|balance isn.?t enough|exceeded your current quota|out of credits/i
+export const PROVIDER_EMPTY_MESSAGE =
+  "The generation service is out of credits right now, so nothing was made or used. Please try again later. If you connected your own provider key in Settings, check its balance."
+
 export function normalizeGenerationError(rawMessage?: string, fallback = "Generation failed") {
   if (!rawMessage) return fallback
   const compact = normalizeWhitespace(rawMessage)
   const lower = compact.toLowerCase()
+
+  if (PROVIDER_EMPTY.test(lower)) return PROVIDER_EMPTY_MESSAGE
 
   if (/(hallucin|try run prompt again|run prompt again)/i.test(lower)) {
     return "The provider returned an unstable output error. Refine the prompt details and run again."
