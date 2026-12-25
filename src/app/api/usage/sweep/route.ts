@@ -3,6 +3,7 @@ import { createAdminClient, hasSupabaseAdminEnv } from "@/infrastructure/supabas
 import { ProviderFactory } from "@/infrastructure/ai/factory"
 import { settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
 import { finishBackgroundTake, listStaleBackgroundTakes } from "@/core/services/background-takes"
+import { expireMusicVideos, sweepMusicTasks } from "@/core/services/music/live"
 import { SWEEP_MIN_AGE_MS, providerOutcome, sweepAction } from "@/core/services/stale-reservations"
 
 export const runtime = "nodejs"
@@ -56,5 +57,15 @@ export async function GET(request: Request) {
       console.error("Sweep could not finish a video:", error instanceof Error ? error.message : error)
     }
   }
-  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts, videos })
+  // Music videos: anything still open that nobody came back for.
+  const music = await sweepMusicTasks(new Date(cutoff), 25).catch((error: unknown) => {
+    console.error("Sweep could not check music videos:", error instanceof Error ? error.message : error)
+    return null
+  })
+  // Then songs and pictures nobody has come back to. Finished edits have their own copy.
+  const expired = await expireMusicVideos(50).catch((error: unknown) => {
+    console.error("Sweep could not clean up music videos:", error instanceof Error ? error.message : error)
+    return null
+  })
+  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts, videos, music, expired })
 }

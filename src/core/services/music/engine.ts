@@ -1,0 +1,577 @@
+/**
+ * Music Video's engine. Every paid step is a saved row before it is sent, so it survives a closed tab, can't
+ * be started twice, and gives its units back when it fails. Everything outside the database is injected.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { clipUnits, DAY_MS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S } from "@/core/config/music"
+import type { MusicBrief, MusicPlan } from "./director"
+import { musicChangePrompt, musicClipPrompt, musicStillPrompt } from "./director"
+import { cleanWords, correctLyrics, cutSong, lyricLines, type SungWord } from "./phrases"
+import { vocalsUrl, type KieTask } from "./kie-tasks"
+import { readWav, sliceWav } from "./wav"
+
+export const PRIVATE_BUCKET = "media-references"
+
+export type MusicShot = { start: number; end: number; lyric: string; sing: boolean; visual: string; motion: string }
+export type MusicVideo = {
+  id: string; user_id: string; title: string; stage: "listening" | "lyrics" | "storyboard"
+  song: { path: string; seconds: number; beats?: number[]; vocals?: string | null }
+  brief: { style: string; idea: string; singer: string | null; scenes: string[] }
+  words: SungWord[]; shots: MusicShot[]
+  finished: { project: string; timeline: string; clips: string[]; captions: boolean } | null
+  problem: string | null; busy_until: string | null; used_at: string | null; created_at: string; updated_at: string
+}
+export type MusicTask = {
+  id: string; video_id: string; user_id: string; kind: "vocals" | "still" | "clip"; shot: number; attempt: number
+  status: "held" | "running" | "ready" | "failed" | "cancelled"; free: boolean; approved: boolean
+  made_from: { sing?: boolean; still?: string }; task: string | null; result: string | null; error: string | null
+  created_at: string; updated_at: string
+}
+
+type Sent = { task: string } | { error: string }
+export type MusicDeps = {
+  /** Server access; every query below also names the owner. */
+  db: SupabaseClient
+  now?: () => number
+  kie: {
+    check(task: string): Promise<KieTask>
+    separate(audioUrl: string): Promise<Sent>
+    still(input: { prompt: string; references: string[] }): Promise<Sent>
+    clip(input: { sing: true; prompt: string; image: string; audio: string } | { sing: false; prompt: string; image: string; seconds: number }): Promise<Sent>
+  }
+  units: {
+    reserve(id: string, feature: "studio" | "fast_video", units: number, batch: string): Promise<{ ok: true } | { error: string }>
+    attach(userId: string, id: string, task: string): Promise<unknown>
+    settle(userId: string, id: string, spent: boolean): Promise<unknown>
+    paused(): Promise<boolean>
+  }
+  download(url: string, maxBytes: number): Promise<Buffer>
+  /** Any audio to 16-bit mono WAV. */
+  toWav(bytes: Buffer): Promise<Buffer>
+  beats(bytes: Buffer): Promise<number[]>
+  transcribe(bytes: Buffer): Promise<SungWord[]>
+  direct(brief: MusicBrief): Promise<MusicPlan | null>
+}
+
+export class MusicError extends Error {}
+const stop = (message: string): never => { throw new MusicError(message) }
+
+const HELD_LIMIT_MS = 10 * 60_000
+const MISSING_LIMIT_MS = 10 * 60_000
+const GIVE_UP_MS = 24 * 60 * 60_000
+const BUSY_MS = 5 * 60_000
+const MAX_SEPARATIONS = 3
+
+// ── Reading a video's state (pure) ──────────────────────────────────────────────────────────────
+
+const forShot = (tasks: MusicTask[], kind: MusicTask["kind"], shot: number) =>
+  tasks.filter((t) => t.kind === kind && t.shot === shot).sort((a, b) => b.attempt - a.attempt)
+export const isOpen = (t?: MusicTask) => t?.status === "held" || t?.status === "running"
+
+/** The picture a shot uses now: its newest finished one, as long as it was made for this kind of shot. */
+export function currentStill(shots: MusicShot[], tasks: MusicTask[], i: number) {
+  return forShot(tasks, "still", i + 1).find((t) => t.status === "ready" && Boolean(t.made_from.sing) === shots[i].sing)
+}
+/** The clip a shot uses now. A clip made from an earlier picture no longer counts. */
+export function currentClip(shots: MusicShot[], tasks: MusicTask[], i: number) {
+  const still = currentStill(shots, tasks, i)
+  return still && forShot(tasks, "clip", i + 1).find((t) => t.status === "ready" && t.made_from.still === still.id)
+}
+export function freeRedoLeft(shots: MusicShot[], tasks: MusicTask[], i: number) {
+  return shots[i].sing && Boolean(currentClip(shots, tasks, i)) && !tasks.some((t) => t.kind === "clip" && t.shot === i + 1 && t.free && ["held", "running", "ready"].includes(t.status))
+}
+/** What is left to pay, by shot number. The page shows it and the server charges it. */
+export function musicPrice(shots: MusicShot[], tasks: MusicTask[]) {
+  const all = shots.map((_, i) => i)
+  const pictures = all.filter((i) => !currentStill(shots, tasks, i) && !isOpen(forShot(tasks, "still", i + 1)[0])).map((i) => i + 1)
+  const clips = all.filter((i) => !currentClip(shots, tasks, i) && !isOpen(forShot(tasks, "clip", i + 1)[0])).map((i) => i + 1)
+  return { pictures, clips, units: clips.reduce((sum, n) => sum + clipUnits(shots[n - 1].end - shots[n - 1].start), 0) }
+}
+
+/** The bit of singing sent for a clip. Named after its task, so it can be found again to delete it. */
+const voicePath = (t: MusicTask) => `${t.user_id}/${t.id}.wav`
+
+// ── The engine ──────────────────────────────────────────────────────────────────────────────────
+
+export function musicEngine(deps: MusicDeps) {
+  const { db, kie, units } = deps
+  const now = deps.now ?? Date.now
+  const iso = (ms = now()) => new Date(ms).toISOString()
+  const files = () => db.storage.from(PRIVATE_BUCKET)
+
+  async function load(userId: string, id: string): Promise<{ video: MusicVideo; tasks: MusicTask[] }> {
+    const [v, t] = await Promise.all([
+      db.from("music_videos").select("*").eq("id", id).eq("user_id", userId).limit(1),
+      db.from("music_tasks").select("*").eq("video_id", id).eq("user_id", userId).order("attempt", { ascending: true }),
+    ])
+    if (v.error || t.error) throw new Error(v.error?.message ?? t.error?.message)
+    const video = v.data?.[0] as MusicVideo | undefined
+    if (!video?.used_at) return stop("That music video wasn't found.")
+    // Opening it keeps it. Once a day is enough; one already being deleted is never brought back.
+    if (now() - Date.parse(video.used_at) > DAY_MS) await db.from("music_videos").update({ used_at: iso() }).eq("id", id).eq("used_at", video.used_at)
+    return { video, tasks: (t.data ?? []) as MusicTask[] }
+  }
+
+  async function save(video: Pick<MusicVideo, "id">, change: Record<string, unknown>) {
+    const { error } = await db.from("music_videos").update({ ...change, updated_at: iso() }).eq("id", video.id)
+    if (error) throw new Error(error.message)
+  }
+
+  /** Runs `work` unless this video is already listening, planning or being put together somewhere else. */
+  async function alone<T>(video: MusicVideo, work: () => Promise<T>): Promise<T | null> {
+    const until = iso(now() + BUSY_MS)
+    const { data, error } = await db.from("music_videos").update({ busy_until: until }).eq("id", video.id)
+      .or(`busy_until.is.null,busy_until.lt.${iso()}`).select("id")
+    if (error) throw new Error(error.message)
+    if (!data?.length) return null
+    try { return await work() } finally {
+      await db.from("music_videos").update({ busy_until: null }).eq("id", video.id).eq("busy_until", until)
+    }
+  }
+
+  async function link(path: string) {
+    const { data, error } = await files().createSignedUrl(path, 2 * 60 * 60)
+    if (error || !data?.signedUrl) return stop("One of your files couldn't be opened. Try again.")
+    return data!.signedUrl
+  }
+  async function read(path: string): Promise<Buffer> {
+    const { data } = await files().download(path)
+    if (!data) return stop("One of your files is missing. Start again with the song.")
+    return Buffer.from(await data!.arrayBuffer())
+  }
+  async function put(path: string, bytes: Buffer, contentType: string) {
+    const { error } = await files().upload(path, bytes, { contentType, upsert: false })
+    if (error && !/exist|duplicate/i.test(error.message)) throw new Error(error.message)
+    return path
+  }
+
+  async function mark(t: MusicTask, from: MusicTask["status"][], change: Partial<MusicTask>) {
+    const { data, error } = await db.from("music_tasks").update({ ...change, updated_at: iso() }).eq("id", t.id).in("status", from).select("id")
+    if (error) throw new Error(error.message)
+    return Boolean(data?.length)
+  }
+  /** Ends a task without a result and gives back whatever it was holding. */
+  async function fail(t: MusicTask, error: string) {
+    // Only whoever ends it settles it, so a refund can't race a finished result.
+    if (await mark(t, ["held", "running"], { status: "failed", error: error.slice(0, 300) })) await units.settle(t.user_id, t.id, false)
+  }
+
+  type Order = { kind: "still" | "clip"; shot: number; units: number; free?: boolean; made_from: MusicTask["made_from"]; send(task: MusicTask): Promise<Sent> }
+  /**
+   * Saves a set of jobs, holds the units for all of them, then sends them. If the units don't cover the
+   * whole set nothing is sent. The database allows one open job per shot, so a second click stops here.
+   */
+  async function order(video: MusicVideo, tasks: MusicTask[], orders: Order[]) {
+    if (!orders.length) return
+    if (await units.paused()) stop("Generation is paused right now. Try again a little later.")
+    const rows = orders.map((o) => ({
+      video_id: video.id, user_id: video.user_id, kind: o.kind, shot: o.shot, free: Boolean(o.free), made_from: o.made_from, status: "held",
+      attempt: Math.max(0, ...forShot(tasks, o.kind, o.shot).map((t) => t.attempt)) + 1,
+    }))
+    const { data, error } = await db.from("music_tasks").insert(rows).select("*")
+    if (error?.code === "23505") stop("That's already being made.")
+    if (error || !data) throw new Error(error?.message ?? "Not saved")
+    const jobs = orders.map((o) => ({ order: o, task: (data as MusicTask[]).find((t) => t.kind === o.kind && t.shot === o.shot)! }))
+    try {
+      for (const { order: o, task } of jobs) {
+        if (o.free) continue
+        const held = await units.reserve(task.id, o.kind === "still" ? "studio" : "fast_video", o.units, `music-${video.id}`)
+        if ("error" in held) stop(held.error)
+      }
+    } catch (e) {
+      for (const { task } of jobs) {
+        await mark(task, ["held"], { status: "cancelled" })
+        await units.settle(task.user_id, task.id, false)
+      }
+      throw e
+    }
+    // A few at a time: quick enough for the page, gentle enough for the provider.
+    const queue = [...jobs]
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      for (let job = queue.shift(); job; job = queue.shift()) { const { task, order: o } = job; await send(task, () => o.send(task)) }
+    }))
+  }
+
+  async function send(task: MusicTask, start: () => Promise<Sent>) {
+    let sent: Sent
+    try { sent = await start() } catch (e) { sent = { error: e instanceof Error ? e.message : "It couldn't be started." } }
+    if ("error" in sent) return fail(task, sent.error)
+    const saved = await mark(task, ["held"], { status: "running", task: sent.task })
+    if (saved) await units.attach(task.user_id, task.id, sent.task)
+  }
+
+  // ── Finishing what was sent ──
+
+  /** Asks Kie how a task ended. Safe to call from the page, the callback and the nightly sweep at once. */
+  async function finish(t: MusicTask): Promise<boolean> {
+    const age = now() - Date.parse(t.created_at)
+    if (t.status === "held") {
+      if (age < HELD_LIMIT_MS) return false
+      await fail(t, "It couldn't be started. Try again.")
+      return true
+    }
+    if (t.status !== "running" || !t.task) return false
+    const seen = await kie.check(t.task)
+    if (seen.state === "failed") { await fail(t, seen.error); return true }
+    if (seen.state !== "done") {
+      if (seen.state === "missing" && age > MISSING_LIMIT_MS) { await fail(t, "The provider lost it. Try again."); return true }
+      if (age > GIVE_UP_MS) { await fail(t, "It never finished. Try again."); return true }
+      return false
+    }
+    let result: string | null
+    try { result = await keep(t, seen.urls) } catch (e) {
+      // Finished, but our copy didn't save. The provider keeps files for 14 days, so try again shortly.
+      console.error("[music] result not saved", t.kind, e instanceof Error ? e.message : e)
+      if (age > GIVE_UP_MS) { await fail(t, "The result couldn't be saved. Try again."); return true }
+      return false
+    }
+    if (!result) { await fail(t, "No singing came back from this song."); return true }
+    if (await mark(t, ["running"], { status: "ready", result })) await units.settle(t.user_id, t.id, true)
+    return true
+  }
+
+  /** Our own copy, under one name per task, so two finishers end up with the same file. */
+  async function keep(t: MusicTask, urls: string[]): Promise<string | null> {
+    if (t.kind === "vocals") {
+      const url = vocalsUrl(urls)
+      if (!url) return null
+      const wav = await deps.toWav(await deps.download(url, 60 * 1024 * 1024))
+      if (!readWav(wav)) throw new Error("Unreadable vocals")
+      return put(`${t.user_id}/${t.id}.wav`, wav, "audio/wav")
+    }
+    if (t.kind === "still") {
+      const bytes = await deps.download(urls[0], 24 * 1024 * 1024)
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50, jpg = bytes[0] === 0xff && bytes[1] === 0xd8
+      if (!png && !jpg) throw new Error("Not a picture")
+      return put(`${t.user_id}/${t.id}.${png ? "png" : "jpg"}`, bytes, png ? "image/png" : "image/jpeg")
+    }
+    const bytes = await deps.download(urls[0], 200 * 1024 * 1024)
+    if (bytes.toString("latin1", 4, 8) !== "ftyp") throw new Error("Not a video")
+    // Clips go where the Editor keeps its footage, so the finished edit can use them.
+    const key = `${t.user_id}/fast-video/${t.id}/video.mp4`
+    const { error } = await db.storage.from("renders").upload(key, bytes, { contentType: "video/mp4", upsert: false })
+    if (error && !/exist|duplicate/i.test(error.message)) throw new Error(error.message)
+    return db.storage.from("renders").getPublicUrl(key).data.publicUrl
+  }
+
+  // ── Song ──
+
+  async function create(userId: string, input: { songPath: string; brief: MusicVideo["brief"] }) {
+    let video: MusicVideo
+    try { video = await accept(userId, input) } catch (e) {
+      // It never became a video, so nothing would ever clean these up.
+      await files().remove([input.songPath, input.brief.singer, ...input.brief.scenes].filter((p): p is string => Boolean(p)))
+      throw e
+    }
+    // Without a singer nobody's lips move, so there is nothing to separate.
+    if (!video.brief.singer) await save(video, { stage: "lyrics" })
+    // The video is saved, so a start that fails is shown there with a way to try again.
+    else await separate(video, []).catch((e) => save(video, { problem: e instanceof MusicError ? e.message : "Listening couldn't start." }))
+    return video.id
+  }
+
+  async function accept(userId: string, input: { songPath: string; brief: MusicVideo["brief"] }) {
+    const wav = readWav(await read(input.songPath))
+    if (!wav) return stop("That song couldn't be read. Choose it again.")
+    if (wav.data.length > MAX_SONG_WAV_BYTES) stop("That part of the song is too large.")
+    const seconds = Math.floor(Math.min(wav.seconds + 0.01, MAX_SONG_SECONDS) * 10) / 10
+    if (seconds < MIN_SONG_SECONDS) stop(`Choose at least ${MIN_SONG_SECONDS} seconds of the song.`)
+    const { data, error } = await db.from("music_videos")
+      .insert({ user_id: userId, song: { path: input.songPath, seconds }, brief: input.brief, rights_at: iso(), used_at: iso() }).select("*")
+    if (error || !data?.length) throw new Error(error?.message ?? "Not saved")
+    return data[0] as MusicVideo
+  }
+
+  async function separate(video: MusicVideo, tasks: MusicTask[]) {
+    const tried = tasks.filter((t) => t.kind === "vocals")
+    if (tried.some(isOpen)) return
+    if (tried.length >= MAX_SEPARATIONS) stop("The singing couldn't be separated from this song. Make it with scenes only, or try another song.")
+    if (await units.paused()) stop("Generation is paused right now. Try again a little later.")
+    const { data, error } = await db.from("music_tasks")
+      .insert({ video_id: video.id, user_id: video.user_id, kind: "vocals", shot: 0, attempt: tried.length + 1, status: "held" }).select("*")
+    if (error?.code === "23505") return
+    if (error || !data?.length) throw new Error(error?.message ?? "Not saved")
+    await save(video, { problem: null })
+    await send(data[0] as MusicTask, async () => kie.separate(await link(video.song.path)))
+  }
+
+  /** Once the singing is on its own: hear the words and find the beat. */
+  async function listen(video: MusicVideo, vocals: MusicTask) {
+    await alone(video, async () => {
+      const fresh = (await load(video.user_id, video.id)).video
+      if (fresh.stage !== "listening") return
+      try {
+        const [words, beats] = await Promise.all([
+          read(vocals.result!).then((b) => deps.transcribe(b)),
+          read(video.song.path).then((b) => deps.beats(b)).catch(() => []),
+        ])
+        await save(video, {
+          stage: "lyrics", problem: null, words: cleanWords(words, video.song.seconds),
+          song: { ...video.song, vocals: vocals.result, beats: beats.filter((b) => b < video.song.seconds).map((b) => Math.round(b * 100) / 100).slice(0, 400) },
+        })
+      } catch (e) {
+        console.error("[music] listening failed", e instanceof Error ? e.message : e)
+        await save(video, { problem: "The words couldn't be heard. Try again." })
+      }
+    })
+  }
+
+  /** Try the song again after it couldn't be separated or heard. */
+  async function retrySong(userId: string, id: string) {
+    const { video, tasks } = await load(userId, id)
+    if (video.stage !== "listening") return
+    if (tasks.some((t) => t.kind === "vocals" && t.status === "ready")) await save(video, { problem: null })
+    else await separate(video, tasks)
+  }
+
+  async function scenesOnly(userId: string, id: string) {
+    const { video, tasks } = await load(userId, id)
+    if (video.stage !== "listening") return
+    if (tasks.some((t) => t.kind === "vocals" && isOpen(t))) stop("The song is still being listened to.")
+    await save(video, { stage: "lyrics", problem: null, brief: { ...video.brief, singer: null } })
+  }
+
+  // ── Shots ──
+
+  async function plan(userId: string, id: string, lines: string[] | null) {
+    const { video } = await load(userId, id)
+    if (video.stage !== "lyrics") return
+    const words = lines ? correctLyrics(video.words, lines) : video.words
+    if (!words) return stop("The lyrics changed. Reload the page and try again.")
+    const spans = cutSong({ words, seconds: video.song.seconds, beats: video.song.beats, hasSinger: Boolean(video.brief.singer && video.song.vocals) })
+    const done = await alone(video, async () => {
+      const made = await deps.direct({ idea: video.brief.idea, style: video.brief.style, hasSinger: Boolean(video.brief.singer), scenePictures: video.brief.scenes.length, shots: spans })
+      if (!made) return stop("The shots couldn't be planned. Try again. Nothing was charged.")
+      const shots: MusicShot[] = spans.map((s, i) => ({ ...s, visual: made!.shots[i].visual, motion: made!.shots[i].motion }))
+      const { data, error } = await db.from("music_videos").update({ stage: "storyboard", title: made!.title, words, shots, problem: null, updated_at: iso() })
+        .eq("id", id).eq("stage", "lyrics").select("id")
+      if (error) throw new Error(error.message)
+      if (!data?.length) return true
+      // The creator's own scene pictures are used as they are, so they cost nothing.
+      const own = made!.shots.flatMap((s, i) => (s.picture ? [{ shot: i + 1, path: video.brief.scenes[s.picture - 1] }] : []))
+      for (const p of own) await setPicture(video, [], p.shot, p.path, false)
+      return true
+    })
+    if (!done) stop("The shots are already being planned.")
+  }
+
+  function shotOf(video: MusicVideo, n: number) {
+    if (video.stage !== "storyboard" || !Number.isInteger(n) || !video.shots[n - 1]) return stop("That shot wasn't found.")
+    return video.shots[n - 1]
+  }
+  const shotBusy = (tasks: MusicTask[], n: number) => tasks.some((t) => t.shot === n && t.kind !== "vocals" && isOpen(t))
+
+  async function setPicture(video: MusicVideo, tasks: MusicTask[], n: number, path: string, sing: boolean) {
+    const { error } = await db.from("music_tasks").insert({
+      video_id: video.id, user_id: video.user_id, kind: "still", shot: n, status: "ready", result: path, made_from: { sing },
+      attempt: Math.max(0, ...forShot(tasks, "still", n).map((t) => t.attempt)) + 1,
+    })
+    if (error?.code === "23505") stop("That shot just changed. Try again.")
+    if (error) throw new Error(error.message)
+  }
+  async function replacePicture(userId: string, id: string, n: number, path: string) {
+    const { video, tasks } = await load(userId, id)
+    const shot = shotOf(video, n)
+    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
+    await setPicture(video, tasks, n, path, shot.sing)
+  }
+
+  /** Makes every picture that is missing. */
+  async function makePictures(userId: string, id: string, only?: number) {
+    const { video, tasks } = await load(userId, id)
+    if (video.stage !== "storyboard") stop("Plan the shots first.")
+    if (only) shotOf(video, only)
+    const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [only]) : musicPrice(video.shots, tasks).pictures
+    const references = wanted.length && video.brief.singer ? [await link(video.brief.singer)] : []
+    await order(video, tasks, wanted.map((n) => {
+      const shot = video.shots[n - 1]
+      return {
+        kind: "still" as const, shot: n, units: 1, made_from: { sing: shot.sing },
+        send: () => kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer)), references }),
+      }
+    }))
+  }
+
+  /** One change, in the creator's words, to a finished picture. */
+  async function changePicture(userId: string, id: string, n: number, note: string) {
+    const { video, tasks } = await load(userId, id)
+    const shot = shotOf(video, n)
+    const still = currentStill(video.shots, tasks, n - 1)
+    if (!still) return stop("Make this picture first.")
+    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
+    const references = [await link(still!.result!), ...(video.brief.singer ? [await link(video.brief.singer)] : [])]
+    await order(video, tasks, [{ kind: "still", shot: n, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing), references }) }])
+  }
+
+  /** Singing or scene. Its picture is made again, because the two are framed differently. */
+  async function switchShot(userId: string, id: string, n: number, sing: boolean) {
+    const { video, tasks } = await load(userId, id)
+    const shot = shotOf(video, n)
+    if (shot.sing === sing) return
+    if (sing && !(video.brief.singer && video.song.vocals)) stop("Add a singer to use singing shots.")
+    if (sing && !shot.lyric) stop("Nobody sings in this part of the song.")
+    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
+    const shots = video.shots.map((s, i) => (i === n - 1 ? { ...s, sing } : s))
+    const { data, error } = await db.from("music_videos").update({ shots, updated_at: iso() }).eq("id", id).eq("updated_at", video.updated_at).select("id")
+    if (error) throw new Error(error.message)
+    if (!data?.length) stop("The storyboard just changed. Try again.")
+  }
+
+  async function approve(userId: string, id: string, stills: string[]) {
+    const { video, tasks } = await load(userId, id)
+    // Exactly the pictures the creator was looking at; one that has changed since is left alone.
+    const current = video.shots.map((_, i) => currentStill(video.shots, tasks, i)).filter((t): t is MusicTask => Boolean(t && stills.includes(t.id)))
+    for (const t of current) if (!t.approved) await mark(t, ["ready"], { approved: true })
+  }
+
+  // ── Clips ──
+
+  function clipOrder(video: MusicVideo, tasks: MusicTask[], n: number, vocals: ReturnType<typeof readWav>, free = false): Order {
+    const shot = video.shots[n - 1], seconds = Math.round((shot.end - shot.start) * 10) / 10
+    const still = currentStill(video.shots, tasks, n - 1)!
+    return {
+      kind: "clip", shot: n, units: clipUnits(seconds), free, made_from: { still: still.id },
+      send: async (task) => {
+        const image = await link(still.result!), prompt = musicClipPrompt(shot)
+        if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)) })
+        const audio = await put(voicePath(task), sliceWav(vocals!, shot.start, seconds + SING_TAIL_S), "audio/wav")
+        return kie.clip({ sing: true, prompt, image, audio: await link(audio) })
+      },
+    }
+  }
+  async function vocalsFor(video: MusicVideo, shots: number[]) {
+    if (!shots.some((n) => video.shots[n - 1].sing)) return null
+    return (video.song.vocals && readWav(await read(video.song.vocals))) || stop("The singing is missing. Start again with the song.")
+  }
+
+  /** Films every shot that still needs it. `expected` is the price the creator saw and agreed to. */
+  async function makeClips(userId: string, id: string, expected: number) {
+    const { video, tasks } = await load(userId, id)
+    if (video.stage !== "storyboard") stop("Plan the shots first.")
+    const waiting = video.shots.findIndex((_, i) => !currentStill(video.shots, tasks, i)?.approved || isOpen(forShot(tasks, "still", i + 1)[0]))
+    if (waiting >= 0) stop(`Approve the picture for shot ${waiting + 1} first.`)
+    const price = musicPrice(video.shots, tasks)
+    if (price.units !== expected) stop("The price changed. Check it and try again.")
+    const vocals = await vocalsFor(video, price.clips)
+    await order(video, tasks, price.clips.map((n) => clipOrder(video, tasks, n, vocals)))
+  }
+
+  async function redoClip(userId: string, id: string, n: number, expected: number) {
+    const { video, tasks } = await load(userId, id)
+    const shot = shotOf(video, n)
+    if (!currentStill(video.shots, tasks, n - 1)?.approved) stop("Approve this picture first.")
+    if (shotBusy(tasks, n)) stop("That's already being made.")
+    const free = freeRedoLeft(video.shots, tasks, n - 1)
+    if ((free ? 0 : clipUnits(shot.end - shot.start)) !== expected) stop("The price changed. Check it and try again.")
+    await order(video, tasks, [clipOrder(video, tasks, n, await vocalsFor(video, [n]), free)])
+  }
+
+  // ── Moving on ──
+
+  /** Finishes whatever Kie has finished, then takes the next free step. Called while the page is open. */
+  async function advance(userId: string, id: string) {
+    let state = await load(userId, id)
+    const open = state.tasks.filter(isOpen)
+    const changed = await Promise.all(open.map((t) => finish(t).catch((e) => { console.error("[music] check failed", e instanceof Error ? e.message : e); return false })))
+    if (changed.some(Boolean)) state = await load(userId, id)
+    const { video, tasks } = state
+    if (video.stage === "listening" && !video.problem) {
+      const vocals = forShot(tasks, "vocals", 0)
+      const ready = vocals.find((t) => t.status === "ready")
+      if (ready) { await listen(video, ready); return load(userId, id) }
+      if (vocals.length && !vocals.some(isOpen)) {
+        await save(video, { problem: "The singing couldn't be separated from the music." })
+        return load(userId, id)
+      }
+    }
+    return state
+  }
+
+  /** The provider's callback: finishes one task by its provider id. Null when it isn't one we wait on. */
+  async function finishByTask(task: string) {
+    const { data, error } = await db.from("music_tasks").select("*").eq("task", task).eq("status", "running").limit(1)
+    if (error) throw new Error(error.message)
+    return data?.length ? finish(data[0] as MusicTask) : null
+  }
+
+  /** The nightly sweep: whatever is still open and nobody came back for. */
+  async function finishStale(before: Date, limit: number) {
+    const { data, error } = await db.from("music_tasks").select("*").in("status", ["held", "running"]).lt("created_at", before.toISOString()).order("created_at", { ascending: true }).limit(limit)
+    if (error) throw new Error(error.message)
+    let ended = 0
+    for (const t of (data ?? []) as MusicTask[]) if (await finish(t).catch(() => false)) ended++
+    return { checked: data?.length ?? 0, ended }
+  }
+
+  /** Removes a video with its private song, vocals and pictures. Edits already in the Editor are kept. */
+  async function remove(userId: string, id: string) {
+    const { video, tasks } = await load(userId, id)
+    if (tasks.some(isOpen)) stop("Wait for the shots being made to finish, then delete it.")
+    const { error } = await db.from("music_videos").update({ used_at: null }).eq("id", id).eq("user_id", userId)
+    if (error) throw new Error(error.message)
+    // It is gone for the creator from here. If a file won't go now, the nightly clean-up tries again.
+    await purge(video, tasks).catch((e) => console.error("[music] files not deleted yet", e instanceof Error ? e.message : e))
+  }
+
+  /** Files first, then the row: the row is the only record of which files there are. */
+  async function purge(video: MusicVideo, tasks: MusicTask[]) {
+    const paths = [video.song.path, video.song.vocals, video.brief.singer, ...video.brief.scenes, ...tasks.map((t) => (t.kind === "clip" ? voicePath(t) : t.result))]
+      .filter((p): p is string => typeof p === "string" && p.startsWith(`${video.user_id}/`))
+    const { error: kept } = await files().remove([...new Set(paths)])
+    if (kept) throw new Error(kept.message)
+    const { error } = await db.from("music_videos").delete().eq("id", video.id)
+    if (error) throw new Error(error.message)
+  }
+
+  /** The nightly clean-up: videos nobody has opened since `before`, and any deletion that didn't finish. */
+  async function expire(before: Date | null, limit: number) {
+    const cutoff = before?.toISOString()
+    const { data, error } = await db.from("music_videos").select("*").or(cutoff ? `used_at.is.null,used_at.lt.${cutoff}` : "used_at.is.null").order("used_at", { ascending: true }).limit(limit)
+    if (error) throw new Error(error.message)
+    let deleted = 0
+    for (const video of (data ?? []) as MusicVideo[]) {
+      try {
+        const { data: tasks, error: unread } = await db.from("music_tasks").select("*").eq("video_id", video.id)
+        if (unread) throw new Error(unread.message)
+        if ((tasks as MusicTask[]).some(isOpen)) continue
+        if (video.used_at) {
+          // Opened a moment ago? Then it stays.
+          const { data: mine, error: unclaimed } = await db.from("music_videos").update({ used_at: null }).eq("id", video.id).lt("used_at", cutoff!).select("id")
+          if (unclaimed) throw new Error(unclaimed.message)
+          if (!mine?.length) continue
+        }
+        await purge(video, tasks as MusicTask[])
+        deleted++
+      } catch (e) { console.error("[music] clean-up will try again", video.id, e instanceof Error ? e.message : e) }
+    }
+    return { checked: data?.length ?? 0, deleted }
+  }
+
+  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
+}
+export type MusicEngine = ReturnType<typeof musicEngine>
+
+/** What the page shows. Private files become short-lived links; provider ids and paths stay here. */
+export async function musicView({ video, tasks }: { video: MusicVideo; tasks: MusicTask[] }, link: (path: string) => Promise<string>, now = Date.now()) {
+  const price = musicPrice(video.shots, tasks)
+  const clips = video.shots.map((_, i) => currentClip(video.shots, tasks, i))
+  const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
+  return {
+    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem,
+    busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
+    songUrl: await link(video.song.path).catch(() => null),
+    lines: video.stage === "lyrics" ? lyricLines(video.words).map(({ start, end, text }) => ({ start, end, text })) : [],
+    shots: await Promise.all(video.shots.map(async (s, i) => {
+      const still = currentStill(video.shots, tasks, i), lastStill = forShot(tasks, "still", i + 1)[0]
+      const clip = clips[i], lastClip = forShot(tasks, "clip", i + 1)[0]
+      return {
+        n: i + 1, start: s.start, end: s.end, lyric: s.lyric, sing: s.sing, visual: s.visual, units: clipUnits(s.end - s.start),
+        still: { id: still?.id ?? null, url: still ? await link(still.result!).catch(() => null) : null, approved: Boolean(still?.approved), state: job(lastStill), error: lastStill?.status === "failed" ? lastStill.error : null },
+        clip: { url: clip?.result ?? null, state: job(lastClip), error: lastClip?.status === "failed" ? lastClip.error : null, freeRedo: freeRedoLeft(video.shots, tasks, i) },
+      }
+    })),
+    price: { pictures: price.pictures.length, units: price.units, clips: price.clips.length },
+    finished: video.finished ? { ...video.finished, current: clips.every((c, i) => c?.id === video.finished!.clips[i]) } : null,
+  }
+}
+export type MusicView = Awaited<ReturnType<typeof musicView>>

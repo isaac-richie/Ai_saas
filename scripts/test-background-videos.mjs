@@ -106,5 +106,6 @@ test("the callback trusts only the task id, and only Create opts in", () => {
   assert.doesNotMatch(callback, /resultJson|resultUrls|data\?\.state/)
   assert.match(read("../src/interface/components/fast-video/FastVideoStudio.tsx"), /save_to_gallery: true/)
   assert.doesNotMatch(read("../src/interface/components/reels/ReelStudio.tsx"), /save_to_gallery/)
-  assert.match(read("../src/core/actions/fast-video.ts"), /VERCEL_ENV !== "production"/)
+  assert.match(read("../src/core/services/kie-callback.ts"), /VERCEL_ENV !== "production"/)
+  assert.match(read("../src/core/actions/fast-video.ts"), /callback_url: payload\.settings\.save_to_gallery \? await kieCallbackUrl\(\)/)
 })

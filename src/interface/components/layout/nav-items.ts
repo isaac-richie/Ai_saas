@@ -1,7 +1,8 @@
 // Phosphor duotone: an outline plus a soft filled accent, like the editor's own glyphs. Active items turn solid.
 import type { ComponentType } from "react"
-import { PencilLine, Waveform, DeviceMobileCamera, FilmReel, FilmSlate, GearSix, House, MaskHappy, Scissors, type IconWeight } from "@phosphor-icons/react"
+import { PencilLine, Waveform, DeviceMobileCamera, FilmReel, FilmSlate, GearSix, House, MaskHappy, MusicNotes, Scissors, type IconWeight } from "@phosphor-icons/react"
 import { CreateGlyph } from "@/interface/components/ui/icons"
+import { musicVideoOn } from "@/core/config/music"
 import { MIMIC_ENABLED, STUDIO_ENABLED } from "@/core/config/feature-flags"
 
 export type NavItem = {
@@ -27,6 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
     { name: "Create", href: "/dashboard/fast-video", icon: CreateGlyph, tour: "nav-create", primary: true, isActive: (pathname) => pathname.startsWith("/dashboard/fast-video") },
     { name: "Reels", href: "/dashboard/reels", icon: DeviceMobileCamera, tour: "nav-reels", isActive: (pathname) => pathname.startsWith("/dashboard/reels") },
     ...(process.env.NEXT_PUBLIC_ANIME_STUDIO === "true" ? [{ name: "Anime Studio", href: "/dashboard/anime", icon: PencilLine, tour: "nav-anime", badge: "Beta", desktopOnly: true, isActive: (pathname: string) => pathname.startsWith("/dashboard/anime") }] : []),
+    ...(musicVideoOn({ NEXT_PUBLIC_MUSIC_VIDEO: process.env.NEXT_PUBLIC_MUSIC_VIDEO ?? "false" }) ? [{ name: "Music Video", href: "/dashboard/music", icon: MusicNotes, tour: "nav-music", badge: "Beta", desktopOnly: true, isActive: (pathname: string) => pathname.startsWith("/dashboard/music") }] : []),
     { name: "Voice Studio", href: "/dashboard/voice", icon: Waveform, tour: "nav-voice", desktopOnly: true, isActive: (pathname) => pathname.startsWith("/dashboard/voice") },
     // The phone tab bar has four slots beside Create, so Mimic is reached there from the Edit page.
     { name: "Mimic", badge: "Beta", href: "/dashboard/mimic", icon: MaskHappy, tour: "nav-mimic", disabled: !MIMIC_ENABLED, desktopOnly: true, isActive: (pathname) => pathname.startsWith("/dashboard/mimic") },
