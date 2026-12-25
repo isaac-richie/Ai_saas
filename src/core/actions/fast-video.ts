@@ -2,7 +2,6 @@
 import { resolveLockedRoles, referenceConflicts } from "@/core/validation/media-reference"
 
 import { revalidatePath } from "next/cache"
-import { headers } from "next/headers"
 import { createClient } from "@/infrastructure/supabase/server"
 import { ProviderFactory } from "@/infrastructure/ai/factory"
 import { decrypt } from "@/core/utils/security/encryption"
@@ -20,6 +19,7 @@ import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
 import { attachReservationToTask, reservationStartedAt, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
 import { LOST_TASK_MESSAGE, isLostTask } from "@/core/services/lost-task"
 import { findBackgroundTake, finishBackgroundTake } from "@/core/services/background-takes"
+import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
 import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
@@ -409,14 +409,6 @@ const persistRemoteMedia = async (
   } catch {
     return null
   }
-}
-
-/** Kie can only reach the public site, so previews and local runs rely on the open page and the nightly sweep. */
-async function kieCallbackUrl(): Promise<string | undefined> {
-  if (process.env.VERCEL_ENV !== "production") return undefined
-  // The host the creator is on: the bare domain redirects, and a redirected callback would be lost.
-  const host = (await headers()).get("host")
-  return host ? `https://${host}/api/kie/callback` : undefined
 }
 
 export async function generateFastVideo(input: unknown, previewOnly = false) {

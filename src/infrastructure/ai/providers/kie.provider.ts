@@ -175,10 +175,12 @@ export class KieProvider extends BaseProvider {
         }
 
         // Lip-sync avatars take exactly a face image, the driving audio and an acting prompt.
-        if (normalizedModel.includes("ai-avatar")) {
+        if (normalizedModel.includes("ai-avatar") || normalizedModel.includes("infinitalk")) {
             if (request.image_prompt) input.image_url = request.image_prompt;
             if (request.audio_url) input.audio_url = request.audio_url;
             input.prompt = request.prompt.slice(0, 1000);
+            // InfiniteTalk makes 480p unless asked; the avatar's size is fixed by its model.
+            if (normalizedModel.includes("infinitalk")) input.resolution = "720p";
             return input;
         }
 
@@ -655,23 +657,19 @@ export class KieProvider extends BaseProvider {
                 const inferredOutputType = inferKieOutputType(modelFromTask) || "video";
                 const taskResultJson = this.parseJsonIfString(taskData?.resultJson ?? taskData?.result_json);
                 const rootResultJson = this.parseJsonIfString(data?.resultJson ?? data?.result_json);
-                const taskParamJson = this.parseJsonIfString(taskData?.param);
-                const rootParamJson = this.parseJsonIfString(data?.param);
 
                 const taskCandidates = this.extractMediaCandidates(taskData);
                 const rootCandidates = this.extractMediaCandidates(data);
                 const taskResultCandidates = this.extractMediaCandidates(taskResultJson);
                 const rootResultCandidates = this.extractMediaCandidates(rootResultJson);
-                const taskParamCandidates = this.extractMediaCandidates(taskParamJson);
-                const rootParamCandidates = this.extractMediaCandidates(rootParamJson);
 
+                // `param` echoes our own request (callback address, input images), never a result. Reading
+                // it made a task that was still generating look finished, and its units were spent early.
                 const allCandidates = [
                     ...taskCandidates,
                     ...rootCandidates,
                     ...taskResultCandidates,
                     ...rootResultCandidates,
-                    ...taskParamCandidates,
-                    ...rootParamCandidates,
                 ];
                 const mediaUrl = this.chooseBestMediaUrl(allCandidates, inferredOutputType);
                 const outputType =

@@ -3,6 +3,7 @@ import { createAdminClient, hasSupabaseAdminEnv } from "@/infrastructure/supabas
 import { ProviderFactory } from "@/infrastructure/ai/factory"
 import { settleReservationForTask } from "@/core/services/billing"
 import { TASK_ID_PATTERN, findBackgroundTake, finishBackgroundTake } from "@/core/services/background-takes"
+import { finishMusicTask } from "@/core/services/music/live"
 import { readBoundedBody } from "@/core/utils/security/bounded-body"
 
 export const runtime = "nodejs"
@@ -17,8 +18,10 @@ export async function POST(request: Request) {
   const received = NextResponse.json({ code: 200, msg: "success" })
   let taskId = ""
   try {
-    const body = JSON.parse(await readBoundedBody(request, 500_000)) as { data?: { taskId?: unknown } }
-    taskId = typeof body.data?.taskId === "string" ? body.data.taskId : ""
+    const body = JSON.parse(await readBoundedBody(request, 500_000)) as { data?: { taskId?: unknown; task_id?: unknown } }
+    // Vocal separation spells it task_id.
+    const id = body.data?.taskId ?? body.data?.task_id
+    taskId = typeof id === "string" ? id : ""
   } catch {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 })
   }
@@ -33,7 +36,12 @@ export async function POST(request: Request) {
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
       try {
         const take = await findBackgroundTake(db, taskId)
-        if (!take || take.status !== "processing" || !provider.checkStatus) return
+        if (!take) {
+          // Not a Quick video: a music video's picture, clip or vocals, or nothing of ours (null).
+          if ((await finishMusicTask(taskId)) === false) continue
+          return
+        }
+        if (take.status !== "processing" || !provider.checkStatus) return
         const outcome = await finishBackgroundTake(take, { db, checkStatus: (id) => provider.checkStatus!(id), settle: settleReservationForTask })
         if (outcome.status !== "processing") return
       } catch (error) {

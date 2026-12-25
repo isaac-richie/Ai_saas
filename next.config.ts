@@ -27,6 +27,10 @@ const nextConfig: NextConfig = {
     "/api/timeline/captions": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/timeline/agent": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/reels/reference": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // Its server actions read the singing and find the beat.
+    "/dashboard/music": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/kie/callback": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/usage/sweep": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   images: {
     remotePatterns: [

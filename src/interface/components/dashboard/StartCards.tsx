@@ -7,6 +7,7 @@ import { cn } from '@/core/utils';
 import { QuickIdea } from './QuickIdea';
 
 const ANIME = process.env.NEXT_PUBLIC_ANIME_STUDIO === 'true';
+const MUSIC = process.env.NEXT_PUBLIC_MUSIC_VIDEO === 'true';
 const REELS = ['short_film', 'travel', 'brand_film'];
 const LOOKS = ['shojo', 'shonen', 'cyberpunk'];
 
@@ -43,7 +44,8 @@ export function StartCards() {
       <div
         className={cn(
           'grid gap-4 sm:grid-cols-2 md:gap-5 lg:col-span-12',
-          ANIME && 'lg:grid-cols-3'
+          ANIME !== MUSIC && 'lg:grid-cols-3',
+          ANIME && MUSIC && 'xl:grid-cols-4'
         )}
       >
         <FanCard
@@ -75,9 +77,27 @@ export function StartCards() {
             ))}
           />
         )}
+        {MUSIC && (
+          <Link href="/dashboard/music" className={cn(card, 'min-h-[200px] items-end')}>
+            <Image
+              src="/presets/style_anamorphic_flare.jpg"
+              alt=""
+              fill
+              sizes="(max-width: 640px) 100vw, 50vw"
+              className="-z-20 object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
+            />
+            <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+            <SoundWave />
+            <Words title="Music video" body="Bring a song, get a video that sings it." />
+          </Link>
+        )}
         <Link
           href="/dashboard/gallery"
-          className={cn(card, 'min-h-[200px] items-end', ANIME && 'sm:col-span-2 lg:col-span-1')}
+          className={cn(
+            card,
+            'min-h-[200px] items-end',
+            ANIME !== MUSIC && 'sm:col-span-2 lg:col-span-1'
+          )}
         >
           <Image
             src="/presets/style_golden_hour_film.jpg"
@@ -91,6 +111,23 @@ export function StartCards() {
         </Link>
       </div>
     </section>
+  );
+}
+
+const WAVE = [30, 52, 38, 74, 46, 90, 62, 100, 70, 84, 48, 66, 36, 58, 28, 44];
+
+/** A song's loudness, drawn across the picture. */
+function SoundWave() {
+  return (
+    <span aria-hidden="true" className="absolute inset-x-5 top-8 flex h-14 items-center gap-[5px] sm:inset-x-7">
+      {WAVE.map((height, i) => (
+        <span
+          key={i}
+          className="bg-gold-300/80 w-[3px] rounded-full transition-transform duration-500 ease-out group-hover:scale-y-110 motion-reduce:transition-none"
+          style={{ height: `${height}%` }}
+        />
+      ))}
+    </span>
   );
 }
 

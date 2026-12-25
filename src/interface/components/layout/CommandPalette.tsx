@@ -42,6 +42,7 @@ export function CommandPalette() {
     () => [
       { id: "create", label: "Create a video", hint: "Quick video", keywords: "create fast video generate new make clip", run: () => router.push("/dashboard/fast-video") },
       ...(process.env.NEXT_PUBLIC_ANIME_STUDIO === "true" ? [{ id: "anime", label: "Open Anime Studio", hint: "Animation", keywords: "anime animation story cast characters", run: () => router.push("/dashboard/anime") }] : []),
+      ...(process.env.NEXT_PUBLIC_MUSIC_VIDEO === "true" ? [{ id: "music", label: "Make a music video", hint: "Music Video", keywords: "music video song sing lyrics singer lip sync", run: () => router.push("/dashboard/music") }] : []),
       { id: "voice", label: "Open Voice Studio", hint: "Narration", keywords: "speak voiceover speech narration mp3", run: () => router.push("/dashboard/voice") },
       { id: "reels", label: "Make a reel", hint: "Reels", keywords: "reels reel tiktok shorts instagram vertical viral short", run: () => router.push("/dashboard/reels") },
       { id: "film", label: "Plan a longer film", hint: "Several shots", keywords: "film story shots plan storyboard", run: () => router.push("/dashboard/fast-video?mode=film") },

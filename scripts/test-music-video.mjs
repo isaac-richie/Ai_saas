@@ -1,0 +1,477 @@
+// Music Video: how a song is cut, what is charged, and that nothing is started twice, lost or left unpaid.
+// The engine runs against a real Postgres (PGlite) with the real migration; only the providers are pretend.
+import test, { before } from "node:test"
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { PGlite } from "@electric-sql/pglite"
+import { loadTs } from "./load-ts.mjs"
+
+const P = await loadTs("core/services/music/phrases.ts")
+const D = await loadTs("core/services/music/director.ts")
+const K = await loadTs("core/services/music/kie-tasks.ts")
+const W = await loadTs("core/services/music/wav.ts")
+const E = await loadTs("core/services/music/engine.ts")
+const A = await loadTs("core/services/music/assemble.ts")
+const C = await loadTs("core/config/music.ts")
+const { KieProvider } = await loadTs("infrastructure/ai/providers/kie.provider.ts")
+const read = (p) => readFileSync(new URL("../src/" + p, import.meta.url), "utf8")
+
+// ── Helpers ──
+let seed = 7
+const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+const wav = (seconds, rate = 8000) => {
+  const b = Buffer.alloc(44 + Math.round(seconds * rate) * 2)
+  b.write("RIFF", 0); b.writeUInt32LE(b.length - 8, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(b.length - 44, 40)
+  for (let i = 0; i < seconds * rate; i++) b.writeInt16LE((i % 30000) + 1, 44 + i * 2)
+  return b
+}
+/** Lines of singing with breaths, over a whole song. */
+const song = (seconds) => {
+  const words = []
+  for (let t = 2; t < seconds - 1;) {
+    for (let i = 0; i < 6 && t < seconds - 0.5; i++) { const d = 0.25 + rand() * 0.3; words.push({ word: `w${words.length}`, start: t, end: t + d }); t += d + 0.05 }
+    t += 0.7
+  }
+  return words
+}
+
+// ── Cutting ──
+test("300 random songs: shots cover the song exactly, 3 to 10 s each, and never cut a word", () => {
+  for (let n = 0; n < 300; n++) {
+    const seconds = 12 + Math.floor(rand() * 481) / 10
+    const words = []
+    for (let t = rand() * 6; t < seconds;) { const d = 0.08 + rand() * (rand() < 0.05 ? 7 : 0.7); words.push({ word: "la", start: t, end: t + d }); t += d + (rand() < 0.15 ? rand() * 5 : rand() * 0.25) }
+    const beats = Array.from({ length: Math.floor(seconds * 2) }, (_, i) => i / 2)
+    const shots = P.cutSong({ words, seconds, beats, hasSinger: true })
+    assert.equal(shots[0].start, 0); assert.equal(shots.at(-1).end, seconds)
+    const clean = P.cleanWords(words, seconds)
+    shots.forEach((s, i) => {
+      if (i) assert.equal(s.start, shots[i - 1].end)
+      assert.ok(s.end - s.start >= 3 - 1e-6 && s.end - s.start <= 10 + 1e-6, `${s.start}-${s.end}`)
+      assert.ok(Math.abs(s.start * 10 - Math.round(s.start * 10)) < 1e-6)
+      const cut = clean.find((w) => w.start < s.start - 0.051 && w.end > s.start + 0.051)
+      assert.ok(!cut, `cut at ${s.start} inside ${JSON.stringify(cut)}`)
+    })
+    assert.ok(shots.length <= 20)
+    assert.equal(shots.map((s) => s.lyric).filter(Boolean).join(" ").split(" ").filter(Boolean).length, clean.length, "every word belongs to one shot")
+  }
+})
+test("a normal song gets shots of 4 s or more, with a scene after two singing shots", () => {
+  const shots = P.cutSong({ words: song(60), seconds: 60, hasSinger: true })
+  assert.ok(shots.every((s) => s.end - s.start >= 4))
+  assert.ok(shots.some((s) => s.sing) && shots.some((s) => !s.sing))
+  shots.forEach((s, i) => assert.ok(!(s.sing && shots[i - 1]?.sing && shots[i - 2]?.sing)))
+})
+test("no words, or no singer, means scenes only", () => {
+  assert.ok(P.cutSong({ words: [], seconds: 30, hasSinger: true }).every((s) => !s.sing))
+  assert.ok(P.cutSong({ words: song(30), seconds: 30, hasSinger: false }).every((s) => !s.sing))
+  for (const seconds of [12, 12.1, 29.9, 30, 59.9, 60]) assert.equal(P.cutSong({ words: [], seconds, hasSinger: false }).at(-1).end, seconds)
+})
+test("messy transcripts are cleaned: overlaps, backwards times, blanks and words past the end", () => {
+  const w = P.cleanWords([{ word: "b", start: 1, end: 3 }, { word: "a", start: 0, end: 2 }, { word: " ", start: 3, end: 4 }, { word: "c", start: 5, end: 4 }, { word: "z", start: 40, end: 41 }, { word: "n", start: NaN, end: 2 }], 30)
+  assert.deepEqual(w.map((x) => x.word), ["a", "b", "c"])
+  w.forEach((x, i) => assert.ok(x.end > x.start && (!i || x.start >= w[i - 1].end)))
+})
+test("corrected lyrics keep their timing; a line with more words shares the line's time; an emptied line is unsung", () => {
+  const words = song(30), lines = P.lyricLines(words)
+  const same = P.correctLyrics(words, lines.map((l) => l.text.toUpperCase()))
+  assert.deepEqual(same.map((w) => [w.start, w.end]), words.map((w) => [w.start, w.end]))
+  const texts = lines.map((l) => l.text); texts[0] = "one two three four five six seven eight nine"; texts[1] = ""
+  const fixed = P.correctLyrics(words, texts)
+  const first = fixed.slice(0, 9)
+  assert.equal(first[0].start, lines[0].start); assert.ok(Math.abs(first[8].end - lines[0].end) < 1e-6)
+  assert.equal(fixed.length, words.length - lines[0].words.length - lines[1].words.length + 9)
+  assert.equal(P.correctLyrics(words, ["too few"]), null)
+})
+
+// ── Audio ──
+test("a slice is exactly as long as asked, starts at the right sample, and is silent past the end", () => {
+  const w = W.readWav(wav(10))
+  assert.equal(w.seconds, 10)
+  const s = W.readWav(W.sliceWav(w, 2, 3.4))
+  assert.equal(s.seconds, 3.4)
+  assert.equal(s.data.readInt16LE(4000 * 2), w.data.readInt16LE((16000 + 4000) * 2))
+  assert.equal(s.data.readInt16LE(0), 0)
+  const end = W.readWav(W.sliceWav(w, 9, 2)); assert.equal(end.seconds, 2); assert.equal(end.data.readInt16LE(12000 * 2), 0)
+})
+test("files that aren't a 16-bit WAV are refused, and truncated ones never crash", () => {
+  assert.equal(W.readWav(Buffer.from("ID3 not a wav file at all, really not one, honest")), null)
+  const good = wav(1)
+  for (let n = 0; n < 200; n++) W.readWav(good.subarray(0, Math.floor(rand() * 200)))
+  const streamed = Buffer.from(good); streamed.writeUInt32LE(0xffffffff, 40)
+  assert.equal(W.readWav(streamed).seconds, 1)
+})
+
+// ── Director ──
+const brief = { idea: "", style: "neon", hasSinger: true, scenePictures: 1, shots: [{ start: 0, end: 5, lyric: "hey", sing: true }, { start: 5, end: 10, lyric: "", sing: false }] }
+const shot = (idx, extra = {}) => ({ idx, visual: "A rooftop above a rainy city at night", motion: "slow push in", picture: null, ...extra })
+test("the director's mistakes are caught, sent back once, and never charged", async () => {
+  const ok = { title: "Rain", shots: [shot(1), shot(2, { picture: 1 })] }
+  assert.ok("plan" in D.musicPlanProblems(ok, brief))
+  for (const bad of [
+    { title: "Rain", shots: [shot(1)] }, { title: "Rain", shots: [shot(2), shot(1)] }, { title: "Rain", shots: [shot(1, { picture: 1 }), shot(2)] },
+    { title: "Rain", shots: [shot(1), shot(2, { picture: 3 })] }, { title: "Rain", shots: [shot(1), shot(2, { visual: "Rihanna walks through the rain alone" })] }, null, "no",
+  ]) assert.ok("problems" in D.musicPlanProblems(bad, brief), JSON.stringify(bad))
+  let calls = 0
+  const plan = await D.directMusic(async (_, input) => (++calls === 1 ? { title: "Rain", shots: [shot(1)] } : (assert.match(input, /exactly 2 shots/), ok)), brief)
+  assert.equal(plan.title, "Rain"); assert.equal(calls, 2)
+  assert.equal(await D.directMusic(async () => null, brief), null)
+})
+
+// ── Kie ──
+test("only a finished task counts as finished: our own links echoed back are not a result", () => {
+  const param = JSON.stringify({ callBackUrl: "https://www.example.com/api/kie/callback", input: { image_url: "https://x.co/a.png" } })
+  for (const state of ["waiting", "queuing", "generating"]) assert.equal(K.readKieTask({ code: 200, data: { state, param, resultJson: "" } }).state, "running")
+  assert.deepEqual(K.readKieTask({ code: 200, data: { state: "success", param, resultJson: '{"resultUrls":["https://f.co/v.mp4"]}' } }), { state: "done", urls: ["https://f.co/v.mp4"] })
+  assert.equal(K.readKieTask({ code: 200, data: { state: "fail", failMsg: "No face" } }).error, "No face")
+  assert.equal(K.readKieTask({ code: 200, data: { state: "success", param, resultJson: "" } }).state, "failed")
+  assert.equal(K.readKieTask({ code: 422, msg: "recordInfo is null" }).state, "missing")
+  assert.equal(K.readKieTask({ code: 500, msg: "busy" }).state, "unknown")
+  for (const junk of [null, undefined, "", [], 4]) assert.notEqual(K.readKieTask(junk).state, "done")
+})
+test("the singing is picked by name, never the backing track", () => {
+  assert.equal(K.vocalsUrl(["https://f.co/s_Instrumental.mp3", "https://f.co/s_Vocals.mp3"]), "https://f.co/s_Vocals.mp3")
+  assert.equal(K.vocalsUrl(["https://f.co/vocals/s_Instrumental.mp3"]), null)
+  assert.equal(K.vocalsUrl(["https://f.co/Backing_Vocals.mp3"]), null)
+})
+test("Quick video too: a task still generating is never read as finished from its own request", async () => {
+  const real = globalThis.fetch
+  const answer = (data) => { globalThis.fetch = async () => Response.json({ code: 200, data: { taskId: "task_1", model: "kling-3.0/video", ...data } }) }
+  try {
+    const p = new KieProvider({ apiKey: "x" })
+    const param = JSON.stringify({ callBackUrl: "https://www.example.com/api/kie/callback", input: { image_url: "https://x.co/a.png" } })
+    answer({ state: "generating", resultJson: "", param }); assert.equal((await p.checkStatus("task_1")).status, "processing")
+    answer({ state: "success", resultJson: '{"resultUrls":["https://f.co/v.mp4"]}', param }); assert.equal((await p.checkStatus("task_1")).url, "https://f.co/v.mp4")
+  } finally { globalThis.fetch = real }
+})
+test("each singing model gets exactly a face, the audio and a prompt", async () => {
+  const real = globalThis.fetch, sent = []
+  globalThis.fetch = async (_, o) => { sent.push(JSON.parse(o.body)); return Response.json({ code: 200, data: { taskId: "task_9" } }) }
+  try {
+    for (const model of C.SING_MODELS) assert.equal((await new KieProvider({ apiKey: "x" }).generate({ prompt: "sing", output_type: "video", model, image_prompt: "https://x.co/a.png", audio_url: "https://x.co/a.wav" })).provider_check_id, "task_9", model)
+  } finally { globalThis.fetch = real }
+  assert.deepEqual(sent.map((s) => s.model), [...C.SING_MODELS])
+  assert.deepEqual(sent[0].input, { image_url: "https://x.co/a.png", audio_url: "https://x.co/a.wav", prompt: "sing" })
+  assert.deepEqual(sent[2].input, { ...sent[0].input, resolution: "720p" })
+})
+test("the switch: off in production unless opened, on in previews; an unknown model falls back", () => {
+  assert.equal(C.musicVideoOn({ VERCEL_ENV: "production", NODE_ENV: "production" }), false)
+  assert.equal(C.musicVideoOn({ NODE_ENV: "production" }), false)
+  assert.equal(C.musicVideoOn({ VERCEL_ENV: "preview", NODE_ENV: "production" }), true)
+  assert.equal(C.musicVideoOn({ VERCEL_ENV: "production", NEXT_PUBLIC_MUSIC_VIDEO: "true" }), true)
+  assert.equal(C.singModel({ MUSIC_SING_MODEL: "nope" }), "kling/ai-avatar-pro")
+  assert.equal(C.singModel({ MUSIC_SING_MODEL: "infinitalk/from-audio" }), "infinitalk/from-audio")
+})
+
+// ── The engine on a real database ──
+const pg = new PGlite()
+const owner = randomUUID(), other = randomUUID()
+before(async () => {
+  await pg.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$; grant usage on schema auth to authenticated;`)
+  await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql")); await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql"))
+  await pg.query("insert into auth.users values ($1),($2)", [owner, other])
+})
+/** Just enough of Supabase's client, speaking SQL to the real tables. */
+function client(files) {
+  const json = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v)
+  const table = (name) => {
+    const args = [], where = []; let head = `select * from ${name}`, tail = "", limit = ""
+    const arg = (v) => (args.push(json(v)), `$${args.length}`)
+    const q = {
+      select: () => q, order: (k, o) => ((tail = ` order by ${k} ${o?.ascending === false ? "desc" : "asc"}`), q), limit: (n) => ((limit = ` limit ${n}`), q),
+      eq: (k, v) => (where.push(`${k} = ${arg(v)}`), q), lt: (k, v) => (where.push(`${k} < ${arg(v)}`), q), in: (k, v) => (where.push(`${k} in (${v.map(arg)})`), q),
+      or: (s) => (where.push(`(${s.split(",").map((p) => { const [k, op, ...v] = p.split("."); return op === "is" ? `${k} is null` : `${k} < ${arg(v.join("."))}` }).join(" or ")})`), q),
+      insert: (rows) => { const list = [rows].flat(), keys = Object.keys(list[0]); head = `insert into ${name}(${keys}) values ${list.map((r) => `(${keys.map((k) => arg(r[k]))})`)} returning *`; return q },
+      update: (c) => ((head = `update ${name} set ${Object.entries(c).map(([k, v]) => `${k} = ${arg(v)}`)}`), (tail = " returning *"), q), delete: () => ((head = `delete from ${name}`), q),
+      then: (ok, no) => pg.query(head + (where.length ? ` where ${where.join(" and ")}` : "") + tail + limit, args).then(
+        (r) => ({ data: r.rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]))), error: null }), (e) => ({ data: null, error: { code: e.code, message: e.message } })).then(ok, no),
+    }
+    return q
+  }
+  return { from: table, storage: { from: (bucket) => ({
+    upload: async (p, b) => { const k = `${bucket}/${p}`; if (files.has(k)) return { error: { message: "The resource already exists" } }; files.set(k, Buffer.from(b)); return { error: null } },
+    download: async (p) => ({ data: files.has(`${bucket}/${p}`) ? new Blob([files.get(`${bucket}/${p}`)]) : null }),
+    createSignedUrl: async (p) => (files.has(`${bucket}/${p}`) ? { data: { signedUrl: `https://signed/${p}` }, error: null } : { data: null, error: { message: "Object not found" } }),
+    getPublicUrl: (p) => ({ data: { publicUrl: `https://public/${bucket}/${p}` } }), remove: async (l) => (files.stuck ? { error: { message: "storage down" } } : (l.forEach((p) => files.delete(`${bucket}/${p}`)), { error: null })),
+  }) } }
+}
+const png = Buffer.from([0x89, 0x50, 1, 2]), mp4 = Buffer.from("0000ftypisom")
+/** A studio with a pretend Kie and a real ledger: what is held, spent and given back. */
+async function studio({ seconds = 30, singer = true, scenes = 0, words = song(seconds), units = 1000 } = {}) {
+  const files = new Map(), sent = [], ledger = new Map(), w = { clock: Date.now(), outcome: {}, refuse: null, paused: false, units, transcripts: 0, plans: 0, sent, ledger, files }
+  const path = (ext) => { const p = `${owner}/${randomUUID()}.${ext}`; files.set(`media-references/${p}`, ext === "wav" ? wav(seconds) : png); return p }
+  const start = (kind) => async (input) => {
+    await new Promise((r) => setTimeout(r, 1))
+    if (w.refuse?.(kind, sent.length)) return { error: "Kie said no" }
+    const task = `task_${randomUUID()}`; sent.push({ kind, input, task }); return { task }
+  }
+  w.engine = E.musicEngine({
+    db: client(files), now: () => w.clock,
+    kie: { separate: start("vocals"), still: start("still"), clip: start("clip"), check: async (task) => {
+      const { kind } = sent.find((s) => s.task === task)
+      const o = w.outcome[task] ?? w.outcome[kind]
+      return typeof o === "object" ? o : o ? { state: o } : { state: "done", urls: kind === "vocals" ? ["https://k/x_Instrumental.mp3", "https://k/x_Vocals.mp3"] : [`https://k/${kind}`] }
+    } },
+    units: {
+      reserve: async (id, feature, n) => { if (w.units < n) return { error: "You've used all your units." }; w.units -= n; ledger.set(id, { feature, n, state: "held" }); return { ok: true } },
+      attach: async () => true, paused: async () => w.paused,
+      settle: async (_, id, spent) => { const r = ledger.get(id); if (r?.state !== "held") return; r.state = spent ? "spent" : "returned"; if (!spent) w.units += r.n },
+    },
+    download: async (url) => { if (w.broken) throw new Error("network"); return url.endsWith("still") ? png : url.endsWith("clip") ? mp4 : Buffer.from("mp3") },
+    toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async () => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return words },
+    direct: async (b) => { w.plans++; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null })) } },
+  })
+  w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "neon", idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
+  w.path = path
+  w.look = async () => E.musicView(await w.engine.load(owner, w.id), w.engine.link, w.clock)
+  w.go = () => w.engine.advance(owner, w.id)
+  w.spent = (f) => [...ledger.values()].filter((r) => r.feature === f && r.state === "spent").reduce((s, r) => s + r.n, 0)
+  w.board = async () => { await w.go(); await w.engine.plan(owner, w.id, null); return w.look() }
+  w.pictures = async () => { await w.board(); await w.engine.makePictures(owner, w.id); await w.go(); await w.engine.approve(owner, w.id, (await w.look()).shots.map((s) => s.still.id)); return w.look() }
+  return w
+}
+const refused = (work, words) => assert.rejects(work, (e) => (assert.ok(e instanceof E.MusicError, e.stack), assert.match(e.message, words), true))
+
+test("start to finish: one listen, every picture and clip charged once, price equals charge", async () => {
+  const w = await studio({ scenes: 1 })
+  const board = await w.board()
+  assert.equal(board.stage, "storyboard"); assert.equal(w.transcripts, 1)
+  const own = board.shots.filter((s) => s.still.url).length
+  assert.equal(own, 1, "their own picture is used free"); assert.equal(board.price.pictures, board.shots.length - 1)
+  await w.engine.makePictures(owner, w.id); await w.go()
+  let v = await w.look()
+  assert.equal(w.spent("studio"), board.price.pictures)
+  await refused(w.engine.makeClips(owner, w.id, v.price.units), /Approve the picture/)
+  await w.engine.approve(owner, w.id, v.shots.map((s) => s.still.id))
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  assert.equal(w.spent("fast_video"), v.price.units)
+  v = await w.look()
+  assert.ok(v.shots.every((s) => s.clip.url)); assert.deepEqual(v.price, { pictures: 0, units: 0, clips: 0 })
+  assert.ok([...w.ledger.values()].every((r) => r.state === "spent"))
+  const clips = w.sent.filter((s) => s.kind === "clip")
+  for (const c of clips.filter((c) => c.input.sing)) {
+    const audio = W.readWav(w.files.get(`media-references/${c.input.audio.slice(15)}`))
+    assert.ok(v.shots.some((s) => s.sing && Math.abs(s.end - s.start + 0.4 - audio.seconds) < 0.01), "singing audio covers its shot and a little more")
+  }
+  for (const c of clips.filter((c) => !c.input.sing)) assert.ok(Number.isInteger(c.input.seconds) && c.input.seconds >= 3 && c.input.seconds <= 10)
+})
+test("clicking twice, in two tabs, starts and charges everything once", async () => {
+  const w = await studio()
+  await Promise.all([w.go(), w.go(), w.go()]); assert.equal(w.transcripts, 1)
+  await Promise.allSettled([w.engine.plan(owner, w.id, null), w.engine.plan(owner, w.id, null)]); assert.equal(w.plans, 1)
+  const n = (await w.look()).shots.length
+  await Promise.allSettled([1, 2, 3].map(() => w.engine.makePictures(owner, w.id)))
+  assert.equal(w.sent.filter((s) => s.kind === "still").length, n)
+  await Promise.all([w.go(), w.go()]); assert.equal(w.spent("studio"), n)
+  const v = await w.look(); await w.engine.approve(owner, w.id, v.shots.map((s) => s.still.id))
+  await Promise.allSettled([1, 2, 3].map(() => w.engine.makeClips(owner, w.id, v.price.units)))
+  assert.equal(w.sent.filter((s) => s.kind === "clip").length, n)
+  await Promise.all([w.go(), w.go(), w.go()]); assert.equal(w.spent("fast_video"), v.price.units); assert.equal(w.units, 1000 - n - v.price.units)
+})
+test("not enough units for the whole set: nothing is sent and every unit comes back", async () => {
+  const w = await studio(); const v = await w.pictures(); w.units = v.price.units - 1
+  const before = w.sent.length
+  await refused(w.engine.makeClips(owner, w.id, v.price.units), /used all/)
+  assert.equal(w.sent.length, before); assert.equal(w.units, v.price.units - 1)
+  w.units = 50; await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  assert.ok((await w.look()).shots.every((s) => s.clip.url), "and it can be tried again")
+})
+test("a clip Kie refuses or fails is refunded, and only that one is left to pay for", async () => {
+  const w = await studio(); const v = await w.pictures(), start = w.units
+  let k = 0; w.refuse = (kind) => kind === "clip" && k++ === 0
+  await w.engine.makeClips(owner, w.id, v.price.units); w.refuse = null
+  w.outcome[w.sent.at(-1).task] = { state: "failed", error: "No face found" }
+  await w.go()
+  const now = await w.look(), failed = now.shots.filter((s) => s.clip.state === "failed")
+  assert.equal(failed.length, 2); assert.equal(now.price.clips, 2); assert.equal(w.units, start - (v.price.units - now.price.units))
+  await w.engine.makeClips(owner, w.id, now.price.units); await w.go()
+  assert.equal((await w.look()).price.clips, 0)
+})
+test("one free redo for a singing shot, then it is charged; scenes always are; a failed free redo isn't used up", async () => {
+  const w = await studio(); const v = await w.pictures()
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  const sing = v.shots.find((s) => s.sing).n, scene = v.shots.find((s) => !s.sing), left = w.units
+  await refused(w.engine.redoClip(owner, w.id, sing, 1), /price changed/)
+  await w.engine.redoClip(owner, w.id, sing, 0)
+  assert.equal((await w.look()).shots[sing - 1].clip.url !== null, true, "the earlier clip stays until the new one is ready")
+  await refused(w.engine.redoClip(owner, w.id, sing, 0), /already being made/)
+  w.outcome[w.sent.at(-1).task] = "failed"; w.outcome[w.sent.at(-1).task] = { state: "failed", error: "x" }; await w.go()
+  assert.ok((await w.look()).shots[sing - 1].clip.freeRedo)
+  await Promise.allSettled([w.engine.redoClip(owner, w.id, sing, 0), w.engine.redoClip(owner, w.id, sing, 0)]); await w.go()
+  assert.equal(w.units, left); assert.equal((await w.look()).shots[sing - 1].clip.freeRedo, false)
+  await refused(w.engine.redoClip(owner, w.id, sing, 0), /price changed/)
+  await w.engine.redoClip(owner, w.id, sing, 1); await w.engine.redoClip(owner, w.id, scene.n, 1); await w.go()
+  assert.equal(w.units, left - 2)
+})
+test("a new picture needs approving again, and its old clip no longer counts", async () => {
+  const w = await studio(); const v = await w.pictures(); await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  await w.engine.changePicture(owner, w.id, 1, "make it rain")
+  await refused(w.engine.makeClips(owner, w.id, 0), /Approve the picture for shot 1/)
+  await refused(w.engine.replacePicture(owner, w.id, 1, w.path("jpg")), /Wait/)
+  await w.go()
+  let n = await w.look(); assert.equal(n.shots[0].still.approved, false); assert.equal(n.shots[0].clip.url, null); assert.equal(n.price.clips, 1)
+  await w.engine.approve(owner, w.id, v.shots.map((s) => s.still.id))
+  assert.equal((await w.look()).shots[0].still.approved, false, "approving the picture they saw doesn't approve the new one")
+})
+test("a change that fails leaves the approved picture and its clip alone", async () => {
+  const w = await studio(); const v = await w.pictures(); w.outcome.still = { state: "failed", error: "x" }
+  const units = w.units; await w.engine.changePicture(owner, w.id, 1, "make it rain"); await w.go()
+  const n = await w.look(); assert.equal(n.shots[0].still.id, v.shots[0].still.id); assert.ok(n.shots[0].still.approved); assert.equal(w.units, units)
+})
+test("switching a shot asks for a new picture; singing needs words and a singer", async () => {
+  const w = await studio(); const v = await w.pictures(), i = v.shots.findIndex((s) => s.sing)
+  await w.engine.switchShot(owner, w.id, i + 1, false)
+  let n = await w.look(); assert.equal(n.shots[i].sing, false); assert.equal(n.shots[i].still.id, null); assert.equal(n.price.pictures, 1)
+  await w.engine.switchShot(owner, w.id, i + 1, true)
+  assert.equal((await w.look()).shots[i].still.id, v.shots[i].still.id, "switching back finds the old picture")
+  const quiet = await studio({ words: [] }); await quiet.board(); await refused(quiet.engine.switchShot(owner, quiet.id, 1, true), /Nobody sings/)
+  const none = await studio({ singer: false }); assert.equal((await none.board()).shots.some((s) => s.sing), false); assert.equal(none.sent.length, 0)
+  await refused(none.engine.switchShot(owner, none.id, 1, true), /Add a singer/)
+})
+test("a song that can't be separated or heard says so, and can be retried or made with scenes only", async () => {
+  const w = await studio(); w.outcome.vocals = { state: "failed", error: "x" }; await w.go()
+  assert.match((await w.look()).problem, /couldn't be separated/)
+  await w.engine.retrySong(owner, w.id); await w.go(); await w.engine.retrySong(owner, w.id); await w.go()
+  await refused(w.engine.retrySong(owner, w.id), /scenes only/)
+  await w.engine.scenesOnly(owner, w.id); await w.engine.plan(owner, w.id, []); assert.equal((await w.look()).stage, "storyboard")
+  const d = await studio(); d.deaf = true; await d.go(); assert.match((await d.look()).problem, /couldn't be heard/); await d.go(); assert.equal(d.transcripts, 1, "it doesn't loop")
+  d.deaf = false; await d.engine.retrySong(owner, d.id); await d.go(); assert.equal((await d.look()).stage, "lyrics"); assert.equal(d.sent.length, 1)
+})
+test("a plan that fails can be tried again and leaves nothing locked", async () => {
+  const w = await studio(); await w.go(); w.noPlan = true; await refused(w.engine.plan(owner, w.id, null), /couldn't be planned/)
+  w.noPlan = false; await w.engine.plan(owner, w.id, null); assert.equal((await w.look()).stage, "storyboard")
+})
+test("Kie out of reach changes nothing; lost and endless jobs end with a refund; an unsaved result is tried again", async () => {
+  const w = await studio(); const v = await w.pictures(), units = w.units
+  await w.engine.makeClips(owner, w.id, v.price.units)
+  w.outcome.clip = "unknown"; w.clock += 60 * 60_000; await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.state === "working"))
+  w.outcome.clip = undefined; w.broken = true; await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.state === "working"))
+  w.broken = false; await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.url)); assert.equal(w.units, units - v.price.units)
+  const l = await studio(); await l.pictures(); const lv = await l.look(), left = l.units; await l.engine.makeClips(owner, l.id, lv.price.units)
+  l.outcome.clip = "missing"; await l.go(); assert.equal((await l.look()).shots[0].clip.state, "working"); l.clock += 11 * 60_000; await l.go()
+  assert.ok((await l.look()).shots.every((s) => s.clip.state === "failed")); assert.equal(l.units, left)
+  await l.engine.makeClips(owner, l.id, lv.price.units); l.outcome.clip = "running"; l.clock += 25 * 60 * 60_000; await l.go(); assert.equal(l.units, left)
+})
+test("the callback, the page and the nightly check together finish a job once; unknown ids are ignored", async () => {
+  const w = await studio(); const v = await w.pictures(), units = w.units; await w.engine.makeClips(owner, w.id, v.price.units)
+  const t = w.sent.at(-1).task
+  await Promise.all([w.engine.finishByTask(t), w.go(), w.engine.finishStale(new Date(w.clock + 1000), 50), w.engine.finishByTask(t)])
+  assert.equal(w.units, units - v.price.units); assert.ok((await w.look()).shots.every((s) => s.clip.url))
+  assert.equal(await w.engine.finishByTask("task_nobody"), null)
+})
+test("paused generation stops new work, including free redos", async () => {
+  const w = await studio(); const v = await w.pictures(); await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); w.paused = true
+  await refused(w.engine.redoClip(owner, w.id, v.shots.find((s) => s.sing).n, 0), /paused/)
+})
+test("nobody else can see or touch it, even signed in to the database", async () => {
+  const w = await studio(); await w.board()
+  for (const act of ["advance", "retrySong", "makePictures", "remove", "scenesOnly"]) await refused(w.engine[act](other, w.id), /wasn't found/)
+  await refused(w.engine.plan(other, w.id, null), /wasn't found/)
+  const as = async (uid, sql) => pg.transaction(async (tx) => { await tx.exec(`set local role authenticated; set local test.uid = '${uid}'`); return tx.query(sql) })
+  assert.equal((await as(owner, "select id from music_videos")).rows.length > 0, true)
+  for (const t of ["music_videos", "music_tasks"]) {
+    assert.equal((await as(other, `select id from ${t}`)).rows.length, 0)
+    await assert.rejects(as(owner, `delete from ${t}`), /permission denied/); await assert.rejects(as(owner, `update ${t} set id = id`), /permission denied/)
+  }
+})
+test("deleting waits for open jobs, then removes the private song, vocals and pictures", async () => {
+  const w = await studio(); await w.board(); await w.engine.makePictures(owner, w.id); await refused(w.engine.remove(owner, w.id), /Wait/)
+  await w.go(); await w.engine.remove(owner, w.id)
+  assert.equal([...w.files.keys()].filter((k) => k.startsWith("media-references/")).length, 0); await refused(w.engine.load(owner, w.id), /wasn't found/)
+})
+test("bad songs are refused before anything is sent", async () => {
+  await assert.rejects(studio({ seconds: 5 }), /at least 12 seconds/)
+  const long = await studio({ seconds: 70 }); assert.equal((await long.look()).seconds, 60)
+})
+test("the view never shows private paths or provider ids", async () => {
+  const w = await studio(); await w.pictures(); const text = JSON.stringify(await w.look())
+  assert.doesNotMatch(text, /task_/); assert.equal(text.replaceAll(/https:\/\/signed\/[^"]+/g, "").includes(owner), false)
+})
+
+// ── The edit ──
+test("the edit runs shot to shot under one song from 0, captions inside it", () => {
+  const words = song(30), shots = P.cutSong({ words, seconds: 30, hasSinger: true }).map((s) => ({ ...s, visual: "v", motion: "m" }))
+  const input = { shots, clipUrls: shots.map((_, i) => `u${i}`), seconds: 30, words, captions: true, song: { url: "s", path: "p", name: "Rain" } }
+  const t = A.buildMusicTimeline(input, { video: "v", audio: "a", caption: "c" })
+  assert.equal(t.video[0].start_ms, 0); assert.equal(t.video.at(-1).end_ms, 30000)
+  t.video.forEach((c, i) => i && assert.equal(c.start_ms, t.video[i - 1].end_ms))
+  assert.equal(t.audio.length, 1); assert.deepEqual([t.audio[0].start_ms, t.audio[0].end_ms, t.audio[0].volume], [0, 30000, 1])
+  assert.ok(t.captions.length > 3 && t.captions.every((c) => c.end_ms <= 30000 && c.end_ms > c.start_ms))
+  assert.equal(A.buildMusicTimeline({ ...input, captions: false }, { video: "v", audio: "a", caption: null }).captions.length, 0)
+})
+test("every action checks the switch, the sign-in and beta access before anything else", () => {
+  const s = read("core/actions/music-video.ts"), at = ["musicVideoOn()", "auth.getUser()", "hasBetaAccess(", "musicReady()"].map((t) => s.indexOf(t, s.indexOf("async function open")))
+  assert.deepEqual(at, [...at].sort((a, b) => a - b)); assert.ok(at.every((n) => n > 0))
+  for (const body of s.split("\nexport async function ").slice(1)) assert.match(body, /await open\(\)|return change\(/)
+})
+test("what the live site needs: ffmpeg ships with every route that reads the singing, and private storage takes every file we save", () => {
+  const config = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8")
+  for (const route of ["/dashboard/music", "/api/kie/callback", "/api/usage/sweep"]) assert.ok(config.includes(`"${route}": ["./node_modules/ffmpeg-static/ffmpeg"]`), route)
+  const bucket = read("infrastructure/supabase/migrations/0027_media_references.sql")
+  for (const type of ["audio/wav", "image/jpeg", "image/png", "audio/mpeg"]) assert.ok(bucket.includes(type), type)
+  assert.ok(44 + 60 * 44100 * 4 < Number(bucket.match(/false, (\d+)/)[1]), "a 60 second stereo song fits")
+})
+
+// ── Clean-up ──
+const DAY = 86_400_000
+const privateFiles = (w) => [...w.files.keys()].filter((k) => k.startsWith("media-references/"))
+/** The nightly clean-up as the live site runs it: 30 days and one of grace. */
+const nightly = (w, days = 30) => w.engine.expire(days === null ? null : new Date(w.clock - (days + 1) * DAY), 1000)
+const exists = async (w) => (await pg.query("select 1 from music_videos where id = $1", [w.id])).rows.length === 1
+const filmed = async () => { const w = await studio({ scenes: 1 }); const v = await w.pictures(); await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); return w }
+
+test("a video nobody opened for 30 days goes, with every private file: song, vocals, pictures and the voice cuts", async () => {
+  const w = await filmed(), film = [...w.files.keys()].filter((k) => k.startsWith("renders/")).length
+  assert.ok(privateFiles(w).length > 5); assert.ok(w.sent.some((s) => s.input.sing), "voice cuts were made")
+  w.clock += 30 * DAY; await nightly(w); assert.ok(await exists(w), "day 30 is still kept")
+  w.clock += 2 * DAY; await nightly(w)
+  assert.equal(await exists(w), false); assert.deepEqual(privateFiles(w), [])
+  assert.equal([...w.files.keys()].filter((k) => k.startsWith("renders/")).length, film, "clips a finished edit may use stay")
+  await refused(w.engine.load(owner, w.id), /wasn't found/)
+})
+test("opening a video keeps it; a newer one is never touched", async () => {
+  const w = await studio(); w.clock += 29 * DAY; await w.look(); w.clock += 29 * DAY; await nightly(w); assert.ok(await exists(w))
+  const fresh = await studio(); await nightly(fresh); assert.ok(await exists(fresh)); assert.ok(privateFiles(fresh).length)
+})
+test("a job still open is left alone until it ends", async () => {
+  const w = await studio(); await w.board(); await w.engine.makePictures(owner, w.id); w.clock += 40 * DAY
+  await nightly(w); assert.ok(await exists(w)); assert.ok(privateFiles(w).length)
+  await w.engine.finishStale(new Date(w.clock), 1000); await nightly(w); assert.equal(await exists(w), false); assert.deepEqual(privateFiles(w), [])
+})
+test("opened while the clean-up runs: either it is kept whole or gone whole", async () => {
+  for (let i = 0; i < 15; i++) {
+    const w = await studio(); w.clock += 40 * DAY; const files = privateFiles(w).length
+    await Promise.allSettled([nightly(w), (async () => { await new Promise((r) => setTimeout(r, i % 5)); await w.look() })()])
+    if (await exists(w)) assert.equal(privateFiles(w).length, files); else assert.deepEqual(privateFiles(w), [])
+  }
+})
+test("storage down: nothing is forgotten, and the next night finishes it, even with clean-up switched off", async () => {
+  const w = await filmed(), before = privateFiles(w).length
+  w.files.stuck = true; await w.engine.remove(owner, w.id)
+  await refused(w.engine.load(owner, w.id), /wasn't found/); assert.equal(privateFiles(w).length, before); assert.ok(await exists(w))
+  w.files.stuck = false; await nightly(w, null); assert.equal(await exists(w), false); assert.deepEqual(privateFiles(w), [])
+  const kept = await studio(); kept.clock += 400 * DAY; await nightly(kept, null); assert.ok(await exists(kept), "off keeps the rest")
+  await pg.query("delete from music_videos where id = $1", [kept.id])
+})
+test("deleting by hand removes the voice cuts too", async () => {
+  const w = await filmed(); await w.engine.remove(owner, w.id); assert.deepEqual(privateFiles(w), []); assert.equal(await exists(w), false)
+})
+test("a refused song leaves no files behind; a paused start can be tried again", async () => {
+  const files = new Map(); const song = `${owner}/${randomUUID()}.wav`; files.set(`media-references/${song}`, wav(5))
+  const engine = E.musicEngine({ db: client(files) })
+  await refused(engine.create(owner, { songPath: song, brief: { style: "neon", idea: "", singer: null, scenes: [] } }), /at least 12 seconds/)
+  assert.equal(files.size, 0)
+  const w = await studio(); w.paused = true
+  const p = `${owner}/${randomUUID()}.wav`; w.files.set(`media-references/${p}`, wav(30))
+  w.id = await w.engine.create(owner, { songPath: p, brief: { style: "neon", idea: "", singer: w.path("jpg"), scenes: [] } })
+  assert.match((await w.look()).problem, /paused/); w.paused = false
+  await w.engine.retrySong(owner, w.id); await w.go(); assert.equal((await w.look()).stage, "lyrics")
+})
+test("the number of days: 30 unless set from 7 to 365, or off", () => {
+  for (const [set, days] of [[undefined, 30], ["", 30], ["14", 14], ["365", 365], ["0", 30], ["1", 30], ["-5", 30], ["9999", 30], ["7.5", 30], ["soon", 30], [" OFF ", null]]) assert.equal(C.musicKeepDays({ MUSIC_KEEP_DAYS: set }), days, String(set))
+  assert.match(read("app/api/usage/sweep/route.ts"), /expireMusicVideos\(50\)/)
+  assert.match(read("core/services/music/live.ts"), /\(days \+ 1\) \* DAY_MS/)
+})
