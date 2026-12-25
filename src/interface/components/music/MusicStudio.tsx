@@ -1,24 +1,22 @@
 "use client"
 
-import Link from "next/link"
+import Image from "next/image"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_LENGTHS, MUSIC_STYLES, type MusicStyle } from "@/core/config/music"
 import type { MusicReply, MusicVideoCard } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
-import { ArrowRight, Download, ImagePlus, Loader2, Play, RefreshCw, Trash2, Upload, X } from "@/interface/components/ui/icons"
+import { ArrowRight, ChevronDown, ImagePlus, Loader2, Music2, Pause, Play, Trash2, UserRound, X } from "@/interface/components/ui/icons"
 import styles from "../reels/reels.module.css"
+import music from "./music.module.css"
 import { musicApi, type MusicApi } from "./music-api"
+import { MusicBoard } from "./MusicBoard"
 import { cutSongFile, openSong, preparePicture, songPeaks } from "./music-files"
+import { clock, count, POLL_MS, Tick, words } from "./music-ui"
 
 /**
  * Music Video: a song and a few pictures become a finished vertical video. The server keeps everything,
  * so this page only shows where a video stands and asks for the next step. Prices are on the buttons.
  */
-
-const POLL_MS = 4000
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
-const words = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.")
 
 export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const [view, setView] = useState<MusicView | null>(null)
@@ -77,25 +75,22 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
 
   function close() { remember(null); setView(null); setError(null); refreshPast() }
 
-  const steps = ["Song", "Lyrics", "Pictures", "Film"]
+  const steps = ["Song", "Words", "Pictures", "Film"]
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
 
   return (
-    <div className={`${styles.root} pb-28 lg:pb-0`} data-testid="music-studio">
-      <ol className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] sm:mb-10 sm:gap-3 sm:text-[11px] sm:tracking-[0.16em]" aria-label="Steps">
-        {steps.map((s, i) => (
-          <li key={s} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2 sm:gap-3">
-            <span className={i === at ? "text-gold-200" : i < at ? "text-white/55" : "text-white/40"}>{s}</span>
-            {i < steps.length - 1 && <span className="h-px w-3 bg-white/15 sm:w-6" aria-hidden />}
-          </li>
-        ))}
-        {view && <li className="ml-auto"><button type="button" onClick={close} className={`${styles.link} inline-flex min-h-9 items-center text-[13px] normal-case tracking-normal`}>New music video</button></li>}
-      </ol>
+    <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : "max-w-[760px]"} pb-28 lg:pb-0`} data-testid="music-studio">
+      {view && (
+        <div className="mb-5 flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50 lg:mb-8">
+          <span aria-live="polite">Step {at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>
+          <button type="button" onClick={close} className={`${styles.link} min-h-11`}>All music videos</button>
+        </div>
+      )}
 
       {error && (
-        <p role="alert" className="mb-8 flex items-start gap-3 border-l-2 border-red-400/70 pl-4 text-sm text-red-100">
+        <p role="alert" className="sticky top-[76px] z-30 mx-auto mb-6 flex max-w-[760px] items-start gap-3 rounded-2xl bg-[#2a1413] py-3 pl-5 pr-3 text-[14px] leading-relaxed text-red-100">
           <span className="min-w-0 flex-1">{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="grid size-9 -mt-2 place-items-center text-red-200/60 hover:text-red-100"><X className="size-4" aria-hidden /></button>
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="-my-2 grid size-11 shrink-0 place-items-center text-red-200/70 hover:text-red-100"><X className="size-4" aria-hidden /></button>
         </p>
       )}
 
@@ -104,7 +99,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
             onDelete={async (v) => { const r = await api.remove(v).catch(() => ({ error: "It couldn't be deleted. Try again." })); if (r.error) setError(r.error); refreshPast() }} />
         : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
         : view.stage === "lyrics" ? <Lyrics key={view.id} view={view} busy={busy === "plan" || view.busy} onPlan={(lines) => ask("plan", () => api.plan(view.id, lines))} />
-        : <Board key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} />}
+        : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} />}
     </div>
   )
 }
@@ -112,29 +107,20 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
 function Title({ children, sub }: { children: React.ReactNode; sub: string }) {
   return (
     <>
-      <h2 className={`${styles.display} text-[32px] leading-[1.05] text-white [overflow-wrap:anywhere] sm:text-[52px]`}>{children}</h2>
-      <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/55">{sub}</p>
+      <h2 className={`${styles.display} text-[34px] leading-[1.05] text-white [overflow-wrap:anywhere] sm:text-[52px]`}>{children}</h2>
+      <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-white/60">{sub}</p>
     </>
   )
 }
 
-function Question({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-9 grid grid-cols-[28px_minmax(0,1fr)] gap-x-3">
-      <span className="pt-1 font-mono text-[11px] tabular-nums text-gold-300/70">0{n}</span>
-      <div className="min-w-0">
-        <h3 className="text-[17px] font-medium text-white">{title}</h3>
-        {hint && <p className="mt-0.5 text-[13px] text-white/45">{hint}</p>}
-        <div className="mt-3.5">{children}</div>
-      </div>
-    </section>
-  )
-}
-
-// ── 1. Song and pictures ─────────────────────────────────────────────────────────────────────────
+// ── 1. Song, singer and look ─────────────────────────────────────────────────────────────────────
 
 type Picture = { url: string; blob: Blob }
 type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; idea: string; songRights: true; photoRights: boolean }
+const LOOKS: Record<MusicStyle, string> = {
+  cinematic: "/presets/style_golden_hour_film.jpg", neon: "/presets/style_cyberpunk_neon.jpg", anime: "/anime/shojo.webp", dreamy: "/presets/style_fantasy_ethereal.jpg",
+}
+const BARS = 110
 
 function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
   api: MusicApi; busy: boolean; onCreate(input: CreateInput): Promise<boolean>; onError(m: string | null): void
@@ -147,13 +133,12 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [scenes, setScenes] = useState<Picture[]>([])
   const [style, setStyle] = useState<MusicStyle>("cinematic")
   const [idea, setIdea] = useState("")
-  const [songRights, setSongRights] = useState(false)
-  const [photoRights, setPhotoRights] = useState(false)
+  /** What they agreed to. Adding a picture later asks again, because the words change. */
+  const [agreed, setAgreed] = useState<"song" | "all" | null>(null)
+  const [more, setMore] = useState(false)
   const [work, setWork] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
-  const [sure, setSure] = useState<string | null>(null)
-  const sound = useRef<{ stop(): void } | null>(null)
-  const songInput = useRef<HTMLInputElement>(null)
+  const sound = useRef<{ stop(): void } | null>(null), head = useRef<HTMLSpanElement>(null), songInput = useRef<HTMLInputElement>(null)
   const total = song?.buffer.duration ?? 0, seconds = Math.min(length, total)
 
   const hush = useCallback(() => { sound.current?.stop(); sound.current = null; setPlaying(false) }, [])
@@ -165,7 +150,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     try {
       const buffer = await openSong(file)
       if (buffer.duration < MIN_SONG_SECONDS) throw new Error(`Use a song of at least ${MIN_SONG_SECONDS} seconds.`)
-      setSong({ name: file.name, buffer, peaks: songPeaks(buffer, 120) }); setStart(0)
+      setSong({ name: file.name.replace(/\.[a-z0-9]{2,4}$/i, ""), buffer, peaks: songPeaks(buffer, BARS) }); setStart(0)
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
   function listen() {
@@ -173,8 +158,12 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     if (!song) return
     const context = new AudioContext(), source = context.createBufferSource()
     source.buffer = song.buffer; source.connect(context.destination); source.start(0, start, seconds)
+    let frame = requestAnimationFrame(function move() {
+      if (head.current) head.current.style.left = `${((start + Math.min(context.currentTime, seconds)) / total) * 100}%`
+      frame = requestAnimationFrame(move)
+    })
+    const handle = { stop: () => { source.onended = null; cancelAnimationFrame(frame); void context.close() } }
     source.onended = () => { if (sound.current === handle) hush() }
-    const handle = { stop: () => { source.onended = null; void context.close() } }
     sound.current = handle; setPlaying(true)
   }
   async function pickPictures(list: FileList | null, kind: "singer" | "scene") {
@@ -188,138 +177,165 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
       }
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
+
+  const people = Boolean(singer || scenes.length), ticked = people ? agreed === "all" : agreed !== null
   async function begin() {
-    if (!song || work) return
+    if (!song || work || !ticked) return
     hush(); onError(null); setWork("upload")
     try {
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
         api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
       ])
-      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, idea, songRights: true, photoRights })
+      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, idea, songRights: true, photoRights: people })
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
-
-  const people = Boolean(singer || scenes.length)
-  const missing = !song ? "Add a song first" : !songRights ? "Confirm you may use the song" : people && !photoRights ? "Confirm you may use the pictures" : null
   const loading = busy || work === "upload"
+  const extras = [scenes.length ? count(scenes.length, "scene") : null, idea.trim() ? "your idea" : null].filter(Boolean).join(" and ")
 
   return (
-    <div className={styles.enter}>
-      <Title sub="Bring a song and a picture of the singer. You approve every picture and the price before anything is filmed.">Make a music video</Title>
+    <div className={`${styles.enter} mx-auto max-w-[760px]`}>
+      <Title sub="Add a song and a photo of the singer. You see every picture, and the price, before anything is filmed.">Make a music video</Title>
 
-      <Question n={1} title="Your song" hint="MP3 or WAV. Only the part you choose is uploaded">
-        <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
+      <section aria-label="Your song" className="mt-8 sm:mt-10">
+        <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
         {!song ? (
-          <button type="button" className={styles.dropTile} onClick={() => songInput.current?.click()} disabled={work === "song"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pickSong(e.dataTransfer.files[0]) }}>
-            {work === "song" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Upload className="size-4" aria-hidden />}{work === "song" ? "Opening your song" : "Add or drop a song"}
-          </button>
+          <Drop className="h-[168px]" busy={work === "song"} icon={<Music2 className="size-7 text-gold-200" aria-hidden />} title={work === "song" ? "Opening your song" : "Add your song"} hint="MP3 or WAV" onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
         ) : (
-          <div className="max-w-[640px]">
-            <div className="flex items-center gap-3 text-[14px] text-gold-100">
-              <span className="min-w-0 flex-1 truncate">{song.name}</span>
-              <button type="button" onClick={() => songInput.current?.click()} className={`${styles.link} min-h-9 text-[13px]`}>Change</button>
+          <>
+            <div className="mb-4 flex items-center gap-4">
+              <button type="button" onClick={listen} aria-label={playing ? "Stop" : "Play this part"} className={`${styles.primary} size-12 shrink-0 justify-center !p-0`}>{playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}</button>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[16px] text-white">{song.name}</span>
+                <span className="block text-[13px] tabular-nums text-white/55">{clock(start)} to {clock(start + seconds)}</span>
+              </span>
+              <button type="button" onClick={() => songInput.current?.click()} className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Change</button>
             </div>
-            <div className="relative mt-3 flex h-16 items-center gap-px" aria-hidden>
-              {song.peaks.map((p, i) => {
-                const t = (i / song.peaks.length) * total
-                return <span key={i} className={`min-w-0 flex-1 rounded-full ${t >= start && t < start + seconds ? "bg-gold-300" : "bg-white/15"}`} style={{ height: `${Math.max(6, p * 100)}%` }} />
-              })}
+            <div className={music.wave}>
+              <div className={music.bars} aria-hidden>
+                {song.peaks.map((p, i) => { const t = ((i + 0.5) / BARS) * total; return <span key={i} className={`${music.bar} ${t >= start && t <= start + seconds ? music.barOn : ""}`} style={{ height: `${Math.max(5, p * 100)}%` }} /> })}
+              </div>
+              {playing && <span ref={head} className={music.playhead} style={{ left: `${(start / total) * 100}%` }} aria-hidden />}
+              {total > seconds + 0.1 && <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className={music.slider} />}
             </div>
-            {total > seconds + 0.1 && (
-              <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className="mt-2 h-9 w-full accent-[#d9c08a]" />
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <div className="mt-4 flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Length">
               {MUSIC_LENGTHS.map((n) => (
-                <button key={n} type="button" aria-pressed={length === n} onClick={() => { hush(); setLength(n); setStart((s) => Math.max(0, Math.min(s, Math.floor((total - n) * 10) / 10))) }} className={`${styles.pill} min-h-10 ${length === n ? styles.pillOn : ""}`}>{total < n ? `Up to ${n} s` : `${n} s`}</button>
+                <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => { hush(); setLength(n); setStart((s) => Math.max(0, Math.min(s, Math.floor((total - n) * 10) / 10))) }} className={`${styles.pill} min-h-11 ${length === n ? styles.pillOn : ""}`}>{n} seconds</button>
               ))}
-              <button type="button" onClick={listen} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}>{playing ? <X className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}{playing ? "Stop" : "Play this part"}</button>
-              <span className="font-mono text-[12px] tabular-nums text-white/45">{clock(start)} to {clock(start + seconds)}</span>
+              {total > seconds + 0.1 && <span className="text-[13px] text-white/50">Drag the wave to choose the part</span>}
+            </div>
+          </>
+        )}
+      </section>
+
+      <div className="mt-8 grid gap-x-6 gap-y-8 sm:grid-cols-[200px_minmax(0,1fr)]">
+        <section aria-label="The singer">
+          <h3 className="mb-3 text-[15px] text-white">Who sings?</h3>
+          {singer
+            ? <Shown picture={singer} label="the singer" onRemove={() => setSinger(null)} className="h-[220px] w-[176px] sm:w-full" />
+            : <PictureDrop label="Add a photo" hint="One face, looking at the camera" busy={work === "singer"} className="h-[132px] px-4 sm:h-[220px]" icon={<UserRound className="size-6 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
+        </section>
+        <section aria-label="The look">
+          <h3 className="mb-3 text-[15px] text-white">Pick a look</h3>
+          <div className="grid grid-cols-4 gap-2.5 sm:gap-3" role="radiogroup" aria-label="Look">
+            {MUSIC_STYLES.map((s) => (
+              <span key={s.id} className="min-w-0">
+                <button type="button" role="radio" aria-checked={style === s.id} aria-label={s.label} onClick={() => setStyle(s.id)} className={`${music.look} block w-full ${style === s.id ? music.lookOn : ""}`}><Image src={LOOKS[s.id]} alt="" fill sizes="150px" className="object-cover" /></button>
+                <span aria-hidden className={`mt-2.5 block text-[12px] leading-tight sm:text-[13px] ${style === s.id ? "text-gold-100" : "text-white/55"}`}>{s.label}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <section className="mt-6">
+        <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="inline-flex min-h-11 items-center gap-2 text-[14px] text-white/60 transition-colors hover:text-white">
+          <ChevronDown className={`size-4 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />{!more && extras ? `Added: ${extras}` : "Add an idea or your own scenes"}
+        </button>
+        {more && (
+          <div className={`${styles.enter} mt-2`}>
+            <div className={styles.composer}>
+              <textarea value={idea} onChange={(e) => setIdea(e.target.value.slice(0, MAX_IDEA_CHARS))} rows={2} aria-label="Your idea for the video" placeholder="A rooftop at night. She’s leaving the city." className="w-full resize-none !bg-transparent px-4 py-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/40 focus:outline-none" />
+            </div>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px] w-[72px]" />)}
+              {scenes.length < MAX_SCENE_PICTURES && <PictureDrop label={scenes.length ? "Add" : "Add scenes"} hint={scenes.length ? undefined : `Up to ${MAX_SCENE_PICTURES}, free to use`} many busy={work === "scene"} className={`h-[128px] ${scenes.length ? "!w-[72px]" : "!w-[190px]"}`} icon={<ImagePlus className="size-5 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "scene")} />}
             </div>
           </div>
         )}
-      </Question>
+      </section>
 
-      <Question n={2} title="Who sings?" hint="One person, facing the camera, mouth clearly visible. Leave it out for scenes only">
-        {singer ? <Thumb picture={singer} label="the singer" onRemove={() => setSinger(null)} tall /> : <PictureInput label="Add the singer" busy={work === "singer"} onPick={(f) => pickPictures(f, "singer")} />}
-      </Question>
-
-      <Question n={3} title="Scene pictures" hint={`Up to ${MAX_SCENE_PICTURES} of your own, used as they are · optional`}>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {scenes.map((s, i) => <Thumb key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} />)}
-          {scenes.length < MAX_SCENE_PICTURES && <PictureInput label={scenes.length ? "Add" : "Add pictures"} many busy={work === "scene"} onPick={(f) => pickPictures(f, "scene")} />}
-        </div>
-      </Question>
-
-      <Question n={4} title="The look">
-        <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Style">
-          {MUSIC_STYLES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={style === s.id} onClick={() => setStyle(s.id)} className={`${styles.pill} min-h-10 ${style === s.id ? styles.pillOn : ""}`}>{s.label}</button>)}
-        </div>
-        <div className={`${styles.composer} mt-4 max-w-[640px]`}>
-          <textarea value={idea} onChange={(e) => setIdea(e.target.value.slice(0, MAX_IDEA_CHARS))} rows={2} aria-label="Your idea for the video" placeholder="Your idea, if you have one. A rooftop at night, she's leaving the city…" className="w-full resize-none !bg-transparent px-4 py-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/35 focus:outline-none" />
-        </div>
-      </Question>
-
-      <div className="mt-9 grid gap-1 pl-0 sm:pl-10">
-        <Tick on={songRights} set={setSongRights}>I made this song or have permission to use it.</Tick>
-        {people && <Tick on={photoRights} set={setPhotoRights}>I have permission to use these pictures and anyone in them.</Tick>}
-        <div className="mt-4 flex flex-wrap items-center gap-4">
-          <button type="button" onClick={() => void begin()} disabled={Boolean(missing) || Boolean(work) || busy} className={`${styles.primary} ${styles.primaryLg}`}>
-            {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}{loading ? "Sending your song" : "Listen to my song"}{!loading && <ArrowRight className="size-4" aria-hidden />}
+      <div className="mt-6 border-t border-white/[0.07] pt-5">
+        <Tick on={ticked} set={(on) => setAgreed(on ? (people ? "all" : "song") : null)}>{people ? "I have permission to use this song, these pictures and anyone in them." : "I made this song or have permission to use it."}</Tick>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <button type="button" onClick={() => void begin()} disabled={!song || !ticked || Boolean(work) || busy} className={`${styles.primary} ${styles.primaryLg}`}>
+            {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Sending your song" : "Start"}{!loading && <ArrowRight className="size-4" aria-hidden />}
           </button>
-          <span className="text-[13px] text-white/45">{missing ?? "This step is free."}</span>
-          {keepDays !== null && <span className="basis-full text-[13px] text-white/45">Your song and pictures are deleted from Music Video {keepDays} days after you last open this video. Finished edits stay in the Editor.</span>}
+          <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
         </div>
       </div>
 
-      {past.length > 0 && (
-        <section className="mt-16 border-t border-white/[0.07] pt-6">
-          <h3 className="text-[17px] font-medium text-white">Your music videos</h3>
-          <ul className="mt-2 max-w-[640px] divide-y divide-white/[0.07]">
-            {past.map((v) => (
-              <li key={v.id} className="flex min-h-12 items-center gap-4">
-                <button type="button" onClick={() => onOpen(v.id)} className="min-w-0 flex-1 truncate py-3 text-left text-[15px] text-white/75 transition-colors hover:text-white">{v.title === "Untitled" ? "New song" : v.title}</button>
-                <span className={`shrink-0 text-[12px] ${v.daysLeft !== null && v.daysLeft <= 7 ? "text-gold-200" : "text-white/45"}`}>{v.daysLeft !== null && v.daysLeft <= 7 ? `Deletes in ${count(v.daysLeft, "day")}` : v.done ? "Finished" : v.stage === "storyboard" ? "Pictures" : "Song"}</span>
-                {sure === v.id
-                  ? <span className="flex shrink-0 gap-3 text-[13px]"><button type="button" onClick={() => { setSure(null); void onDelete(v.id) }} className="min-h-10 text-red-200 hover:text-red-100">Delete for good</button><button type="button" onClick={() => setSure(null)} className={`${styles.link} min-h-10`}>Keep</button></span>
-                  : <button type="button" onClick={() => setSure(v.id)} aria-label={`Delete ${v.title}`} className="grid size-10 shrink-0 place-items-center text-white/40 transition-colors hover:text-white"><Trash2 className="size-4" aria-hidden /></button>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {past.length > 0 && <Past past={past} onOpen={onOpen} onDelete={onDelete} />}
+      {keepDays !== null && <p className="mt-10 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
     </div>
   )
 }
 
-function Tick({ on, set, children }: { on: boolean; set(v: boolean): void; children: React.ReactNode }) {
-  return <label className="flex min-h-10 cursor-pointer items-center gap-3 text-[14px] text-white/70"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="size-4 shrink-0 accent-[#d9c08a]" />{children}</label>
+function Past({ past, onOpen, onDelete }: { past: MusicVideoCard[]; onOpen(id: string): void; onDelete(id: string): Promise<void> }) {
+  const [sure, setSure] = useState<string | null>(null)
+  return (
+    <section className="mt-14">
+      <h3 className="text-[17px] text-white">Your music videos</h3>
+      <ul className="mt-2 divide-y divide-white/[0.07]">
+        {past.map((v) => (
+          <li key={v.id} className="flex min-h-14 items-center gap-4">
+            <button type="button" onClick={() => onOpen(v.id)} className="min-w-0 flex-1 truncate py-3 text-left text-[15px] text-white/80 transition-colors hover:text-white">{v.title === "Untitled" ? "New song" : v.title}</button>
+            {sure === v.id
+              ? <span className="flex shrink-0 gap-4 text-[13px]"><button type="button" onClick={() => { setSure(null); void onDelete(v.id) }} className="min-h-11 text-red-200 hover:text-red-100">Delete for good</button><button type="button" onClick={() => setSure(null)} className={`${styles.link} min-h-11`}>Keep</button></span>
+              : <>
+                  <span className={`shrink-0 text-[13px] ${v.daysLeft !== null && v.daysLeft <= 7 ? "text-gold-200" : "text-white/50"}`}>{v.daysLeft !== null && v.daysLeft <= 7 ? `Deletes in ${count(v.daysLeft, "day")}` : v.done ? "Finished" : "In progress"}</span>
+                  <button type="button" onClick={() => setSure(v.id)} aria-label={`Delete ${v.title}`} className="grid size-11 shrink-0 place-items-center text-white/45 transition-colors hover:text-white"><Trash2 className="size-4" aria-hidden /></button>
+                </>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
-function PictureInput({ label, busy, many, onPick }: { label: string; busy?: boolean; many?: boolean; onPick(f: FileList | null): void }) {
+
+function Drop({ icon, title, hint, busy, className, onClick, onFiles }: { icon: React.ReactNode; title: string; hint?: string; busy?: boolean; className?: string; onClick(): void; onFiles(f: FileList): void }) {
+  const [over, setOver] = useState(false)
+  return (
+    <button type="button" disabled={busy} onClick={onClick} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files) }} className={`${music.drop} ${over ? music.dropOver : ""} ${className ?? ""}`}>
+      {busy ? <Loader2 className="size-6 animate-spin text-gold-200" aria-hidden /> : icon}
+      <span className="text-[15px]">{title}</span>
+      {hint && <span className="text-[12px] leading-snug text-white/50">{hint}</span>}
+    </button>
+  )
+}
+function PictureDrop({ label, hint, icon, busy, many, className, onPick }: { label: string; hint?: string; icon: React.ReactNode; busy?: boolean; many?: boolean; className?: string; onPick(f: FileList | null): void }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple={many} className="sr-only" aria-label={label} onChange={(e) => { onPick(e.target.files); e.target.value = "" }} />
-      <button type="button" className={styles.dropTile} disabled={busy} onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onPick(e.dataTransfer.files) }}>
-        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}{label}
-      </button>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple={many} className="sr-only" tabIndex={-1} aria-label={many ? "Choose scene pictures" : "Choose the singer’s photo"} onChange={(e) => { onPick(e.target.files); e.target.value = "" }} />
+      <Drop icon={icon} title={label} hint={hint} busy={busy} className={className} onClick={() => input.current?.click()} onFiles={onPick} />
     </>
   )
 }
-function Thumb({ picture, label, onRemove, tall }: { picture: Picture; label: string; onRemove(): void; tall?: boolean }) {
+function Shown({ picture, label, onRemove, className }: { picture: Picture; label: string; onRemove(): void; className: string }) {
   return (
-    <div className="relative w-fit">
+    <div className={`relative ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture.url} alt={`Your picture of ${label}`} className={`${tall ? "h-[120px] max-w-[160px]" : "h-[88px] w-[50px]"} rounded-md object-cover`} />
-      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="absolute -right-3 -top-3 grid size-9 place-items-center"><span className="grid size-6 place-items-center rounded-full bg-[#0b0c0b] text-white/80 ring-1 ring-white/25"><X className="size-3" aria-hidden /></span></button>
+      <img src={picture.url} alt={`Your picture of ${label}`} className="size-full rounded-[16px] object-cover object-[50%_25%]" />
+      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="absolute right-0 top-0 grid size-11 place-items-center"><span className="grid size-7 place-items-center rounded-full bg-black/70 text-white"><X className="size-3.5" aria-hidden /></span></button>
     </div>
   )
 }
 
-// ── 2. Listening and lyrics ──────────────────────────────────────────────────────────────────────
+// ── 2. Listening and words ───────────────────────────────────────────────────────────────────────
 
 function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: string | null; onRetry(): void; onScenes(): void }) {
   if (view.problem) return (
-    <div className={styles.enter} role="status">
+    <div className={`${styles.enter} mx-auto max-w-[760px]`} role="status">
       <Title sub={`${view.problem} Nothing was charged.`}>That didn’t work</Title>
       <div className="mt-8 flex flex-wrap items-center gap-5">
         <button type="button" onClick={onRetry} disabled={Boolean(busy)} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}Try again</button>
@@ -328,212 +344,44 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
     </div>
   )
   return (
-    <div className={styles.enter} role="status">
-      <Title sub="Separating the singing from the music, then writing down the words. It usually takes a minute or two, and you can leave this page.">Listening to your song</Title>
-      <div className="mt-10 flex h-12 max-w-[320px] items-center gap-1.5" aria-hidden>
-        {Array.from({ length: 24 }, (_, i) => <span key={i} className={`${styles.pulse} flex-1 rounded-full bg-gold-300/70`} style={{ height: `${25 + 70 * Math.abs(Math.sin(i * 1.7))}%`, animationDelay: `${i * 70}ms` }} />)}
+    <div className={`${styles.enter} mx-auto flex max-w-[760px] flex-col items-center py-14 text-center sm:py-24`} role="status">
+      <div className="mb-10 flex h-20 w-full max-w-[300px] items-center gap-1.5" aria-hidden>
+        {Array.from({ length: 28 }, (_, i) => <span key={i} className={`${styles.pulse} flex-1 rounded-full bg-gold-300`} style={{ height: `${18 + 78 * Math.abs(Math.sin(i * 1.7))}%`, animationDelay: `${i * 70}ms` }} />)}
       </div>
+      <Title sub="Finding the singer’s voice and writing down the words. It takes a minute or two, and you can leave this page.">Listening to your song</Title>
     </div>
   )
 }
 
 function Lyrics({ view, busy, onPlan }: { view: MusicView; busy: boolean; onPlan(lines: string[] | null): void }) {
   const [lines, setLines] = useState(() => view.lines.map((l) => l.text))
+  const [line, setLine] = useState<number | null>(null)
   const audio = useRef<HTMLAudioElement>(null)
-  const until = useRef(0)
   function play(i: number) {
     const a = audio.current
     if (!a) return
-    until.current = view.lines[i].end + 0.2; a.currentTime = Math.max(0, view.lines[i].start - 0.2); void a.play().catch(() => {})
+    if (line === i) { a.pause(); return }
+    a.currentTime = Math.max(0, view.lines[i].start - 0.2)
+    void a.play().then(() => setLine(i)).catch(() => setLine(null))
   }
   return (
-    <div className={styles.enter}>
-      <Title sub={lines.length ? "Fix any word that was heard wrong. The timing stays the same. Clear a line that nobody sings." : view.hasSinger ? "No words were heard in this part of the song, so the video will be made of scenes." : "This video has no singer, so it’s made of scenes cut to your song."}>{lines.length ? "Are these the words?" : "Ready to plan"}</Title>
-      {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= until.current) e.currentTarget.pause() }} />}
+    <div className={`${styles.enter} mx-auto max-w-[760px]`}>
+      <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."}>{lines.length ? "Check the words" : "Ready to plan"}</Title>
+      {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
       {lines.length > 0 && (
-        <ol className="mt-8 max-w-[640px] divide-y divide-white/[0.07]">
+        <ol className="mt-7">
           {lines.map((text, i) => (
-            <li key={i} className="flex items-center gap-2">
-              <button type="button" onClick={() => play(i)} aria-label={`Play line ${i + 1}`} className="grid size-11 shrink-0 place-items-center text-gold-200 transition-colors hover:text-gold-100"><Play className="size-4" aria-hidden /></button>
-              <span className="w-10 shrink-0 font-mono text-[11px] tabular-nums text-white/45">{clock(view.lines[i].start)}</span>
-              <input value={text} maxLength={300} disabled={busy} aria-label={`Line ${i + 1}`} onChange={(e) => setLines((p) => p.map((x, k) => (k === i ? e.target.value : x)))} className="min-w-0 flex-1 !border-0 !bg-transparent py-3 text-[16px] text-white shadow-none focus:outline-none focus-visible:underline focus-visible:decoration-gold-300 focus-visible:underline-offset-8" />
+            <li key={i} className={`flex items-start gap-2 rounded-xl transition-colors focus-within:bg-white/[0.04] ${line === i ? "bg-white/[0.04]" : ""}`}>
+              <button type="button" onClick={() => play(i)} aria-label={line === i ? "Stop" : `Play line ${i + 1}`} className="mt-1 grid size-11 shrink-0 place-items-center text-gold-200 transition-colors hover:text-gold-100">{line === i ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}</button>
+              <textarea value={text} rows={1} maxLength={300} disabled={busy} aria-label={`Line ${i + 1}`} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault() }} onChange={(e) => setLines((p) => p.map((x, k) => (k === i ? e.target.value.replace(/\n/g, " ") : x)))} className={`${styles.display} min-w-0 flex-1 resize-none !border-0 !bg-transparent py-3 pr-3 text-[19px] leading-snug text-white shadow-none [field-sizing:content] focus:outline-none sm:text-[22px]`} />
             </li>
           ))}
         </ol>
       )}
-      <div className="mt-8 flex flex-wrap items-center gap-4">
-        <button type="button" onClick={() => onPlan(lines)} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning the shots" : "Plan the shots"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>
-        <span className="text-[13px] text-white/45">This step is free.</span>
+      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <button type="button" onClick={() => { audio.current?.pause(); onPlan(lines) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning your shots" : lines.length ? "The words are right" : "Plan my video"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>
+        <span className="text-[13px] text-white/55">Free. Next, you’ll see the shots</span>
       </div>
     </div>
-  )
-}
-
-// ── 3 and 4. Pictures, clips and the finished video ──────────────────────────────────────────────
-
-type Ask = (name: string | null, work: () => Promise<MusicReply>) => Promise<boolean>
-type Shot = MusicView["shots"][number]
-type Export = { state: "none" | "working" | "done" | "failed"; progress: number; stage: string | null; url: string | null; error: string | null }
-const NO_EXPORT: Export = { state: "none", progress: 0, stage: null, url: null, error: null }
-
-function Board({ view, api, busy, ask, onError }: { view: MusicView; api: MusicApi; busy: string | null; ask: Ask; onError(m: string | null): void }) {
-  const [picked, setPicked] = useState(1)
-  const panel = useRef<HTMLDivElement>(null)
-  /** On a phone the shot's details sit below the pictures, so go to them. */
-  const pick = (n: number) => {
-    setPicked(n)
-    if (window.matchMedia("(min-width: 1024px)").matches) return
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" }))
-  }
-  const [captions, setCaptions] = useState(view.finished?.captions ?? true)
-  const shots = view.shots, shot = shots[picked - 1] ?? shots[0]
-  const id = view.id
-  const unapproved = shots.filter((s) => s.still.id && !s.still.approved && s.still.state !== "working")
-  const drawing = shots.filter((s) => s.still.state === "working").length, filming = shots.filter((s) => s.clip.state === "working").length
-  const allApproved = shots.every((s) => s.still.approved && s.still.state !== "working"), allFilmed = shots.every((s) => s.clip.url) && !filming && !drawing
-  const failedClips = shots.filter((s) => s.clip.state === "failed").length
-
-  // The export belongs to the edit it was started from. A new edit starts with none.
-  const timeline = view.finished?.current && view.finished.captions === captions ? view.finished.timeline : null
-  const [exports, setExports] = useState<Record<string, Export>>({})
-  const exported = (timeline && exports[timeline]) || NO_EXPORT
-  const setExport = useCallback((t: string, e: Export) => setExports((p) => ({ ...p, [t]: e })), [])
-  const look = useCallback(async (t: string) => {
-    const job = await api.exportState(t).catch(() => undefined)
-    if (job === undefined) return
-    if (!job) return setExport(t, NO_EXPORT)
-    setExport(t, job.status === "completed" && job.output_url ? { ...NO_EXPORT, state: "done", url: job.output_url }
-      : job.status === "failed" || job.status === "cancelled" ? { ...NO_EXPORT, state: "failed", error: job.error_message || "The video didn't finish." }
-      : { ...NO_EXPORT, state: "working", progress: job.progress ?? 0, stage: job.stage })
-  }, [api, setExport])
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the export's state from the server
-  useEffect(() => { if (timeline) void look(timeline) }, [timeline, look])
-  useEffect(() => {
-    if (!timeline || exported.state !== "working") return
-    const timer = setInterval(() => void look(timeline), POLL_MS)
-    return () => clearInterval(timer)
-  }, [timeline, exported.state, look])
-
-  const start = async (t: string) => {
-    setExport(t, { ...NO_EXPORT, state: "working", stage: "Starting" })
-    const failed = await api.startExport(t).catch(() => "The export couldn't start. Check your connection.")
-    if (failed) setExport(t, { ...NO_EXPORT, state: "failed", error: failed })
-  }
-  const finish = async () => {
-    let made: string | null = timeline
-    if (!made) await ask("finish", async () => { const r = await api.assemble(id, captions); made = r.view && !r.error ? r.view.finished?.timeline ?? null : null; return r })
-    if (made) await start(made)
-  }
-
-  const primary = view.price.pictures > 0
-    ? { label: `Make ${count(view.price.pictures, "picture")}`, note: `Uses ${count(view.price.pictures, "picture generation")}. Nothing is filmed yet.`, run: () => ask("pictures", () => api.pictures(id)), name: "pictures", off: false }
-    : unapproved.length ? { label: `Approve ${unapproved.length === 1 ? "this picture" : `all ${unapproved.length} pictures`}`, note: "Look at each one first. Approved pictures become the video.", run: () => ask("approve", () => api.approve(id, unapproved.map((s) => s.still.id!))), name: "approve", off: drawing > 0 }
-    : allApproved && view.price.clips > 0 ? { label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, note: "Shots that fail are given back.", run: () => ask("clips", () => api.clips(id, view.price.units)), name: "clips", off: false }
-    : allFilmed && exported.state !== "done" && exported.state !== "working" ? { label: exported.state === "failed" ? "Try the export again" : "Put it together", note: "Your original song goes over every shot. This step is free.", run: finish, name: "finish", off: false }
-    : null
-
-  return (
-    <div className={styles.enter}>
-      <Title sub={exported.state === "done" ? "Your music video is ready." : `${count(shots.length, "shot")}, ${view.seconds} seconds. Each one is cut between the words of your song.`}>{view.title}</Title>
-
-      <div className="mt-8 grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
-          <div className="mb-7 flex flex-wrap items-center gap-x-5 gap-y-3" aria-live="polite">
-            {primary && <button type="button" onClick={() => void primary.run()} disabled={Boolean(busy) || primary.off} className={`${styles.primary} ${styles.primaryLg}`}>{busy === primary.name && <Loader2 className="size-4 animate-spin" aria-hidden />}{primary.label}</button>}
-            {(drawing > 0 || filming > 0) && <span className="inline-flex items-center gap-2 text-[14px] text-white/70"><Loader2 className="size-4 animate-spin" aria-hidden />{drawing ? `Making ${count(drawing, "picture")}` : `Filming ${count(filming, "shot")}. You can leave this page`}</span>}
-            {exported.state === "working" && <span className="inline-flex items-center gap-2 text-[14px] text-white/70"><Loader2 className="size-4 animate-spin" aria-hidden />{exported.stage || "Putting it together"} · {Math.round(exported.progress)}%</span>}
-            {primary && <span className="text-[13px] text-white/45">{primary.note}</span>}
-            {failedClips > 0 && !filming && <span className="basis-full text-[13px] text-red-200">{count(failedClips, "shot")} didn’t come through and {failedClips === 1 ? "was" : "were"} given back.</span>}
-            {exported.state === "failed" && <span role="alert" className="basis-full text-[13px] text-red-200">{exported.error}</span>}
-            {allFilmed && view.shots.some((s) => s.lyric) && exported.state !== "working" && <Tick on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}
-          </div>
-
-          {exported.state === "done" && exported.url && (
-            <div className="mb-9 flex flex-wrap items-end gap-6" data-testid="music-done">
-              <video src={exported.url} controls playsInline className="aspect-[9/16] w-full max-w-[260px] rounded-[20px] bg-black" />
-              <div className="flex flex-col items-start gap-3">
-                <button type="button" onClick={async () => { const r = await api.download(exported.url!, view.title); if (r.url) window.location.href = r.url; else onError(r.error ?? "Couldn't start the download.") }} className={`${styles.primary} ${styles.primaryLg}`}><Download className="size-4" aria-hidden />Download</button>
-                <Link href={`/dashboard/editor?project=${view.finished!.project}`} className={`${styles.link} inline-flex min-h-11 items-center text-[14px]`}>Open in the Editor</Link>
-              </div>
-            </div>
-          )}
-
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
-            {shots.map((s) => (
-              <li key={s.n} className="min-w-0">
-                <button type="button" onClick={() => pick(s.n)} aria-pressed={s.n === shot.n} aria-label={`Shot ${s.n}, ${s.sing ? "singing" : "scene"}`} className={`${styles.frame} ${s.n === shot.n ? styles.frameOn : ""}`}>
-                  {s.still.state === "working" || s.clip.state === "working" ? <span className={styles.shimmer} aria-hidden /> : null}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {s.still.url && <img src={s.still.url} alt="" className={`absolute inset-0 size-full object-cover ${s.still.state === "working" || s.clip.state === "working" ? "opacity-40" : ""}`} />}
-                  {!s.still.url && s.still.state !== "working" && <span className="absolute inset-0 grid place-items-center px-3 text-center text-[12px] text-white/45">{s.still.state === "failed" ? "Didn’t come through" : "No picture yet"}</span>}
-                </button>
-                <p className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-white/45"><span>{clock(s.start)} · {s.sing ? "Singing" : "Scene"}</span><span className={s.clip.url ? "text-gold-200" : s.clip.state === "failed" || s.still.state === "failed" ? "text-red-200" : ""}>{s.clip.state === "working" ? "Filming" : s.clip.url ? "Filmed" : s.clip.state === "failed" ? "Failed" : s.still.approved ? "Approved" : ""}</span></p>
-                <p className="mt-0.5 truncate text-[13px] text-white/65">{s.lyric || "Instrumental"}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div ref={panel} className="min-w-0 scroll-mt-20 lg:sticky lg:top-6"><ShotPanel key={shot.n} shot={shot} view={view} api={api} busy={busy} ask={ask} onError={onError} /></div>
-      </div>
-    </div>
-  )
-}
-
-function ShotPanel({ shot, view, api, busy, ask, onError }: { shot: Shot; view: MusicView; api: MusicApi; busy: string | null; ask: Ask; onError(m: string | null): void }) {
-  const [note, setNote] = useState("")
-  const [playing, setPlaying] = useState(false)
-  const [sending, setSending] = useState(false)
-  const video = useRef<HTMLVideoElement>(null), audio = useRef<HTMLAudioElement>(null), file = useRef<HTMLInputElement>(null)
-  const id = view.id, n = shot.n, working = shot.still.state === "working" || shot.clip.state === "working", off = Boolean(busy) || working || sending
-  const redoUnits = shot.clip.freeRedo ? 0 : shot.units
-
-  const pause = useCallback(() => { video.current?.pause(); audio.current?.pause(); setPlaying(false) }, [])
-  /** The clip with the real song under it, from the same moment: the only honest way to judge the lips. */
-  async function play() {
-    const v = video.current, a = audio.current
-    if (!v || !a) return
-    if (playing) return pause()
-    v.currentTime = 0; a.currentTime = shot.start
-    try { await Promise.all([v.play(), a.play()]); a.currentTime = shot.start + v.currentTime; setPlaying(true) } catch { pause() }
-  }
-  async function replace(f?: File) {
-    if (!f) return
-    onError(null); setSending(true)
-    try { const path = await api.upload(await preparePicture(f, true), "jpg"); await ask("replace", () => api.replace(id, n, path)) } catch (e) { onError(words(e)) } finally { setSending(false) }
-  }
-
-  return (
-    <aside className="min-w-0" aria-label={`Shot ${n}`}>
-      <div className={`${styles.phone} mx-auto w-full max-w-[300px]`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {shot.still.url && <img src={shot.still.url} alt={shot.visual} className="absolute inset-0 size-full object-cover" />}
-        {shot.clip.url && <video key={shot.clip.url} ref={video} src={shot.clip.url} muted playsInline preload="auto" onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= shot.end - shot.start) pause() }} onEnded={pause} className="absolute inset-0 size-full object-cover" />}
-        {working && <span className={styles.shimmer} style={{ opacity: 0.6 }} aria-hidden />}
-      </div>
-      {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" />}
-
-      <p className="mt-5 font-mono text-[11px] text-white/45">Shot {n} · {clock(shot.start)} to {clock(shot.end)} · {Math.round((shot.end - shot.start) * 10) / 10} s</p>
-      <p className="mt-1.5 text-[15px] leading-relaxed text-white [overflow-wrap:anywhere]">{shot.lyric || "Instrumental"}</p>
-      <p className="mt-2 text-[13px] leading-relaxed text-white/50 [overflow-wrap:anywhere]">{shot.visual}</p>
-      {(shot.still.error || shot.clip.error) && !working && <p role="alert" className="mt-3 border-l-2 border-red-400/70 pl-3 text-[13px] text-red-100 [overflow-wrap:anywhere]">{shot.clip.error || shot.still.error}</p>}
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px]">
-        {shot.clip.url && <button type="button" onClick={() => void play()} className={`${styles.link} inline-flex min-h-11 items-center gap-2`}>{playing ? <X className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}{playing ? "Stop" : "Play with the song"}</button>}
-        {shot.still.id && !shot.still.approved && <button type="button" disabled={off} onClick={() => ask("approve", () => api.approve(id, [shot.still.id!]))} className={`${styles.link} min-h-11 text-gold-200`}>Approve</button>}
-        {!shot.still.id && !working && <button type="button" disabled={off} onClick={() => ask("pictures", () => api.pictures(id, n))} className={`${styles.link} min-h-11`}>Make picture · 1</button>}
-        {shot.clip.url && shot.still.approved && <button type="button" disabled={off} onClick={() => { pause(); void ask("redo", () => api.redo(id, n, redoUnits)) }} className={`${styles.link} inline-flex min-h-11 items-center gap-2`}><RefreshCw className="size-4" aria-hidden />{redoUnits ? `Film again · ${count(redoUnits, "unit")}` : "Film again · free"}</button>}
-        <button type="button" disabled={off} onClick={() => file.current?.click()} className={`${styles.link} min-h-11`}>{sending ? "Sending" : "Use my own picture"}</button>
-        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={`Replace the picture for shot ${n}`} onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = "" }} />
-        {view.hasSinger && shot.lyric && <button type="button" disabled={off} onClick={() => ask("switch", () => api.switchShot(id, n, !shot.sing))} className={`${styles.link} min-h-11`}>{shot.sing ? "Make it a scene" : "Make it a singing shot"}</button>}
-      </div>
-
-      {shot.still.id && (
-        <form className="mt-3 flex items-center gap-3 border-b border-white/15 focus-within:border-gold-300/60" onSubmit={async (e) => { e.preventDefault(); if (note.trim().length >= 3 && !off && (await ask("change", () => api.change(id, n, note)))) setNote("") }}>
-          <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} disabled={off} aria-label="Change this picture" placeholder="Change something: make it rain" className="min-w-0 flex-1 !border-0 !bg-transparent py-3 text-[16px] text-white shadow-none placeholder:text-white/35 focus:outline-none sm:text-[14px]" />
-          <button type="submit" disabled={off || note.trim().length < 3} className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Change · 1</button>
-        </form>
-      )}
-    </aside>
   )
 }
