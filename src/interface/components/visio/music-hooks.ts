@@ -1,3 +1,5 @@
+import type { MusicMode, MusicShape } from "@/core/config/music"
+
 /** What the Music Video page lets Visio do and see, kept off the page markup. */
 export type MusicStep = "start" | "retry" | "plan" | "pictures" | "approve" | "clips" | "finish"
 export type MusicState = {
@@ -10,7 +12,7 @@ export type MusicState = {
   shots: { n: number; sing: boolean; lyric: boolean; hasPicture: boolean; filmed: boolean; working: boolean; failed: boolean; /** Units to film it again; 0 when free. */ again: number }[]
   hasSinger: boolean
 }
-type StartForm = { song: boolean; agreed: boolean; singer: boolean; setLength(seconds: number): void; length: number }
+type StartForm = { song: boolean; agreed: boolean; singer: boolean; setLength(seconds: number): void; length: number; setShape(shape: MusicShape): void; setMode(mode: MusicMode): void }
 
 let state: (() => MusicState) | null = null
 let form: (() => StartForm) | null = null

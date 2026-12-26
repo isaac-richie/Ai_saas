@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_LENGTHS, MUSIC_STYLES, type MusicStyle } from "@/core/config/music"
+import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
 import type { MusicReply, MusicVideoCard } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
 import { ArrowRight, ChevronDown, ImagePlus, Loader2, Music2, Pause, Play, Trash2, UserRound, X } from "@/interface/components/ui/icons"
@@ -12,10 +12,11 @@ import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
 import { MusicBoard } from "./MusicBoard"
 import { cutSongFile, openSong, preparePicture, songPeaks } from "./music-files"
-import { clock, count, POLL_MS, Tick, words } from "./music-ui"
+import { clock, count, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { steadyLinks } from "./steady"
 
 /**
- * Music Video: a song and a few pictures become a finished vertical video. The server keeps everything,
+ * Music Video: a song and a few pictures become a finished video. The server keeps everything,
  * so this page only shows where a video stands and asks for the next step. Prices are on the buttons.
  */
 
@@ -26,6 +27,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [past, setPast] = useState<MusicVideoCard[]>([])
   const [keepDays, setKeepDays] = useState<number | null>(null)
+  const [steady] = useState(() => steadyLinks())
   const turn = useRef(0), shown = useRef(0), current = useRef<string | null>(null)
 
   const remember = (id: string | null) => {
@@ -41,11 +43,11 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     try {
       const reply = await work().catch(() => ({ error: name ? "Something went wrong. Check your connection and try again." : undefined }) as { error: string; view?: undefined })
       if (current.current !== video) return false
-      if (reply.view && mine > shown.current) { shown.current = mine; setView(reply.view); if (!video) remember(reply.view.id) }
+      if (reply.view && mine > shown.current) { shown.current = mine; setView(steady(reply.view)); if (!video) remember(reply.view.id) }
       if (reply.error && name) setError(reply.error)
       return !reply.error
     } finally { if (name) setBusy(null) }
-  }, [])
+  }, [steady])
 
   const refreshPast = useCallback(() => { void api.list().then((r) => { setPast(r.videos); setKeepDays(r.keepDays); if (r.error && !r.videos.length) setError(r.error) }).catch(() => {}) }, [api])
   const openVideo = useCallback(async (id: string) => {
@@ -126,10 +128,11 @@ function Title({ children, sub }: { children: React.ReactNode; sub: string }) {
 
 // ── 1. Song, singer and look ─────────────────────────────────────────────────────────────────────
 
-type Picture = { url: string; blob: Blob }
-type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; idea: string; songRights: true; photoRights: boolean }
+type Picture = { url: string; blob: Blob; file: File }
+type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; songRights: true; photoRights: boolean }
 const LOOKS: Record<MusicStyle, string> = {
   cinematic: "/presets/style_golden_hour_film.jpg", neon: "/presets/style_cyberpunk_neon.jpg", anime: "/anime/shojo.webp", dreamy: "/presets/style_fantasy_ethereal.jpg",
+  seventies: "/presets/style_retro_70s.jpg", noir: "/presets/style_classic_noir_bw.jpg", underwater: "/presets/style_underwater_blue.jpg", wasteland: "/presets/style_post_apocalypse.jpg",
 }
 const BARS = 110
 
@@ -143,6 +146,8 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [singer, setSinger] = useState<Picture | null>(null)
   const [scenes, setScenes] = useState<Picture[]>([])
   const [style, setStyle] = useState<MusicStyle>("cinematic")
+  const [shape, setShape] = useState<MusicShape>("9:16")
+  const [mode, setMode] = useState<MusicMode>("mix")
   const [idea, setIdea] = useState("")
   /** What they agreed to. Adding a picture later asks again, because the words change. */
   const [agreed, setAgreed] = useState<"song" | "all" | null>(null)
@@ -158,6 +163,12 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
 
   function chooseLength(n: number) {
     hush(); setLength(n); setStart((s) => Math.max(0, Math.min(s, Math.floor((total - n) * 10) / 10)))
+  }
+  function chooseShape(next: MusicShape) {
+    if (next === shape) return
+    setShape(next)
+    // Scenes were cropped to the old shape, so they are cut again from the pictures they came from.
+    if (scenes.length) void Promise.all(scenes.map(async (s) => { const blob = await preparePicture(s.file, ratioOf(next)); return { file: s.file, blob, url: URL.createObjectURL(blob) } })).then(setScenes).catch((e) => onError(words(e)))
   }
   async function pickSong(file?: File) {
     if (!file) return
@@ -187,14 +198,14 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     onError(null); setWork(kind)
     try {
       for (const file of kind === "singer" ? files.slice(0, 1) : files.slice(0, MAX_SCENE_PICTURES - scenes.length)) {
-        const blob = await preparePicture(file, kind === "scene"), picture = { blob, url: URL.createObjectURL(blob) }
+        const blob = await preparePicture(file, kind === "scene" ? ratioOf(shape) : null), picture = { blob, file, url: URL.createObjectURL(blob) }
         if (kind === "singer") setSinger(picture); else setScenes((p) => [...p, picture].slice(0, MAX_SCENE_PICTURES))
       }
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
 
   const people = Boolean(singer || scenes.length), ticked = people ? agreed === "all" : agreed !== null
-  useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length, setLength: chooseLength })))
+  useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length, setLength: chooseLength, setShape: chooseShape, setMode })))
   async function begin() {
     if (!song || work || !ticked) return
     hush(); onError(null); setWork("upload")
@@ -202,9 +213,10 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
         api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
       ])
-      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, idea, songRights: true, photoRights: people })
+      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, idea, songRights: true, photoRights: people })
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
+  const guess = musicEstimate(seconds || length)
   const loading = busy || work === "upload"
   const extras = [scenes.length ? count(scenes.length, "scene") : null, idea.trim() ? "your idea" : null].filter(Boolean).join(" and ")
 
@@ -234,11 +246,12 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
               {total > seconds + 0.1 && <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className={music.slider} />}
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Length">
-              {MUSIC_LENGTHS.map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => chooseLength(n)} className={`${styles.pill} min-h-11 ${length === n ? styles.pillOn : ""}`}>{n} seconds</button>
+              {MUSIC_LENGTHS.filter((n, i) => !i || total > MUSIC_LENGTHS[i - 1]).map((n) => (
+                <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => chooseLength(n)} className={`${styles.pill} min-h-11 ${length === n ? styles.pillOn : ""}`}>{lengthLabel(n)}</button>
               ))}
               {total > seconds + 0.1 && <span className="text-[13px] text-white/50">Drag the wave to choose the part</span>}
             </div>
+            <p className="mt-3 text-[13px] text-white/55" data-testid="music-estimate">About {count(guess.shots, "picture")}, then {count(guess.units, "unit")} to film. You approve each step first.</p>
           </>
         )}
       </section>
@@ -247,12 +260,12 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
         <section aria-label="The singer">
           <h3 className="mb-3 text-[15px] text-white">Who sings?</h3>
           {singer
-            ? <Shown picture={singer} label="the singer" onRemove={() => setSinger(null)} className="h-[220px] w-[176px] sm:w-full" />
-            : <PictureDrop label="Add a photo" hint="One face, looking at the camera" busy={work === "singer"} className="h-[132px] px-4 sm:h-[220px]" icon={<UserRound className="size-6 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
+            ? <Shown picture={singer} label="the singer" onRemove={() => setSinger(null)} className="h-[220px] w-[176px] sm:h-[272px] sm:w-full" />
+            : <PictureDrop label="Add a photo" hint="One face, looking at the camera" busy={work === "singer"} className="h-[132px] px-4 sm:h-[272px]" icon={<UserRound className="size-6 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
         </section>
         <section aria-label="The look">
           <h3 className="mb-3 text-[15px] text-white">Pick a look</h3>
-          <div className="grid grid-cols-4 gap-2.5 sm:gap-3" role="radiogroup" aria-label="Look">
+          <div className="grid grid-cols-4 gap-x-2.5 gap-y-4 sm:gap-x-3" role="radiogroup" aria-label="Look">
             {MUSIC_STYLES.map((s) => (
               <span key={s.id} className="min-w-0">
                 <button type="button" role="radio" aria-checked={style === s.id} aria-label={s.label} data-music-look={s.id} onClick={() => setStyle(s.id)} className={`${music.look} block w-full ${style === s.id ? music.lookOn : ""}`}><Image src={LOOKS[s.id]} alt="" fill sizes="150px" className="object-cover" /></button>
@@ -261,6 +274,11 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
             ))}
           </div>
         </section>
+      </div>
+
+      <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+        <Choice title="Shape" options={MUSIC_SHAPES} value={shape} onPick={chooseShape} name="shape" />
+        {singer && <Choice<MusicMode> title="What does the singer do?" options={MUSIC_MODES} value={mode} onPick={setMode} name="mode" />}
       </div>
 
       <section className="mt-6">
@@ -273,7 +291,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
               <textarea data-music-idea value={idea} onChange={(e) => setIdea(e.target.value.slice(0, MAX_IDEA_CHARS))} rows={2} aria-label="Your idea for the video" placeholder="A rooftop at night. She’s leaving the city." className="w-full resize-none !bg-transparent px-4 py-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/40 focus:outline-none" />
             </div>
             <div className="mt-4 flex flex-wrap gap-3">
-              {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px] w-[72px]" />)}
+              {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px]" style={{ width: Math.round(128 * ratioOf(shape)) }} />)}
               {scenes.length < MAX_SCENE_PICTURES && <PictureDrop label={scenes.length ? "Add" : "Add scenes"} hint={scenes.length ? undefined : `Up to ${MAX_SCENE_PICTURES}, free to use`} many busy={work === "scene"} className={`h-[128px] ${scenes.length ? "!w-[72px]" : "!w-[190px]"}`} icon={<ImagePlus className="size-5 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "scene")} />}
             </div>
           </div>
@@ -293,6 +311,18 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
       {past.length > 0 && <Past past={past} onOpen={onOpen} onDelete={onDelete} />}
       {keepDays !== null && <p className="mt-10 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
     </div>
+  )
+}
+
+function Choice<T extends string>({ title, options, value, onPick, name }: { title: string; options: readonly { id: T; label: string; hint: string }[]; value: T; onPick(id: T): void; name: string }) {
+  return (
+    <section>
+      <h3 className="mb-3 text-[15px] text-white">{title}</h3>
+      <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={title}>
+        {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={value === o.id} data-music-choice={`${name} ${o.id}`} onClick={() => onPick(o.id)} className={`${styles.pill} min-h-11 ${value === o.id ? styles.pillOn : ""}`}>{o.label}</button>)}
+      </div>
+      <p className="mt-2.5 text-[13px] text-white/50">{options.find((o) => o.id === value)!.hint}</p>
+    </section>
   )
 }
 
@@ -337,9 +367,9 @@ function PictureDrop({ label, hint, icon, busy, many, className, onPick }: { lab
     </>
   )
 }
-function Shown({ picture, label, onRemove, className }: { picture: Picture; label: string; onRemove(): void; className: string }) {
+function Shown({ picture, label, onRemove, className, style }: { picture: Picture; label: string; onRemove(): void; className: string; style?: React.CSSProperties }) {
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative ${className}`} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={picture.url} alt={`Your picture of ${label}`} className="size-full rounded-[16px] object-cover object-[50%_25%]" />
       <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="absolute right-0 top-0 grid size-11 place-items-center"><span className="grid size-7 place-items-center rounded-full bg-black/70 text-white"><X className="size-3.5" aria-hidden /></span></button>
@@ -364,7 +394,7 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
       <div className="mb-10 flex h-20 w-full max-w-[300px] items-center gap-1.5" aria-hidden>
         {Array.from({ length: 28 }, (_, i) => <span key={i} className={`${styles.pulse} flex-1 rounded-full bg-gold-300`} style={{ height: `${18 + 78 * Math.abs(Math.sin(i * 1.7))}%`, animationDelay: `${i * 70}ms` }} />)}
       </div>
-      <Title sub="Finding the singer’s voice and writing down the words. It takes a minute or two, and you can leave this page.">Listening to your song</Title>
+      <Title sub="Writing down the words and finding the beat. It takes a minute or two, and you can leave this page.">Listening to your song</Title>
     </div>
   )
 }

@@ -1,21 +1,31 @@
-import type { MusicStyle } from "@/core/config/music"
+import type { MusicMode, MusicShape, MusicStyle } from "@/core/config/music"
 
 /** What can be asked of Music Video. Nothing here spends anything: every paid step still waits for a yes. */
 export type MusicStep = "next" | "start" | "retry" | "plan" | "pictures" | "approve" | "clips" | "finish" | "play" | "captions_on" | "captions_off"
 export type MusicCommand =
   /** A new music video. The song, the singer's photo and the permission tick stay with the creator. */
-  | { kind: "music_video"; prompt: string; look: MusicStyle | null; seconds: number | null }
+  | { kind: "music_video"; prompt: string; look: MusicStyle | null; seconds: number | null; shape: MusicShape | null; mode: MusicMode | null }
   | { kind: "music_step"; step: MusicStep }
   /** One shot, 1-based; -1 for the last, null for the one picked on screen. */
-  | { kind: "music_shot"; action: "refilm" | "sing" | "scene"; shot: number | null }
+  | { kind: "music_shot"; /** Film it, or film it again. */ action: "refilm" | "sing" | "scene"; shot: number | null }
 
 const LOOKS: [RegExp, MusicStyle][] = [
   [/\b(?:neon(?: nights?)?|cyberpunk)\b/i, "neon"],
   [/\b(?:anime|manga)\b/i, "anime"],
   [/\b(?:dreamy|dreamlike|pastel)\b/i, "dreamy"],
+  [/\b(?:seventies|70s|1970s|retro)\b/i, "seventies"],
+  [/\b(?:black and white|black-and-white|noir|monochrome)\b/i, "noir"],
+  [/\bunderwater\b/i, "underwater"],
+  [/\b(?:wasteland|post[- ]apocalyptic)\b/i, "wasteland"],
   [/\b(?:cinematic|film[- ]like|realistic)\b/i, "cinematic"],
 ]
 export const musicLookNamed = (text: string): MusicStyle | null => LOOKS.find(([pattern]) => pattern.test(text))?.[1] ?? null
+
+const SHAPES: [RegExp, MusicShape][] = [[/\b(?:widescreen|landscape|horizontal|wide)\b/i, "16:9"], [/\b(?:vertical|portrait)\b/i, "9:16"], [/\bsquare\b/i, "1:1"]]
+export const musicShapeNamed = (text: string): MusicShape | null => SHAPES.find(([pattern]) => pattern.test(text))?.[1] ?? null
+export const musicModeNamed = (text: string): MusicMode | null => (/\bperformance\b/i.test(text) ? "performance" : /\b(?:story|storytelling|narrative)\b/i.test(text) ? "story" : null)
+/** "Full song" is the longest there is. */
+const FULL = /\b(?:full|whole|entire)(?:[ -](?:song|length|track))?\b/i
 
 const ALL = "(?:(?:all|all of|every one of) )?(?:it|them|these|those|everything|all)"
 const PICTURES = "(?:all )?(?:of )?(?:the |my |these |those )?(?:pictures|images|stills|photos)"
@@ -51,18 +61,21 @@ function newVideo(action: string): MusicCommand | null {
   if (!/^(?:my|the|this)$/i.test(m[1].trim()) && /\b(?:about|of|with|for|in|at|on|to|where|showing|like|from|my|the|this|reel|ad|ads|image|picture|photo|film|movie|add|open|edit|is|are|was)\b/i.test(m[1])) return null
   let seconds: number | null = null
   const timed = (text: string) => text
-    .replace(/\b(?:one|1|a)[ -]minute(?: long)?\b/i, () => { seconds = 60; return " " })
+    .replace(/\b(?:one|1|a|two|2|three|3|four|4)[ -]minutes?(?: long)?\b/i, (m) => { seconds = 60 * (({ one: 1, a: 1, two: 2, three: 3, four: 4 } as Record<string, number>)[m.split(/[ -]/)[0].toLowerCase()] ?? parseInt(m, 10)); return " " })
     .replace(/(?:\b(?:for|lasting) )?\b(\d{1,3}|thirty|sixty|fifteen|twenty|forty)[ -]?(?:seconds?|secs?|s)\b(?: long)?/i, (_, n: string) => { seconds = SECONDS[n.toLowerCase()] ?? Number(n); return " " })
-  const adjectives = timed(m[1]).replace(/\b(?:an?|my|the|this|new|another|quick|short|vertical|one)\b/gi, " ").replace(/\s+/g, " ").trim()
+  if (FULL.test(m[1])) seconds = 240
+  const adjectives = timed(m[1]).replace(/\b(?:an?|my|the|this|new|another|quick|short|vertical|portrait|widescreen|landscape|horizontal|wide|square|performance|story|storytelling|narrative|full|whole|entire|song|length|one)\b/gi, " ").replace(/\s+/g, " ").trim()
+  // "... for the full song" is a length, not an idea.
+  if (/^(?:for|of|with|to) (?:my|the) (?:full|whole|entire) (?:song|track)\b/i.test(m[2])) seconds = 240
   let rest = timed(m[2]).replace(/\s+/g, " ").trim()
   // "... for my song" and "... with my track" name the song, which only the creator can add.
-  rest = rest.replace(/^(?:(?:for|with|to|from|using|of|out of) )(?:my|this|the|our|a) (?:new |own |latest )?(?:song|track|music|single)\b[ ,.:-]*(?:and )?/i, "")
+  rest = rest.replace(/^(?:(?:for|with|to|from|using|of|out of) )(?:my|this|the|our|a) (?:new |own |latest |full |whole |entire )*(?:song|track|music|single)\b[ ,.:-]*(?:and )?/i, "")
   const look = musicLookNamed(adjectives) ?? (/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)\b/i.test(rest) ? musicLookNamed(rest) : null)
   if (/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)(?: night)?(?: (?:look|style))?\b/i.test(rest)) rest = rest.replace(/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)(?: night)?(?: (?:look|style))?\b[ ,.:-]*/i, "")
   const idea = rest.replace(/^(?:about|of|with|for|where|showing|that shows|set in|set on|set at)\b ?/i, (word) => (/^set/i.test(word) ? word : "")).replace(/^[ ,.:-]+|[ ,.:-]+$/g, "")
-  const mood = adjectives.replace(/\b(?:neon(?: nights?)?|cyberpunk|anime|manga|dreamy|dreamlike|pastel|cinematic|realistic)\b/gi, " ").replace(/\s+/g, " ").trim()
+  const mood = adjectives.replace(/\b(?:neon(?: nights?)?|cyberpunk|anime|manga|dreamy|dreamlike|pastel|cinematic|realistic|seventies|1970s|70s|retro|black[- ]and[- ]white|noir|monochrome|underwater|wasteland|post[- ]apocalyptic)\b/gi, " ").replace(/\s+/g, " ").trim()
   const prompt = [mood, idea].filter((part) => part.length >= 3).join(": ")
-  return { kind: "music_video", prompt: prompt && prompt[0].toUpperCase() + prompt.slice(1), look, seconds }
+  return { kind: "music_video", prompt: prompt && prompt[0].toUpperCase() + prompt.slice(1), look, seconds, shape: musicShapeNamed(m[1]), mode: musicModeNamed(m[1]) }
 }
 
 /** Reads a Music Video request, or null when it is about something else. */
@@ -73,7 +86,7 @@ export function readMusicRequest(action: string, onPage: boolean, findShot: Find
   }
   if (onPage) {
     const named = findShot(action), rest = named?.rest ?? action
-    if (/^(?:re-?film|re-?shoot|redo|(?:film|shoot|animate)\b.*\bagain)\b/i.test(rest) && (named || /^(?:re-?film|re-?shoot|redo|film|shoot) (?:it|this)(?: again)?$/i.test(rest))) return { kind: "music_shot", action: "refilm", shot: named?.shot ?? null }
+    if (/^(?:re-?film|re-?shoot|redo|(?:film|shoot|animate)\b.*\bagain|(?:film|shoot|animate)(?: only| just)?$)\b/i.test(rest) && (named || /^(?:re-?film|re-?shoot|redo|film|shoot) (?:it|this)(?: again)?$/i.test(rest))) return { kind: "music_shot", action: "refilm", shot: named?.shot ?? null }
     const kind = rest.match(SHOT_KIND)?.[1] ?? (/^(?:make|have|let) (?:her|him|them|the singer) sing(?: it)?$/i.test(rest) ? "sing" : null)
     if (kind) return { kind: "music_shot", action: /^scene$/i.test(kind) ? "scene" : "sing", shot: named?.shot ?? null }
   }

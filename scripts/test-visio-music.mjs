@@ -26,7 +26,23 @@ test("a new music video keeps the idea, the look and the length", () => {
     ["make a 45 second music video about rain", { prompt: "Rain", look: null, seconds: 45 }],
     ["make my music video", { prompt: "", look: null, seconds: null }],
   ]
-  for (const [said, want] of cases) assert.deepEqual(read(said), { kind: "music_video", ...want }, said)
+  for (const [said, want] of cases) assert.deepEqual(read(said), { kind: "music_video", shape: null, mode: null, ...want }, said)
+})
+
+test("the shape, what the singer does, and a full song are heard, and never end up in the idea", () => {
+  const cases = [
+    ["make a widescreen music video about the sea", { prompt: "The sea", shape: "16:9" }],
+    ["make a square noir music video", { look: "noir", shape: "1:1" }],
+    ["make a full length seventies music video", { look: "seventies", seconds: 240 }],
+    ["make a music video for the full song", { seconds: 240 }],
+    ["make a music video for my whole song about losing a friend", { prompt: "Losing a friend", seconds: 240 }],
+    ["make a two minute story music video about a train", { prompt: "A train", seconds: 120, mode: "story" }],
+    ["make a performance music video", { mode: "performance" }],
+    ["make a black and white music video about rain", { prompt: "Rain", look: "noir" }],
+    ["make a music video about a wide open road", { prompt: "A wide open road" }],
+    ["make a music video about the story of my life", { prompt: "The story of my life" }],
+  ]
+  for (const [said, want] of cases) assert.deepEqual(read(said), { kind: "music_video", prompt: "", look: null, seconds: null, shape: null, mode: null, ...want }, said)
 })
 
 test("other work that mentions music stays where it belongs", () => {
@@ -73,6 +89,8 @@ test("one shot can be changed, filmed again or switched", () => {
   assert.deepEqual(onPage("in shot six, make it rain", 12), { kind: "revise", note: "Make it rain", shot: 6 })
   assert.deepEqual(onPage("make it warmer", 5), { kind: "revise", note: "Make it warmer", shot: null })
   assert.deepEqual(onPage("film shot two again", 5), { kind: "music_shot", action: "refilm", shot: 2 })
+  assert.deepEqual(onPage("film shot two", 5), { kind: "music_shot", action: "refilm", shot: 2 })
+  assert.deepEqual(onPage("film shot two in the rain", 5).kind, "revise")
   assert.deepEqual(onPage("refilm the last shot", 5), { kind: "music_shot", action: "refilm", shot: -1 })
   assert.deepEqual(onPage("film this shot again", 5), { kind: "music_shot", action: "refilm", shot: null })
   assert.deepEqual(onPage("make shot two a scene", 5), { kind: "music_shot", action: "scene", shot: 2 })
@@ -85,9 +103,10 @@ test("one shot can be changed, filmed again or switched", () => {
 test("everyday speech reaches Music Video through the model, and an idea is optional", () => {
   const reading = (over) => understandingSchema.parse({ kind: "music_video", prompt: null, seconds: null, ratio: null, count: null, genre: null, limit: null, place: null, question: null, ...over })
   const get = (over) => plain(toCommand(reading(over), { said: "x", editing: false })).command
-  assert.deepEqual(get({}), { kind: "music_video", prompt: "", look: null, seconds: null })
-  assert.deepEqual(get({ prompt: "a girl on a train", genre: "anime", seconds: 60 }), { kind: "music_video", prompt: "a girl on a train", look: "anime", seconds: 60 })
-  assert.deepEqual(get({ prompt: "rain", genre: "gothic" }), { kind: "music_video", prompt: "gothic: rain", look: null, seconds: null })
+  assert.deepEqual(get({}), { kind: "music_video", prompt: "", look: null, seconds: null, shape: null, mode: null })
+  assert.deepEqual(get({ prompt: "a girl on a train", genre: "anime", seconds: 60 }), { kind: "music_video", prompt: "a girl on a train", look: "anime", seconds: 60, shape: null, mode: null })
+  assert.deepEqual(get({ prompt: "the sea", ratio: "16:9", seconds: 240 }), { kind: "music_video", prompt: "the sea", look: null, seconds: 240, shape: "16:9", mode: null })
+  assert.deepEqual(get({ prompt: "rain", genre: "gothic" }), { kind: "music_video", prompt: "gothic: rain", look: null, seconds: null, shape: null, mode: null })
   assert.equal(rulesAreEnough({ kind: "music_step", step: "next" }), true)
   assert.match(src("interface/components/visio/understand-client.ts"), /"music_video"/)
 })
@@ -128,7 +147,7 @@ function page({ stage = "shots", next = "clips", shots, form, exported = "none",
   const exports = {}
   const location = (s.location = { href: "/dashboard/music?v=v1" })
   const mods = {
-    "@/core/config/music": { MUSIC_LENGTHS: [30, 60], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }] },
+    "@/core/config/music": { MUSIC_LENGTHS: [30, 60, 120, 240], lengthLabel: (n) => `${n} seconds`, MUSIC_SHAPES: [{ id: "16:9", label: "Widescreen" }], MUSIC_MODES: [{ id: "story", label: "Story" }], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }] },
     "./VisioAgent": { VisioProblem: Problem, VisioAnswer: Answer },
     "./music-hooks": { musicState: () => (s.onPage ? s.state : null), musicForm: () => s.form, musicFilm: () => ({ export: s.exported, picked: 2 }) },
     "./outcome": { pageAlerts: () => s.alerts, awaitOutcome: async (_, o) => (s.fails ? { ok: false, reason: s.fails } : o.done() ? { ok: true } : { ok: "slow" }) },
@@ -191,9 +210,13 @@ test("a new video keeps its draft and an unsupported length is said out loud", a
   const s = page({ stage: "start", form: { song: false, agreed: false, singer: false, setLength: (n) => lengths.push(n) } })
   const ask = (seconds) => s.run({ kind: "music_video", prompt: "", look: null, seconds })
   await assert.rejects(ask(60), (e) => e instanceof Answer && /60 seconds.*add your song and a photo/.test(e.message))
-  await assert.rejects(ask(45), /30 or 60 seconds for now/)
+  await assert.rejects(ask(45), /the full song, so I left the length alone/)
   assert.deepEqual(lengths, [60])
   assert.equal(s.kept, 2)
+  const set = []
+  Object.assign(s.form, { setShape: (v) => set.push(v), setMode: (v) => set.push(v) })
+  await assert.rejects(s.run({ kind: "music_video", prompt: "", look: null, seconds: 240, shape: "16:9", mode: "story" }), /set it to the full song, made it widescreen and chosen story for the singer/)
+  assert.deepEqual(set, ["16:9", "story"])
   await assert.rejects(page({ stage: "lyrics" }).run({ kind: "music_video", prompt: "", look: null, seconds: null }), /checking the words/)
 })
 
@@ -205,7 +228,7 @@ test("while Music Video is switched off, Visio doesn't open it", async () => {
 })
 
 test("the help only mentions Music Video once it is switched on", () => {
-  assert.match(src("interface/components/visio/VisioAgent.tsx"), /NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>\s*<li>Make a neon music video/)
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>\s*<li>Make a widescreen neon music video/)
 })
 
 test("one shot: free and paid filming are told apart, and wrong shots are refused", async () => {
@@ -213,6 +236,10 @@ test("one shot: free and paid filming are told apart, and wrong shots are refuse
   assert.equal((await s.run({ kind: "music_shot", action: "refilm", shot: 3 })).question, "Film shot 3 again for 2 units?")
   s.extra.refilm.dataset.units = "0"
   assert.match((await s.run({ kind: "music_shot", action: "refilm", shot: 1 })).question, /This one is free/)
+  s.state.shots[2].filmed = false
+  await assert.rejects(s.run({ kind: "music_shot", action: "refilm", shot: 3 }), /isn’t ready to film/)
+  s.extra.filmone = s.extra.switch; s.extra.filmone.dataset.musicAction = "filmone"; s.extra.filmone.dataset.units = "1"
+  assert.equal((await s.run({ kind: "music_shot", action: "refilm", shot: 3 })).question, "Film only shot 3 for 1 unit?")
   await assert.rejects(s.run({ kind: "music_shot", action: "refilm", shot: 9 }), /has 3 shots/)
   await assert.rejects(s.run({ kind: "music_shot", action: "scene", shot: 2 }), /already a scene/)
   s.state.shots[1].lyric = false

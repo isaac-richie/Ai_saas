@@ -36,15 +36,15 @@ export function cutSongFile(song: AudioBuffer, start: number, seconds: number): 
   return new Blob([view], { type: "audio/wav" })
 }
 
-/** A picture as a JPEG the models accept. Shots are cropped to 9:16; a singer's photo keeps its shape. */
-export async function preparePicture(file: File, crop: boolean): Promise<Blob> {
+/** A picture as a JPEG the models accept. Shots are cropped to `ratio` (width over height); a singer's photo keeps its shape. */
+export async function preparePicture(file: File, ratio: number | null): Promise<Blob> {
   if (file.size > MAX_PICTURE_BYTES) throw new Error("That picture is over 12 MB. Use a smaller one.")
   let picture: ImageBitmap
   try { picture = await createImageBitmap(file) } catch { throw new Error("That file couldn't be opened as a picture. Use a JPG, PNG or WebP.") }
   if (Math.min(picture.width, picture.height) < 300) throw new Error("That picture is too small. Use one at least 300 pixels wide.")
   const canvas = document.createElement("canvas")
   let w = picture.width, h = picture.height
-  if (crop) { if (w / h > 9 / 16) w = (h * 9) / 16; else h = (w * 16) / 9 }
+  if (ratio) { if (w / h > ratio) w = h * ratio; else h = w / ratio }
   const scale = Math.min(1, 1920 / Math.max(w, h))
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale)
   const ink = canvas.getContext("2d")!

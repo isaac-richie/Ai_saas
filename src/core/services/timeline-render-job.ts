@@ -27,7 +27,7 @@ import { AUDIO_BUCKET, MAX_AUDIO_BYTES, sha256Hex, videoClipFingerprint, type Lo
 
 const MAX_CLIPS = 60;
 const MAX_CLIP_BYTES = 300 * 1024 * 1024;
-const MAX_MUSIC_BYTES = 40 * 1024 * 1024;
+const MAX_MUSIC_BYTES = 50 * 1024 * 1024;
 export const CAPTION_FONTS_DIR = resolve(process.cwd(), 'assets/fonts');
 
 /** A message safe to show the creator; anything else is reported generically. */
@@ -48,6 +48,34 @@ export interface RenderContext {
   lockedAudio?: LockedAudioSnapshot;
   /** Absolute time (ms) the render must finish by, before the platform stops it. */
   deadline?: number;
+  /** Renders only these shots, silent, with their captions: one piece of a longer video. */
+  part?: { from: number; to: number };
+  /** Has one part rendered elsewhere at the same time and gives back its storage path. Long videos need it. */
+  renderPart?: (part: { from: number; to: number }) => Promise<string>;
+}
+
+/** Longer than this, a video is rendered in pieces: one server can't encode it within its five minutes. */
+const PARTS_FROM_MS = 45_000;
+const PART_MS = 20_000;
+
+/**
+ * Splits a long edit into runs of whole shots of about 20 s, or null when it has to be made in one go: short
+ * edits, any transition (it overlaps two shots), or shots with their own sound.
+ */
+export function planParts(clips: Pick<TimelineClip, 'start_ms' | 'end_ms' | 'transition_out'>[], silent: boolean): { from: number; to: number }[] | null {
+  const total = clips.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0);
+  if (!silent || total <= PARTS_FROM_MS || clips.some((c) => c.transition_out && c.transition_out !== 'cut')) return null;
+  const size = total / Math.ceil(total / PART_MS);
+  const parts: { from: number; to: number }[] = [];
+  let from = 0, run = 0;
+  clips.forEach((c, i) => {
+    const next = c.end_ms - c.start_ms;
+    // Ends the piece where it is closest to the size aimed for.
+    if (i > from && run + next / 2 > size) { parts.push({ from, to: i }); from = i; run = 0; }
+    run += next;
+  });
+  parts.push({ from, to: clips.length });
+  return parts.length > 1 ? parts : null;
 }
 
 /** A transition set on the last shot means "end the film this way": a fade out. */
@@ -105,7 +133,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     .in('track_id', tracks.map((t) => t.id))
     .order('start_ms');
   const allClips = (clipRows || []) as TimelineClip[];
-  const clips = allClips.filter((c) => c.track_id === videoTrack.id);
+  let clips = allClips.filter((c) => c.track_id === videoTrack.id);
   if (clips.length === 0) throw new RenderError('Add clips to the timeline before rendering.');
   if (clips.length > MAX_CLIPS) throw new RenderError(`Renders are limited to ${MAX_CLIPS} clips.`);
   const locked = ctx.lockedAudio;
@@ -114,16 +142,52 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     throw new RenderError('The edit changed after this export started. Export again so locked audio lines up.');
   }
   const mutedClips = new Set(locked?.mutedClipIds ?? []);
+  const parts = ctx.part || !ctx.renderPart || locked?.cues.length ? null : planParts(clips, videoTrack.muted);
+  if (ctx.part) clips = clips.slice(ctx.part.from, ctx.part.to);
+  if (!clips.length) throw new RenderError('That part of the video is missing. Export again.');
+  /** Where this render begins in the edit: 0 unless it is a later part. */
+  const offsetSec = ctx.part ? clips[0].start_ms / 1000 : 0;
 
   const tmpDir = await mkdtemp(join(tmpdir(), 'timeline-render-'));
+  /** Every piece made at the same time, then joined without encoding anything again. */
+  const joinParts = async (list: { from: number; to: number }[], output: string) => {
+    let done = 0;
+    await ctx.onProgress(5, `Rendering ${list.length} parts`);
+    const made: string[] = [];
+    // The job is only believed to be alive while it reports, and a part can take a minute or two.
+    const beat = setInterval(() => void ctx.onProgress(5 + Math.round((done / list.length) * 60), `Rendering ${list.length} parts`).catch(() => {}), 20_000);
+    try {
+      // All of them end before any failure is reported, so no part is left behind in storage.
+      const ended = await Promise.allSettled(list.map(async (part, i) => {
+        const key = await ctx.renderPart!(part);
+        made.push(key);
+        const { data } = await supabase.storage.from('renders').download(key);
+        if (!data) throw new RenderError('One part of the video went missing. Export again.');
+        const file = join(tmpDir, `part-${i}.mp4`);
+        await writeFile(file, Buffer.from(await data.arrayBuffer()));
+        await ctx.onProgress(5 + Math.round((++done / list.length) * 60), `Rendering ${list.length} parts`);
+        return file;
+      }));
+      const files = ended.map((e) => { if (e.status === 'rejected') throw e.reason; return e.value; });
+      const listFile = join(tmpDir, 'parts.txt');
+      await writeFile(listFile, files.map((f) => `file '${f}'`).join('\n'));
+      await ctx.onProgress(70, 'Joining shots');
+      await ff(['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-map', '0:v:0', '-c', 'copy', output], 'Joining the video failed. Export again.');
+      await Promise.all(files.map((f) => rm(f, { force: true })));
+    } finally {
+      clearInterval(beat);
+      if (made.length) await supabase.storage.from('renders').remove(made).then(() => {}, () => {});
+    }
+  };
   try {
     const [width, height] = parseResolution(timeline.resolution);
     const fps = renderFps(timeline.fps);
     const fit = isFrameFit(timeline.frame_fit) ? timeline.frame_fit : DEFAULT_FRAME_FIT;
     const normalized: string[] = [];
     const durations: number[] = [];
+    if (parts) await joinParts(parts, join(tmpDir, 'picture.mp4'));
 
-    for (let i = 0; i < clips.length; i++) {
+    for (let i = 0; i < clips.length && !parts; i++) {
       const stage = `Preparing clip ${i + 1} of ${clips.length}`;
       const span = { from: 5 + (i / clips.length) * 55, to: 5 + ((i + 1) / clips.length) * 55 };
       await ctx.onProgress(Math.round(span.from), stage);
@@ -190,11 +254,13 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
       durations.push(durationSec);
     }
 
-    await ctx.onProgress(62, 'Joining shots');
+    if (!parts) await ctx.onProgress(62, 'Joining shots');
     let current = join(tmpDir, 'picture.mp4');
     // Where each clip really starts in the output (transitions overlap clips), for placing locked audio.
     let outStartsSec: number[] = [0];
-    if (normalized.length === 1) {
+    if (parts) {
+      // Already joined, already captioned.
+    } else if (normalized.length === 1) {
       await ff(['-y', '-i', normalized[0], '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', current], 'Saving the shot failed. Try again.');
     } else {
       const pairs: ClipTransitionPair[] = [];
@@ -221,7 +287,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     const totalSec = (await probeMedia(ffmpeg, current)).durationSec;
 
     const musicTracks = new Set(tracks.filter((t) => t.track_type === 'audio' && !t.muted).map((t) => t.id));
-    const musicClips = allClips.filter((c) => musicTracks.has(c.track_id) && c.start_ms / 1000 < totalSec);
+    const musicClips = ctx.part ? [] : allClips.filter((c) => musicTracks.has(c.track_id) && c.start_ms / 1000 < totalSec);
     if (musicClips.length || videoTrack.muted) {
       await ctx.onProgress(75, 'Mixing music');
       const cues: MusicCue[] = [];
@@ -278,16 +344,16 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     }
 
     const captionTracks = new Set(tracks.filter((t) => t.track_type === 'caption' && t.visible).map((t) => t.id));
-    const captions = allClips
+    const captions = (parts ? [] : allClips)
       .filter((c) => captionTracks.has(c.track_id))
       .map((c) => {
         const meta = (c.metadata || {}) as Record<string, unknown>;
         return {
-          start_sec: c.start_ms / 1000,
-          end_sec: Math.min(totalSec, c.end_ms / 1000),
+          start_sec: Math.max(0, c.start_ms / 1000 - offsetSec),
+          end_sec: Math.min(totalSec, c.end_ms / 1000 - offsetSec),
           text: typeof meta.text === 'string' ? meta.text.slice(0, 300) : '',
           style: isCaptionStyle(meta.style) ? meta.style : undefined,
-          words: Array.isArray(meta.words) ? (meta.words as CaptionWord[]).slice(0, 100) : undefined,
+          words: Array.isArray(meta.words) ? (meta.words as CaptionWord[]).slice(0, 100).map((w) => (offsetSec ? { ...w, start_sec: Math.max(0, w.start_sec - offsetSec), end_sec: Math.max(0, w.end_sec - offsetSec) } : w)) : undefined,
         };
       })
       .filter((c) => c.text.trim() && c.end_sec > c.start_sec);
@@ -303,7 +369,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
     await ctx.onProgress(93, 'Saving your video');
     const finalPath = join(tmpDir, 'final.mp4');
     await ff(['-y', '-i', current, '-c', 'copy', '-movflags', '+faststart', finalPath], 'Saving your video failed. Try again.');
-    const storageKey = `${ctx.userId}/timeline/${timeline.project_id}/${ctx.timelineId}/render-${Date.now()}.mp4`;
+    const storageKey = `${ctx.userId}/timeline/${timeline.project_id}/${ctx.timelineId}/${ctx.part ? `part-${ctx.part.from}-` : 'render-'}${Date.now()}.mp4`;
     const { error: uploadError } = await supabase.storage
       .from('renders')
       .upload(storageKey, await readFile(finalPath), { contentType: 'video/mp4', upsert: false });

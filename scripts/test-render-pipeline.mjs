@@ -10,7 +10,7 @@ import { loadTs } from './load-ts.mjs';
 
 const run = promisify(execFile);
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static');
-const { renderTimeline, ownStoragePath } = await loadTs('core/services/timeline-render-job.ts');
+const { renderTimeline, ownStoragePath, planParts } = await loadTs('core/services/timeline-render-job.ts');
 const { probeMedia } = await loadTs('core/services/media-probe.ts');
 const { decodeMono, ANALYSIS_RATE } = await loadTs('core/services/beat-detect.ts');
 
@@ -32,8 +32,9 @@ function fakeSupabase(tables, files, uploads) {
     from: (table) => query(tables[table] || []),
     storage: {
       from: (bucket) => ({
-        download: async (path) => (files[`${bucket}/${path}`] ? { data: new Blob([files[`${bucket}/${path}`]]) } : { data: null }),
+        download: async (path) => (uploads[`${bucket}/${path}`] ? { data: new Blob([uploads[`${bucket}/${path}`]]) } : files[`${bucket}/${path}`] ? { data: new Blob([files[`${bucket}/${path}`]]) } : { data: null }),
         upload: async (path, bytes) => { uploads[`${bucket}/${path}`] = bytes; return { error: null }; },
+        remove: async (paths) => { paths.forEach((p) => delete uploads[`${bucket}/${p}`]); return { error: null }; },
         getPublicUrl: (path) => ({ data: { publicUrl: `https://cdn.test/${bucket}/${path}` } }),
       }),
     },
@@ -114,6 +115,60 @@ describe('full timeline render', () => {
     let startSample=0;
     while(startSample*2<pcm.length && Math.abs(pcm.readInt16LE(startSample*2))<500)startSample++;
     assert.ok(Math.abs(startSample-728*2000)<160, 'strike at sample '+startSample);
+  });
+
+  it('splits only long, silent, plain-cut edits, into whole shots with none lost', () => {
+    const shots = (n, sec, extra = {}) => Array.from({ length: n }, (_, i) => ({ start_ms: i * sec * 1000, end_ms: (i + 1) * sec * 1000, transition_out: null, ...extra }));
+    assert.equal(planParts(shots(5, 6), true), null);
+    assert.equal(planParts(shots(40, 6), false), null);
+    assert.equal(planParts(shots(40, 6, { transition_out: 'crossfade' }), true), null);
+    for (const [n, sec] of [[40, 6], [60, 4], [8, 6], [24, 10], [47, 5.1]]) {
+      const parts = planParts(shots(n, sec), true);
+      assert.equal(parts[0].from, 0); assert.equal(parts.at(-1).to, n);
+      parts.forEach((p, i) => { if (i) assert.equal(p.from, parts[i - 1].to); assert.ok(p.to > p.from && (p.to - p.from) * sec <= 31, `${p.from}-${p.to}`); });
+    }
+  });
+
+  it('a long video made in parts has the same frames, sound and captions as one made in one go', async () => {
+    const small = join(dir, 'small.mp4');
+    await run(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24:duration=6.2', '-pix_fmt', 'yuv420p', small]);
+    sources['small.mp4'] = await readFile(small);
+    const lengths = [5.3, 4.1, 6, 5.7, 4.9, 6, 4.4, 5.6, 6, 4]; // 52 s, cuts on tenths of a second
+    let at = 0;
+    const clips = lengths.map((sec, i) => { const start = Math.round(at * 1000); at += sec; return clip(`s${i}`, 'v', start, Math.round(at * 1000), { asset_url: 'https://x/small.mp4' }); });
+    const total = Math.round(at * 1000);
+    const words = [['one', 14.6], ['two', 15.2], ['three', 15.8]].map(([word, s]) => ({ word, start_sec: s, end_sec: s + 0.5 }));
+    const tables = {
+      timeline_projects: [{ id: 'tl', project_id: 'p1', fps: 24, resolution: '160x90', frame_fit: 'fill' }],
+      timeline_tracks: [track('v', 'video', 0, { muted: true }), track('a', 'audio', 1), track('c', 'caption', 2)],
+      timeline_clips: [...clips, clip('m1', 'a', 0, total, { clip_type: 'audio', metadata: { storage_path: `${USER}/music/song.mp3`, fade_in_sec: 0 } }),
+        clip('t1', 'c', 14600, 16400, { clip_type: 'caption', metadata: { text: 'one two three', style: 'karaoke', words } }),
+        clip('t2', 'c', 40000, 42000, { clip_type: 'caption', metadata: { text: 'later on', style: 'karaoke' } })],
+    };
+    const whole = scenario(tables), split = scenario(tables), asked = [];
+    split.ctx.renderPart = async (part) => { asked.push(part); return (await renderTimeline({ ...split.ctx, renderPart: undefined, part })).storageKey; };
+    const [a, b] = await Promise.all([renderTimeline(whole.ctx), renderTimeline(split.ctx)]);
+    assert.ok(asked.length >= 3);
+    assert.deepEqual(Object.keys(split.uploads), [`renders/${b.storageKey}`], 'the parts are cleaned up');
+    const read = async (name, bytes) => {
+      const file = join(dir, name); await writeFile(file, bytes);
+      const frames = (await run(ffmpeg, ['-v', 'error', '-i', file, '-vf', 'scale=32:18', '-pix_fmt', 'gray', '-f', 'rawvideo', '-'], { encoding: 'buffer', maxBuffer: 5e7 })).stdout;
+      return { frames, info: await probeMedia(ffmpeg, file) };
+    };
+    const [x, y] = await Promise.all([read('whole.mp4', whole.uploads[`renders/${a.storageKey}`]), read('split.mp4', split.uploads[`renders/${b.storageKey}`])]);
+    assert.equal(x.frames.length, y.frames.length); assert.equal(y.frames.length / 576, Math.round((total / 1000) * 24));
+    assert.ok(y.info.hasAudio && Math.abs(x.info.durationSec - y.info.durationSec) < 0.05);
+    let worst = 0;
+    for (let f = 0; f < x.frames.length; f += 576) { let sum = 0; for (let i = f; i < f + 576; i++) sum += Math.abs(x.frames[i] - y.frames[i]); worst = Math.max(worst, sum / 576); }
+    assert.ok(worst < 4, `the most different frame differs by ${worst.toFixed(1)} of 255`);
+  });
+
+  it('a part that fails stops the export with its reason and leaves no parts behind', async () => {
+    const clips = Array.from({ length: 10 }, (_, i) => clip(`s${i}`, 'v', i * 5000, (i + 1) * 5000, { asset_url: 'https://x/silent.mp4' }));
+    const { ctx, uploads } = scenario({ timeline_tracks: [track('v', 'video', 0, { muted: true })], timeline_clips: clips });
+    ctx.renderPart = async (part) => { if (part.from) throw new Error('Part broke'); uploads['renders/p0'] = Buffer.from('x'); return 'p0'; };
+    await assert.rejects(renderTimeline(ctx), /Part broke/);
+    assert.deepEqual(Object.keys(uploads), []);
   });
 
   it('renders picture, transitions, grade, music and captions into one uploaded file', async () => {

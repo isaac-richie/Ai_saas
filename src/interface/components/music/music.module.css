@@ -69,7 +69,7 @@
 
 .look {
   position: relative;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: 14px;
   outline: 2px solid transparent;
@@ -148,6 +148,35 @@
 .shotOn,
 .shotOn:hover {
   outline-color: var(--accent);
+}
+
+/* Widescreen and square: the picture gets the room, and the row of shots keeps its height. */
+[data-shape="16:9"] .stage {
+  width: 100%;
+  max-width: calc((100svh - 400px) * 16 / 9);
+  min-width: 200px;
+  aspect-ratio: 16 / 9;
+}
+[data-shape="1:1"] .stage {
+  width: min(86vw, calc(100svh - 440px));
+  min-width: 180px;
+  aspect-ratio: 1;
+}
+[data-shape="16:9"] .shot {
+  width: 104px;
+  aspect-ratio: 16 / 9;
+}
+[data-shape="1:1"] .shot {
+  width: 74px;
+  aspect-ratio: 1;
+}
+@media (min-width: 1024px) {
+  [data-shape="16:9"] .stage {
+    max-width: none;
+  }
+  [data-shape="1:1"] .stage {
+    width: min(100%, calc(100svh - 190px));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
