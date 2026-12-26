@@ -109,9 +109,11 @@ export function VisioDock() {
     () => router.push("/dashboard/fast-video"),
     () => router.push("/dashboard/mimic"),
     (path) => router.push(path),
+    (line) => { agent.current?.tell(line) },
   ), [router])
   if (!allowed) return null
   const idea = pathname.startsWith("/dashboard/editor") ? "edit this video, fade in the first clip"
+    : pathname.startsWith("/dashboard/music") ? "make a neon music video about leaving the city"
     : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
     : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
     : "make a 15 second cartoon reel about a lost puppy"

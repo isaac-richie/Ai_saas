@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import { MusicStudio } from "@/interface/components/music/MusicStudio"
+import { VisioAgent, VisioProblem, type VisioHandle } from "@/interface/components/visio/VisioAgent"
+import { studioShow } from "@/interface/components/visio/studio-show"
 import type { MusicApi } from "@/interface/components/music/music-api"
 import { cutSong, lyricLines, correctLyrics, type SungWord } from "@/core/services/music/phrases"
 import { musicView, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
@@ -62,7 +64,19 @@ function pretend(fail: string | null): MusicApi {
   }
 }
 
+/** The real Visio on the pretend page, so voice requests can be tried without an account or any charge. */
+function voice() {
+  let visio: VisioHandle | null = null
+  return { take: (handle: VisioHandle | null) => { visio = handle }, studio: studioShow(() => {}, () => {}, () => {}, () => {}, (line) => { visio?.tell(line) }) }
+}
+const elsewhere = async () => { throw new VisioProblem("Only Music Video works in this preview.") }
+const show = { prepare: elsewhere, finish: elsewhere }
+
 export function DevMusic({ fail }: { fail: string | null }) {
   const [api] = useState(() => pretend(fail))
-  return <MusicStudio api={api} />
+  const [{ take, studio }] = useState(voice)
+  return <>
+    <MusicStudio api={api} />
+    <VisioAgent ref={take} show={show} studio={studio} idea="make a neon music video about leaving the city" listenWith="browser" />
+  </>
 }

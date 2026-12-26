@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { MusicReply } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
 import { Check, Download, Loader2, Mic, Pause, Play } from "@/interface/components/ui/icons"
+import { onVisioListening, shareMusicFilm } from "../visio/music-hooks"
 import reels from "../reels/reels.module.css"
 import styles from "./music.module.css"
 import type { MusicApi } from "./music-api"
@@ -69,6 +70,8 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
     const row = strip.current, frame = row?.children[n - 1] as HTMLElement | undefined
     if (row && frame) row.scrollTo({ left: frame.offsetLeft - row.clientWidth / 2 + frame.clientWidth / 2, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
   }, [])
+  useEffect(() => onVisioListening(pause), [pause])
+  useEffect(() => shareMusicFilm(() => ({ export: exported.state, picked })), [exported.state, picked])
   function pick(n: number) {
     setEditing(true); show(n)
     if (audio.current) audio.current.currentTime = shots[n - 1].start
@@ -99,11 +102,11 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
   const approved = shots.every((s) => s.still.approved && s.still.state !== "working"), filmed = shots.every((s) => s.clip.url) && !filming && !drawing
   const failed = shots.filter((s) => !working(s) && (s.clip.state === "failed" || (s.still.state === "failed" && !s.still.id))).length
   const next = view.price.pictures > 0
-    ? { name: "pictures", label: `Make ${count(view.price.pictures, "picture")}`, note: `Uses ${count(view.price.pictures, "picture generation")}. Nothing is filmed yet.`, run: () => ask("pictures", () => api.pictures(id)) }
+    ? { name: "pictures", label: `Make ${count(view.price.pictures, "picture")}`, count: view.price.pictures, units: 0, note: `Uses ${count(view.price.pictures, "picture generation")}. Nothing is filmed yet.`, run: () => ask("pictures", () => api.pictures(id)) }
     : drawing || filming ? null
-    : unapproved.length ? { name: "approve", label: unapproved.length === 1 ? "Approve this picture" : `Approve all ${unapproved.length}`, note: "Play it through first. Change any picture you don’t like.", run: () => ask("approve", () => api.approve(id, unapproved.map((s) => s.still.id!))) }
-    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, note: "Units for shots that fail are given back.", run: () => ask("clips", () => api.clips(id, view.price.units)) }
-    : filmed && (exported.state === "none" || exported.state === "failed") ? { name: "finish", label: exported.state === "failed" ? "Try again" : "Finish my video", note: "Joins every shot under your original song. Free.", run: finish }
+    : unapproved.length ? { name: "approve", label: unapproved.length === 1 ? "Approve this picture" : `Approve all ${unapproved.length}`, count: unapproved.length, units: 0, note: "Play it through first. Change any picture you don’t like.", run: () => ask("approve", () => api.approve(id, unapproved.map((s) => s.still.id!))) }
+    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, count: view.price.clips, units: view.price.units, note: "Units for shots that fail are given back.", run: () => ask("clips", () => api.clips(id, view.price.units)) }
+    : filmed && (exported.state === "none" || exported.state === "failed") ? { name: "finish", label: exported.state === "failed" ? "Try again" : "Finish my video", count: shots.length, units: 0, note: "Joins every shot under your original song. Free.", run: finish }
     : null
   const status = drawing ? `Making ${count(drawing, "picture")}` : filming ? `Filming. ${shots.filter((s) => s.clip.url && s.clip.state !== "working").length} of ${shots.length} shots ready` : exported.state === "working" ? `Finishing your video · ${Math.round(exported.progress)}%` : null
 
@@ -119,7 +122,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
         <div className="min-w-0">
           <div ref={strip} className={`${styles.strip} relative`} role="group" aria-label="Shots">
             {shots.map((s) => (
-              <button key={s.n} type="button" onClick={() => pick(s.n)} aria-pressed={!watching && s.n === shot.n} aria-label={`Shot ${s.n}, ${s.sing ? "singing" : "scene"}, ${label(s)}`} className={`${styles.shot} ${!watching && s.n === shot.n ? styles.shotOn : ""}`}>
+              <button key={s.n} type="button" data-music-shot={s.n} onClick={() => pick(s.n)} aria-pressed={!watching && s.n === shot.n} aria-label={`Shot ${s.n}, ${s.sing ? "singing" : "scene"}, ${label(s)}`} className={`${styles.shot} ${!watching && s.n === shot.n ? styles.shotOn : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {s.still.url && <img src={s.still.url} alt="" className={`absolute inset-0 size-full object-cover ${working(s) ? "opacity-35" : ""}`} />}
                 {working(s) && <span className="absolute inset-0 grid place-items-center"><Loader2 className="size-4 animate-spin text-white/80" aria-hidden /></span>}
@@ -131,7 +134,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 lg:mt-7" aria-live="polite">
-            {next && <button type="button" onClick={() => { pause(); void next.run() }} disabled={Boolean(busy)} className={`${reels.primary} ${reels.primaryLg}`}>{busy === next.name && <Loader2 className="size-4 animate-spin" aria-hidden />}{next.label}</button>}
+            {next && <button type="button" data-music-next data-music-action={next.name} data-count={next.count} data-units={next.units} onClick={() => { pause(); void next.run() }} disabled={Boolean(busy)} className={`${reels.primary} ${reels.primaryLg}`}>{busy === next.name && <Loader2 className="size-4 animate-spin" aria-hidden />}{next.label}</button>}
             {watching && (
               <>
                 <button type="button" onClick={async () => { const r = await api.download(exported.url!, view.title); if (r.url) window.location.href = r.url; else onError(r.error ?? "Couldn't start the download.") }} className={`${reels.primary} ${reels.primaryLg}`}><Download className="size-4" aria-hidden />Download</button>
@@ -146,7 +149,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
               {status ? "You can leave this page and come back." : watching ? "Tap a shot to change it." : next?.note}
             </span>
           </div>
-          {filmed && exported.state !== "working" && shots.some((s) => s.lyric) && <Tick on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}
+          {filmed && exported.state !== "working" && shots.some((s) => s.lyric) && <Tick marked on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}
 
           {!watching && <ShotTools key={shot.n} shot={shot} view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause} />}
         </div>
@@ -208,7 +211,7 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch }: { shot: Sho
   }
 
   return (
-    <section aria-label={`Shot ${n}`} className="mt-6 max-w-[560px] border-t border-white/[0.07] pt-5 lg:mt-8 lg:pt-6">
+    <section data-music-tools={n} aria-label={`Shot ${n}`} className="mt-6 max-w-[560px] border-t border-white/[0.07] pt-5 lg:mt-8 lg:pt-6">
       <p className="text-[13px] text-white/50">Shot {n} · {shot.sing ? "Singing" : "Scene"} · {clock(shot.start)} to {clock(shot.end)}</p>
       <p className={`${reels.display} mt-1.5 text-[21px] leading-snug text-white [overflow-wrap:anywhere] sm:text-[24px]`}>{shot.lyric || "Instrumental"}</p>
       <p className="mt-1.5 text-[14px] leading-relaxed text-white/55 [overflow-wrap:anywhere]">{shot.visual}</p>
@@ -216,14 +219,14 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch }: { shot: Sho
 
       {shot.still.id && (
         <form className={`${reels.composer} mt-4 flex items-center pr-2`} onSubmit={async (e) => { e.preventDefault(); if (note.trim().length >= 3 && !off && (await ask("change", () => api.change(id, n, note)))) setNote("") }}>
-          <input value={note} onFocus={onTouch} onChange={(e) => setNote(e.target.value.slice(0, 300))} disabled={off} aria-label="Change this picture" placeholder="Change this picture: make it rain" className="min-w-0 flex-1 !border-0 !bg-transparent px-4 py-3.5 text-[16px] text-white shadow-none placeholder:text-white/40 focus:outline-none sm:text-[15px]" />
-          {note.trim().length >= 3 && <button type="submit" disabled={off} className={reels.primary}>Change · 1</button>}
+          <input data-music-note value={note} onFocus={onTouch} onChange={(e) => setNote(e.target.value.slice(0, 300))} disabled={off} aria-label="Change this picture" placeholder="Change this picture: make it rain" className="min-w-0 flex-1 !border-0 !bg-transparent px-4 py-3.5 text-[16px] text-white shadow-none placeholder:text-white/40 focus:outline-none sm:text-[15px]" />
+          {note.trim().length >= 3 && <button type="submit" data-music-action="change" disabled={off} className={reels.primary}>Change · 1</button>}
         </form>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-6 text-[14px]">
-        {shot.clip.url && shot.still.approved && <button type="button" disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, n, redo)) }} className={`${reels.link} min-h-11`}>{redo ? `Film again · ${count(redo, "unit")}` : "Film again · free"}</button>}
+        {shot.clip.url && shot.still.approved && <button type="button" data-music-action="refilm" data-units={redo} disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, n, redo)) }} className={`${reels.link} min-h-11`}>{redo ? `Film again · ${count(redo, "unit")}` : "Film again · free"}</button>}
         <button type="button" disabled={off} onClick={() => { onTouch(); file.current?.click() }} className={`${reels.link} min-h-11`}>{sending ? "Sending" : "Use my own picture"}</button>
-        {view.hasSinger && shot.lyric && <button type="button" disabled={off} onClick={() => { onTouch(); void ask("switch", () => api.switchShot(id, n, !shot.sing)) }} className={`${reels.link} min-h-11`}>{shot.sing ? "Make it a scene" : "Make it singing"}</button>}
+        {view.hasSinger && shot.lyric && <button type="button" data-music-action="switch" disabled={off} onClick={() => { onTouch(); void ask("switch", () => api.switchShot(id, n, !shot.sing)) }} className={`${reels.link} min-h-11`}>{shot.sing ? "Make it a scene" : "Make it singing"}</button>}
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label={`Replace the picture for shot ${n}`} onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = "" }} />
       </div>
     </section>

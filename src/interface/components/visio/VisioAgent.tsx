@@ -12,6 +12,7 @@ import { readSensitivity, routeTranscript, type MicSensitivity } from "./turn-ta
 import { Conversation, endsConversation, recentBrief, rememberBrief, asksToRepeat } from "./conversation"
 import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
+import { announceListening, musicRevisionContext, musicState } from "./music-hooks"
 import { plainProblem } from "./outcome"
 import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } from "./placement"
 import { ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
@@ -394,6 +395,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     if (stage.current !== mine || finishing.current || document.hidden) return
     const current = conversation.turn()
     setHearing(true)
+    announceListening()
     ears.current = capture(listenWith, {
       kind: "answer", sensitivity, onInterim: () => {}, onLevel: (v) => { if (current()) level(v) }, onThinking: () => { if (current()) setHearing(false) },
       onDone: (reply) => {
@@ -421,7 +423,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
       return
     }
     const prior = recentBrief(recent.current)
-    const tweak = !change && prior && !clarification && !location.pathname.startsWith("/dashboard/editor") && !reelRevisionContext() && !filmRevisionContext() ? parseVisioTweak(text) : null
+    const tweak = !change && prior && !clarification && !location.pathname.startsWith("/dashboard/editor") && !reelRevisionContext() && !filmRevisionContext() && !musicState() ? parseVisioTweak(text) : null
     if (prior && tweak) change = { ...prior, ...tweak }
     if (!change) requestText.current = text
     setDraft("")
@@ -431,7 +433,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     const editing = location.pathname.startsWith("/dashboard/editor")
     const turn = ++listening.current
     // While a reel's stills are on screen, a plain change ("make it warmer") is for the picked shot.
-    let command = change ?? parseVisioCommand(text, name, { revisableShots: reelRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing })
+    let command = change ?? parseVisioCommand(text, name, { music: Boolean(musicState()), revisableShots: reelRevisionContext()?.shots ?? musicRevisionContext()?.shots ?? filmRevisionContext()?.shots, editing })
     // Short exact commands go straight through. Anything else is said however people talk, so a model
     // picks the tool and the idea; the rules stay as the fallback when it can't be reached.
     let acked = false
@@ -508,6 +510,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   function startListening(followUp = false, prefix = "") {
     setSecondsLeft(45)
     if (document.hidden) return stopConversation()
+    announceListening()
     if (followUp) {
       quiet()
       setFollowing(true)
@@ -680,6 +683,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
                     <li>Make a vertical video of a runner at dawn.</li>
                     <li>Create an image of a seaside café.</li>
                     <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>
+                    {process.env.NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>
+                      <li>Make a neon music video about leaving the city. Add your song, then: Start, the words are right, make the pictures, approve the pictures, film the shots, finish my video. Or just say “next”.</li>
+                      <li>On a music video: “in shot three, make it rain”, “film shot two again”, “make shot two a scene”.</li>
+                    </>}
                     <li>Checking a reel&apos;s stills: tap a shot and say the change, or say “in shot three, make the note bigger”.</li>
                     <li>Watching a film take: “in shot two, her coat should be red”. I’ll get the fix and ask before using it.</li>
                     <li>Remember this cast. What do you remember? Forget Ada. Say Siobhan as shi-vawn.</li>

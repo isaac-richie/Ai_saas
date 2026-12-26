@@ -1,7 +1,7 @@
 import type { VisioCommand } from "@/core/services/visio/command"
 import type { Understood } from "@/core/services/visio/understand"
 
-const KINDS = new Set(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "edit", "open"])
+const KINDS = new Set(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "music_video", "edit", "open"])
 
 /** The page, as the model needs it: the path, and whether Create is showing longer films. */
 export function currentPage(): string {
