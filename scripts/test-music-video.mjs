@@ -172,6 +172,7 @@ before(async () => {
   await pg.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$; grant usage on schema auth to authenticated;`)
   await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql")); await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql"))
+  for (let i = 0; i < 2; i++) await pg.exec(read("infrastructure/supabase/migrations/0070_music_full_songs.sql"))
   await pg.query("insert into auth.users values ($1),($2)", [owner, other])
 })
 /** Just enough of Supabase's client, speaking SQL to the real tables. */
@@ -200,7 +201,7 @@ function client(files) {
 }
 const png = Buffer.from([0x89, 0x50, 1, 2]), mp4 = Buffer.from("0000ftypisom")
 /** A studio with a pretend Kie and a real ledger: what is held, spent and given back. */
-async function studio({ seconds = 30, singer = true, scenes = 0, words = song(seconds), units = 1000 } = {}) {
+async function studio({ brief = {}, seconds = 30, singer = true, scenes = 0, words = song(seconds), units = 1000 } = {}) {
   const files = new Map(), sent = [], ledger = new Map(), w = { clock: Date.now(), outcome: {}, refuse: null, paused: false, units, transcripts: 0, plans: 0, sent, ledger, files }
   const path = (ext) => { const p = `${owner}/${randomUUID()}.${ext}`; files.set(`media-references/${p}`, ext === "wav" ? wav(seconds) : png); return p }
   const start = (kind) => async (input) => {
@@ -224,7 +225,7 @@ async function studio({ seconds = 30, singer = true, scenes = 0, words = song(se
     toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async () => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return words },
     direct: async (b) => { w.plans++; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null })) } },
   })
-  w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "neon", idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
+  w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "neon", ...brief, idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
   w.path = path
   w.look = async () => E.musicView(await w.engine.load(owner, w.id), w.engine.link, w.clock)
   w.go = () => w.engine.advance(owner, w.id)
@@ -384,11 +385,77 @@ test("deleting waits for open jobs, then removes the private song, vocals and pi
 })
 test("bad songs are refused before anything is sent", async () => {
   await assert.rejects(studio({ seconds: 5 }), /at least 12 seconds/)
-  const long = await studio({ seconds: 70 }); assert.equal((await long.look()).seconds, 60)
+  const long = await studio({ seconds: 250 }); assert.equal((await long.look()).seconds, 240)
 })
 test("the view never shows private paths or provider ids", async () => {
   const w = await studio(); await w.pictures(); const text = JSON.stringify(await w.look())
   assert.doesNotMatch(text, /task_/); assert.equal(text.replaceAll(/https:\/\/signed\/[^"]+/g, "").includes(owner), false)
+})
+
+// ── Full songs, shapes and modes ──
+test("a full four minute song goes all the way: every shot drawn, filmed and paid once", async () => {
+  const w = await studio({ seconds: 240 }); const v = await w.pictures()
+  assert.ok(v.shots.length > 25 && v.shots.length <= C.MAX_MUSIC_SHOTS, `${v.shots.length} shots`)
+  assert.equal(v.shots.at(-1).end, 240)
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  const done = await w.look()
+  assert.ok(done.shots.every((s) => s.clip.url)); assert.equal(done.price.units, 0); assert.equal(w.spent("fast_video"), v.price.units)
+  const guess = C.musicEstimate(240)
+  assert.ok(Math.abs(guess.units - v.price.units) <= v.price.units * 0.3, `guessed ${guess.units}, was ${v.price.units}`)
+})
+test("300 long songs never need more shots than the database and export allow", () => {
+  for (let n = 0; n < 300; n++) {
+    const words = []
+    for (let t = rand() * 6; t < 240;) { const d = 0.08 + rand() * 0.7; words.push({ word: "la", start: t, end: t + d }); t += d + (rand() < 0.1 ? rand() * 4 : rand() * 0.2) }
+    assert.ok(P.cutSong({ words, seconds: 240, hasSinger: true }).length <= C.MAX_MUSIC_SHOTS)
+  }
+})
+test("the shape reaches every picture and clip, and an older video stays vertical", async () => {
+  for (const [brief, shape] of [[{ shape: "16:9" }, "16:9"], [{ shape: "1:1" }, "1:1"], [{}, "9:16"]]) {
+    const w = await studio({ brief, scenes: 0 }); const v = await w.pictures()
+    assert.equal(v.shape, shape)
+    await w.engine.makeClips(owner, w.id, v.price.units); await w.engine.changePicture(owner, w.id, 1, "make it rain").catch(() => {})
+    const stills = w.sent.filter((s) => s.kind === "still"), scenes = w.sent.filter((s) => s.kind === "clip" && !s.input.sing)
+    assert.ok(stills.length && scenes.length)
+    for (const s of [...stills, ...scenes]) assert.equal(s.input.shape, shape)
+    for (const s of stills) assert.ok(s.input.prompt.includes(`${shape} frame`))
+  }
+})
+test("performance sings whenever there are words; story never sings but keeps the singer and the lyrics", async () => {
+  const words = song(60)
+  const perform = P.cutSong({ words, seconds: 60, hasSinger: true, mode: "performance" }), both = P.cutSong({ words, seconds: 60, hasSinger: true })
+  assert.ok(perform.filter((s) => s.sing).length > both.filter((s) => s.sing).length)
+  const w = await studio({ brief: { mode: "story" } }); const v = await w.board()
+  assert.ok(v.shots.every((s) => !s.sing) && v.shots.some((s) => s.lyric) && v.hasSinger)
+  await w.engine.makePictures(owner, w.id)
+  const still = w.sent.find((s) => s.kind === "still").input
+  assert.equal(still.references.length, 1); assert.match(still.prompt, /match their face.*never sing/)
+  assert.equal(JSON.parse(D.musicDirectorInput({ ...brief, mode: "story", shape: "16:9" })).mode, "story")
+})
+test("no singer: the words are still heard from the song, free and with nothing sent; not hearing them doesn't stop it", async () => {
+  const w = await studio({ singer: false })
+  assert.equal((await w.look()).stage, "listening")
+  await w.go()
+  const v = await w.look()
+  assert.equal(v.stage, "lyrics"); assert.ok(v.lines.length > 1); assert.equal(w.sent.length, 0); assert.equal(w.ledger.size, 0)
+  await w.engine.plan(owner, w.id, null); assert.ok((await w.look()).shots.every((s) => !s.sing))
+  const deaf = await studio({ singer: false }); deaf.deaf = true; await deaf.go()
+  assert.deepEqual([(await deaf.look()).stage, (await deaf.look()).problem, (await deaf.look()).lines.length], ["lyrics", null, 0])
+})
+test("one approved shot can be filmed on its own, before paying for the rest", async () => {
+  const w = await studio(); const v = await w.pictures(), n = 2
+  await w.engine.redoClip(owner, w.id, n, v.shots[n - 1].units); await w.go()
+  const after = await w.look()
+  assert.ok(after.shots[n - 1].clip.url); assert.equal(after.price.clips, v.price.clips - 1); assert.equal(w.spent("fast_video"), v.shots[n - 1].units)
+})
+test("a fresh private link never restarts the song or reloads a picture; a new picture shows at once", async () => {
+  const { steadyLinks } = await loadTs("interface/components/music/steady.ts")
+  let clock = 0; const steady = steadyLinks(() => clock)
+  const view = (sig, still = "s1") => ({ id: "v", songUrl: `song?${sig}`, shots: [{ still: { id: still, url: `${still}?${sig}` } }, { still: { id: null, url: null } }] })
+  steady(view("a"))
+  const later = steady(view("b")); assert.equal(later.songUrl, "song?a"); assert.equal(later.shots[0].still.url, "s1?a")
+  assert.equal(steady(view("c", "s2")).shots[0].still.url, "s2?c")
+  clock = 91 * 60_000; assert.equal(steady(view("d")).songUrl, "song?d", "renewed before it runs out")
 })
 
 // ── The edit ──
@@ -412,7 +479,10 @@ test("what the live site needs: ffmpeg ships with every route that reads the sin
   for (const route of ["/dashboard/music", "/api/kie/callback", "/api/usage/sweep"]) assert.ok(config.includes(`"${route}": ["./node_modules/ffmpeg-static/ffmpeg"]`), route)
   const bucket = read("infrastructure/supabase/migrations/0027_media_references.sql")
   for (const type of ["audio/wav", "image/jpeg", "image/png", "audio/mpeg"]) assert.ok(bucket.includes(type), type)
-  assert.ok(44 + 60 * 44100 * 4 < Number(bucket.match(/false, (\d+)/)[1]), "a 60 second stereo song fits")
+  const raised = read("infrastructure/supabase/migrations/0070_music_full_songs.sql")
+  assert.ok(44 + C.MAX_SONG_SECONDS * 44100 * 4 < Number(raised.match(/file_size_limit, (\d+)/)[1]), "the longest stereo song fits")
+  assert.ok(44 + C.MAX_SONG_SECONDS * 44100 * 4 < C.MAX_SONG_WAV_BYTES)
+  assert.ok(raised.includes(`between 0 and ${C.MAX_MUSIC_SHOTS}`))
 })
 
 // ── Clean-up ──
@@ -462,11 +532,11 @@ test("deleting by hand removes the voice cuts too", async () => {
 test("a refused song leaves no files behind; a paused start can be tried again", async () => {
   const files = new Map(); const song = `${owner}/${randomUUID()}.wav`; files.set(`media-references/${song}`, wav(5))
   const engine = E.musicEngine({ db: client(files) })
-  await refused(engine.create(owner, { songPath: song, brief: { style: "neon", idea: "", singer: null, scenes: [] } }), /at least 12 seconds/)
+  await refused(engine.create(owner, { songPath: song, brief: { style: "neon", ...brief, idea: "", singer: null, scenes: [] } }), /at least 12 seconds/)
   assert.equal(files.size, 0)
   const w = await studio(); w.paused = true
   const p = `${owner}/${randomUUID()}.wav`; w.files.set(`media-references/${p}`, wav(30))
-  w.id = await w.engine.create(owner, { songPath: p, brief: { style: "neon", idea: "", singer: w.path("jpg"), scenes: [] } })
+  w.id = await w.engine.create(owner, { songPath: p, brief: { style: "neon", ...brief, idea: "", singer: w.path("jpg"), scenes: [] } })
   assert.match((await w.look()).problem, /paused/); w.paused = false
   await w.engine.retrySong(owner, w.id); await w.go(); assert.equal((await w.look()).stage, "lyrics")
 })

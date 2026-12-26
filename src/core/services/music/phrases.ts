@@ -2,7 +2,7 @@
  * Cuts a song into shots. Pure: words in, shots out. Shots cover the whole song with no gaps, and a cut
  * is only ever made between two words, so nobody's mouth is cut off in the middle of one.
  */
-import { MAX_SHOT_S, MIN_SHOT_S } from "@/core/config/music"
+import { MAX_SHOT_S, MIN_SHOT_S, type MusicMode } from "@/core/config/music"
 import { wordsToCaptionSegments, type CaptionWord } from "@/core/services/captions"
 
 export type SungWord = { word: string; start: number; end: number }
@@ -77,9 +77,9 @@ function bestCuts(points: { at: number; cost: number }[], seconds: number, min: 
 
 /**
  * The shots of a song. A shot with enough singing in it is a singing shot, except that after two in a row
- * the next becomes a scene, so the video breathes. The creator can switch any of them.
+ * the next becomes a scene, so the video breathes. A performance keeps singing; a story never does. The creator can switch any of them.
  */
-export function cutSong(input: { words: SungWord[]; seconds: number; beats?: number[]; hasSinger: boolean }): Span[] {
+export function cutSong(input: { words: SungWord[]; seconds: number; beats?: number[]; hasSinger: boolean; mode?: MusicMode }): Span[] {
   const seconds = tenth(input.seconds)
   const words = cleanWords(input.words, seconds)
   const points = cutPoints(words, seconds, input.beats ?? [])
@@ -92,7 +92,7 @@ export function cutSong(input: { words: SungWord[]; seconds: number; beats?: num
     const inside = words.filter((w) => (w.start + w.end) / 2 >= start && (w.start + w.end) / 2 < end)
     const sung = inside.reduce((sum, w) => sum + w.end - w.start, 0)
     const enough = inside.length >= 2 && sung / (end - start) >= 0.25
-    const sing = input.hasSinger && enough && run < 2
+    const sing = input.hasSinger && input.mode !== "story" && enough && (input.mode === "performance" || run < 2)
     run = sing ? run + 1 : 0
     return { start, end, lyric: inside.map((w) => w.word).join(" "), sing }
   })

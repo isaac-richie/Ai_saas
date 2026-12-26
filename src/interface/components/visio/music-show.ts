@@ -1,4 +1,4 @@
-import { MUSIC_LENGTHS, MUSIC_STYLES } from "@/core/config/music"
+import { MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel } from "@/core/config/music"
 import type { MusicCommand } from "@/core/services/visio/music"
 import { VisioAnswer, VisioProblem } from "./VisioAgent"
 import { musicFilm, musicForm, musicState, type MusicState, type MusicStep } from "./music-hooks"
@@ -201,10 +201,12 @@ async function newVideo(stage: Stage, command: Extract<MusicCommand, { kind: "mu
     done.push(`picked the ${MUSIC_STYLES.find((s) => s.id === command.look)!.label} look`)
   }
   const fits = MUSIC_LENGTHS.some((n) => n === command.seconds)
-  if (command.seconds !== null && fits) { musicForm()?.setLength(command.seconds); done.push(`set it to ${command.seconds} seconds`) }
+  if (command.seconds !== null && fits) { musicForm()?.setLength(command.seconds); done.push(command.seconds === MUSIC_LENGTHS.at(-1) ? "set it to the full song" : `set it to ${lengthLabel(command.seconds)}`) }
+  if (command.shape) { musicForm()?.setShape(command.shape); done.push(`made it ${MUSIC_SHAPES.find((s) => s.id === command.shape)!.label.toLowerCase()}`) }
+  if (command.mode) { musicForm()?.setMode(command.mode); done.push(command.mode === "mix" ? "mixed singing and scenes" : `chosen ${MUSIC_MODES.find((m) => m.id === command.mode)!.label.toLowerCase()} for the singer`) }
   // It's a free draft, so it stays on the page whatever is said next.
   stage.keep()
-  const length = command.seconds !== null && !fits ? " Music videos are 30 or 60 seconds for now, so I left the length alone." : ""
+  const length = command.seconds !== null && !fits ? " I can do 30 seconds, one or two minutes, or the full song, so I left the length alone." : ""
   const did = done.length ? `I’ve ${done.length > 1 ? `${done.slice(0, -1).join(", ")} and ${done.at(-1)}` : done[0]}.` : "Let’s make a music video."
   await stage.wait(60)
   const ready = musicForm()
@@ -221,14 +223,16 @@ export async function prepareMusic(stage: Stage, command: MusicCommand, openMusi
   if (command.kind === "music_shot") {
     const shot = await pickShot(stage, now, command.shot)
     if (command.action === "refilm") {
-      if (!shot.filmed) throw new VisioProblem(`Shot ${shot.n} isn’t filmed yet. Say “next” to carry on.`)
-      return confirmPress(stage, () => actionButton(stage, "refilm"), (button) => {
-        const units = amount(button, "units", 0)
+      const first = !shot.filmed
+      if (first && !actionButton(stage, "filmone")) throw new VisioProblem(`Shot ${shot.n} isn’t ready to film. Say “next” to carry on.`)
+      return confirmPress(stage, () => actionButton(stage, first ? "filmone" : "refilm"), (button) => {
+        const units = amount(button, "units", first ? 1 : 0)
+        if (first) return `Film only shot ${shot.n} for ${plural(units, "unit")}?`
         return units ? `Film shot ${shot.n} again for ${plural(units, "unit")}?` : `Film shot ${shot.n} again? This one is free.`
       }, async (_, before) => {
         const outcome = await awaitOutcome(stage, { before, timeoutMs: 60_000, done: () => Boolean(musicState()?.working) })
         if (outcome.ok === true) follow(tell)
-        return outcomeLine(outcome, `I’m filming shot ${shot.n} again. I’ll tell you when it’s ready.`)
+        return outcomeLine(outcome, `I’m filming shot ${shot.n}${first ? "" : " again"}. I’ll tell you when it’s ready.`)
       })
     }
     const sing = command.action === "sing"

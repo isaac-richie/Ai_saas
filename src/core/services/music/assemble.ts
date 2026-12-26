@@ -4,7 +4,7 @@ import type { SungWord } from "./phrases"
 import type { MusicShot } from "./engine"
 
 export function buildMusicTimeline(
-  input: { shots: MusicShot[]; clipUrls: string[]; seconds: number; words: SungWord[]; captions: boolean; song: { url: string; path: string; beats?: number[]; name: string } },
+  input: { shots: MusicShot[]; clipUrls: string[]; seconds: number; words: SungWord[]; captions: boolean; shape?: string; song: { url: string; path: string; beats?: number[]; name: string } },
   ids: { video: string; audio: string; caption: string | null },
 ) {
   const ms = (s: number) => Math.round(s * 1000)
@@ -15,12 +15,12 @@ export function buildMusicTimeline(
   }))
   const audio = [{
     track_id: ids.audio, clip_type: "audio", asset_url: input.song.url, start_ms: 0, end_ms: durationMs, volume: 1,
-    metadata: { storage_path: input.song.path, name: input.song.name, source_duration_ms: durationMs, beats: input.song.beats ?? [], fade_in_sec: 0, fade_out_sec: 0.8 },
+    metadata: { storage_path: input.song.path, name: input.song.name, source_duration_ms: durationMs, beats: (input.song.beats ?? []).slice(0, 1000), fade_in_sec: 0, fade_out_sec: 0.8 },
   }]
   const captions = input.captions && ids.caption
-    ? wordsToCaptionSegments(input.words.map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end })), { maxChars: 22, maxSec: 3 }).flatMap((s) => {
+    ? wordsToCaptionSegments(input.words.map((w) => ({ word: w.word, start_sec: w.start, end_sec: w.end })), { maxChars: input.shape === "16:9" ? 38 : 22, maxSec: 3 }).flatMap((s) => {
         const start = ms(s.start_sec), end = Math.min(durationMs, ms(s.end_sec))
-        return end > start ? [{ track_id: ids.caption!, clip_type: "caption", start_ms: start, end_ms: end, metadata: { text: s.text, style: "reel", words: s.words, source: "auto" } }] : []
+        return end > start ? [{ track_id: ids.caption!, clip_type: "caption", start_ms: start, end_ms: end, metadata: { text: s.text, style: !input.shape || input.shape === "9:16" ? "reel" : "karaoke", words: s.words, source: "auto" } }] : []
       })
     : []
   return { video, audio, captions, durationMs }

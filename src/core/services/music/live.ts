@@ -4,7 +4,7 @@ import { execFile } from "child_process"
 import { promisify } from "util"
 import { tmpdir } from "os"
 import { join } from "path"
-import { DAY_MS, musicKeepDays, singModel } from "@/core/config/music"
+import { DAY_MS, MAX_SONG_SECONDS, musicKeepDays, singModel } from "@/core/config/music"
 import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
 import { quickImageModel } from "@/core/config/quick-image"
 import { attachReservationToTask, getBillingSnapshotForUser, reserveUsageQuota, settleUsageQuota } from "@/core/services/billing"
@@ -51,11 +51,11 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
     kie: {
       check: tasks.check,
       separate: (url) => tasks.separate(url, callbackUrl),
-      still: ({ prompt, references }) => generate({ prompt, output_type: "image", model: quickImageModel(), aspect_ratio: "9:16", reference_image_urls: references.length ? references : undefined }),
+      still: ({ prompt, references, shape }) => generate({ prompt, output_type: "image", model: quickImageModel(), aspect_ratio: shape, reference_image_urls: references.length ? references : undefined }),
       clip: (c) => generate(c.sing
         ? { prompt: c.prompt, output_type: "video", model: singModel(), image_prompt: c.image, audio_url: c.audio }
         // The song is laid over the whole video, so a scene's own sound would only cost more.
-        : { prompt: c.prompt, output_type: "video", model: getKieVideoModelFamily("kling").i2vModel, image_prompt: c.image, aspect_ratio: "9:16", duration_seconds: c.seconds, is_generate_audio: false }),
+        : { prompt: c.prompt, output_type: "video", model: getKieVideoModelFamily("kling").i2vModel, image_prompt: c.image, aspect_ratio: c.shape, duration_seconds: c.seconds, is_generate_audio: false }),
     },
     units: {
       async reserve(id, feature, units, batch) {
@@ -76,8 +76,8 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
       await promisify(execFile)(ffmpeg, ["-nostdin", "-v", "error", "-y", "-i", path, "-vn", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", out], { timeout: 60_000 })
       return readFile(out)
     }),
-    beats: (bytes) => withFile(bytes, async (ffmpeg, path) => detectBeats(await decodeMono(ffmpeg, path, 61)).beats),
-    transcribe: async (bytes) => (await transcribeWords({ bytes: new Uint8Array(bytes), filename: "vocals.wav", tidy: false })).words,
+    beats: (bytes) => withFile(bytes, async (ffmpeg, path) => detectBeats(await decodeMono(ffmpeg, path, MAX_SONG_SECONDS + 1)).beats),
+    transcribe: async (bytes) => (await transcribeWords({ bytes: new Uint8Array(bytes), filename: "singing.wav", tidy: false })).words,
     direct: (brief) => {
       const model = openAiDirectorModel(undefined, { role: "music-director", schema: musicPlanSchema, name: "music_plan" })
       return directMusic(model, brief).catch((e) => {

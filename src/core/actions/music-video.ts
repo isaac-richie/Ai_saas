@@ -4,7 +4,7 @@ import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
 import { getOrCreateTimeline } from "@/core/actions/timeline"
-import { DAY_MS, MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicVideoOn } from "@/core/config/music"
+import { DAY_MS, MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MUSIC_MODE_IDS, MUSIC_SHAPE_IDS, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicShape, musicVideoOn } from "@/core/config/music"
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
@@ -52,7 +52,7 @@ async function change(id: unknown, limit: [string, number] | null, work: (c: Ctx
 
 const createSchema = z.object({
   songPath: z.string(), singer: z.string().nullable(), scenes: z.array(z.string()).max(MAX_SCENE_PICTURES),
-  style: z.enum(MUSIC_STYLE_IDS), idea: z.string().trim().max(MAX_IDEA_CHARS),
+  style: z.enum(MUSIC_STYLE_IDS), shape: z.enum(MUSIC_SHAPE_IDS).default("9:16"), mode: z.enum(MUSIC_MODE_IDS).default("mix"), idea: z.string().trim().max(MAX_IDEA_CHARS),
   songRights: z.literal(true), photoRights: z.boolean(),
 })
 
@@ -69,7 +69,7 @@ export async function createMusicVideo(input: unknown): Promise<MusicReply> {
     if (!isOwnMusicFile(b.songPath, c.userId, "wav")) return { error: "Your song couldn't be verified. Choose it again." }
     if ([b.singer, ...b.scenes].some((p) => p !== null && !isOwnMusicFile(p, c.userId, "jpg"))) return { error: "One of your pictures couldn't be verified. Add it again." }
     if (!checkRateLimit(`music-create:${c.userId}`, { max: 3, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before starting another." }
-    const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, idea: b.idea, singer: b.singer, scenes: b.scenes } })
+    const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, shape: b.shape, mode: b.mode, idea: b.idea, singer: b.singer, scenes: b.scenes } })
     return { view: await musicView(await c.engine.load(c.userId, id), c.engine.link) }
   } catch (e) { return { error: said(e) } }
 }
@@ -131,7 +131,7 @@ export async function assembleMusicVideo(id: string, captions: boolean) {
       const limit = await canCreateProject(db, userId)
       if (!limit.allowed) throw new MusicError(limit.message || "You've reached your project limit.")
       const { data: project, error } = await db.from("projects")
-        .insert({ user_id: userId, name: `Music video · ${video.title}`.slice(0, 100), description: "Made in Music Video", aspect_ratio: "9:16" }).select("id").single()
+        .insert({ user_id: userId, name: `Music video · ${video.title}`.slice(0, 100), description: "Made in Music Video", aspect_ratio: video.brief.shape ?? "9:16" }).select("id").single()
       if (error || !project) throw new Error(error?.message ?? "No project")
       try {
         const opened = await getOrCreateTimeline(project.id)
@@ -150,14 +150,14 @@ export async function assembleMusicVideo(id: string, captions: boolean) {
           : { data: null }
         if (wantCaptions && !caption) throw new Error("No caption track")
         const built = buildMusicTimeline({
-          shots: video.shots, clipUrls: clips.map((c) => c!.result!), seconds: video.song.seconds, words: video.words, captions: wantCaptions,
+          shots: video.shots, clipUrls: clips.map((c) => c!.result!), seconds: video.song.seconds, words: video.words, captions: wantCaptions, shape: video.brief.shape,
           song: { url: db.storage.from("elements").getPublicUrl(songPath).data.publicUrl, path: songPath, beats: video.song.beats, name: video.title },
         }, { video: picture.id, audio: sound.id, caption: caption?.id ?? null })
         const { error: placed } = await db.from("timeline_clips").insert([...built.video, ...built.audio, ...built.captions], { defaultToNull: false })
         if (placed) throw new Error(placed.message)
         // Clips stay silent: the only sound is the song itself.
         const { error: muted } = await db.from("timeline_tracks").update({ muted: true }).eq("id", picture.id)
-        const { error: sized } = await db.from("timeline_projects").update({ duration_ms: built.durationMs, resolution: "1080x1920", updated_at: new Date().toISOString() }).eq("id", timeline)
+        const { error: sized } = await db.from("timeline_projects").update({ duration_ms: built.durationMs, resolution: musicShape(video.brief.shape).resolution, frame_fit: "fill", updated_at: new Date().toISOString() }).eq("id", timeline)
         if (muted || sized) throw new Error((muted ?? sized)!.message)
         await engine.save(video, { finished: { project: project.id, timeline, clips: ids, captions } })
       } catch (e) {

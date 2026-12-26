@@ -10,7 +10,7 @@ import reels from "../reels/reels.module.css"
 import styles from "./music.module.css"
 import type { MusicApi } from "./music-api"
 import { preparePicture } from "./music-files"
-import { clock, count, POLL_MS, Tick, words } from "./music-ui"
+import { clock, count, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 
 /**
  * The video as it stands: one stage that plays the shots to the real song, the shots in a row, and the
@@ -111,9 +111,9 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
   const status = drawing ? `Making ${count(drawing, "picture")}` : filming ? `Filming. ${shots.filter((s) => s.clip.url && s.clip.state !== "working").length} of ${shots.length} shots ready` : exported.state === "working" ? `Finishing your video · ${Math.round(exported.progress)}%` : null
 
   return (
-    <div className={reels.enter}>
+    <div className={reels.enter} data-shape={view.shape}>
       <h2 className={`${reels.display} mb-5 text-center text-[28px] leading-[1.08] text-white [overflow-wrap:anywhere] sm:text-[40px] lg:mb-8 lg:text-left lg:text-[48px]`}>{view.title}</h2>
-      <div className="grid items-start gap-x-14 gap-y-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <div className={`grid items-start gap-x-14 gap-y-5 ${view.shape === "9:16" ? "lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"}`}>
         {watching
           ? <div className={styles.stage} data-testid="music-done"><video src={exported.url!} controls playsInline className="absolute inset-0 size-full bg-black object-contain" /></div>
           : <Stage shots={shots} shot={shot} playing={playing} songAt={songAt} onToggle={() => void toggle()} />}
@@ -207,7 +207,7 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch }: { shot: Sho
   async function replace(f?: File) {
     if (!f) return
     onError(null); setSending(true)
-    try { const path = await api.upload(await preparePicture(f, true), "jpg"); await ask("replace", () => api.replace(id, n, path)) } catch (e) { onError(words(e)) } finally { setSending(false) }
+    try { const path = await api.upload(await preparePicture(f, ratioOf(view.shape)), "jpg"); await ask("replace", () => api.replace(id, n, path)) } catch (e) { onError(words(e)) } finally { setSending(false) }
   }
 
   return (
@@ -225,6 +225,7 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch }: { shot: Sho
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-6 text-[14px]">
         {shot.clip.url && shot.still.approved && <button type="button" data-music-action="refilm" data-units={redo} disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, n, redo)) }} className={`${reels.link} min-h-11`}>{redo ? `Film again · ${count(redo, "unit")}` : "Film again · free"}</button>}
+        {!shot.clip.url && shot.still.approved && view.price.clips > 1 && !working(shot) && <button type="button" data-music-action="filmone" data-units={shot.units} disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, n, shot.units)) }} className={`${reels.link} min-h-11`}>Film only this one · {count(shot.units, "unit")}</button>}
         <button type="button" disabled={off} onClick={() => { onTouch(); file.current?.click() }} className={`${reels.link} min-h-11`}>{sending ? "Sending" : "Use my own picture"}</button>
         {view.hasSinger && shot.lyric && <button type="button" data-music-action="switch" disabled={off} onClick={() => { onTouch(); void ask("switch", () => api.switchShot(id, n, !shot.sing)) }} className={`${reels.link} min-h-11`}>{shot.sing ? "Make it a scene" : "Make it singing"}</button>}
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label={`Replace the picture for shot ${n}`} onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = "" }} />

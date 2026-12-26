@@ -17,6 +17,7 @@ const STALE_MS = 3 * 60 * 1000;
 /** Seconds kept back from maxDuration to record a clear failure before the platform stops the function. */
 const DEADLINE_MARGIN_SEC = 25;
 const bodySchema = z.object({ timeline_id: z.string().uuid() });
+const partSchema = bodySchema.extend({ part: z.object({ from: z.number().int().min(0).max(59), to: z.number().int().min(1).max(60) }).refine((p) => p.to > p.from) });
 
 async function authorise() {
   const supabase = await createClient();
@@ -111,6 +112,15 @@ export async function POST(request: Request) {
         ffmpeg,
         lockedAudio,
         deadline,
+        renderPart: async (part) => {
+          const reply = await fetch(new URL('/api/timeline/render', request.url), {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', cookie: request.headers.get('cookie') ?? '' },
+            body: JSON.stringify({ timeline_id: timelineId, part }), signal: AbortSignal.timeout(Math.max(1000, deadline - Date.now())),
+          }).catch(() => null);
+          const made = (await reply?.json().catch(() => null)) as { key?: string; error?: string } | null;
+          if (!made?.key?.startsWith(`${user.id}/`)) throw new RenderError(made?.error ?? "Part of the video couldn't be made. Export again.");
+          return made.key;
+        },
         onProgress: async (progress, stage) => {
           await update({ progress, stage });
         },
@@ -127,6 +137,29 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ job_id: job.id }, { status: 202 });
+}
+
+/**
+ * One part of a longer video, made for the export above while its other parts are made elsewhere. It runs as
+ * the same signed-in creator, so it can only read their own edit and write to their own folder.
+ */
+export async function PUT(request: Request) {
+  const startedAt = Date.now();
+  const auth = await authorise();
+  if ('error' in auth) return auth.error;
+  if (!checkRateLimit(`timeline-part:${auth.user.id}`, { max: 60, windowMs: 60_000 }).allowed) return NextResponse.json({ error: 'Please wait a moment before rendering again.' }, { status: 429 });
+  const parsed = partSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'timeline_id and part required' }, { status: 400 });
+  try {
+    const { storageKey } = await renderTimeline({
+      supabase: auth.supabase, userId: auth.user.id, timelineId: parsed.data.timeline_id, part: parsed.data.part,
+      ffmpeg: await requireMediaRuntime(), deadline: startedAt + (maxDuration - DEADLINE_MARGIN_SEC) * 1000, onProgress: async () => {},
+    });
+    return NextResponse.json({ key: storageKey });
+  } catch (error) {
+    if (!(error instanceof RenderError)) console.error('Timeline part failed', error);
+    return NextResponse.json({ error: error instanceof RenderError || error instanceof MediaRuntimeUnavailableError ? error.message : 'Part of the video failed. Export again.' }, { status: 422 });
+  }
 }
 
 export async function GET(request: Request) {

@@ -684,8 +684,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
                     <li>Create an image of a seaside café.</li>
                     <li>Plan a 15 second cartoon reel about a puppy. Then: Make the cast, make stills, animate my reel, export the reel.</li>
                     {process.env.NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>
-                      <li>Make a neon music video about leaving the city. Add your song, then: Start, the words are right, make the pictures, approve the pictures, film the shots, finish my video. Or just say “next”.</li>
-                      <li>On a music video: “in shot three, make it rain”, “film shot two again”, “make shot two a scene”.</li>
+                      <li>Make a widescreen neon music video for the full song, or a story music video about leaving the city. Add your song, then: Start, the words are right, make the pictures, approve the pictures, film the shots, finish my video. Or just say “next”.</li>
+                      <li>On a music video: “in shot three, make it rain”, “film shot two again”, “film shot two”, “make shot two a scene”.</li>
                     </>}
                     <li>Checking a reel&apos;s stills: tap a shot and say the change, or say “in shot three, make the note bigger”.</li>
                     <li>Watching a film take: “in shot two, her coat should be red”. I’ll get the fix and ask before using it.</li>

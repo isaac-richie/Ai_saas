@@ -3,7 +3,7 @@
  * be started twice, and gives its units back when it fails. Everything outside the database is injected.
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { clipUnits, DAY_MS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S } from "@/core/config/music"
+import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape } from "@/core/config/music"
 import type { MusicBrief, MusicPlan } from "./director"
 import { musicChangePrompt, musicClipPrompt, musicStillPrompt } from "./director"
 import { cleanWords, correctLyrics, cutSong, lyricLines, type SungWord } from "./phrases"
@@ -16,7 +16,8 @@ export type MusicShot = { start: number; end: number; lyric: string; sing: boole
 export type MusicVideo = {
   id: string; user_id: string; title: string; stage: "listening" | "lyrics" | "storyboard"
   song: { path: string; seconds: number; beats?: number[]; vocals?: string | null }
-  brief: { style: string; idea: string; singer: string | null; scenes: string[] }
+  /** Videos made before there was a choice have no shape or mode: vertical, and both. */
+  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode }
   words: SungWord[]; shots: MusicShot[]
   finished: { project: string; timeline: string; clips: string[]; captions: boolean } | null
   problem: string | null; busy_until: string | null; used_at: string | null; created_at: string; updated_at: string
@@ -36,8 +37,8 @@ export type MusicDeps = {
   kie: {
     check(task: string): Promise<KieTask>
     separate(audioUrl: string): Promise<Sent>
-    still(input: { prompt: string; references: string[] }): Promise<Sent>
-    clip(input: { sing: true; prompt: string; image: string; audio: string } | { sing: false; prompt: string; image: string; seconds: number }): Promise<Sent>
+    still(input: { prompt: string; references: string[]; shape: MusicShape }): Promise<Sent>
+    clip(input: { sing: true; prompt: string; image: string; audio: string } | { sing: false; prompt: string; image: string; seconds: number; shape: MusicShape }): Promise<Sent>
   }
   units: {
     reserve(id: string, feature: "studio" | "fast_video", units: number, batch: string): Promise<{ ok: true } | { error: string }>
@@ -187,7 +188,7 @@ export function musicEngine(deps: MusicDeps) {
     }
     // A few at a time: quick enough for the page, gentle enough for the provider.
     const queue = [...jobs]
-    await Promise.all(Array.from({ length: 3 }, async () => {
+    await Promise.all(Array.from({ length: 5 }, async () => {
       for (let job = queue.shift(); job; job = queue.shift()) { const { task, order: o } = job; await send(task, () => o.send(task)) }
     }))
   }
@@ -263,10 +264,10 @@ export function musicEngine(deps: MusicDeps) {
       await files().remove([input.songPath, input.brief.singer, ...input.brief.scenes].filter((p): p is string => Boolean(p)))
       throw e
     }
-    // Without a singer nobody's lips move, so there is nothing to separate.
-    if (!video.brief.singer) await save(video, { stage: "lyrics" })
+    // Without a singer nobody's lips move, so the words are heard from the song as it is.
+    if (!video.brief.singer) return video.id
     // The video is saved, so a start that fails is shown there with a way to try again.
-    else await separate(video, []).catch((e) => save(video, { problem: e instanceof MusicError ? e.message : "Listening couldn't start." }))
+    await separate(video, []).catch((e) => save(video, { problem: e instanceof MusicError ? e.message : "Listening couldn't start." }))
     return video.id
   }
 
@@ -295,19 +296,21 @@ export function musicEngine(deps: MusicDeps) {
     await send(data[0] as MusicTask, async () => kie.separate(await link(video.song.path)))
   }
 
-  /** Once the singing is on its own: hear the words and find the beat. */
-  async function listen(video: MusicVideo, vocals: MusicTask) {
+  /** Once the singing is on its own (or straight from the song when nobody sings to camera): hear the words, find the beat. */
+  async function listen(video: MusicVideo, vocals: MusicTask | null) {
     await alone(video, async () => {
       const fresh = (await load(video.user_id, video.id)).video
       if (fresh.stage !== "listening") return
       try {
         const [words, beats] = await Promise.all([
-          read(vocals.result!).then((b) => deps.transcribe(b)),
+          vocals ? read(vocals.result!).then((b) => deps.transcribe(b))
+            // The words only guide the scenes here, so not hearing them never stops the video.
+            : read(video.song.path).then((b) => deps.toWav(b)).then((b) => deps.transcribe(b)).catch((e) => { console.error("[music] words not heard", e instanceof Error ? e.message : e); return [] }),
           read(video.song.path).then((b) => deps.beats(b)).catch(() => []),
         ])
         await save(video, {
           stage: "lyrics", problem: null, words: cleanWords(words, video.song.seconds),
-          song: { ...video.song, vocals: vocals.result, beats: beats.filter((b) => b < video.song.seconds).map((b) => Math.round(b * 100) / 100).slice(0, 400) },
+          song: { ...video.song, vocals: vocals?.result ?? null, beats: beats.filter((b) => b < video.song.seconds).map((b) => Math.round(b * 100) / 100).slice(0, 1000) },
         })
       } catch (e) {
         console.error("[music] listening failed", e instanceof Error ? e.message : e)
@@ -320,7 +323,7 @@ export function musicEngine(deps: MusicDeps) {
   async function retrySong(userId: string, id: string) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "listening") return
-    if (tasks.some((t) => t.kind === "vocals" && t.status === "ready")) await save(video, { problem: null })
+    if (!video.brief.singer || tasks.some((t) => t.kind === "vocals" && t.status === "ready")) await save(video, { problem: null })
     else await separate(video, tasks)
   }
 
@@ -338,9 +341,10 @@ export function musicEngine(deps: MusicDeps) {
     if (video.stage !== "lyrics") return
     const words = lines ? correctLyrics(video.words, lines) : video.words
     if (!words) return stop("The lyrics changed. Reload the page and try again.")
-    const spans = cutSong({ words, seconds: video.song.seconds, beats: video.song.beats, hasSinger: Boolean(video.brief.singer && video.song.vocals) })
+    const spans = cutSong({ words, seconds: video.song.seconds, beats: video.song.beats, hasSinger: Boolean(video.brief.singer && video.song.vocals), mode: musicMode(video.brief.mode) })
+    if (spans.length > MAX_MUSIC_SHOTS) stop("This song needs too many shots. Choose a shorter part of it.")
     const done = await alone(video, async () => {
-      const made = await deps.direct({ idea: video.brief.idea, style: video.brief.style, hasSinger: Boolean(video.brief.singer), scenePictures: video.brief.scenes.length, shots: spans })
+      const made = await deps.direct({ idea: video.brief.idea, style: video.brief.style, hasSinger: Boolean(video.brief.singer), mode: musicMode(video.brief.mode), shape: musicShape(video.brief.shape).id, scenePictures: video.brief.scenes.length, shots: spans })
       if (!made) return stop("The shots couldn't be planned. Try again. Nothing was charged.")
       const shots: MusicShot[] = spans.map((s, i) => ({ ...s, visual: made!.shots[i].visual, motion: made!.shots[i].motion }))
       const { data, error } = await db.from("music_videos").update({ stage: "storyboard", title: made!.title, words, shots, problem: null, updated_at: iso() })
@@ -387,7 +391,7 @@ export function musicEngine(deps: MusicDeps) {
       const shot = video.shots[n - 1]
       return {
         kind: "still" as const, shot: n, units: 1, made_from: { sing: shot.sing },
-        send: () => kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer)), references }),
+        send: () => kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer), video.brief), references, shape: musicShape(video.brief.shape).id }),
       }
     }))
   }
@@ -400,7 +404,7 @@ export function musicEngine(deps: MusicDeps) {
     if (!still) return stop("Make this picture first.")
     if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
     const references = [await link(still!.result!), ...(video.brief.singer ? [await link(video.brief.singer)] : [])]
-    await order(video, tasks, [{ kind: "still", shot: n, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing), references }) }])
+    await order(video, tasks, [{ kind: "still", shot: n, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing, video.brief.shape), references, shape: musicShape(video.brief.shape).id }) }])
   }
 
   /** Singing or scene. Its picture is made again, because the two are framed differently. */
@@ -433,7 +437,7 @@ export function musicEngine(deps: MusicDeps) {
       kind: "clip", shot: n, units: clipUnits(seconds), free, made_from: { still: still.id },
       send: async (task) => {
         const image = await link(still.result!), prompt = musicClipPrompt(shot)
-        if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)) })
+        if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape: musicShape(video.brief.shape).id })
         const audio = await put(voicePath(task), sliceWav(vocals!, shot.start, seconds + SING_TAIL_S), "audio/wav")
         return kie.clip({ sing: true, prompt, image, audio: await link(audio) })
       },
@@ -472,10 +476,18 @@ export function musicEngine(deps: MusicDeps) {
   async function advance(userId: string, id: string) {
     let state = await load(userId, id)
     const open = state.tasks.filter(isOpen)
-    const changed = await Promise.all(open.map((t) => finish(t).catch((e) => { console.error("[music] check failed", e instanceof Error ? e.message : e); return false })))
-    if (changed.some(Boolean)) state = await load(userId, id)
+    // A few at a time, and not for long: a full song can have dozens open, and each finished clip is a download.
+    const queue = [...open], until = now() + 25_000
+    let changed = false
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let t = queue.shift(); t && now() < until; t = queue.shift()) {
+        if (await finish(t).catch((e) => { console.error("[music] check failed", e instanceof Error ? e.message : e); return false })) changed = true
+      }
+    }))
+    if (changed) state = await load(userId, id)
     const { video, tasks } = state
     if (video.stage === "listening" && !video.problem) {
+      if (!video.brief.singer) { await listen(video, null); return load(userId, id) }
       const vocals = forShot(tasks, "vocals", 0)
       const ready = vocals.find((t) => t.status === "ready")
       if (ready) { await listen(video, ready); return load(userId, id) }
@@ -557,7 +569,7 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
   const clips = video.shots.map((_, i) => currentClip(video.shots, tasks, i))
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
   return {
-    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem,
+    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
     busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
     songUrl: await link(video.song.path).catch(() => null),
     lines: video.stage === "lyrics" ? lyricLines(video.words).map(({ start, end, text }) => ({ start, end, text })) : [],

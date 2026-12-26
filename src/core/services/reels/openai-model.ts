@@ -19,7 +19,7 @@ export function openAiDirectorModel(apiKey = process.env.OPENAI_API_KEY, task = 
     const result = await client.responses.parse({
       model: resolveProductionModel(task.role).model,
       store: false,
-      max_output_tokens: task.role === "anime-director" ? 16000 : 8000,
+      max_output_tokens: task.role === "reel-director" ? 8000 : 16000,
       instructions,
       input: [{
         role: "user",
@@ -30,7 +30,7 @@ export function openAiDirectorModel(apiKey = process.env.OPENAI_API_KEY, task = 
       }],
       // Our own validation reports every problem, so the retry can be told exactly what to fix.
       text: { format: { ...zodTextFormat(task.schema, task.name) } },
-    }, { signal: AbortSignal.timeout(90_000) })
+    }, { signal: AbortSignal.timeout(task.role === "music-director" ? 130_000 : 90_000) })
     if (!result.output_text) return null
     try { return JSON.parse(result.output_text) } catch { return result.output_text }
   }

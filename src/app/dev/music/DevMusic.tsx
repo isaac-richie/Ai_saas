@@ -5,6 +5,7 @@ import { MusicStudio } from "@/interface/components/music/MusicStudio"
 import { VisioAgent, VisioProblem, type VisioHandle } from "@/interface/components/visio/VisioAgent"
 import { studioShow } from "@/interface/components/visio/studio-show"
 import type { MusicApi } from "@/interface/components/music/music-api"
+import type { MusicMode, MusicShape } from "@/core/config/music"
 import { cutSong, lyricLines, correctLyrics, type SungWord } from "@/core/services/music/phrases"
 import { musicView, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
 
@@ -13,7 +14,7 @@ function pretend(fail: string | null): MusicApi {
   let video: MusicVideo | null = null, tasks: MusicTask[] = [], songUrl = "", exportAt = 0
   const files = new Map<string, string>()
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-  const picture = (n: number, sing: boolean) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160"><rect width="90" height="160" fill="hsl(${n * 47} 30% 22%)"/><circle cx="45" cy="${sing ? 70 : 110}" r="${sing ? 26 : 10}" fill="hsl(${n * 47} 35% 62%)"/></svg>`)}`
+  const picture = (n: number, sing: boolean) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><rect x="-300" width="900" height="160" fill="hsl(${n * 47} 30% 22%)"/><circle cx="45" cy="${sing ? 70 : 110}" r="${sing ? 26 : 10}" fill="hsl(${n * 47} 35% 62%)"/></svg>`)}`
   const answer = async (error?: string) => ({ view: await musicView({ video: video!, tasks }, async (p) => files.get(p) ?? songUrl), ...(error ? { error } : {}) })
   const add = (kind: MusicTask["kind"], shot: number, made_from: MusicTask["made_from"], extra: Partial<MusicTask> = {}) => {
     tasks = [...tasks, { id: crypto.randomUUID(), video_id: "v", user_id: "u", kind, shot, attempt: tasks.filter((t) => t.kind === kind && t.shot === shot).length + 1, status: "running", free: false, approved: false, made_from, task: "t", result: null, error: null, created_at: new Date().toISOString(), updated_at: "", ...extra }]
@@ -24,15 +25,15 @@ function pretend(fail: string | null): MusicApi {
     list: async () => ({ keepDays: 30, videos: video ? [{ id: video.id, title: video.title, stage: video.stage, createdAt: "", done: Boolean(video.finished), daysLeft: fail === "old" ? 5 : 30 }] : [] }),
     upload: async (blob, ext) => { await wait(200); const p = `${crypto.randomUUID()}.${ext}`; files.set(p, URL.createObjectURL(blob)); if (ext === "wav") { songUrl = files.get(p)!; files.set("seconds", String((blob.size - 44) / 176400)) } return p },
     create: async (raw) => {
-      const b = raw as { songPath: string; singer: string | null; scenes: string[]; style: string; idea: string }
+      const b = raw as { songPath: string; singer: string | null; scenes: string[]; style: string; idea: string; shape: MusicShape; mode: MusicMode }
       const seconds = Math.floor(Number(files.get("seconds")) * 10) / 10
-      video = { id: "00000000-0000-4000-8000-000000000001", user_id: "u", title: "Untitled", stage: b.singer ? "listening" : "lyrics", song: { path: b.songPath, seconds }, brief: b, words: [], shots: [], finished: null, problem: null, busy_until: null, used_at: new Date().toISOString(), created_at: "", updated_at: "" }
+      video = { id: "00000000-0000-4000-8000-000000000001", user_id: "u", title: "Untitled", stage: "listening", song: { path: b.songPath, seconds }, brief: b, words: [], shots: [], finished: null, problem: null, busy_until: null, used_at: new Date().toISOString(), created_at: "", updated_at: "" }
       tasks = []; if (b.singer) add("vocals", 0, {})
       return answer()
     },
     check: async () => {
       if (!video) return { error: "That music video wasn't found." }
-      if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: sung(video.song.seconds), song: { ...video.song, vocals: "v" } } }
+      if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: sung(video.song.seconds), song: { ...video.song, vocals: video.brief.singer ? "v" : null } } }
       let broke = false
       tasks = tasks.map((t) => t.status !== "running" ? t : t.kind === "clip" && fail === "clip" && !broke ? ((broke = true), (fail = null), { ...t, status: "failed", error: "The model couldn't find a face in this picture." }) : { ...t, status: "ready", result: t.kind === "still" ? (() => { const p = crypto.randomUUID(); files.set(p, picture(t.shot + t.attempt * 3, Boolean(t.made_from.sing))); return p })() : t.kind === "clip" ? "/home/film.mp4" : "v" })
       return answer()
@@ -43,7 +44,7 @@ function pretend(fail: string | null): MusicApi {
       await wait(900)
       const words = lines ? correctLyrics(video!.words, lines)! : video!.words
       if (lines && lyricLines(video!.words).length !== lines.length) return answer("The lyrics changed. Reload the page and try again.")
-      const shots = cutSong({ words, seconds: video!.song.seconds, hasSinger: Boolean(video!.brief.singer) }).map((s) => ({ ...s, visual: "A rooftop above the city at night, rain on the ledge, neon signs far below", motion: "slow push in" }))
+      const shots = cutSong({ words, seconds: video!.song.seconds, hasSinger: Boolean(video!.brief.singer), mode: video!.brief.mode }).map((s) => ({ ...s, visual: "A rooftop above the city at night, rain on the ledge, neon signs far below", motion: "slow push in" }))
       video = { ...video!, stage: "storyboard", title: "City Lights Are Calling", words, shots }
       const scenes = shots.flatMap((s, i) => (s.sing ? [] : [i + 1]))
       video.brief.scenes.forEach((p, i) => { if (scenes[i]) add("still", scenes[i], { sing: false }, { status: "ready", result: p }) })
