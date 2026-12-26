@@ -569,7 +569,7 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
   const clips = video.shots.map((_, i) => currentClip(video.shots, tasks, i))
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
   return {
-    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
+    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, style: video.brief.style, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
     busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
     songUrl: await link(video.song.path).catch(() => null),
     lines: video.stage === "lyrics" ? lyricLines(video.words).map(({ start, end, text }) => ({ start, end, text })) : [],

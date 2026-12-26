@@ -3,7 +3,7 @@
  * The model is injected, its reply is checked, and it gets one chance to fix its mistakes.
  */
 import { z } from "zod"
-import { MAX_MUSIC_SHOTS, musicLook, musicShape, type MusicMode } from "@/core/config/music"
+import { MAX_MUSIC_SHOTS, musicLook, musicShape, musicWorld, type MusicMode } from "@/core/config/music"
 import { realPersonProblem, type DirectorModel } from "@/core/services/reels/director"
 
 export const musicPlanSchema = z.object({
@@ -36,6 +36,7 @@ export const MUSIC_DIRECTOR_INSTRUCTIONS = [
   "In a 'scene' shot nobody sings or speaks to camera. Show the story, the place or a detail that fits the lyric. If the singer appears, they are seen from behind, in profile or far away.",
   "When mode is 'story', the singer is the lead character instead: show them in most scenes, living the story, with their face visible but never singing or speaking to camera. Give the story a beginning, a turn and an ending that follow the lyrics.",
   "In a longer song, return to the same two to four places so it feels like one film. Where lyrics repeat (a chorus), return to the same place with a new framing.",
+  "style is the light, colour and camera of every picture. world, when given, is where this kind of video is filmed and who is there: choose its places, people and movement from it. If the idea names its own place, time, colour or people, the idea wins over both. In a 'sing' shot the other people stay out of the picture or far behind, out of focus.",
   "Change the place, framing or scale from shot to shot, but keep one consistent world, time of day and story.",
   "scene_pictures is how many pictures of their own the creator gave, numbered from 1. Use each of them once, in 'scene' shots that suit them, by setting picture to its number. Everywhere else picture is null. Never set picture on a 'sing' shot.",
   "Never put words, letters, logos or captions in a picture. Never copy the lyrics into a visual. Never name or depict real or famous people, bands, films or brands.",
@@ -45,6 +46,7 @@ export function musicDirectorInput(b: MusicBrief) {
   return JSON.stringify({
     idea: b.idea.slice(0, 600) || null,
     style: musicLook(b.style),
+    world: musicWorld(b.style),
     frame: musicShape(b.shape).words,
     mode: b.hasSinger ? b.mode ?? "mix" : "scenes",
     has_singer: b.hasSinger,

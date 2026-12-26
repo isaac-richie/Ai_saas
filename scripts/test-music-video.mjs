@@ -3,7 +3,7 @@
 import test, { before } from "node:test"
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { PGlite } from "@electric-sql/pglite"
 import { loadTs } from "./load-ts.mjs"
 
@@ -105,7 +105,26 @@ test("files that aren't a 16-bit WAV are refused, and truncated ones never crash
 })
 
 // ── Director ──
-const brief = { idea: "", style: "neon", hasSinger: true, scenePictures: 1, shots: [{ start: 0, end: 5, lyric: "hey", sing: true }, { start: 5, end: 10, lyric: "", sing: false }] }
+test("each style has a picture, a look and a world, and older videos keep the look they began with", () => {
+  assert.equal(C.MUSIC_STYLES.length, 10)
+  for (const s of C.MUSIC_STYLES) {
+    assert.ok(existsSync(new URL(`../public/music/${s.id}.webp`, import.meta.url)), `a picture for ${s.id}`)
+    assert.ok(s.label && s.suits && s.look && C.musicWorld(s.id) === s.world && C.musicLook(s.id) === s.look, s.id)
+  }
+  for (const id of ["cinematic", "neon", "dreamy", "seventies", "noir", "underwater", "wasteland"]) {
+    assert.ok(C.MUSIC_STYLE_IDS.includes(id), "a tab open since before the change can still start"); assert.equal(C.musicWorld(id), null)
+    assert.ok(C.MUSIC_STYLES.every((s) => s.look !== C.musicLook(id)), id); assert.ok(C.MUSIC_STYLES.includes(C.musicStyle(id)))
+  }
+  assert.match(C.musicLook("noir"), /Black and white/)
+  const told = JSON.parse(D.musicDirectorInput({ ...brief, style: "choir" }))
+  assert.match(told.world, /church/); assert.match(told.style, /morning light/)
+  assert.equal(JSON.parse(D.musicDirectorInput({ ...brief, style: "noir" })).world, null)
+  assert.match(D.MUSIC_DIRECTOR_INSTRUCTIONS, /the idea wins over both/)
+  // The world shapes the plan. A single picture gets only its light and colour, or every close-up would be a crowd.
+  const still = D.musicStillPrompt({ sing: true, visual: "The singer by the window" }, "choir", true)
+  assert.match(still, /morning light/); assert.doesNotMatch(still, /congregation/)
+})
+const brief = { idea: "", style: "club", hasSinger: true, scenePictures: 1, shots: [{ start: 0, end: 5, lyric: "hey", sing: true }, { start: 5, end: 10, lyric: "", sing: false }] }
 const shot = (idx, extra = {}) => ({ idx, visual: "A rooftop above a rainy city at night", motion: "slow push in", picture: null, ...extra })
 test("the director's mistakes are caught, sent back once, and never charged", async () => {
   const ok = { title: "Rain", shots: [shot(1), shot(2, { picture: 1 })] }
@@ -225,7 +244,7 @@ async function studio({ brief = {}, seconds = 30, singer = true, scenes = 0, wor
     toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async () => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return words },
     direct: async (b) => { w.plans++; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null })) } },
   })
-  w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "neon", ...brief, idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
+  w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "club", ...brief, idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
   w.path = path
   w.look = async () => E.musicView(await w.engine.load(owner, w.id), w.engine.link, w.clock)
   w.go = () => w.engine.advance(owner, w.id)
@@ -532,11 +551,11 @@ test("deleting by hand removes the voice cuts too", async () => {
 test("a refused song leaves no files behind; a paused start can be tried again", async () => {
   const files = new Map(); const song = `${owner}/${randomUUID()}.wav`; files.set(`media-references/${song}`, wav(5))
   const engine = E.musicEngine({ db: client(files) })
-  await refused(engine.create(owner, { songPath: song, brief: { style: "neon", ...brief, idea: "", singer: null, scenes: [] } }), /at least 12 seconds/)
+  await refused(engine.create(owner, { songPath: song, brief: { style: "club", ...brief, idea: "", singer: null, scenes: [] } }), /at least 12 seconds/)
   assert.equal(files.size, 0)
   const w = await studio(); w.paused = true
   const p = `${owner}/${randomUUID()}.wav`; w.files.set(`media-references/${p}`, wav(30))
-  w.id = await w.engine.create(owner, { songPath: p, brief: { style: "neon", ...brief, idea: "", singer: w.path("jpg"), scenes: [] } })
+  w.id = await w.engine.create(owner, { songPath: p, brief: { style: "club", ...brief, idea: "", singer: w.path("jpg"), scenes: [] } })
   assert.match((await w.look()).problem, /paused/); w.paused = false
   await w.engine.retrySong(owner, w.id); await w.go(); assert.equal((await w.look()).stage, "lyrics")
 })

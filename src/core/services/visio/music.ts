@@ -9,17 +9,34 @@ export type MusicCommand =
   /** One shot, 1-based; -1 for the last, null for the one picked on screen. */
   | { kind: "music_shot"; /** Film it, or film it again. */ action: "refilm" | "sing" | "scene"; shot: number | null }
 
+/** The names of the styles themselves. Once a style is picked its name adds nothing to the idea. */
 const LOOKS: [RegExp, MusicStyle][] = [
-  [/\b(?:neon(?: nights?)?|cyberpunk)\b/i, "neon"],
-  [/\b(?:anime|manga)\b/i, "anime"],
-  [/\b(?:dreamy|dreamlike|pastel)\b/i, "dreamy"],
-  [/\b(?:seventies|70s|1970s|retro)\b/i, "seventies"],
-  [/\b(?:black and white|black-and-white|noir|monochrome)\b/i, "noir"],
-  [/\bunderwater\b/i, "underwater"],
-  [/\b(?:wasteland|post[- ]apocalyptic)\b/i, "wasteland"],
-  [/\b(?:cinematic|film[- ]like|realistic)\b/i, "cinematic"],
+  [/\b(?:anime|manga)\b/gi, "anime"],
+  [/\bblock[- ]part(?:y|ies)\b/gi, "block"],
+  [/\b(?:home[- ](?:video|movie)|camcorder|vhs)\b/gi, "home"],
+  [/\blate[- ]night\b/gi, "night"],
+  [/\bgolden[- ]hour\b/gi, "golden"],
+  [/\b(?:colou?r[- ])?studio\b/gi, "studio"],
+  [/\b(?:choir|church)\b/gi, "choir"],
+  [/\b(?:live(?: (?:stage|band|show))?|on stage|concert)\b/gi, "stage"],
+  [/\b(?:night ?)?club\b/gi, "club"],
+  [/\bstreet\b/gi, "street"],
 ]
-export const musicLookNamed = (text: string): MusicStyle | null => LOOKS.find(([pattern]) => pattern.test(text))?.[1] ?? null
+/** Kinds of music that suit a style. These words stay in the idea: Afrobeats and salsa share a style, not a video. */
+const GENRES: [RegExp, MusicStyle][] = [
+  [/\b(?:afro ?-?beats?|afro ?-?pop|afro|highlife|dancehall|reggaeton|reggae|latin|salsa|soca)\b/i, "block"],
+  [/\b(?:amapiano|house|edm|techno|electronic|disco)\b/i, "club"],
+  [/\b(?:hip[- ]?hop|rap|drill|trap|grime)\b/i, "street"],
+  [/\b(?:r ?(?:&|and|n) ?b|rnb|soul)\b/i, "night"],
+  [/\b(?:gospel|worship|praise)\b/i, "choir"],
+  [/\b(?:country|folk|acoustic|love|wedding)\b/i, "golden"],
+  [/\b(?:indie|lo-?fi|retro|nostalgic|90s|1990s|nineties)\b/i, "home"],
+  [/\b(?:rock|metal|punk|grunge)\b/i, "stage"],
+  [/\b(?:k-?pop|pop)\b/i, "studio"],
+]
+export const musicLookNamed = (text: string): MusicStyle | null => [...LOOKS, ...GENRES].find(([pattern]) => text.search(pattern) >= 0)?.[1] ?? null
+/** What a description still says once the style's own name is taken out. */
+export const musicMood = (text: string) => LOOKS.reduce((left, [pattern]) => left.replace(pattern, " "), text).replace(/\s+/g, " ").trim()
 
 const SHAPES: [RegExp, MusicShape][] = [[/\b(?:widescreen|landscape|horizontal|wide)\b/i, "16:9"], [/\b(?:vertical|portrait)\b/i, "9:16"], [/\bsquare\b/i, "1:1"]]
 export const musicShapeNamed = (text: string): MusicShape | null => SHAPES.find(([pattern]) => pattern.test(text))?.[1] ?? null
@@ -70,10 +87,14 @@ function newVideo(action: string): MusicCommand | null {
   let rest = timed(m[2]).replace(/\s+/g, " ").trim()
   // "... for my song" and "... with my track" name the song, which only the creator can add.
   rest = rest.replace(/^(?:(?:for|with|to|from|using|of|out of) )(?:my|this|the|our|a) (?:new |own |latest |full |whole |entire )*(?:song|track|music|single)\b[ ,.:-]*(?:and )?/i, "")
-  const look = musicLookNamed(adjectives) ?? (/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)\b/i.test(rest) ? musicLookNamed(rest) : null)
-  if (/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)(?: night)?(?: (?:look|style))?\b/i.test(rest)) rest = rest.replace(/^in (?:a |an )?(?:neon|anime|dreamy|cinematic)(?: night)?(?: (?:look|style))?\b[ ,.:-]*/i, "")
+  // "... in anime style" names the style; "... in a church" is a place too, so those words stay.
+  const styled = rest.match(/^in (?:an? |the )?([a-z0-9&' -]{2,24}?) (?:look|style)\b[ ,.:-]*/i) ?? rest.match(/^in (anime|manga)\b[ ,.:-]*/i)
+  const inStyle = styled && musicLookNamed(styled[1])
+  if (inStyle) rest = rest.slice(styled[0].length)
+  const place = rest.match(/^(?:set )?in (?:an? |the )?((?:night ?)?club|church|street)s?\b/i)
+  const look = musicLookNamed(adjectives) ?? inStyle ?? (place ? musicLookNamed(place[1]) : null)
   const idea = rest.replace(/^(?:about|of|with|for|where|showing|that shows|set in|set on|set at)\b ?/i, (word) => (/^set/i.test(word) ? word : "")).replace(/^[ ,.:-]+|[ ,.:-]+$/g, "")
-  const mood = adjectives.replace(/\b(?:neon(?: nights?)?|cyberpunk|anime|manga|dreamy|dreamlike|pastel|cinematic|realistic|seventies|1970s|70s|retro|black[- ]and[- ]white|noir|monochrome|underwater|wasteland|post[- ]apocalyptic)\b/gi, " ").replace(/\s+/g, " ").trim()
+  const mood = musicMood(`${adjectives} ${inStyle ? styled[1] : ""}`)
   const prompt = [mood, idea].filter((part) => part.length >= 3).join(": ")
   return { kind: "music_video", prompt: prompt && prompt[0].toUpperCase() + prompt.slice(1), look, seconds, shape: musicShapeNamed(m[1]), mode: musicModeNamed(m[1]) }
 }

@@ -26,19 +26,51 @@ export const MAX_SHOT_S = 10
 /** Extra singing filmed past the cut, so a clip is never a frame short of its place. */
 export const SING_TAIL_S = 0.4
 
+/**
+ * Where the video is filmed and who is there, which is how artists choose one. `look` is the camera, light and
+ * colour of every picture; `world` is the places, people and movement the director builds the shots from.
+ */
 export const MUSIC_STYLES = [
-  { id: "cinematic", label: "Cinematic", look: "Cinematic live-action film still, natural skin, soft directional light, shallow depth of field, rich but realistic colour." },
-  { id: "neon", label: "Neon night", look: "Night scene lit by neon signs and wet reflections, magenta and teal light, live-action film still, realistic skin." },
-  { id: "anime", label: "Anime", look: "Hand-drawn anime illustration, clean ink lines, painted backgrounds, expressive light." },
-  { id: "dreamy", label: "Dreamy", look: "Soft hazy light, pastel colour, gentle film grain, floating particles, live-action film still." },
-  { id: "seventies", label: "Seventies", look: "1970s film still, warm faded colour, orange and brown tones, soft lens glow, visible film grain, live-action, realistic skin." },
-  { id: "noir", label: "Black and white", look: "Black and white film still, hard side light, deep shadows, rich contrast, fine grain, live-action, realistic skin. No colour at all." },
-  { id: "underwater", label: "Underwater", look: "Underwater scene, deep blue water, drifting light rays, slow floating hair and fabric, small bubbles, live-action film still, realistic skin." },
-  { id: "wasteland", label: "Wasteland", look: "Vast desert wasteland, dust haze, abandoned structures, harsh low sun, muted sand and rust colour, live-action film still, realistic skin." },
+  { id: "block", label: "Block Party", suits: "Afrobeats, dancehall, Latin", look: "Live-action film still, warm late-afternoon sun, saturated orange, cobalt and yellow, natural skin, crisp detail.",
+    world: "A lively neighbourhood street party: painted houses, string lights, parked vintage cars, a rooftop, a courtyard. Groups of dancers in bold patterned fashion moving together, neighbours, food stalls. Wide dance shots between closer ones." },
+  { id: "club", label: "Club", suits: "Amapiano, house, EDM", look: "Live-action film still inside a dark club, deep red and cobalt blue light, thin haze, light beams, realistic skin with highlights.",
+    world: "A packed night venue: the dance floor, a DJ booth, a mirrored corridor, the queue outside, the walk home at dawn. Dancers with footwork, raised hands, silhouettes against the lights." },
+  { id: "street", label: "Street", suits: "Hip-hop, rap, drill", look: "Live-action film still, night, hard white headlights and sodium street light, wet reflections, high contrast, low camera angle, wide lens, realistic skin.",
+    world: "City blocks at night: a corner shop, a car park, a rooftop, a stairwell, an underpass. Parked cars, a crew standing together, steam and wet asphalt. Low angles and slow walks towards the camera. Never weapons, drugs or violence." },
+  { id: "night", label: "Late Night", suits: "R&B, soul, slow songs", look: "Live-action film still, one warm amber lamp against a cool blue night, shallow depth of field, navy, amber and burgundy, soft realistic skin.",
+    world: "Intimate late-night places: a lamp-lit flat, a rain-dotted window over the city, a parked car with passing lights, an empty bar, a quiet balcony. One or two people, small gestures, stillness. Tasteful, never explicit." },
+  { id: "studio", label: "Colour Studio", suits: "Pop, K-pop, dance-pop", look: "Live-action editorial still in a seamless studio, one bold flat backdrop colour, bright even light, crisp shadows, clean graphic composition, realistic skin.",
+    world: "A photo studio with one flat backdrop colour per place: two to four bold colours, simple geometric props, stairs or blocks. Dancers in matching outfits, sharp poses, symmetrical formations." },
+  { id: "stage", label: "Live Stage", suits: "Rock, metal, live bands", look: "Live-action film still, hard white backlight through smoke, a warm lamp on the face, film grain, handheld energy, realistic skin.",
+    world: "A band playing live: a small stage, a crowded floor, a cramped rehearsal room, backstage, the empty venue. Drummer, guitarist, amps, cables, hands of the crowd, close details of instruments being played." },
+  { id: "choir", label: "Choir", suits: "Gospel, worship", look: "Live-action film still, broad shafts of soft morning light through tall windows, light haze, pale stone, wood and deep plum, realistic skin.",
+    world: "A church and the life around it: the choir on its risers in matching robes, tall windows, wooden pews, a congregation clapping, an open field at sunrise, hands and faces lifted. Joy, comfort and dignity." },
+  { id: "golden", label: "Golden Hour", suits: "Love songs, country, folk", look: "Live-action 35mm film still, low golden sun behind the subject, gentle lens flare, earthy gold and cream, shallow depth of field, realistic skin.",
+    world: "Open air near sunset: tall grass, a beach, a country road, a porch, an old pickup truck. Two people in love, family or friends, hands, wind in the grass, simple everyday clothes." },
+  { id: "home", label: "Home Video", suits: "Indie, lo-fi, throwbacks", look: "Looks like a late-1990s home camcorder tape: on-camera light, slightly washed warm colour, soft colour bleed, faint scan lines and tape grain, faces still clear, live-action.",
+    world: "Ordinary life filmed by a friend: a living-room party, a bedroom, a car ride, a back garden, a corner shop, a playground. Friends laughing and playing up to the camera, imperfect handheld framing. Never a date stamp." },
+  { id: "anime", label: "Anime", suits: "Any song", look: "Hand-drawn Japanese 2D animation, clean ink lines, two-tone cel shading, painted backgrounds, expressive light. No 3D rendering, no photographic texture.",
+    world: "A drawn world that fits the song: city rooftops, trains, a seaside town, a festival at night, huge skies. Original characters, wind, moving clouds and light." },
 ] as const
 export type MusicStyle = (typeof MUSIC_STYLES)[number]["id"]
-export const MUSIC_STYLE_IDS = MUSIC_STYLES.map((s) => s.id) as [MusicStyle, ...MusicStyle[]]
-export const musicLook = (style: string) => (MUSIC_STYLES.find((s) => s.id === style) ?? MUSIC_STYLES[0]).look
+
+/** The first list of looks. Nobody can pick these now, but videos already started keep the look they began with. */
+const OLD_LOOKS: Record<string, { look: string; now: MusicStyle }> = {
+  cinematic: { look: "Cinematic live-action film still, natural skin, soft directional light, shallow depth of field, rich but realistic colour.", now: "night" },
+  neon: { look: "Night scene lit by neon signs and wet reflections, magenta and teal light, live-action film still, realistic skin.", now: "club" },
+  dreamy: { look: "Soft hazy light, pastel colour, gentle film grain, floating particles, live-action film still.", now: "golden" },
+  seventies: { look: "1970s film still, warm faded colour, orange and brown tones, soft lens glow, visible film grain, live-action, realistic skin.", now: "home" },
+  noir: { look: "Black and white film still, hard side light, deep shadows, rich contrast, fine grain, live-action, realistic skin. No colour at all.", now: "stage" },
+  underwater: { look: "Underwater scene, deep blue water, drifting light rays, slow floating hair and fabric, small bubbles, live-action film still, realistic skin.", now: "night" },
+  wasteland: { look: "Vast desert wasteland, dust haze, abandoned structures, harsh low sun, muted sand and rust colour, live-action film still, realistic skin.", now: "golden" },
+}
+/** Everything a request may name: a tab left open since before the change still sends an old one. */
+export const MUSIC_STYLE_IDS = [...MUSIC_STYLES.map((s) => s.id), ...Object.keys(OLD_LOOKS)] as [string, ...string[]]
+/** The style shown on screen, so an old video still has a picture to wait behind. */
+export const musicStyle = (style: string) => { const id = OLD_LOOKS[style]?.now ?? style; return MUSIC_STYLES.find((s) => s.id === id) ?? MUSIC_STYLES[0] }
+export const musicLook = (style: string) => OLD_LOOKS[style]?.look ?? musicStyle(style).look
+/** Null for the old looks, which never had places of their own. */
+export const musicWorld = (style: string): string | null => (OLD_LOOKS[style] ? null : musicStyle(style).world)
 
 /** The shape of the whole video. Every video saved before there was a choice is vertical. */
 export const MUSIC_SHAPES = [

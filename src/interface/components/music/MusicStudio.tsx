@@ -12,7 +12,7 @@ import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
 import { MusicBoard } from "./MusicBoard"
 import { cutSongFile, openSong, preparePicture, songPeaks } from "./music-files"
-import { clock, count, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { clock, count, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 import { steadyLinks } from "./steady"
 
 /**
@@ -92,7 +92,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
 
   return (
-    <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : "max-w-[760px]"} pb-28 lg:pb-0`} data-testid="music-studio">
+    <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
       {view && (
         <div className="mb-5 flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50 lg:mb-8">
           <span aria-live="polite">Step {at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>
@@ -117,11 +117,12 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   )
 }
 
-function Title({ children, sub }: { children: React.ReactNode; sub: string }) {
+/** Every step's heading: one plain phrase, and one in the studio's gold serif. */
+function Title({ children, gold, sub }: { children: React.ReactNode; gold: string; sub: string }) {
   return (
     <>
-      <h2 className={`${styles.display} text-[34px] leading-[1.05] text-white [overflow-wrap:anywhere] sm:text-[52px]`}>{children}</h2>
-      <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-white/60">{sub}</p>
+      <h2 className="text-[clamp(38px,4.6vw,64px)] font-normal leading-[1.02] tracking-[-0.04em] text-balance text-[#f6f1e5]">{children} <span className="lux-serif tracking-[-0.02em] text-gold-200">{gold}</span></h2>
+      <p className="mt-4 max-w-[44ch] text-[15px] leading-relaxed text-white/60 sm:text-[16px]">{sub}</p>
     </>
   )
 }
@@ -130,10 +131,6 @@ function Title({ children, sub }: { children: React.ReactNode; sub: string }) {
 
 type Picture = { url: string; blob: Blob; file: File }
 type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; songRights: true; photoRights: boolean }
-const LOOKS: Record<MusicStyle, string> = {
-  cinematic: "/presets/style_golden_hour_film.jpg", neon: "/presets/style_cyberpunk_neon.jpg", anime: "/anime/shojo.webp", dreamy: "/presets/style_fantasy_ethereal.jpg",
-  seventies: "/presets/style_retro_70s.jpg", noir: "/presets/style_classic_noir_bw.jpg", underwater: "/presets/style_underwater_blue.jpg", wasteland: "/presets/style_post_apocalypse.jpg",
-}
 const BARS = 110
 
 function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
@@ -145,7 +142,9 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [length, setLength] = useState<number>(30)
   const [singer, setSinger] = useState<Picture | null>(null)
   const [scenes, setScenes] = useState<Picture[]>([])
-  const [style, setStyle] = useState<MusicStyle>("cinematic")
+  const [style, setStyle] = useState<MusicStyle>(MUSIC_STYLES[0].id)
+  /** Only looks that were opened are loaded, and they stay, so switching back fades. */
+  const [seen, setSeen] = useState<MusicStyle[]>([MUSIC_STYLES[0].id])
   const [shape, setShape] = useState<MusicShape>("9:16")
   const [mode, setMode] = useState<MusicMode>("mix")
   const [idea, setIdea] = useState("")
@@ -164,6 +163,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   function chooseLength(n: number) {
     hush(); setLength(n); setStart((s) => Math.max(0, Math.min(s, Math.floor((total - n) * 10) / 10)))
   }
+  function chooseLook(next: MusicStyle) { setStyle(next); setSeen((p) => (p.includes(next) ? p : [...p, next])) }
   function chooseShape(next: MusicShape) {
     if (next === shape) return
     setShape(next)
@@ -221,107 +221,123 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const extras = [scenes.length ? count(scenes.length, "scene") : null, idea.trim() ? "your idea" : null].filter(Boolean).join(" and ")
 
   return (
-    <div className={`${styles.enter} mx-auto max-w-[760px]`}>
-      <Title sub="Add a song and a photo of the singer. You see every picture, and the price, before anything is filmed.">Make a music video</Title>
+    <div className={`${styles.enter} ${music.start}`}>
+      <div className={music.columns}>
+        <div className={music.first}>
+          <Title gold="on film." sub="Add a song and a face. You approve every picture, and see the price, before anything is filmed.">Your song,</Title>
 
-      <section aria-label="Your song" className="mt-8 sm:mt-10">
-        <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
-        {!song ? (
-          <Drop className="h-[168px]" busy={work === "song"} icon={<Music2 className="size-7 text-gold-200" aria-hidden />} title={work === "song" ? "Opening your song" : "Add your song"} hint="MP3 or WAV" onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
-        ) : (
-          <>
-            <div className="mb-4 flex items-center gap-4">
-              <button type="button" onClick={listen} aria-label={playing ? "Stop" : "Play this part"} className={`${styles.primary} size-12 shrink-0 justify-center !p-0`}>{playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}</button>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] text-white">{song.name}</span>
-                <span className="block text-[13px] tabular-nums text-white/55">{clock(start)} to {clock(start + seconds)}</span>
-              </span>
-              <button type="button" onClick={() => songInput.current?.click()} className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Change</button>
-            </div>
-            <div className={music.wave}>
-              <div className={music.bars} aria-hidden>
-                {song.peaks.map((p, i) => { const t = ((i + 0.5) / BARS) * total; return <span key={i} className={`${music.bar} ${t >= start && t <= start + seconds ? music.barOn : ""}`} style={{ height: `${Math.max(5, p * 100)}%` }} /> })}
+          <section aria-label="Your song" className={`${music.row} mt-8 sm:mt-10`}>
+            <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
+            {!song ? (
+              <Drop big busy={work === "song"} icon={<Music2 className="size-6" aria-hidden />} title={work === "song" ? "Opening your song" : "Add your song"} hint="MP3 or WAV" onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
+            ) : (
+              <div className="py-5">
+                <div className="mb-5 flex items-center gap-4">
+                  <button type="button" onClick={listen} aria-label={playing ? "Stop" : "Play this part"} className={`${styles.primary} size-14 shrink-0 justify-center !p-0`}>{playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}</button>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[18px] text-white">{song.name}</span>
+                    <span className="block text-[13px] tabular-nums text-white/55">{clock(start)} to {clock(start + seconds)}</span>
+                  </span>
+                  <button type="button" onClick={() => songInput.current?.click()} className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Change</button>
+                </div>
+                <div className={music.wave}>
+                  <div className={music.bars} aria-hidden>
+                    {song.peaks.map((p, i) => { const t = ((i + 0.5) / BARS) * total; return <span key={i} className={`${music.bar} ${t >= start && t <= start + seconds ? music.barOn : ""}`} style={{ height: `${Math.max(5, p * 100)}%` }} /> })}
+                  </div>
+                  {playing && <span ref={head} className={music.playhead} style={{ left: `${(start / total) * 100}%` }} aria-hidden />}
+                  {total > seconds + 0.1 && <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className={music.slider} />}
+                </div>
+                <div className={`${music.tabs} mt-4`} role="radiogroup" aria-label="Length">
+                  {MUSIC_LENGTHS.filter((n, i) => !i || total > MUSIC_LENGTHS[i - 1]).map((n) => (
+                    <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => chooseLength(n)} className={music.tab}>{lengthLabel(n)}</button>
+                  ))}
+                </div>
+                {total > seconds + 0.1 && <p className="mt-1 text-[13px] text-white/50">Drag the wave to choose the part</p>}
               </div>
-              {playing && <span ref={head} className={music.playhead} style={{ left: `${(start / total) * 100}%` }} aria-hidden />}
-              {total > seconds + 0.1 && <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className={music.slider} />}
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Length">
-              {MUSIC_LENGTHS.filter((n, i) => !i || total > MUSIC_LENGTHS[i - 1]).map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => chooseLength(n)} className={`${styles.pill} min-h-11 ${length === n ? styles.pillOn : ""}`}>{lengthLabel(n)}</button>
-              ))}
-              {total > seconds + 0.1 && <span className="text-[13px] text-white/50">Drag the wave to choose the part</span>}
-            </div>
-            <p className="mt-3 text-[13px] text-white/55" data-testid="music-estimate">About {count(guess.shots, "picture")}, then {count(guess.units, "unit")} to film. You approve each step first.</p>
-          </>
-        )}
-      </section>
+            )}
+          </section>
 
-      <div className="mt-8 grid gap-x-6 gap-y-8 sm:grid-cols-[200px_minmax(0,1fr)]">
-        <section aria-label="The singer">
-          <h3 className="mb-3 text-[15px] text-white">Who sings?</h3>
-          {singer
-            ? <Shown picture={singer} label="the singer" onRemove={() => setSinger(null)} className="h-[220px] w-[176px] sm:h-[272px] sm:w-full" />
-            : <PictureDrop label="Add a photo" hint="One face, looking at the camera" busy={work === "singer"} className="h-[132px] px-4 sm:h-[272px]" icon={<UserRound className="size-6 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
-        </section>
-        <section aria-label="The look">
-          <h3 className="mb-3 text-[15px] text-white">Pick a look</h3>
-          <div className="grid grid-cols-4 gap-x-2.5 gap-y-4 sm:gap-x-3" role="radiogroup" aria-label="Look">
+          <section aria-label="The singer" className={music.row}>
+            {singer ? (
+              <div className="flex items-center gap-4 py-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={singer.url} alt="Your picture of the singer" className="size-16 shrink-0 rounded-full object-cover object-[50%_20%]" />
+                <span className="min-w-0 flex-1"><span className="block text-[18px] text-white">Your singer</span><span className="block text-[13px] text-white/55">The same face in every shot</span></span>
+                <button type="button" onClick={() => setSinger(null)} aria-label="Remove the singer" className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Remove</button>
+              </div>
+            ) : <PictureDrop big label="Add the singer" hint="A photo of one face, looking at the camera" busy={work === "singer"} icon={<UserRound className="size-6" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
+          </section>
+        </div>
+
+        <section aria-label="The style" className={music.screen} data-shape={shape}>
+          <Image src={lookPicture(style)} alt="" fill sizes="200px" className={music.glow} />
+          <div className={music.room}>
+            <div className={music.frame} style={{ "--ratio": ratioOf(shape) } as React.CSSProperties} data-testid="music-frame">
+              {MUSIC_STYLES.filter((s) => seen.includes(s.id)).map((s) => <Image key={s.id} src={lookPicture(s.id)} alt="" fill priority={s.id === MUSIC_STYLES[0].id} sizes="(min-width: 1000px) 960px, 150vw" className={`${music.picture} ${style === s.id ? music.pictureOn : ""}`} />)}
+              <div className={music.caption}>
+                <span className="min-w-0">
+                  <span className="lux-serif block text-[clamp(26px,2.6vw,40px)] leading-[1.05] text-[#f6f1e5]">{MUSIC_STYLES.find((s) => s.id === style)!.label}</span>
+                  <span className="mt-1.5 block truncate text-[13px] text-white/70">{MUSIC_STYLES.find((s) => s.id === style)!.suits}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className={music.reel} role="radiogroup" aria-label="Style">
             {MUSIC_STYLES.map((s) => (
-              <span key={s.id} className="min-w-0">
-                <button type="button" role="radio" aria-checked={style === s.id} aria-label={s.label} data-music-look={s.id} onClick={() => setStyle(s.id)} className={`${music.look} block w-full ${style === s.id ? music.lookOn : ""}`}><Image src={LOOKS[s.id]} alt="" fill sizes="150px" className="object-cover" /></button>
-                <span aria-hidden className={`mt-2.5 block text-[12px] leading-tight sm:text-[13px] ${style === s.id ? "text-gold-100" : "text-white/55"}`}>{s.label}</span>
-              </span>
+              <button key={s.id} type="button" role="radio" aria-checked={style === s.id} title={s.suits} data-music-look={s.id} onClick={(e) => { chooseLook(s.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }) }} className={music.look}>
+                <span className={music.tile}><Image src={lookPicture(s.id)} alt="" fill sizes="150px" className="object-cover object-[50%_28%]" /></span>{s.label}
+              </button>
             ))}
           </div>
         </section>
-      </div>
 
-      <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
-        <Choice title="Shape" options={MUSIC_SHAPES} value={shape} onPick={chooseShape} name="shape" />
-        {singer && <Choice<MusicMode> title="What does the singer do?" options={MUSIC_MODES} value={mode} onPick={setMode} name="mode" />}
-      </div>
+        <div className={music.rest}>
+          <Choice title="Shape" options={MUSIC_SHAPES} value={shape} onPick={chooseShape} name="shape" icon={(id) => <span className={music.glyph} style={{ aspectRatio: ratioOf(id) }} aria-hidden />} />
+          {singer && <Choice<MusicMode> title="The singer" options={MUSIC_MODES} value={mode} onPick={setMode} name="mode" />}
 
-      <section className="mt-6">
-        <button type="button" data-music-more aria-expanded={more} onClick={() => setMore((m) => !m)} className="inline-flex min-h-11 items-center gap-2 text-[14px] text-white/60 transition-colors hover:text-white">
-          <ChevronDown className={`size-4 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />{!more && extras ? `Added: ${extras}` : "Add an idea or your own scenes"}
-        </button>
-        {more && (
-          <div className={`${styles.enter} mt-2`}>
-            <div className={styles.composer}>
-              <textarea data-music-idea value={idea} onChange={(e) => setIdea(e.target.value.slice(0, MAX_IDEA_CHARS))} rows={2} aria-label="Your idea for the video" placeholder="A rooftop at night. She’s leaving the city." className="w-full resize-none !bg-transparent px-4 py-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/40 focus:outline-none" />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px]" style={{ width: Math.round(128 * ratioOf(shape)) }} />)}
-              {scenes.length < MAX_SCENE_PICTURES && <PictureDrop label={scenes.length ? "Add" : "Add scenes"} hint={scenes.length ? undefined : `Up to ${MAX_SCENE_PICTURES}, free to use`} many busy={work === "scene"} className={`h-[128px] ${scenes.length ? "!w-[72px]" : "!w-[190px]"}`} icon={<ImagePlus className="size-5 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "scene")} />}
+          <section className={music.row}>
+            <button type="button" data-music-more aria-expanded={more} onClick={() => setMore((m) => !m)} className="flex min-h-[60px] w-full items-center justify-between gap-4 text-left text-[15px] text-white/75 transition-colors hover:text-white">
+              {!more && extras ? `Added: ${extras}` : "Add an idea or your own scenes"}<ChevronDown className={`size-4 shrink-0 text-white/50 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {more && (
+              <div className={`${styles.enter} pb-6`}>
+                <div className={styles.composer}>
+                  <textarea data-music-idea value={idea} onChange={(e) => setIdea(e.target.value.slice(0, MAX_IDEA_CHARS))} rows={2} aria-label="Your idea for the video" placeholder="A rooftop at night. She’s leaving the city." className="w-full resize-none !bg-transparent px-4 py-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/40 focus:outline-none" />
+                </div>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px]" style={{ width: Math.round(128 * ratioOf(shape)) }} />)}
+                  {scenes.length < MAX_SCENE_PICTURES && <PictureDrop label={scenes.length ? "Add" : "Add scenes"} hint={scenes.length ? undefined : `Up to ${MAX_SCENE_PICTURES}, free to use`} many busy={work === "scene"} className={`h-[128px] ${scenes.length ? "!w-[72px]" : "!w-[190px]"}`} icon={<ImagePlus className="size-5 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "scene")} />}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <div className={`${music.row} pt-5`}>
+            {song && <p className="mb-3 text-[14px] leading-relaxed text-white/70" data-testid="music-estimate">About {count(guess.shots, "picture")}, then {count(guess.units, "unit")} to film. You approve each step first.</p>}
+            <Tick on={ticked} set={(on) => setAgreed(on ? (people ? "all" : "song") : null)}>{people ? "I have permission to use this song, these pictures and anyone in them." : "I made this song or have permission to use it."}</Tick>
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button type="button" data-music-action="start" onClick={() => void begin()} disabled={!song || !ticked || Boolean(work) || busy} className={`${styles.primary} ${music.go}`}>
+                {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Sending your song" : "Start"}{!loading && <ArrowRight className="size-4" aria-hidden />}
+              </button>
+              <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
             </div>
           </div>
-        )}
-      </section>
-
-      <div className="mt-6 border-t border-white/[0.07] pt-5">
-        <Tick on={ticked} set={(on) => setAgreed(on ? (people ? "all" : "song") : null)}>{people ? "I have permission to use this song, these pictures and anyone in them." : "I made this song or have permission to use it."}</Tick>
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <button type="button" data-music-action="start" onClick={() => void begin()} disabled={!song || !ticked || Boolean(work) || busy} className={`${styles.primary} ${styles.primaryLg}`}>
-            {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Sending your song" : "Start"}{!loading && <ArrowRight className="size-4" aria-hidden />}
-          </button>
-          <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
         </div>
       </div>
 
       {past.length > 0 && <Past past={past} onOpen={onOpen} onDelete={onDelete} />}
-      {keepDays !== null && <p className="mt-10 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
+      {keepDays !== null && <p className="mt-12 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
     </div>
   )
 }
 
-function Choice<T extends string>({ title, options, value, onPick, name }: { title: string; options: readonly { id: T; label: string; hint: string }[]; value: T; onPick(id: T): void; name: string }) {
+function Choice<T extends string>({ title, options, value, onPick, name, icon }: { title: string; options: readonly { id: T; label: string; hint: string }[]; value: T; onPick(id: T): void; name: string; icon?(id: T): React.ReactNode }) {
   return (
-    <section>
-      <h3 className="mb-3 text-[15px] text-white">{title}</h3>
-      <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={title}>
-        {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={value === o.id} data-music-choice={`${name} ${o.id}`} onClick={() => onPick(o.id)} className={`${styles.pill} min-h-11 ${value === o.id ? styles.pillOn : ""}`}>{o.label}</button>)}
+    <section className={`${music.row} pb-5 pt-4`}>
+      <div className="flex items-baseline justify-between gap-4 text-[13px]"><h3 className="text-white/75">{title}</h3><p className="text-right text-white/50">{options.find((o) => o.id === value)!.hint}</p></div>
+      <div className={`${music.tabs} mt-2`} role="radiogroup" aria-label={title}>
+        {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={value === o.id} data-music-choice={`${name} ${o.id}`} onClick={() => onPick(o.id)} className={music.tab}>{icon?.(o.id)}{o.label}</button>)}
       </div>
-      <p className="mt-2.5 text-[13px] text-white/50">{options.find((o) => o.id === value)!.hint}</p>
     </section>
   )
 }
@@ -329,8 +345,8 @@ function Choice<T extends string>({ title, options, value, onPick, name }: { tit
 function Past({ past, onOpen, onDelete }: { past: MusicVideoCard[]; onOpen(id: string): void; onDelete(id: string): Promise<void> }) {
   const [sure, setSure] = useState<string | null>(null)
   return (
-    <section className="mt-14">
-      <h3 className="text-[17px] text-white">Your music videos</h3>
+    <section className="mt-20">
+      <h3 className="text-[24px] font-light tracking-[-0.02em] text-[#f6f1e5]">Your music videos</h3>
       <ul className="mt-2 divide-y divide-white/[0.07]">
         {past.map((v) => (
           <li key={v.id} className="flex min-h-14 items-center gap-4">
@@ -348,22 +364,30 @@ function Past({ past, onOpen, onDelete }: { past: MusicVideoCard[]; onOpen(id: s
   )
 }
 
-function Drop({ icon, title, hint, busy, className, onClick, onFiles }: { icon: React.ReactNode; title: string; hint?: string; busy?: boolean; className?: string; onClick(): void; onFiles(f: FileList): void }) {
+/** `big` is a full row with the icon in a ring; otherwise a small tile. */
+function Drop({ icon, title, hint, busy, big, className, onClick, onFiles }: { icon: React.ReactNode; title: string; hint?: string; busy?: boolean; big?: boolean; className?: string; onClick(): void; onFiles(f: FileList): void }) {
   const [over, setOver] = useState(false)
   return (
-    <button type="button" disabled={busy} onClick={onClick} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files) }} className={`${music.drop} ${over ? music.dropOver : ""} ${className ?? ""}`}>
+    <button type="button" disabled={busy} onClick={onClick} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files) }} className={`${big ? music.add : music.drop} ${over ? music.dropOver : ""} ${className ?? ""}`}>
+      {big ? (
+        <>
+          <span className={music.ring}>{busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : icon}</span>
+          <span className="min-w-0 flex-1"><span className="block text-[20px] leading-tight text-white">{title}</span>{hint && <span className="mt-1 block text-[13px] leading-snug text-white/55">{hint}</span>}</span>
+        </>
+      ) : <>
       {busy ? <Loader2 className="size-6 animate-spin text-gold-200" aria-hidden /> : icon}
       <span className="text-[15px]">{title}</span>
       {hint && <span className="text-[12px] leading-snug text-white/50">{hint}</span>}
+      </>}
     </button>
   )
 }
-function PictureDrop({ label, hint, icon, busy, many, className, onPick }: { label: string; hint?: string; icon: React.ReactNode; busy?: boolean; many?: boolean; className?: string; onPick(f: FileList | null): void }) {
+function PictureDrop({ label, hint, icon, busy, many, big, className, onPick }: { label: string; hint?: string; icon: React.ReactNode; busy?: boolean; many?: boolean; big?: boolean; className?: string; onPick(f: FileList | null): void }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple={many} className="sr-only" tabIndex={-1} aria-label={many ? "Choose scene pictures" : "Choose the singer’s photo"} onChange={(e) => { onPick(e.target.files); e.target.value = "" }} />
-      <Drop icon={icon} title={label} hint={hint} busy={busy} className={className} onClick={() => input.current?.click()} onFiles={onPick} />
+      <Drop big={big} icon={icon} title={label} hint={hint} busy={busy} className={className} onClick={() => input.current?.click()} onFiles={onPick} />
     </>
   )
 }
@@ -382,7 +406,7 @@ function Shown({ picture, label, onRemove, className, style }: { picture: Pictur
 function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: string | null; onRetry(): void; onScenes(): void }) {
   if (view.problem) return (
     <div className={`${styles.enter} mx-auto max-w-[760px]`} role="status">
-      <Title sub={`${view.problem} Nothing was charged.`}>That didn’t work</Title>
+      <Title sub={`${view.problem} Nothing was charged.`} gold="didn’t work">That</Title>
       <div className="mt-8 flex flex-wrap items-center gap-5">
         <button type="button" data-music-action="retry" onClick={onRetry} disabled={Boolean(busy)} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}Try again</button>
         <button type="button" onClick={onScenes} disabled={Boolean(busy)} className={`${styles.link} min-h-11 text-[14px]`}>Make it with scenes only</button>
@@ -394,7 +418,7 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
       <div className="mb-10 flex h-20 w-full max-w-[300px] items-center gap-1.5" aria-hidden>
         {Array.from({ length: 28 }, (_, i) => <span key={i} className={`${styles.pulse} flex-1 rounded-full bg-gold-300`} style={{ height: `${18 + 78 * Math.abs(Math.sin(i * 1.7))}%`, animationDelay: `${i * 70}ms` }} />)}
       </div>
-      <Title sub="Writing down the words and finding the beat. It takes a minute or two, and you can leave this page.">Listening to your song</Title>
+      <Title sub="Writing down the words and finding the beat. It takes a minute or two, and you can leave this page." gold="your song">Listening to</Title>
     </div>
   )
 }
@@ -413,7 +437,7 @@ function Lyrics({ view, busy, onPlan }: { view: MusicView; busy: boolean; onPlan
   }
   return (
     <div className={`${styles.enter} mx-auto max-w-[760px]`}>
-      <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."}>{lines.length ? "Check the words" : "Ready to plan"}</Title>
+      <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."} gold={lines.length ? "the words" : "to plan"}>{lines.length ? "Check" : "Ready"}</Title>
       {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
       {lines.length > 0 && (
         <ol className="mt-7">
