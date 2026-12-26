@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { MusicReply } from "@/core/actions/music-video"
@@ -10,7 +11,7 @@ import reels from "../reels/reels.module.css"
 import styles from "./music.module.css"
 import type { MusicApi } from "./music-api"
 import { preparePicture } from "./music-files"
-import { clock, count, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { clock, count, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 
 /**
  * The video as it stands: one stage that plays the shots to the real song, the shots in a row, and the
@@ -29,7 +30,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
   const [editing, setEditing] = useState(false)
   const [captions, setCaptions] = useState(view.finished?.captions ?? true)
   const audio = useRef<HTMLAudioElement>(null), strip = useRef<HTMLDivElement>(null)
-  const { id, shots } = view
+  const { id, shots } = view, look = lookPicture(view.style)
   const shot = shots[picked - 1] ?? shots[0]
 
   // ── The export belongs to the edit it was started from. A new edit starts with none. ──
@@ -37,7 +38,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
   const [exports, setExports] = useState<Record<string, Export>>({})
   const exported = (timeline && exports[timeline]) || NO_EXPORT
   const setExport = useCallback((t: string, e: Export) => setExports((p) => ({ ...p, [t]: e })), [])
-  const look = useCallback(async (t: string) => {
+  const readExport = useCallback(async (t: string) => {
     const job = await api.exportState(t).catch(() => undefined)
     if (job === undefined) return
     if (!job) return setExport(t, NO_EXPORT)
@@ -45,12 +46,12 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
       : job.status === "failed" || job.status === "cancelled" ? { ...NO_EXPORT, state: "failed", error: job.error_message || "The video didn't finish." }
       : { ...NO_EXPORT, state: "working", progress: job.progress ?? 0 })
   }, [api, setExport])
-  useEffect(() => { if (timeline) void look(timeline) }, [timeline, look])
+  useEffect(() => { if (timeline) void readExport(timeline) }, [timeline, readExport])
   useEffect(() => {
     if (!timeline || exported.state !== "working") return
-    const timer = setInterval(() => void look(timeline), POLL_MS)
+    const timer = setInterval(() => void readExport(timeline), POLL_MS)
     return () => clearInterval(timer)
-  }, [timeline, exported.state, look])
+  }, [timeline, exported.state, readExport])
   const finish = async () => {
     let made: string | null = timeline
     if (!made) await ask("finish", async () => { const r = await api.assemble(id, captions); made = r.view && !r.error ? r.view.finished?.timeline ?? null : null; return r })
@@ -112,17 +113,18 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
 
   return (
     <div className={reels.enter} data-shape={view.shape}>
-      <h2 className={`${reels.display} mb-5 text-center text-[28px] leading-[1.08] text-white [overflow-wrap:anywhere] sm:text-[40px] lg:mb-8 lg:text-left lg:text-[48px]`}>{view.title}</h2>
+      <h2 className={`mb-6 text-center text-[clamp(30px,4vw,54px)] font-normal leading-[1.05] tracking-[-0.035em] text-balance text-[#f6f1e5] [overflow-wrap:anywhere] lg:mb-9 lg:text-left`}>{view.title}</h2>
       <div className={`grid items-start gap-x-14 gap-y-5 ${view.shape === "9:16" ? "lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"}`}>
         {watching
           ? <div className={styles.stage} data-testid="music-done"><video src={exported.url!} controls playsInline className="absolute inset-0 size-full bg-black object-contain" /></div>
-          : <Stage shots={shots} shot={shot} playing={playing} songAt={songAt} onToggle={() => void toggle()} />}
+          : <Stage look={look} shots={shots} shot={shot} playing={playing} songAt={songAt} onToggle={() => void toggle()} />}
         {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" />}
 
         <div className="min-w-0">
           <div ref={strip} className={`${styles.strip} relative`} role="group" aria-label="Shots">
             {shots.map((s) => (
               <button key={s.n} type="button" data-music-shot={s.n} onClick={() => pick(s.n)} aria-pressed={!watching && s.n === shot.n} aria-label={`Shot ${s.n}, ${s.sing ? "singing" : "scene"}, ${label(s)}`} className={`${styles.shot} ${!watching && s.n === shot.n ? styles.shotOn : ""}`}>
+                {!s.still.url && <Image src={look} alt="" fill sizes="100px" className={styles.waiting} />}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {s.still.url && <img src={s.still.url} alt="" className={`absolute inset-0 size-full object-cover ${working(s) ? "opacity-35" : ""}`} />}
                 {working(s) && <span className="absolute inset-0 grid place-items-center"><Loader2 className="size-4 animate-spin text-white/80" aria-hidden /></span>}
@@ -161,7 +163,7 @@ export function MusicBoard({ view, api, busy, ask, onError }: { view: MusicView;
 const label = (s: Shot) => (s.still.state === "working" ? "making the picture" : s.clip.state === "working" ? "filming" : s.clip.url ? "filmed" : s.clip.state === "failed" || (s.still.state === "failed" && !s.still.id) ? "didn’t come through" : s.still.approved ? "approved" : s.still.id ? "to approve" : "no picture yet")
 
 /** Shows the current shot. The next clip waits underneath, so a cut doesn't stop to load. */
-function Stage({ shots, shot, playing, songAt, onToggle }: { shots: Shot[]; shot: Shot; playing: boolean; songAt(): number; onToggle(): void }) {
+function Stage({ look, shots, shot, playing, songAt, onToggle }: { look: string; shots: Shot[]; shot: Shot; playing: boolean; songAt(): number; onToggle(): void }) {
   const clips = useRef(new Map<number, HTMLVideoElement>())
   /** Puts the clip where the song is. */
   const { n, start, end } = shot
@@ -182,12 +184,13 @@ function Stage({ shots, shot, playing, songAt, onToggle }: { shots: Shot[]; shot
 
   return (
     <div className={styles.stage}>
+      {!shot.still.url && <Image src={look} alt="" fill sizes="200px" className={styles.waiting} />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {shot.still.url && <img src={shot.still.url} alt={shot.visual} className="absolute inset-0 size-full object-cover" />}
       {shots.filter((s) => s.clip.url && (s.n === shot.n || s.n === shot.n + 1)).map((s) => (
         <video key={`${s.n}-${s.clip.url}`} ref={(v) => { if (v) clips.current.set(s.n, v); else clips.current.delete(s.n) }} src={s.clip.url!} muted playsInline preload="auto" onLoadedData={follow} className={`absolute inset-0 size-full object-cover ${s.n === shot.n ? "" : "invisible"}`} />
       ))}
-      {!shot.still.url && <p className="absolute inset-0 grid place-items-center px-6 text-center text-[13px] leading-relaxed text-white/55">{working(shot) ? "Making this picture" : shot.visual}</p>}
+      {!shot.still.url && <p className="absolute inset-0 grid place-items-center px-8 text-center text-[15px] leading-relaxed text-white/85">{working(shot) ? "Making this picture" : shot.visual}</p>}
       {working(shot) && <span className={reels.shimmer} style={{ opacity: 0.45 }} aria-hidden />}
       <button type="button" onClick={onToggle} aria-label={playing ? "Pause" : `Play from shot ${shot.n}`} className="group absolute inset-0 grid place-items-end p-3 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
         <span className={`grid size-12 place-items-center rounded-full bg-[#d9c08a] text-[#15120b] transition-opacity duration-200 ${playing ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""}`}>{playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}</span>

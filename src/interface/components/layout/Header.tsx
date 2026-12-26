@@ -23,6 +23,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
         if (pathname.startsWith("/dev/anime")) return "Anime Studio"
         if (pathname.startsWith("/dev/visio")) return "Visio"
         if (pathname.includes("/anime")) return "Anime Studio"
+        if (pathname.includes("/music")) return "Music Video"
         if (pathname.includes("/voice")) return "Voice Studio"
         if (pathname.includes("/reels")) return "Reels"
         if (pathname.includes("/scenes/")) return "Scene"

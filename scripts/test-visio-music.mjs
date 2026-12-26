@@ -15,9 +15,9 @@ const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "
 test("a new music video keeps the idea, the look and the length", () => {
   const cases = [
     ["Make a music video about leaving the city", { prompt: "Leaving the city", look: null, seconds: null }],
-    ["hey Visio, make me a neon music video about leaving the city", { prompt: "Leaving the city", look: "neon", seconds: null }],
+    ["hey Visio, make me a late night music video about leaving the city", { prompt: "Leaving the city", look: "night", seconds: null }],
     ["create a 60 second anime music video of a girl on a train", { prompt: "A girl on a train", look: "anime", seconds: 60 }],
-    ["make a one minute dreamy music video about summer", { prompt: "Summer", look: "dreamy", seconds: 60 }],
+    ["make a one minute golden hour music video about summer", { prompt: "Summer", look: "golden", seconds: 60 }],
     ["make a sad music video about rain", { prompt: "Sad: rain", look: null, seconds: null }],
     ["make a music video", { prompt: "", look: null, seconds: null }],
     ["make a music video for my song", { prompt: "", look: null, seconds: null }],
@@ -32,17 +32,36 @@ test("a new music video keeps the idea, the look and the length", () => {
 test("the shape, what the singer does, and a full song are heard, and never end up in the idea", () => {
   const cases = [
     ["make a widescreen music video about the sea", { prompt: "The sea", shape: "16:9" }],
-    ["make a square noir music video", { look: "noir", shape: "1:1" }],
-    ["make a full length seventies music video", { look: "seventies", seconds: 240 }],
+    ["make a square block party music video", { look: "block", shape: "1:1" }],
+    ["make a full length home video music video", { look: "home", seconds: 240 }],
     ["make a music video for the full song", { seconds: 240 }],
     ["make a music video for my whole song about losing a friend", { prompt: "Losing a friend", seconds: 240 }],
     ["make a two minute story music video about a train", { prompt: "A train", seconds: 120, mode: "story" }],
     ["make a performance music video", { mode: "performance" }],
-    ["make a black and white music video about rain", { prompt: "Rain", look: "noir" }],
+    ["make a black and white music video about rain", { prompt: "Black and white: rain" }],
     ["make a music video about a wide open road", { prompt: "A wide open road" }],
     ["make a music video about the story of my life", { prompt: "The story of my life" }],
   ]
   for (const [said, want] of cases) assert.deepEqual(read(said), { kind: "music_video", prompt: "", look: null, seconds: null, shape: null, mode: null, ...want }, said)
+})
+
+test("every style is picked by its name or by the kind of music, and a kind of music stays in the idea", () => {
+  const cases = [
+    ["make a block party music video", "block", ""], ["make a club music video", "club", ""], ["make a street music video", "street", ""],
+    ["make a colour studio music video", "studio", ""], ["make a color studio music video", "studio", ""], ["make a live stage music video", "stage", ""],
+    ["make a choir music video", "choir", ""], ["make a home video music video", "home", ""], ["make an anime music video", "anime", ""],
+    ["make an Afrobeats music video about my mother", "block", "Afrobeats: my mother"], ["make an amapiano music video", "club", "Amapiano"],
+    ["make a hip hop music video", "street", "Hip hop"], ["make a drill music video", "street", "Drill"], ["make an R&B music video", "night", "R&B"],
+    ["make an r and b music video", "night", "R and b"], ["make a gospel music video about hope", "choir", "Gospel: hope"], ["make a country music video", "golden", "Country"],
+    ["make a love song music video", "golden", "Love"], ["make a rock music video", "stage", "Rock"], ["make a k-pop music video", "studio", "K-pop"], ["make a lo-fi music video", "home", "Lo-fi"],
+    ["make a music video in block party style about summer", "block", "Summer"], ["make a music video in a gospel style about hope", "choir", "Gospel: hope"],
+    ["make a music video in anime about a dragon", "anime", "A dragon"], ["make a music video in a church", "choir", "In a church"],
+    // Words for a look we have no style for reach the director as part of the idea.
+    ["make a neon music video about rain", null, "Neon: rain"], ["make a music video in the rain", null, "In the rain"],
+    // What the song is about never picks a style.
+    ["make a music video about a rock star who lost her love", null, "A rock star who lost her love"], ["make a music video about the street I grew up on", null, "The street I grew up on"],
+  ]
+  for (const [said, look, prompt] of cases) { const got = read(said); assert.deepEqual([got.kind, got.look, got.prompt], ["music_video", look, prompt], said) }
 })
 
 test("other work that mentions music stays where it belongs", () => {
@@ -147,7 +166,7 @@ function page({ stage = "shots", next = "clips", shots, form, exported = "none",
   const exports = {}
   const location = (s.location = { href: "/dashboard/music?v=v1" })
   const mods = {
-    "@/core/config/music": { MUSIC_LENGTHS: [30, 60, 120, 240], lengthLabel: (n) => `${n} seconds`, MUSIC_SHAPES: [{ id: "16:9", label: "Widescreen" }], MUSIC_MODES: [{ id: "story", label: "Story" }], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }] },
+    "@/core/config/music": { MUSIC_LENGTHS: [30, 60, 120, 240], lengthLabel: (n) => `${n} seconds`, MUSIC_SHAPES: [{ id: "16:9", label: "Widescreen" }], MUSIC_MODES: [{ id: "story", label: "Story" }], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }, { id: "choir", label: "Choir" }] },
     "./VisioAgent": { VisioProblem: Problem, VisioAnswer: Answer },
     "./music-hooks": { musicState: () => (s.onPage ? s.state : null), musicForm: () => s.form, musicFilm: () => ({ export: s.exported, picked: 2 }) },
     "./outcome": { pageAlerts: () => s.alerts, awaitOutcome: async (_, o) => (s.fails ? { ok: false, reason: s.fails } : o.done() ? { ok: true } : { ok: "slow" }) },
@@ -228,7 +247,7 @@ test("while Music Video is switched off, Visio doesn't open it", async () => {
 })
 
 test("the help only mentions Music Video once it is switched on", () => {
-  assert.match(src("interface/components/visio/VisioAgent.tsx"), /NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>\s*<li>Make a widescreen neon music video/)
+  assert.match(src("interface/components/visio/VisioAgent.tsx"), /NEXT_PUBLIC_MUSIC_VIDEO === "true" && <>\s*<li>Make a widescreen gospel music video/)
 })
 
 test("one shot: free and paid filming are told apart, and wrong shots are refused", async () => {

@@ -78,6 +78,6 @@ export function DevMusic({ fail }: { fail: string | null }) {
   const [{ take, studio }] = useState(voice)
   return <>
     <MusicStudio api={api} />
-    <VisioAgent ref={take} show={show} studio={studio} idea="make a neon music video about leaving the city" listenWith="browser" />
+    <VisioAgent ref={take} show={show} studio={studio} idea="make a late night music video about leaving the city" listenWith="browser" />
   </>
 }
