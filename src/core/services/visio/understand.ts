@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { musicLookNamed } from "./music"
 import { VISIO_PLACES, type VisioCommand, type VisioPlace } from "./command"
 
 /**
@@ -10,14 +11,14 @@ import { VISIO_PLACES, type VisioCommand, type VisioPlace } from "./command"
 const PLACES = Object.keys(VISIO_PLACES) as [VisioPlace, ...VisioPlace[]]
 
 export const understandingSchema = z.object({
-  kind: z.enum(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "edit", "open", "clarify"]),
-  /** What to make, in the person's own words, names kept exactly; null for open and clarify. */
+  kind: z.enum(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "music_video", "edit", "open", "clarify"]),
+  /** What to make, in the person's own words, names kept exactly; null for open and clarify, and for a music video with no idea given. */
   prompt: z.string().max(600).nullable(),
   seconds: z.number().int().nullable(),
   ratio: z.enum(["16:9", "9:16", "1:1"]).nullable(),
   /** UGC only: how many ad videos. */
   count: z.number().int().nullable(),
-  /** Reels only: a style such as anime, cartoon, 3D toy world. */
+  /** Reels: a style such as anime, cartoon, 3D toy world. Music videos: the look they name. */
   genre: z.string().max(40).nullable(),
   /** Only when the person said a number of units or credits to stay within. */
   limit: z.number().int().nullable(),
@@ -29,12 +30,12 @@ export type Understanding = z.infer<typeof understandingSchema>
 
 export const UNDERSTAND_INSTRUCTIONS = [
   "You are the ear of Visio, the voice assistant in Visiowave, an AI video studio. Read what the creator said (it comes from speech recognition, so expect mishearings like \"UCG\" for UGC, \"visual\" for Visio, missing punctuation and filler) and decide what they want.",
-  "Tools: fast_video = one short AI video clip of a scene. image = one still picture. reel = a vertical short-form reel for TikTok/Reels/Shorts, planned shot by shot. ugc = user-generated-content style ad videos for a product, brand or app (selfie-style creator ads, testimonials, unboxings). motion_ad = a polished animated product or brand ad. film = a longer, multi-scene film or story. mimic = the creator performs on camera and a character copies it. edit = a change to the video open in the editor (only when the page is the editor). open = go to a page.",
-  "Choose the tool from the meaning, not exact words: an ad, promo, commercial or UGC for a product or brand is ugc unless they ask for an animated or motion ad; a story with several scenes or a long video is film; TikTok, short, vertical series or reel is reel; a picture, photo, poster or still is image; otherwise a single scene is fast_video. Use the page as a tie-breaker when the words fit more than one tool.",
+  "Tools: fast_video = one short AI video clip of a scene. image = one still picture. reel = a vertical short-form reel for TikTok/Reels/Shorts, planned shot by shot. ugc = user-generated-content style ad videos for a product, brand or app (selfie-style creator ads, testimonials, unboxings). motion_ad = a polished animated product or brand ad. film = a longer, multi-scene film or story. mimic = the creator performs on camera and a character copies it. music_video = a video for a song the creator has, with a singer, lyrics or a track (they add the song themselves). edit = a change to the video open in the editor (only when the page is the editor). open = go to a page.",
+  "Choose the tool from the meaning, not exact words: an ad, promo, commercial or UGC for a product or brand is ugc unless they ask for an animated or motion ad; anything made for a song, track or singer is music_video; a story with several scenes or a long video is film; TikTok, short, vertical series or reel is reel; a picture, photo, poster or still is image; otherwise a single scene is fast_video. Use the page as a tie-breaker when the words fit more than one tool.",
   "prompt: the idea itself in the creator's words, without the request around it (\"so I'm launching a perfume called Rolex, make me some UGC\" -> \"a perfume called Rolex\"). Keep every name, brand, product, place and detail exactly as said; never invent details, never change names, never add style words they didn't say.",
-  "seconds and ratio only when said (vertical/portrait = 9:16, widescreen/landscape = 16:9, square = 1:1). count only for ugc when they say how many. genre only for reels when they name a style. limit only when they give a number of units or credits to stay within; otherwise null.",
+  "seconds and ratio only when said (vertical/portrait = 9:16, widescreen/landscape = 16:9, square = 1:1). count only for ugc when they say how many. genre only for reels and music videos when they name a style or look. limit only when they give a number of units or credits to stay within; otherwise null.",
   "If the previous turn is given, the creator may be answering Visio's question: combine both into one request.",
-  "Use clarify only when you truly cannot tell what to make (no subject at all, or it isn't a request). Then question is one short, friendly question in plain words, for example \"Sure! What's the perfume called, and what should the ad show?\". A missing detail that has an obvious default (length, shape, number of ads) is not a reason to clarify.",
+  "Use clarify only when you truly cannot tell what to make (no subject at all, or it isn't a request). Then question is one short, friendly question in plain words, for example \"Sure! What's the perfume called, and what should the ad show?\". A music video needs no idea: when they give none, use music_video with prompt null, and never ask for the song. A missing detail that has an obvious default (length, shape, number of ads) is not a reason to clarify.",
 ].join("\n")
 
 export type UnderstandInput = { said: string; page: string; previous?: { said: string; asked: string } | null }
@@ -71,6 +72,11 @@ export function toCommand(reading: Understanding, input: { said: string; editing
     return question.length >= 3 ? { question: /[?.!]$/.test(question) ? question : `${question}?` } : null
   }
   if (reading.kind === "open") return reading.place ? { command: { kind: "open", place: reading.place } } : null
+  if (reading.kind === "music_video") {
+    const genre = clean(reading.genre), look = musicLookNamed(genre)
+    const idea = genre && !look ? [genre, prompt].filter(Boolean).join(": ") : prompt
+    return { command: { kind: "music_video", prompt: idea, look, seconds: between(reading.seconds, 1, 600) } }
+  }
   if (prompt.length < 3) return null
   switch (reading.kind) {
     case "fast_video":

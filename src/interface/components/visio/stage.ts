@@ -38,6 +38,8 @@ export class Stage {
 
   /** Puts something back if the person says no. */
   onCancel(undo: () => void) { this.undo.push(undo) }
+  /** What is on the page now stays, even if the person says no later. */
+  keep() { this.undo = [] }
   cancel() {
     this.stop()
     this.undo.splice(0).forEach((undo) => undo())
@@ -104,7 +106,7 @@ export class Stage {
     this.glow(null)
   }
 
-  async type(el: HTMLTextAreaElement, text: string) {
+  async type(el: HTMLTextAreaElement | HTMLInputElement, text: string) {
     const initial = el.value
     await this.press(el, () => el.focus({ preventScroll: true }))
     if (!el.isConnected || el.value !== initial || el.matches(":disabled") || el.readOnly) throw new Error("Draft changed")

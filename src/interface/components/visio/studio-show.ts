@@ -5,6 +5,8 @@ import type { Stage } from "./stage"
 
 import { prepareReelJob, prepareReelStep, prepareRevision, reelRevisionContext, runMemory } from "./reel-steps"
 import { prepareFilmRevision } from "./film-revise"
+import { prepareMusic, prepareMusicRevision } from "./music-show"
+import { musicRevisionContext } from "./music-hooks"
 import { prepareMimic } from "./mimic-show"
 import { prepareProduction } from "./production-show"
 import { prepareContinuation } from "./continuation"
@@ -14,12 +16,13 @@ import { awaitOutcome, pageAlerts, plainProblem } from "./outcome"
 type Request = Exclude<VisioCommand, {kind:"fast_video" | "unsupported" | "unclear"}>
 const changed = "The project or request changed. Please ask again."
 
-export function studioShow(openReels: () => void, openCreate: () => void, openMimic: () => void, go: (path: string) => void = (path) => { location.href = path }): VisioShow<Request> {
+export function studioShow(openReels: () => void, openCreate: () => void, openMimic: () => void, go: (path: string) => void = (path) => { location.href = path }, tell: (line: string) => void = () => {}): VisioShow<Request> {
   const pending = new WeakMap<Stage, (narrate: (line: string) => void) => Promise<{ line: string }>>()
   return {
     async prepare(stage, command, narrate) {
       if (command.kind === "open") {
         if (command.place === "anime" && process.env.NEXT_PUBLIC_ANIME_STUDIO !== "true") throw new VisioAnswer("Anime Studio is still in private testing.")
+        if (command.place === "music" && process.env.NEXT_PUBLIC_MUSIC_VIDEO !== "true") throw new VisioAnswer("Music Video is still in private testing.")
         const place = VISIO_PLACES[command.place]
         const here = location.pathname + location.search
         if (here === place.path || (place.path !== "/dashboard" && !place.path.includes("?") && location.pathname.startsWith(place.path) && !location.search.includes("mode=film"))) throw new VisioAnswer(`You’re already in ${place.label}.`)
@@ -38,9 +41,10 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
         narrate("Opening the studio…")
         const next = command.kind === "reel_step" ? await prepareReelStep(stage, command, openReels)
           // A change goes to the reel being checked; otherwise to the film on screen.
-          : command.kind === "revise" ? (!reelRevisionContext() && stage.look("[data-film-room]") ? await prepareFilmRevision(stage, command, narrate) : await prepareRevision(stage, command, openReels))
+          : command.kind === "revise" ? (musicRevisionContext() ? await prepareMusicRevision(stage, command, tell) : !reelRevisionContext() && stage.look("[data-film-room]") ? await prepareFilmRevision(stage, command, narrate) : await prepareRevision(stage, command, openReels))
           : command.kind === "reel_job" ? await prepareReelJob(stage, command, openReels)
           : command.kind === "memory" ? await runMemory(stage, command, openReels)
+          : command.kind === "music_video" || command.kind === "music_step" || command.kind === "music_shot" ? await prepareMusic(stage, command, () => go("/dashboard/music"), tell)
           : command.kind === "mimic" ? await prepareMimic(stage, command, openMimic)
           : command.kind === "image" ? await prepareImage(stage, command.prompt, openCreate)
           : await prepareProduction(stage, command, openCreate)

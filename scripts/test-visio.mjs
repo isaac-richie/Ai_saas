@@ -3,11 +3,10 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import vm from "node:vm"
 import ts from "typescript"
+import { loadTs } from "./load-ts.mjs"
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
-const module = { exports: {} }
-vm.runInNewContext(ts.transpileModule(read("../src/core/services/visio/command.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { module, exports: module.exports })
-const { parseVisioCommand, parseVisioAnswer, cleanAgentName } = module.exports
+const { parseVisioCommand, parseVisioAnswer, cleanAgentName } = await loadTs("core/services/visio/command.ts")
 const video = (text) => { const c = parseVisioCommand(text); assert.equal(c.kind, "fast_video", text); return [c.prompt, c.seconds, c.ratio] }
 
 test("Visio pulls the idea, length and shape out of a request", () => {

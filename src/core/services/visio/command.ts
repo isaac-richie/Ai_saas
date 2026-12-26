@@ -1,3 +1,5 @@
+import { readMusicRequest, type MusicCommand } from "./music"
+
 /** What Visio understood from one spoken or typed request. */
 export type VisioCommand =
   | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null }
@@ -13,6 +15,7 @@ export type VisioCommand =
   | { kind: "memory"; action: "remember" | "forget" | "list" | "pronounce" | "unpronounce"; name: string | null; as?: string }
   /** Finish the reel on screen without asking at each step, never past `limit` units. */
   | { kind: "reel_job"; limit: number | null }
+  | MusicCommand
   | { kind: "open"; place: VisioPlace }
   | { kind: "continue"; action: "ugc_generate" | "motion_preview" | "motion_final" | "mimic_generate" | "film_approve" | "film_workspace" | "film_takes" | "film_generate" | "editor_export" }
   | { kind: "unsupported"; tool: string }
@@ -40,8 +43,8 @@ const OTHER_TOOLS: [RegExp, string][] = [
   [/\bmimic\b/i, "Mimic"],
 ]
 
-const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1 }
-const SMALL: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, last: -1 }
+const SMALL: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 }
 const SHOT_WORD = "(?:shot|frame|still|scene|picture|image)"
 
 /** "In shot three, …", "the second frame", "this one": which shot a change is for, and the rest of the words. */
@@ -84,6 +87,7 @@ export const VISIO_PLACES = {
   create: { path: "/dashboard/fast-video", label: "Create" },
   film: { path: "/dashboard/fast-video?mode=film", label: "Longer film" },
   anime: { path: "/dashboard/anime", label: "Anime Studio" },
+  music: { path: "/dashboard/music", label: "Music Video" },
   voice: { path: "/dashboard/voice", label: "Voice Studio" },
   reels: { path: "/dashboard/reels", label: "Reels" },
   mimic: { path: "/dashboard/mimic", label: "Mimic" },
@@ -102,6 +106,7 @@ const PLACE_NAMES: [RegExp, VisioPlace][] = [
   [/^(?:films?|longer films?|long(?: form)? videos?|productions?|production desk)$/, "film"],
   [/^(?:reels?|reel studio|shorts)$/, "reels"],
   [/^(?:anime|anime studio)$/, "anime"],
+  [/^(?:music|music videos?|music (?:video )?studio)$/, "music"],
   [/^(?:voice studio|voiceover studio|narration studio)$/, "voice"],
   [/^mimic$/, "mimic"],
   [/^(?:edit|editor|ai editor|video editor|timeline)$/, "editor"],
@@ -141,13 +146,13 @@ function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> |
 }
 
 /** Asking for something new, rather than a change to what is on screen. */
-const NEW_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)? (?:an? |new |another |(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )*(?:(?:\d+|one|two|three|four|five|ten)[ -](?:seconds?|minutes?) |quick |short |fast |vertical |square |long |cartoon |anime )*(?:video|clip|reel|image|photo|picture|still|ads?|advert|commercial|campaign|film|movie|motion ad|mimic|u ?g ?c)s?\b/i
+const NEW_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)? (?:an? |new |another |(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )*(?:(?:\d+|one|two|three|four|five|ten)[ -](?:seconds?|minutes?) |quick |short |fast |vertical |square |long |cartoon |anime )*(?:music video|video|clip|reel|image|photo|picture|still|ads?|advert|commercial|campaign|film|movie|motion ad|mimic|u ?g ?c)s?\b/i
 
 /**
  * Reads a quick-video request. Only the opening ask ("make me a fast video of…") decides the tool,
  * so "a video of a woman watching a movie" is still a quick video.
  */
-export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number; editing?: boolean } = {}): VisioCommand {
+export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number; editing?: boolean; /** The Music Video page is on screen. */ music?: boolean } = {}): VisioCommand {
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   let text = raw.replace(/\s+/g, " ").trim()
   // Speech recognition often hears "Visio" as "visual" or "vizio".
@@ -160,6 +165,8 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (/^(?:stop|cancel|pause|resume|wait|never mind|nevermind|don't|do not|no|nope|yes|go(?! (?:back )?to )|thanks|thank you|okay|ok|not yet|help)\b/i.test(request)) return { kind: "unclear" }
   // "Make the stills now", "export the reel please": a trailing word doesn't change the step.
   const action = request.replace(/[.!?]+$/, "").trim().replace(/(?:[ ,]+(?:now|please|for me))+$/i, "")
+  const music = readMusicRequest(action, Boolean(context.music), findShotReference)
+  if (music) return music
   if (/^(?:make|generate|create|build|prepare) (?:the |my )?(?:reel )?(?:cast|portraits|cast portraits)$/i.test(action)) return { kind: "reel_step", step: "cast" }
   if (/^(?:make|generate|create|build) (?:the |my )?(?:reel )?stills$/i.test(action)) return { kind: "reel_step", step: "stills" }
   if (/^(?:animate (?:the |my )?(?:reel |approved )?(?:stills|shots|reel)|(?:make|generate|create) (?:the |my )?reel clips)$/i.test(action)) return { kind: "reel_step", step: "clips" }

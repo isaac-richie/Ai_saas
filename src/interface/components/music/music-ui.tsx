@@ -4,6 +4,6 @@ export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s
 export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 export const words = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.")
 
-export function Tick({ on, set, children }: { on: boolean; set(v: boolean): void; children: React.ReactNode }) {
-  return <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[14px] text-white/75"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="size-[18px] shrink-0 accent-[#d9c08a]" />{children}</label>
+export function Tick({ on, set, marked, children }: { on: boolean; /** The lyrics choice, which Visio can also set. */ marked?: boolean; set(v: boolean): void; children: React.ReactNode }) {
+  return <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[14px] text-white/75"><input type="checkbox" data-music-captions={marked || undefined} checked={on} onChange={(e) => set(e.target.checked)} className="size-[18px] shrink-0 accent-[#d9c08a]" />{children}</label>
 }
