@@ -49,7 +49,7 @@ const SHOT_WORD = "(?:shot|frame|still|scene|picture|image)"
 
 /** "In shot three, …", "the second frame", "this one": which shot a change is for, and the rest of the words. */
 export function findShotReference(text: string): { shot: number | null; rest: string } | null {
-  const lead = "(?:(?:in|on|for|to|with|from)\\s+)?(?:the\\s+)?"
+  const lead = "(?:\\b(?:in|on|for|to|with|from)\\s+)?(?:the\\s+)?"
   const forms: [RegExp, (m: RegExpMatchArray) => number | null][] = [
     [new RegExp(`${lead}\\b(${Object.keys(ORDINALS).join("|")})\\s+${SHOT_WORD}\\b`, "i"), (m) => ORDINALS[m[1].toLowerCase()]],
     [new RegExp(`${lead}\\b${SHOT_WORD}\\s*(?:number\\s*|no\\.?\\s*|#\\s*)?(\\d{1,2}|${Object.keys(SMALL).join("|")})\\b`, "i"), (m) => SMALL[m[1].toLowerCase()] ?? Number(m[1])],

@@ -4,11 +4,12 @@ import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
 import { getOrCreateTimeline } from "@/core/actions/timeline"
-import { DAY_MS, MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MUSIC_MODE_IDS, MUSIC_SHAPE_IDS, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicShape, musicVideoOn } from "@/core/config/music"
+import { DAY_MS, MAX_IDEA_CHARS, MAX_MUSIC_SHOTS, MAX_SCENE_PICTURES, MUSIC_MODE_IDS, MUSIC_SHAPE_IDS, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicShape, musicVideoOn } from "@/core/config/music"
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { buildMusicTimeline } from "@/core/services/music/assemble"
+import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
 import { liveMusicEngine, musicReady } from "@/core/services/music/live"
 import { realPersonProblem } from "@/core/services/reels/director"
@@ -87,7 +88,8 @@ export async function planMusicVideo(id: string, lines: string[] | null) {
   })
 }
 
-const shotNumber = z.number().int().min(1).max(20)
+/** A shot's key, which is not always its place in the video. */
+const shotNumber = z.number().int().min(1).max(MAX_MUSIC_SHOTS)
 export async function makeMusicPictures(id: string, only?: number) {
   return change(id, ["pictures", 20], (c, v) => c.engine.makePictures(c.userId, v, only === undefined ? undefined : shotNumber.parse(only)))
 }
@@ -108,8 +110,18 @@ export async function replaceMusicPicture(id: string, shot: number, path: string
 export async function switchMusicShot(id: string, shot: number, sing: boolean) {
   return change(id, ["edit", 40], (c, v) => c.engine.switchShot(c.userId, v, shotNumber.parse(shot), sing === true))
 }
+const editSchema = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("trim"), edge: z.enum(["start", "end"]), to: z.number().finite() }),
+  z.object({ do: z.literal("split"), at: z.number().finite() }),
+  z.object({ do: z.literal("join") }),
+  z.object({ do: z.literal("move"), by: z.union([z.literal(-1), z.literal(1)]) }),
+])
+export async function editMusicShot(id: string, shot: number, edit: ShotEdit) {
+  return change(id, ["edit", 40], (c, v) => c.engine.editShot(c.userId, v, shotNumber.parse(shot), editSchema.parse(edit)))
+}
+export async function undoMusicEdit(id: string) { return change(id, ["edit", 40], (c, v) => c.engine.undoEdit(c.userId, v)) }
 export async function approveMusicPictures(id: string, stills: string[]) {
-  return change(id, ["edit", 40], (c, v) => c.engine.approve(c.userId, v, z.array(z.string().uuid()).max(20).parse(stills)))
+  return change(id, ["edit", 40], (c, v) => c.engine.approve(c.userId, v, z.array(z.string().uuid()).max(MAX_MUSIC_SHOTS).parse(stills)))
 }
 export async function makeMusicClips(id: string, expectedUnits: number) {
   return change(id, ["clips", 6], (c, v) => c.engine.makeClips(c.userId, v, z.number().int().min(0).parse(expectedUnits)))
@@ -127,7 +139,7 @@ export async function assembleMusicVideo(id: string, captions: boolean) {
     const ids = clips.map((c) => c!.id)
     const done = await engine.alone(video, async () => {
       const last = (await engine.load(userId, v)).video.finished
-      if (last && last.captions === captions && last.clips.join() === ids.join()) return true
+      if (last && last.captions === captions && last.clips.join() === ids.join() && (last.cuts ?? cutsOf(video.shots)) === cutsOf(video.shots)) return true
       const limit = await canCreateProject(db, userId)
       if (!limit.allowed) throw new MusicError(limit.message || "You've reached your project limit.")
       const { data: project, error } = await db.from("projects")
@@ -159,7 +171,7 @@ export async function assembleMusicVideo(id: string, captions: boolean) {
         const { error: muted } = await db.from("timeline_tracks").update({ muted: true }).eq("id", picture.id)
         const { error: sized } = await db.from("timeline_projects").update({ duration_ms: built.durationMs, resolution: musicShape(video.brief.shape).resolution, frame_fit: "fill", updated_at: new Date().toISOString() }).eq("id", timeline)
         if (muted || sized) throw new Error((muted ?? sized)!.message)
-        await engine.save(video, { finished: { project: project.id, timeline, clips: ids, captions } })
+        await engine.save(video, { finished: { project: project.id, timeline, clips: ids, captions, cuts: cutsOf(video.shots) } })
       } catch (e) {
         // Nothing half-made is left in their projects.
         await db.from("projects").delete().eq("id", project.id).eq("user_id", userId)

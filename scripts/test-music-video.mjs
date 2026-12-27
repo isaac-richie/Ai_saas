@@ -564,3 +564,77 @@ test("the number of days: 30 unless set from 7 to 365, or off", () => {
   assert.match(read("app/api/usage/sweep/route.ts"), /expireMusicVideos\(50\)/)
   assert.match(read("core/services/music/live.ts"), /\(days \+ 1\) \* DAY_MS/)
 })
+
+// ── Cutting by hand, on the real tables ──
+const allFilmed = async (o) => { const w = await studio(o); await w.pictures(); await w.engine.makeClips(owner, w.id, (await w.look()).price.units); await w.go(); return w }
+
+test("split, film the new half, undo: only the new half is ever paid for, and undo pays nothing", async () => {
+  const w = await allFilmed({ singer: false, words: [], seconds: 32 })
+  const v = await w.look(), n = v.shots.find((s) => s.can.splits.length)?.n
+  assert.ok(n); const shot = v.shots[n - 1], count = v.shots.length, spent = w.spent("fast_video"), drawn = w.spent("studio")
+  assert.equal(v.canUndo, false); await refused(w.engine.undoEdit(owner, w.id), /nothing to undo/i)
+  await w.engine.editShot(owner, w.id, shot.key, { do: "split", at: shot.can.splits[0] })
+  let now = await w.look()
+  assert.equal(now.shots.length, count + 1); assert.equal(now.price.pictures, 1); assert.equal(now.price.clips, 1); assert.equal(now.canUndo, true)
+  assert.deepEqual(now.shots.filter((s) => s.n !== n + 1).map((s) => s.clip.url), v.shots.map((s) => s.clip.url), "every clip stays with its shot")
+  const half = now.shots[n]
+  assert.ok(!v.shots.some((s) => s.key === half.key)); assert.equal(half.still.id, null)
+  await w.engine.makePictures(owner, w.id, half.key); await refused(w.engine.undoEdit(owner, w.id), /finish, then undo/); await refused(w.engine.editShot(owner, w.id, shot.key, { do: "join" }), /finish first/)
+  await w.go(); now = await w.look(); await w.engine.approve(owner, w.id, [now.shots[n].still.id])
+  now = await w.look(); assert.equal(now.price.units, now.shots[n].units)
+  await w.engine.makeClips(owner, w.id, now.price.units); await w.go(); now = await w.look()
+  assert.equal(now.price.clips, 0); assert.equal(w.spent("fast_video"), spent + half.units); assert.equal(w.spent("studio"), drawn + 1)
+  await w.engine.undoEdit(owner, w.id); now = await w.look()
+  assert.deepEqual(now.shots.map((s) => [s.key, s.start, s.end, s.clip.url]), v.shots.map((s) => [s.key, s.start, s.end, s.clip.url])); assert.equal(now.price.clips, 0); assert.equal(now.canUndo, false)
+  // The number of the shot that was undone still has pictures, so it is never given to another.
+  await w.engine.editShot(owner, w.id, shot.key, { do: "split", at: shot.can.splits[0] })
+  assert.notEqual((await w.look()).shots[n].key, half.key); assert.equal((await w.look()).shots[n].still.id, null)
+})
+
+test("an out-of-date page never changes the wrong shot: a joined shot is gone, the others keep their number", async () => {
+  const w = await studio({ singer: false, words: [], seconds: 32 }); const v = await w.pictures()
+  const i = v.shots.findIndex((s) => s.can.splits.length), s = v.shots[i], last = v.shots.at(-1)
+  await w.engine.editShot(owner, w.id, s.key, { do: "split", at: s.can.splits[0] })
+  await w.engine.changePicture(owner, w.id, last.key, "make it rain"); await w.go()
+  const now = await w.look()
+  assert.equal(now.shots.at(-1).key, last.key); assert.notEqual(now.shots.at(-1).still.id, last.still.id)
+  const half = now.shots[i + 1]
+  await w.engine.editShot(owner, w.id, s.key, { do: "join" })
+  await refused(w.engine.changePicture(owner, w.id, half.key, "make it rain"), /isn't there any more/); await refused(w.engine.redoClip(owner, w.id, half.key, 1), /isn't there any more/)
+  assert.equal((await pg.query("select count(*)::int n from music_tasks where video_id=$1 and shot=$2", [w.id, half.key])).rows[0].n, 0)
+})
+
+test("two changes at once: one wins whole, or the other is told", async () => {
+  const w = await studio({ singer: false, words: [], seconds: 32 }); const v = await w.pictures(), s = v.shots.find((x) => x.can.splits.length)
+  await pg.query("update music_videos set updated_at = now() - interval '1 hour' where id=$1", [w.id])
+  const r = await Promise.allSettled([1, 2].map(() => w.engine.editShot(owner, w.id, s.key, { do: "split", at: s.can.splits[0] })))
+  assert.equal(r.filter((x) => x.status === "fulfilled").length, 1); assert.equal((await w.look()).shots.length, v.shots.length + 1)
+})
+
+test("a video from before shots had numbers keeps its pictures, clips and finished video through a change", async () => {
+  const w = await allFilmed({ singer: false, words: [], seconds: 32 })
+  await pg.query("update music_videos set shots = (select jsonb_agg(s - 'key' - 'first') from jsonb_array_elements(shots) s) where id=$1", [w.id])
+  await pg.query("update music_tasks set made_from = made_from - 'cut' where video_id=$1", [w.id])
+  const old = await w.look(); assert.equal(old.price.clips, 0); assert.deepEqual(old.shots.map((s) => s.key), old.shots.map((s) => s.n))
+  const { tasks } = await w.engine.load(owner, w.id), clips = old.shots.map((s) => tasks.find((t) => t.kind === "clip" && t.shot === s.n).id)
+  await w.engine.save({ id: w.id }, { finished: { project: "p", timeline: "t", clips, captions: false } })
+  assert.equal((await w.look()).finished.current, true)
+  const s = old.shots.find((x) => x.can.end.earlier); await w.engine.editShot(owner, w.id, s.key, { do: "trim", edge: "end", to: s.can.end.earlier })
+  let now = await w.look(); assert.equal(now.finished.current, false); assert.equal(now.price.pictures, 0); assert.equal(now.price.clips, 1, "only the shot that got longer")
+  await w.engine.undoEdit(owner, w.id); now = await w.look(); assert.equal(now.finished.current, true); assert.equal(now.price.clips, 0)
+})
+
+test("undo goes back five changes, including singing or scene, and nobody else can change or undo", async () => {
+  const w = await studio(); const v = await w.pictures(), s = v.shots.find((x) => x.sing)
+  await w.engine.switchShot(owner, w.id, s.key, false); await w.engine.undoEdit(owner, w.id)
+  assert.deepEqual((await w.look()).shots.map((x) => [x.sing, x.still.id]), v.shots.map((x) => [x.sing, x.still.id]))
+  for (let i = 0; i < 7; i++) await w.engine.switchShot(owner, w.id, s.key, i % 2 === 1)
+  for (let i = 0; i < 5; i++) await w.engine.undoEdit(owner, w.id)
+  await refused(w.engine.undoEdit(owner, w.id), /nothing to undo/i)
+  await refused(w.engine.editShot(other, w.id, s.key, { do: "join" }), /wasn't found/); await refused(w.engine.undoEdit(other, w.id), /wasn't found/)
+})
+
+test("a full song's shots can all be approved and changed: the actions allow as many shots as a video can have", () => {
+  const code = read("core/actions/music-video.ts")
+  assert.match(code, /shotNumber = z\.number\(\)\.int\(\)\.min\(1\)\.max\(MAX_MUSIC_SHOTS\)/); assert.match(code, /uuid\(\)\)\.max\(MAX_MUSIC_SHOTS\)/); assert.doesNotMatch(code, /\.max\(20\)/)
+})

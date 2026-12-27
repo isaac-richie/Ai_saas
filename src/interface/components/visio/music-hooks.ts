@@ -10,6 +10,8 @@ export type MusicState = {
   working: boolean
   problem: string | null
   shots: { n: number; sing: boolean; lyric: boolean; hasPicture: boolean; filmed: boolean; working: boolean; failed: boolean; /** Units to film it again; 0 when free. */ again: number }[]
+  /** Changes whenever a cut moves. */
+  cuts: string
   hasSinger: boolean
 }
 type StartForm = { song: boolean; agreed: boolean; singer: boolean; setLength(seconds: number): void; length: number; setShape(shape: MusicShape): void; setMode(mode: MusicMode): void }

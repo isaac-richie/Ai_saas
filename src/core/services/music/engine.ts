@@ -6,26 +6,33 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape } from "@/core/config/music"
 import type { MusicBrief, MusicPlan } from "./director"
 import { musicChangePrompt, musicClipPrompt, musicStillPrompt } from "./director"
+import { cutsOf, editShots, keyOf, settled, shotEdits, type ShotEdit } from "./edit"
 import { cleanWords, correctLyrics, cutSong, lyricLines, type SungWord } from "./phrases"
 import { vocalsUrl, type KieTask } from "./kie-tasks"
 import { readWav, sliceWav } from "./wav"
 
 export const PRIVATE_BUCKET = "media-references"
 
-export type MusicShot = { start: number; end: number; lyric: string; sing: boolean; visual: string; motion: string }
+export type MusicShot = {
+  start: number; end: number; lyric: string; sing: boolean; visual: string; motion: string
+  /** Its own number, kept for life. Its pictures and clips are saved under it. Missing on older videos: its place. */
+  key?: number
+  /** Where it was before the first change, which is what clips without a `cut` were made for. */
+  first?: [number, number]
+}
 export type MusicVideo = {
   id: string; user_id: string; title: string; stage: "listening" | "lyrics" | "storyboard"
   song: { path: string; seconds: number; beats?: number[]; vocals?: string | null }
   /** Videos made before there was a choice have no shape or mode: vertical, and both. */
-  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode }
+  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode; /** The shots before each of the last changes, newest last. */ undo?: MusicShot[][] }
   words: SungWord[]; shots: MusicShot[]
-  finished: { project: string; timeline: string; clips: string[]; captions: boolean } | null
+  finished: { project: string; timeline: string; clips: string[]; captions: boolean; /** Where its cuts are. */ cuts?: string } | null
   problem: string | null; busy_until: string | null; used_at: string | null; created_at: string; updated_at: string
 }
 export type MusicTask = {
-  id: string; video_id: string; user_id: string; kind: "vocals" | "still" | "clip"; shot: number; attempt: number
+  id: string; video_id: string; user_id: string; kind: "vocals" | "still" | "clip"; shot: number; attempt: number // `shot` is the shot's key
   status: "held" | "running" | "ready" | "failed" | "cancelled"; free: boolean; approved: boolean
-  made_from: { sing?: boolean; still?: string }; task: string | null; result: string | null; error: string | null
+  made_from: { sing?: boolean; still?: string; /** The stretch of song a clip was made for. */ cut?: [number, number] }; task: string | null; result: string | null; error: string | null
   created_at: string; updated_at: string
 }
 
@@ -62,6 +69,7 @@ const MISSING_LIMIT_MS = 10 * 60_000
 const GIVE_UP_MS = 24 * 60 * 60_000
 const BUSY_MS = 5 * 60_000
 const MAX_SEPARATIONS = 3
+const MAX_UNDO = 5
 
 // ── Reading a video's state (pure) ──────────────────────────────────────────────────────────────
 
@@ -71,21 +79,29 @@ export const isOpen = (t?: MusicTask) => t?.status === "held" || t?.status === "
 
 /** The picture a shot uses now: its newest finished one, as long as it was made for this kind of shot. */
 export function currentStill(shots: MusicShot[], tasks: MusicTask[], i: number) {
-  return forShot(tasks, "still", i + 1).find((t) => t.status === "ready" && Boolean(t.made_from.sing) === shots[i].sing)
+  return forShot(tasks, "still", keyOf(shots, i)).find((t) => t.status === "ready" && Boolean(t.made_from.sing) === shots[i].sing)
 }
-/** The clip a shot uses now. A clip made from an earlier picture no longer counts. */
+/**
+ * Whether a clip still covers its shot after the cut moved. A shorter shot just stops earlier. A scene fits
+ * anywhere it is long enough; singing has to begin on the same word.
+ */
+function covers(shot: MusicShot, clip: MusicTask) {
+  const [start, end] = clip.made_from.cut ?? shot.first ?? [shot.start, shot.end]
+  return shot.sing ? Math.abs(start - shot.start) < 0.01 && end > shot.end - 0.01 : end - start > shot.end - shot.start - 0.01
+}
+/** The clip a shot uses now. A clip made from an earlier picture, or too short for the shot, no longer counts. */
 export function currentClip(shots: MusicShot[], tasks: MusicTask[], i: number) {
   const still = currentStill(shots, tasks, i)
-  return still && forShot(tasks, "clip", i + 1).find((t) => t.status === "ready" && t.made_from.still === still.id)
+  return still && forShot(tasks, "clip", keyOf(shots, i)).find((t) => t.status === "ready" && t.made_from.still === still.id && covers(shots[i], t))
 }
 export function freeRedoLeft(shots: MusicShot[], tasks: MusicTask[], i: number) {
-  return shots[i].sing && Boolean(currentClip(shots, tasks, i)) && !tasks.some((t) => t.kind === "clip" && t.shot === i + 1 && t.free && ["held", "running", "ready"].includes(t.status))
+  return shots[i].sing && Boolean(currentClip(shots, tasks, i)) && !tasks.some((t) => t.kind === "clip" && t.shot === keyOf(shots, i) && t.free && ["held", "running", "ready"].includes(t.status))
 }
 /** What is left to pay, by shot number. The page shows it and the server charges it. */
 export function musicPrice(shots: MusicShot[], tasks: MusicTask[]) {
   const all = shots.map((_, i) => i)
-  const pictures = all.filter((i) => !currentStill(shots, tasks, i) && !isOpen(forShot(tasks, "still", i + 1)[0])).map((i) => i + 1)
-  const clips = all.filter((i) => !currentClip(shots, tasks, i) && !isOpen(forShot(tasks, "clip", i + 1)[0])).map((i) => i + 1)
+  const pictures = all.filter((i) => !currentStill(shots, tasks, i) && !isOpen(forShot(tasks, "still", keyOf(shots, i))[0])).map((i) => i + 1)
+  const clips = all.filter((i) => !currentClip(shots, tasks, i) && !isOpen(forShot(tasks, "clip", keyOf(shots, i))[0])).map((i) => i + 1)
   return { pictures, clips, units: clips.reduce((sum, n) => sum + clipUnits(shots[n - 1].end - shots[n - 1].start), 0) }
 }
 
@@ -346,7 +362,7 @@ export function musicEngine(deps: MusicDeps) {
     const done = await alone(video, async () => {
       const made = await deps.direct({ idea: video.brief.idea, style: video.brief.style, hasSinger: Boolean(video.brief.singer), mode: musicMode(video.brief.mode), shape: musicShape(video.brief.shape).id, scenePictures: video.brief.scenes.length, shots: spans })
       if (!made) return stop("The shots couldn't be planned. Try again. Nothing was charged.")
-      const shots: MusicShot[] = spans.map((s, i) => ({ ...s, visual: made!.shots[i].visual, motion: made!.shots[i].motion }))
+      const shots: MusicShot[] = spans.map((s, i) => ({ ...s, visual: made!.shots[i].visual, motion: made!.shots[i].motion, key: i + 1 }))
       const { data, error } = await db.from("music_videos").update({ stage: "storyboard", title: made!.title, words, shots, problem: null, updated_at: iso() })
         .eq("id", id).eq("stage", "lyrics").select("id")
       if (error) throw new Error(error.message)
@@ -359,66 +375,95 @@ export function musicEngine(deps: MusicDeps) {
     if (!done) stop("The shots are already being planned.")
   }
 
-  function shotOf(video: MusicVideo, n: number) {
-    if (video.stage !== "storyboard" || !Number.isInteger(n) || !video.shots[n - 1]) return stop("That shot wasn't found.")
-    return video.shots[n - 1]
+  /** Every request names a shot by its key, so a page that is out of date never changes a different shot. */
+  function shotOf(video: MusicVideo, key: number) {
+    const i = video.stage === "storyboard" ? video.shots.findIndex((_, k) => keyOf(video.shots, k) === key) : -1
+    if (i < 0) return stop("That shot isn't there any more. Look again and retry.")
+    return { shot: video.shots[i], n: i + 1 }
   }
-  const shotBusy = (tasks: MusicTask[], n: number) => tasks.some((t) => t.shot === n && t.kind !== "vocals" && isOpen(t))
+  const shotBusy = (tasks: MusicTask[], key: number) => tasks.some((t) => t.shot === key && t.kind !== "vocals" && isOpen(t))
 
-  async function setPicture(video: MusicVideo, tasks: MusicTask[], n: number, path: string, sing: boolean) {
+  async function setPicture(video: MusicVideo, tasks: MusicTask[], key: number, path: string, sing: boolean) {
     const { error } = await db.from("music_tasks").insert({
-      video_id: video.id, user_id: video.user_id, kind: "still", shot: n, status: "ready", result: path, made_from: { sing },
-      attempt: Math.max(0, ...forShot(tasks, "still", n).map((t) => t.attempt)) + 1,
+      video_id: video.id, user_id: video.user_id, kind: "still", shot: key, status: "ready", result: path, made_from: { sing },
+      attempt: Math.max(0, ...forShot(tasks, "still", key).map((t) => t.attempt)) + 1,
     })
     if (error?.code === "23505") stop("That shot just changed. Try again.")
     if (error) throw new Error(error.message)
   }
-  async function replacePicture(userId: string, id: string, n: number, path: string) {
+  async function replacePicture(userId: string, id: string, key: number, path: string) {
     const { video, tasks } = await load(userId, id)
-    const shot = shotOf(video, n)
-    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
-    await setPicture(video, tasks, n, path, shot.sing)
+    const { shot } = shotOf(video, key)
+    if (shotBusy(tasks, key)) stop("Wait for this shot to finish first.")
+    await setPicture(video, tasks, key, path, shot.sing)
   }
 
   /** Makes every picture that is missing. */
   async function makePictures(userId: string, id: string, only?: number) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "storyboard") stop("Plan the shots first.")
-    if (only) shotOf(video, only)
-    const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [only]) : musicPrice(video.shots, tasks).pictures
+    const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [shotOf(video, only).n]) : musicPrice(video.shots, tasks).pictures
     const references = wanted.length && video.brief.singer ? [await link(video.brief.singer)] : []
     await order(video, tasks, wanted.map((n) => {
       const shot = video.shots[n - 1]
       return {
-        kind: "still" as const, shot: n, units: 1, made_from: { sing: shot.sing },
+        kind: "still" as const, shot: keyOf(video.shots, n - 1), units: 1, made_from: { sing: shot.sing },
         send: () => kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer), video.brief), references, shape: musicShape(video.brief.shape).id }),
       }
     }))
   }
 
   /** One change, in the creator's words, to a finished picture. */
-  async function changePicture(userId: string, id: string, n: number, note: string) {
+  async function changePicture(userId: string, id: string, key: number, note: string) {
     const { video, tasks } = await load(userId, id)
-    const shot = shotOf(video, n)
+    const { shot, n } = shotOf(video, key)
     const still = currentStill(video.shots, tasks, n - 1)
     if (!still) return stop("Make this picture first.")
-    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
+    if (shotBusy(tasks, key)) stop("Wait for this shot to finish first.")
     const references = [await link(still!.result!), ...(video.brief.singer ? [await link(video.brief.singer)] : [])]
-    await order(video, tasks, [{ kind: "still", shot: n, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing, video.brief.shape), references, shape: musicShape(video.brief.shape).id }) }])
+    await order(video, tasks, [{ kind: "still", shot: key, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing, video.brief.shape), references, shape: musicShape(video.brief.shape).id }) }])
   }
 
   /** Singing or scene. Its picture is made again, because the two are framed differently. */
-  async function switchShot(userId: string, id: string, n: number, sing: boolean) {
+  async function switchShot(userId: string, id: string, key: number, sing: boolean) {
     const { video, tasks } = await load(userId, id)
-    const shot = shotOf(video, n)
+    const { shot, n } = shotOf(video, key)
     if (shot.sing === sing) return
     if (sing && !(video.brief.singer && video.song.vocals)) stop("Add a singer to use singing shots.")
     if (sing && !shot.lyric) stop("Nobody sings in this part of the song.")
-    if (shotBusy(tasks, n)) stop("Wait for this shot to finish first.")
-    const shots = video.shots.map((s, i) => (i === n - 1 ? { ...s, sing } : s))
-    const { data, error } = await db.from("music_videos").update({ shots, updated_at: iso() }).eq("id", id).eq("updated_at", video.updated_at).select("id")
+    if (shotBusy(tasks, key)) stop("Wait for this shot to finish first.")
+    await recut(video, video.shots.map((s, i) => (i === n - 1 ? { ...s, sing } : s)))
+  }
+
+  /** Saves changed shots, unless they changed somewhere else in the meantime. The old ones can be brought back. */
+  async function recut(video: MusicVideo, shots: MusicShot[], undo = [...(video.brief.undo ?? []), settled(video.shots)].slice(-MAX_UNDO)) {
+    // A finished video from before its cuts were noted down was made with the cuts as they are now.
+    const finished = video.finished && { ...video.finished, cuts: video.finished.cuts ?? cutsOf(video.shots) }
+    const { data, error } = await db.from("music_videos").update({ shots: settled(shots), brief: { ...video.brief, undo }, finished, updated_at: iso() })
+      .eq("id", video.id).eq("updated_at", video.updated_at).select("id")
     if (error) throw new Error(error.message)
     if (!data?.length) stop("The storyboard just changed. Try again.")
+  }
+
+  /** Trim, split, join or move. Free: it only changes what is still to be made. */
+  async function editShot(userId: string, id: string, key: number, edit: ShotEdit) {
+    const { video, tasks } = await load(userId, id)
+    const { n } = shotOf(video, key)
+    const kept = new Set([...tasks.filter((t) => t.kind !== "vocals").map((t) => t.shot), ...[video.shots, ...(video.brief.undo ?? [])].flatMap((list) => list.map((_, i) => keyOf(list, i)))])
+    const free = Array.from({ length: MAX_MUSIC_SHOTS }, (_, i) => i + 1).find((k) => !kept.has(k)) ?? null
+    const done = editShots(video.shots, { ...video.song, words: video.words }, n, edit, free)
+    if ("error" in done) return stop(done.error)
+    if (done.touched.some((k) => shotBusy(tasks, keyOf(video.shots, k - 1)))) stop("Wait for this shot and the one beside it to finish first.")
+    await recut(video, done.shots)
+  }
+
+  async function undoEdit(userId: string, id: string) {
+    const { video, tasks } = await load(userId, id)
+    const undo = video.brief.undo ?? []
+    if (video.stage !== "storyboard" || !undo.length) return stop("There's nothing to undo.")
+    // A shot being made may not be in the older version, and it is being paid for.
+    if (tasks.some((t) => t.kind !== "vocals" && isOpen(t))) stop("Wait for what's being made to finish, then undo.")
+    await recut(video, undo.at(-1)!, undo.slice(0, -1))
   }
 
   async function approve(userId: string, id: string, stills: string[]) {
@@ -434,7 +479,7 @@ export function musicEngine(deps: MusicDeps) {
     const shot = video.shots[n - 1], seconds = Math.round((shot.end - shot.start) * 10) / 10
     const still = currentStill(video.shots, tasks, n - 1)!
     return {
-      kind: "clip", shot: n, units: clipUnits(seconds), free, made_from: { still: still.id },
+      kind: "clip", shot: keyOf(video.shots, n - 1), units: clipUnits(seconds), free, made_from: { still: still.id, cut: [shot.start, shot.end] },
       send: async (task) => {
         const image = await link(still.result!), prompt = musicClipPrompt(shot)
         if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape: musicShape(video.brief.shape).id })
@@ -452,7 +497,7 @@ export function musicEngine(deps: MusicDeps) {
   async function makeClips(userId: string, id: string, expected: number) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "storyboard") stop("Plan the shots first.")
-    const waiting = video.shots.findIndex((_, i) => !currentStill(video.shots, tasks, i)?.approved || isOpen(forShot(tasks, "still", i + 1)[0]))
+    const waiting = video.shots.findIndex((_, i) => !currentStill(video.shots, tasks, i)?.approved || isOpen(forShot(tasks, "still", keyOf(video.shots, i))[0]))
     if (waiting >= 0) stop(`Approve the picture for shot ${waiting + 1} first.`)
     const price = musicPrice(video.shots, tasks)
     if (price.units !== expected) stop("The price changed. Check it and try again.")
@@ -460,11 +505,11 @@ export function musicEngine(deps: MusicDeps) {
     await order(video, tasks, price.clips.map((n) => clipOrder(video, tasks, n, vocals)))
   }
 
-  async function redoClip(userId: string, id: string, n: number, expected: number) {
+  async function redoClip(userId: string, id: string, key: number, expected: number) {
     const { video, tasks } = await load(userId, id)
-    const shot = shotOf(video, n)
+    const { shot, n } = shotOf(video, key)
     if (!currentStill(video.shots, tasks, n - 1)?.approved) stop("Approve this picture first.")
-    if (shotBusy(tasks, n)) stop("That's already being made.")
+    if (shotBusy(tasks, key)) stop("That's already being made.")
     const free = freeRedoLeft(video.shots, tasks, n - 1)
     if ((free ? 0 : clipUnits(shot.end - shot.start)) !== expected) stop("The price changed. Check it and try again.")
     await order(video, tasks, [clipOrder(video, tasks, n, await vocalsFor(video, [n]), free)])
@@ -559,7 +604,7 @@ export function musicEngine(deps: MusicDeps) {
     return { checked: data?.length ?? 0, deleted }
   }
 
-  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
+  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, editShot, undoEdit, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
 }
 export type MusicEngine = ReturnType<typeof musicEngine>
 
@@ -567,23 +612,27 @@ export type MusicEngine = ReturnType<typeof musicEngine>
 export async function musicView({ video, tasks }: { video: MusicVideo; tasks: MusicTask[] }, link: (path: string) => Promise<string>, now = Date.now()) {
   const price = musicPrice(video.shots, tasks)
   const clips = video.shots.map((_, i) => currentClip(video.shots, tasks, i))
+  const board = video.stage === "storyboard", can = board ? shotEdits(video.shots, { ...video.song, words: video.words }) : []
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
   return {
     id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, style: video.brief.style, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
     busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
     songUrl: await link(video.song.path).catch(() => null),
-    lines: video.stage === "lyrics" ? lyricLines(video.words).map(({ start, end, text }) => ({ start, end, text })) : [],
+    vocalsUrl: video.song.vocals ? await link(video.song.vocals).catch(() => null) : null,
+    singerUrl: board && video.brief.singer ? await link(video.brief.singer).catch(() => null) : null,
+    canUndo: board && Boolean(video.brief.undo?.length),
+    lines: video.stage !== "listening" ? lyricLines(video.words).map(({ start, end, text }) => ({ start, end, text })) : [],
     shots: await Promise.all(video.shots.map(async (s, i) => {
-      const still = currentStill(video.shots, tasks, i), lastStill = forShot(tasks, "still", i + 1)[0]
-      const clip = clips[i], lastClip = forShot(tasks, "clip", i + 1)[0]
+      const still = currentStill(video.shots, tasks, i), lastStill = forShot(tasks, "still", keyOf(video.shots, i))[0]
+      const clip = clips[i], lastClip = forShot(tasks, "clip", keyOf(video.shots, i))[0]
       return {
-        n: i + 1, start: s.start, end: s.end, lyric: s.lyric, sing: s.sing, visual: s.visual, units: clipUnits(s.end - s.start),
+        n: i + 1, key: keyOf(video.shots, i), can: can[i], start: s.start, end: s.end, lyric: s.lyric, sing: s.sing, visual: s.visual, units: clipUnits(s.end - s.start),
         still: { id: still?.id ?? null, url: still ? await link(still.result!).catch(() => null) : null, approved: Boolean(still?.approved), state: job(lastStill), error: lastStill?.status === "failed" ? lastStill.error : null },
         clip: { url: clip?.result ?? null, state: job(lastClip), error: lastClip?.status === "failed" ? lastClip.error : null, freeRedo: freeRedoLeft(video.shots, tasks, i) },
       }
     })),
     price: { pictures: price.pictures.length, units: price.units, clips: price.clips.length },
-    finished: video.finished ? { ...video.finished, current: clips.every((c, i) => c?.id === video.finished!.clips[i]) } : null,
+    finished: video.finished ? { ...video.finished, current: clips.every((c, i) => c?.id === video.finished!.clips[i]) && (video.finished.cuts ?? cutsOf(video.shots)) === cutsOf(video.shots) } : null,
   }
 }
 export type MusicView = Awaited<ReturnType<typeof musicView>>
