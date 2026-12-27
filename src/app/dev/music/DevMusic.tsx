@@ -10,7 +10,7 @@ import { cutSong, lyricLines, correctLyrics, type SungWord } from "@/core/servic
 import { currentClip, currentStill, musicView, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
 import { cutsOf, editShots, keyOf, settled } from "@/core/services/music/edit"
 
-/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=old a video about to be deleted. */
+/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=old a video about to be deleted. */
 function pretend(fail: string | null): MusicApi {
   let video: MusicVideo | null = null, tasks: MusicTask[] = [], songUrl = "", exportAt = 0
   const files = new Map<string, string>()
@@ -27,6 +27,7 @@ function pretend(fail: string | null): MusicApi {
   const sung = (seconds: number): SungWord[] => { const text = "city lights are calling me home running through the neon rain we never look back hold on to the night".split(" "); const out: SungWord[] = []; for (let t = 2, i = 0; t < seconds - 3; i++) { out.push({ word: text[i % text.length], start: t, end: t + 0.4 }); t += i % 6 === 5 ? 1.4 : 0.5 } return out }
   return {
     list: async () => ({ keepDays: 30, videos: video ? [{ id: video.id, title: video.title, stage: video.stage, createdAt: "", done: Boolean(video.finished), daysLeft: fail === "old" ? 5 : 30 }] : [] }),
+    face: async () => { await wait(fail === "face" ? 1500 : 300); return { problem: fail === "face" ? "none" : null } },
     upload: async (blob, ext) => { await wait(200); const p = `${crypto.randomUUID()}.${ext}`; files.set(p, URL.createObjectURL(blob)); if (ext === "wav") { songUrl = files.get(p)!; files.set("seconds", String((blob.size - 44) / 176400)) } return p },
     create: async (raw) => {
       const b = raw as { songPath: string; singer: string | null; scenes: string[]; style: string; idea: string; shape: MusicShape; mode: MusicMode }
@@ -38,6 +39,7 @@ function pretend(fail: string | null): MusicApi {
     check: async () => {
       if (!video) return { error: "That music video wasn't found." }
       if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: sung(video.song.seconds), song: { ...video.song, vocals: video.brief.singer ? "v" : null } } }
+      if (fail === "again" && tasks.some((t) => t.kind === "clip" && t.status === "running")) { fail = null; let first = true; tasks = tasks.map((t) => (t.kind === "clip" && t.status === "running" ? (first ? ((first = false), { ...t, made_from: { ...t.made_from, again: new Date().toISOString() } }) : { ...t, status: "ready", result: "/home/film.mp4" }) : t)); return answer() }
       let broke = false
       tasks = tasks.map((t) => t.status !== "running" ? t : t.kind === "clip" && fail === "clip" && !broke ? ((broke = true), (fail = null), { ...t, status: "failed", error: "The model couldn't find a face in this picture." }) : { ...t, status: "ready", result: t.kind === "still" ? (() => { const p = crypto.randomUUID(); files.set(p, picture(t.shot + t.attempt * 3, Boolean(t.made_from.sing))); return p })() : t.kind === "clip" ? "/home/film.mp4" : "v" })
       return answer()

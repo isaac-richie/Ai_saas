@@ -11,8 +11,10 @@ import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { buildMusicTimeline } from "@/core/services/music/assemble"
 import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
+import { FACE_INSTRUCTIONS, FACE_PHOTO, MAX_FACE_PHOTO_CHARS, faceProblem, faceSchema, type FaceProblem } from "@/core/services/music/face"
 import { liveMusicEngine, musicReady } from "@/core/services/music/live"
 import { realPersonProblem } from "@/core/services/reels/director"
+import { openAiDirectorModel } from "@/core/services/reels/openai-model"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 
 /** Music Video's server actions. The rules live in the engine; these check who is asking and what they sent. */
@@ -73,6 +75,19 @@ export async function createMusicVideo(input: unknown): Promise<MusicReply> {
     const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, shape: b.shape, mode: b.mode, idea: b.idea, singer: b.singer, scenes: b.scenes } })
     return { view: await musicView(await c.engine.load(c.userId, id), c.engine.link) }
   } catch (e) { return { error: said(e) } }
+}
+
+/** Whether the singer's photo has one clear face. Free. Any trouble here counts as fine. */
+export async function checkSingerPhoto(photo: unknown): Promise<{ problem: FaceProblem | null }> {
+  const fine = { problem: null }
+  const parsed = z.string().max(MAX_FACE_PHOTO_CHARS).regex(FACE_PHOTO).safeParse(photo)
+  if (!parsed.success) return fine
+  try {
+    const c = await open()
+    if ("error" in c || !checkRateLimit(`music-face:${c.userId}`, { max: 10, windowMs: 60_000 }).allowed) return fine
+    const look = openAiDirectorModel(undefined, { role: "reel-director", schema: faceSchema, name: "singer_photo" })
+    return { problem: faceProblem(await look(FACE_INSTRUCTIONS, "Check this picture.", [parsed.data])) }
+  } catch (e) { console.error("[music] photo not checked", e instanceof Error ? e.message : e); return fine }
 }
 
 /** Checks on everything being made. The page calls this every few seconds while something is. */

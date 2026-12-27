@@ -1,5 +1,5 @@
 import {
-  approveMusicPictures, assembleMusicVideo, changeMusicPicture, checkMusicVideo, createMusicVideo, deleteMusicVideo, editMusicShot, listMusicVideos, makeMusicClips, makeMusicPictures,
+  approveMusicPictures, assembleMusicVideo, changeMusicPicture, checkMusicVideo, checkSingerPhoto, createMusicVideo, deleteMusicVideo, editMusicShot, listMusicVideos, makeMusicClips, makeMusicPictures,
   musicScenesOnly, planMusicVideo, redoMusicClip, replaceMusicPicture, retryMusicSong, switchMusicShot, undoMusicEdit,
 } from "@/core/actions/music-video"
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
@@ -9,7 +9,7 @@ import { uploadMusicFile } from "./music-files"
 export const musicApi = {
   list: listMusicVideos, create: createMusicVideo, check: checkMusicVideo, retrySong: retryMusicSong, scenesOnly: musicScenesOnly, plan: planMusicVideo,
   pictures: makeMusicPictures, change: changeMusicPicture, replace: replaceMusicPicture, switchShot: switchMusicShot, edit: editMusicShot, undo: undoMusicEdit, approve: approveMusicPictures,
-  clips: makeMusicClips, redo: redoMusicClip, assemble: assembleMusicVideo, remove: deleteMusicVideo, upload: uploadMusicFile,
+  clips: makeMusicClips, redo: redoMusicClip, assemble: assembleMusicVideo, remove: deleteMusicVideo, upload: uploadMusicFile, face: checkSingerPhoto,
   download: getExportDownloadLink,
   exportState: async (timeline: string) => (await getLatestRenderJob(timeline)).job as { status: string; progress: number | null; stage: string | null; output_url: string | null; error_message: string | null } | null,
   startExport: async (timeline: string): Promise<string | null> => {

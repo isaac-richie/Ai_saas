@@ -32,7 +32,13 @@ export type MusicVideo = {
 export type MusicTask = {
   id: string; video_id: string; user_id: string; kind: "vocals" | "still" | "clip"; shot: number; attempt: number // `shot` is the shot's key
   status: "held" | "running" | "ready" | "failed" | "cancelled"; free: boolean; approved: boolean
-  made_from: { sing?: boolean; still?: string; /** The stretch of song a clip was made for. */ cut?: [number, number] }; task: string | null; result: string | null; error: string | null
+  made_from: {
+    sing?: boolean; still?: string; /** The stretch of song a clip was made for. */ cut?: [number, number]
+    /** For a changed picture: what was asked for, and the picture it was asked of. */
+    change?: { note: string; of: string }
+    /** When it failed and was sent once more, still paid for by the same units. */
+    again?: string
+  }; task: string | null; result: string | null; error: string | null
   created_at: string; updated_at: string
 }
 
@@ -51,7 +57,7 @@ export type MusicDeps = {
     reserve(id: string, feature: "studio" | "fast_video", units: number, batch: string): Promise<{ ok: true } | { error: string }>
     attach(userId: string, id: string, task: string): Promise<unknown>
     settle(userId: string, id: string, spent: boolean): Promise<unknown>
-    paused(): Promise<boolean>
+    paused(userId: string): Promise<boolean>
   }
   download(url: string, maxBytes: number): Promise<Buffer>
   /** Any audio to 16-bit mono WAV. */
@@ -67,6 +73,10 @@ const stop = (message: string): never => { throw new MusicError(message) }
 const HELD_LIMIT_MS = 10 * 60_000
 const MISSING_LIMIT_MS = 10 * 60_000
 const GIVE_UP_MS = 24 * 60 * 60_000
+/** After half an hour the nightly sweep may give the units back by itself, so nothing older is sent again. */
+const AGAIN_LIMIT_MS = 25 * 60_000
+/** Failures that would only happen again: no credit, a blocked picture, no face, or a file the model can't take. */
+const POINTLESS = /insufficient|credit|balance|nsfw|sensitive|safety|policy|prohibit|moderat|copyright|block|violat|inappropriate|flagged|\bfaces?\b|invalid|unsupported|not support|must be|too (large|long|short|small)/i
 const BUSY_MS = 5 * 60_000
 const MAX_SEPARATIONS = 3
 const MAX_UNDO = 5
@@ -173,14 +183,14 @@ export function musicEngine(deps: MusicDeps) {
     if (await mark(t, ["held", "running"], { status: "failed", error: error.slice(0, 300) })) await units.settle(t.user_id, t.id, false)
   }
 
-  type Order = { kind: "still" | "clip"; shot: number; units: number; free?: boolean; made_from: MusicTask["made_from"]; send(task: MusicTask): Promise<Sent> }
+  type Order = { kind: "still" | "clip"; shot: number; units: number; free?: boolean; made_from: MusicTask["made_from"] }
   /**
    * Saves a set of jobs, holds the units for all of them, then sends them. If the units don't cover the
    * whole set nothing is sent. The database allows one open job per shot, so a second click stops here.
    */
-  async function order(video: MusicVideo, tasks: MusicTask[], orders: Order[]) {
+  async function order(video: MusicVideo, tasks: MusicTask[], orders: Order[], start = sender(video, tasks)) {
     if (!orders.length) return
-    if (await units.paused()) stop("Generation is paused right now. Try again a little later.")
+    if (await units.paused(video.user_id)) stop("Generation is paused right now. Try again a little later.")
     const rows = orders.map((o) => ({
       video_id: video.id, user_id: video.user_id, kind: o.kind, shot: o.shot, free: Boolean(o.free), made_from: o.made_from, status: "held",
       attempt: Math.max(0, ...forShot(tasks, o.kind, o.shot).map((t) => t.attempt)) + 1,
@@ -205,7 +215,7 @@ export function musicEngine(deps: MusicDeps) {
     // A few at a time: quick enough for the page, gentle enough for the provider.
     const queue = [...jobs]
     await Promise.all(Array.from({ length: 5 }, async () => {
-      for (let job = queue.shift(); job; job = queue.shift()) { const { task, order: o } = job; await send(task, () => o.send(task)) }
+      for (let job = queue.shift(); job; job = queue.shift()) { const { task } = job; await send(task, () => start(task)) }
     }))
   }
 
@@ -217,11 +227,53 @@ export function musicEngine(deps: MusicDeps) {
     if (saved) await units.attach(task.user_id, task.id, sent.task)
   }
 
+  /** Sends any saved job, using only what was saved with it, so the same job can be sent a second time. */
+  function sender(video: MusicVideo, tasks: MusicTask[], ready: { vocals?: ReturnType<typeof readWav>; singer?: string } = {}) {
+    const shape = musicShape(video.brief.shape).id
+    const file = (id?: string) => tasks.find((t) => t.id === id)?.result ?? stop("The picture is missing. Try again.")
+    return async (task: MusicTask): Promise<Sent> => {
+      if (task.kind === "vocals") return kie.separate(await link(video.song.path))
+      const { shot } = shotOf(video, task.shot), from = task.made_from
+      if (task.kind === "still") {
+        const singer = video.brief.singer ? [ready.singer ?? await link(video.brief.singer)] : []
+        return from.change
+          ? kie.still({ prompt: musicChangePrompt(from.change.note, Boolean(from.sing), video.brief.shape), references: [await link(file(from.change.of)), ...singer], shape })
+          : kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer), video.brief), references: singer, shape })
+      }
+      const [start, end] = from.cut ?? [shot.start, shot.end], seconds = Math.round((end - start) * 10) / 10
+      const image = await link(file(from.still)), prompt = musicClipPrompt(shot)
+      if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape })
+      const vocals = ready.vocals ?? await vocalsFor(video)
+      const audio = await put(voicePath(task), sliceWav(vocals, start, seconds + SING_TAIL_S), "audio/wav")
+      return kie.clip({ sing: true, prompt, image, audio: await link(audio) })
+    }
+  }
+
+  /**
+   * A job the provider dropped is sent once more before its units are given back. It stays the same job under the
+   * same units, so nothing new is charged. False when it shouldn't be, or somebody else already did.
+   */
+  async function tryAgain(t: MusicTask, reason: string): Promise<boolean> {
+    if (t.made_from.again || now() - Date.parse(t.created_at) > AGAIN_LIMIT_MS || POINTLESS.test(reason)) return false
+    const { video, tasks } = await load(t.user_id, t.video_id)
+    if (await units.paused(t.user_id)) return false
+    const made_from = { ...t.made_from, again: iso() }
+    const { data, error } = await db.from("music_tasks").update({ status: "held", task: null, made_from, updated_at: iso() })
+      .eq("id", t.id).eq("status", "running").eq("task", t.task).select("id")
+    if (error) throw new Error(error.message)
+    // Two checks can see the same failure. Whoever claims it sends it; the other leaves it alone.
+    if (!data?.length) return true
+    console.warn("[music] trying again", t.kind, reason)
+    const job = { ...t, made_from, task: null }
+    await send(job, () => sender(video, tasks)(job))
+    return true
+  }
+
   // ── Finishing what was sent ──
 
   /** Asks Kie how a task ended. Safe to call from the page, the callback and the nightly sweep at once. */
   async function finish(t: MusicTask): Promise<boolean> {
-    const age = now() - Date.parse(t.created_at)
+    const age = now() - Date.parse(t.made_from.again ?? t.created_at)
     if (t.status === "held") {
       if (age < HELD_LIMIT_MS) return false
       await fail(t, "It couldn't be started. Try again.")
@@ -229,7 +281,11 @@ export function musicEngine(deps: MusicDeps) {
     }
     if (t.status !== "running" || !t.task) return false
     const seen = await kie.check(t.task)
-    if (seen.state === "failed") { await fail(t, seen.error); return true }
+    if (seen.state === "failed") {
+      const sent = await tryAgain(t, seen.error).catch((e) => { console.error("[music] couldn't try again", e instanceof Error ? e.message : e); return false })
+      if (!sent) await fail(t, seen.error)
+      return true
+    }
     if (seen.state !== "done") {
       if (seen.state === "missing" && age > MISSING_LIMIT_MS) { await fail(t, "The provider lost it. Try again."); return true }
       if (age > GIVE_UP_MS) { await fail(t, "It never finished. Try again."); return true }
@@ -303,13 +359,13 @@ export function musicEngine(deps: MusicDeps) {
     const tried = tasks.filter((t) => t.kind === "vocals")
     if (tried.some(isOpen)) return
     if (tried.length >= MAX_SEPARATIONS) stop("The singing couldn't be separated from this song. Make it with scenes only, or try another song.")
-    if (await units.paused()) stop("Generation is paused right now. Try again a little later.")
+    if (await units.paused(video.user_id)) stop("Generation is paused right now. Try again a little later.")
     const { data, error } = await db.from("music_tasks")
       .insert({ video_id: video.id, user_id: video.user_id, kind: "vocals", shot: 0, attempt: tried.length + 1, status: "held" }).select("*")
     if (error?.code === "23505") return
     if (error || !data?.length) throw new Error(error?.message ?? "Not saved")
     await save(video, { problem: null })
-    await send(data[0] as MusicTask, async () => kie.separate(await link(video.song.path)))
+    await send(data[0] as MusicTask, () => sender(video, tasks)(data[0] as MusicTask))
   }
 
   /** Once the singing is on its own (or straight from the song when nobody sings to camera): hear the words, find the beat. */
@@ -403,14 +459,8 @@ export function musicEngine(deps: MusicDeps) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "storyboard") stop("Plan the shots first.")
     const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [shotOf(video, only).n]) : musicPrice(video.shots, tasks).pictures
-    const references = wanted.length && video.brief.singer ? [await link(video.brief.singer)] : []
-    await order(video, tasks, wanted.map((n) => {
-      const shot = video.shots[n - 1]
-      return {
-        kind: "still" as const, shot: keyOf(video.shots, n - 1), units: 1, made_from: { sing: shot.sing },
-        send: () => kie.still({ prompt: musicStillPrompt(shot, video.brief.style, Boolean(video.brief.singer), video.brief), references, shape: musicShape(video.brief.shape).id }),
-      }
-    }))
+    const singer = wanted.length && video.brief.singer ? await link(video.brief.singer) : undefined
+    await order(video, tasks, wanted.map((n) => ({ kind: "still" as const, shot: keyOf(video.shots, n - 1), units: 1, made_from: { sing: video.shots[n - 1].sing } })), sender(video, tasks, { singer }))
   }
 
   /** One change, in the creator's words, to a finished picture. */
@@ -420,8 +470,7 @@ export function musicEngine(deps: MusicDeps) {
     const still = currentStill(video.shots, tasks, n - 1)
     if (!still) return stop("Make this picture first.")
     if (shotBusy(tasks, key)) stop("Wait for this shot to finish first.")
-    const references = [await link(still!.result!), ...(video.brief.singer ? [await link(video.brief.singer)] : [])]
-    await order(video, tasks, [{ kind: "still", shot: key, units: 1, made_from: { sing: shot.sing }, send: () => kie.still({ prompt: musicChangePrompt(note, shot.sing, video.brief.shape), references, shape: musicShape(video.brief.shape).id }) }])
+    await order(video, tasks, [{ kind: "still", shot: key, units: 1, made_from: { sing: shot.sing, change: { note, of: still.id } } }])
   }
 
   /** Singing or scene. Its picture is made again, because the two are framed differently. */
@@ -475,23 +524,16 @@ export function musicEngine(deps: MusicDeps) {
 
   // ── Clips ──
 
-  function clipOrder(video: MusicVideo, tasks: MusicTask[], n: number, vocals: ReturnType<typeof readWav>, free = false): Order {
-    const shot = video.shots[n - 1], seconds = Math.round((shot.end - shot.start) * 10) / 10
-    const still = currentStill(video.shots, tasks, n - 1)!
-    return {
-      kind: "clip", shot: keyOf(video.shots, n - 1), units: clipUnits(seconds), free, made_from: { still: still.id, cut: [shot.start, shot.end] },
-      send: async (task) => {
-        const image = await link(still.result!), prompt = musicClipPrompt(shot)
-        if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape: musicShape(video.brief.shape).id })
-        const audio = await put(voicePath(task), sliceWav(vocals!, shot.start, seconds + SING_TAIL_S), "audio/wav")
-        return kie.clip({ sing: true, prompt, image, audio: await link(audio) })
-      },
-    }
+  function clipOrder(video: MusicVideo, tasks: MusicTask[], n: number, free = false): Order {
+    const shot = video.shots[n - 1]
+    return { kind: "clip", shot: keyOf(video.shots, n - 1), units: clipUnits(Math.round((shot.end - shot.start) * 10) / 10), free, made_from: { still: currentStill(video.shots, tasks, n - 1)!.id, cut: [shot.start, shot.end] } }
   }
-  async function vocalsFor(video: MusicVideo, shots: number[]) {
-    if (!shots.some((n) => video.shots[n - 1].sing)) return null
+  async function vocalsFor(video: MusicVideo) {
     return (video.song.vocals && readWav(await read(video.song.vocals))) || stop("The singing is missing. Start again with the song.")
   }
+  /** Read before anything is charged, and once for the whole set. */
+  const filming = async (video: MusicVideo, tasks: MusicTask[], shots: number[]) =>
+    sender(video, tasks, { vocals: shots.some((n) => video.shots[n - 1].sing) ? await vocalsFor(video) : null })
 
   /** Films every shot that still needs it. `expected` is the price the creator saw and agreed to. */
   async function makeClips(userId: string, id: string, expected: number) {
@@ -501,8 +543,7 @@ export function musicEngine(deps: MusicDeps) {
     if (waiting >= 0) stop(`Approve the picture for shot ${waiting + 1} first.`)
     const price = musicPrice(video.shots, tasks)
     if (price.units !== expected) stop("The price changed. Check it and try again.")
-    const vocals = await vocalsFor(video, price.clips)
-    await order(video, tasks, price.clips.map((n) => clipOrder(video, tasks, n, vocals)))
+    await order(video, tasks, price.clips.map((n) => clipOrder(video, tasks, n)), await filming(video, tasks, price.clips))
   }
 
   async function redoClip(userId: string, id: string, key: number, expected: number) {
@@ -512,7 +553,7 @@ export function musicEngine(deps: MusicDeps) {
     if (shotBusy(tasks, key)) stop("That's already being made.")
     const free = freeRedoLeft(video.shots, tasks, n - 1)
     if ((free ? 0 : clipUnits(shot.end - shot.start)) !== expected) stop("The price changed. Check it and try again.")
-    await order(video, tasks, [clipOrder(video, tasks, n, await vocalsFor(video, [n]), free)])
+    await order(video, tasks, [clipOrder(video, tasks, n, free)], await filming(video, tasks, [n]))
   }
 
   // ── Moving on ──
@@ -613,6 +654,8 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
   const price = musicPrice(video.shots, tasks)
   const clips = video.shots.map((_, i) => currentClip(video.shots, tasks, i))
   const board = video.stage === "storyboard", can = board ? shotEdits(video.shots, { ...video.song, words: video.words }) : []
+  /** It didn't come through the first time and is being made again, free. */
+  const again = (t?: MusicTask) => Boolean(isOpen(t) && t!.made_from.again)
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
   return {
     id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, style: video.brief.style, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
@@ -627,8 +670,8 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
       const clip = clips[i], lastClip = forShot(tasks, "clip", keyOf(video.shots, i))[0]
       return {
         n: i + 1, key: keyOf(video.shots, i), can: can[i], start: s.start, end: s.end, lyric: s.lyric, sing: s.sing, visual: s.visual, units: clipUnits(s.end - s.start),
-        still: { id: still?.id ?? null, url: still ? await link(still.result!).catch(() => null) : null, approved: Boolean(still?.approved), state: job(lastStill), error: lastStill?.status === "failed" ? lastStill.error : null },
-        clip: { url: clip?.result ?? null, state: job(lastClip), error: lastClip?.status === "failed" ? lastClip.error : null, freeRedo: freeRedoLeft(video.shots, tasks, i) },
+        still: { id: still?.id ?? null, url: still ? await link(still.result!).catch(() => null) : null, approved: Boolean(still?.approved), state: job(lastStill), again: again(lastStill), error: lastStill?.status === "failed" ? lastStill.error : null },
+        clip: { url: clip?.result ?? null, state: job(lastClip), again: again(lastClip), error: lastClip?.status === "failed" ? lastClip.error : null, freeRedo: freeRedoLeft(video.shots, tasks, i) },
       }
     })),
     price: { pictures: price.pictures.length, units: price.units, clips: price.clips.length },

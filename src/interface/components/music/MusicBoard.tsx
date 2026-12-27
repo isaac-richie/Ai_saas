@@ -142,10 +142,12 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
     ? { name: "pictures", label: `Make ${count(view.price.pictures, "picture")}`, count: view.price.pictures, units: 0, note: `Uses ${count(view.price.pictures, "picture generation")}. Nothing is filmed yet.`, run: () => ask("pictures", () => api.pictures(id)) }
     : drawing || filming ? null
     : unapproved.length ? { name: "approve", label: unapproved.length === 1 ? "Approve this picture" : `Approve all ${unapproved.length}`, count: unapproved.length, units: 0, note: "Play it through first. Change any picture you don’t like.", run: () => ask("approve", () => api.approve(id, unapproved.map((s) => s.still.id!))) }
-    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, count: view.price.clips, units: view.price.units, note: "Units for shots that fail are given back.", run: () => ask("clips", () => api.clips(id, view.price.units)) }
+    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, count: view.price.clips, units: view.price.units, note: "If a shot fails, we try it again free, or give its units back.", run: () => ask("clips", () => api.clips(id, view.price.units)) }
     : filmed && (exported.state === "none" || exported.state === "failed") ? { name: "finish", label: exported.state === "failed" ? "Try again" : "Finish my video", count: shots.length, units: 0, note: "Joins every shot under your original song. Free.", run: finish }
     : null
   const status = drawing ? `Making ${count(drawing, "picture")}` : filming ? `Filming. ${shots.filter((s) => s.clip.url && s.clip.state !== "working").length} of ${shots.length} shots ready` : exported.state === "working" ? `Finishing your video · ${Math.round(exported.progress)}%` : null
+
+  const again = shots.filter((s) => s.still.again || s.clip.again).length
 
   const off = Boolean(busy)
   const row = advanced ? (
@@ -196,7 +198,7 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
             <span className="basis-full text-[13px] leading-relaxed text-white/50">
               {failed > 0 && !status ? <span className="text-red-200">{count(failed, "shot")} didn’t come through. You got {failed === 1 ? "it" : "them"} back. </span> : null}
               {exported.state === "failed" ? <span role="alert" className="text-red-200">{exported.error} </span> : null}
-              {status ? "You can leave this page and come back." : watching ? "Tap a shot to change it." : next?.note}
+              {status ? `${again ? `${count(again, "shot")} didn’t come through, so we’re trying again, free. ` : ""}You can leave this page and come back.` : watching ? "Tap a shot to change it." : next?.note}
             </span>
           </div>
           {filmed && exported.state !== "working" && shots.some((s) => s.lyric) && <Tick marked on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}

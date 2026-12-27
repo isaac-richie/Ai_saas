@@ -12,6 +12,7 @@ const D = await loadTs("core/services/music/director.ts")
 const K = await loadTs("core/services/music/kie-tasks.ts")
 const W = await loadTs("core/services/music/wav.ts")
 const E = await loadTs("core/services/music/engine.ts")
+const F = await loadTs("core/services/music/face.ts")
 const A = await loadTs("core/services/music/assemble.ts")
 const C = await loadTs("core/config/music.ts")
 const { KieProvider } = await loadTs("infrastructure/ai/providers/kie.provider.ts")
@@ -310,6 +311,73 @@ test("a clip Kie refuses or fails is refunded, and only that one is left to pay 
   await w.engine.makeClips(owner, w.id, now.price.units); await w.go()
   assert.equal((await w.look()).price.clips, 0)
 })
+const dropped = { state: "failed", error: "Internal error, please try again later." }
+test("a dropped job is sent once more, exactly the same, for no extra units", async () => {
+  const w = await studio(); await w.board()
+  w.outcome.still = dropped
+  await w.engine.makePictures(owner, w.id); const first = w.sent.filter((s) => s.kind === "still"), held = w.units
+  await w.go()
+  let v = await w.look()
+  assert.ok(v.shots.every((s) => s.still.state === "working" && s.still.again && !s.still.error)); assert.equal(w.units, held)
+  const second = w.sent.filter((s) => s.kind === "still").slice(first.length)
+  assert.equal(second.length, first.length)
+  assert.deepEqual(second.map((s) => s.input.prompt).sort(), first.map((s) => s.input.prompt).sort()); assert.deepEqual(second[0].input.references, first[0].input.references)
+  w.outcome.still = undefined; await w.go(); v = await w.look()
+  assert.ok(v.shots.every((s) => s.still.url && !s.still.again)); assert.equal(w.spent("studio"), first.length); assert.equal(w.units, held)
+
+  await w.engine.approve(owner, w.id, v.shots.map((s) => s.still.id)); v = await w.look()
+  await w.engine.makeClips(owner, w.id, v.price.units); const clips = w.sent.filter((s) => s.kind === "clip")
+  for (const c of clips) w.outcome[c.task] = dropped
+  await w.go()
+  const redone = w.sent.filter((s) => s.kind === "clip").slice(clips.length), key = (c) => JSON.stringify(c.input)
+  assert.deepEqual(redone.map(key).sort(), clips.map(key).sort(), "same picture, same words, same singing")
+  await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.url)); assert.equal(w.spent("fast_video"), v.price.units)
+  assert.ok([...w.ledger.values()].every((r) => r.state === "spent"))
+})
+test("it is only tried again once, then everything is given back", async () => {
+  const w = await studio(); const v = await w.pictures(), start = w.units; w.outcome.clip = dropped
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); await w.go(); await w.go()
+  assert.equal(w.sent.filter((s) => s.kind === "clip").length, v.shots.length * 2)
+  const n = await w.look(); assert.ok(n.shots.every((s) => s.clip.state === "failed" && !s.clip.again)); assert.equal(w.units, start)
+})
+test("two pages and the callback seeing the same failure send it once", async () => {
+  const w = await studio(); const v = await w.pictures(); await w.engine.redoClip(owner, w.id, 1, v.shots[0].units)
+  const task = w.sent.at(-1).task, sent = w.sent.length; w.outcome[task] = dropped
+  await Promise.all([w.go(), w.go(), w.engine.finishByTask(task), w.engine.finishByTask(task)])
+  assert.equal(w.sent.length, sent + 1); assert.equal(await w.engine.finishByTask(task), null, "the old number is forgotten")
+  assert.equal(await w.engine.finishByTask(w.sent.at(-1).task), true); assert.equal(w.spent("fast_video"), v.shots[0].units)
+})
+test("a changed picture is tried again from the same picture and the same words", async () => {
+  const w = await studio(); await w.pictures(); await w.engine.changePicture(owner, w.id, 1, "make it rain")
+  const first = w.sent.at(-1); w.outcome[first.task] = dropped; await w.go()
+  assert.notEqual(w.sent.at(-1).task, first.task); assert.deepEqual(w.sent.at(-1).input, first.input); assert.match(first.input.prompt, /make it rain/)
+})
+test("the singing is separated once more by itself", async () => {
+  const w = await studio(); w.outcome[w.sent[0].task] = dropped; await w.go()
+  assert.equal((await w.look()).problem, null); assert.deepEqual(w.sent[1].input, w.sent[0].input)
+  await w.go(); assert.equal((await w.look()).stage, "lyrics")
+})
+test("no second try when it can't help, when paused, or when it is too old to be safe", async () => {
+  for (const error of ["Your credits are insufficient", "Blocked by our content policy", "No face detected", "Invalid image format", "NSFW content"]) {
+    const w = await studio(); const v = await w.pictures(), units = w.units; await w.engine.redoClip(owner, w.id, 1, v.shots[0].units)
+    const sent = w.sent.length; w.outcome.clip = { state: "failed", error }; await w.go()
+    assert.equal(w.sent.length, sent, error); assert.equal((await w.look()).shots[0].clip.error, error); assert.equal(w.units, units)
+  }
+  for (const late of [(w) => { w.paused = true }, (w) => { w.clock += 26 * 60_000 }]) {
+    const w = await studio(); const v = await w.pictures(), units = w.units; await w.engine.redoClip(owner, w.id, 1, v.shots[0].units)
+    const sent = w.sent.length; w.outcome.clip = dropped; late(w); await w.go()
+    assert.equal(w.sent.length, sent); assert.equal(w.units, units)
+  }
+})
+test("a second try that can't start, or is lost, gives the units back", async () => {
+  const w = await studio(); const v = await w.pictures(), units = w.units
+  await w.engine.redoClip(owner, w.id, 1, v.shots[0].units); w.outcome[w.sent.at(-1).task] = dropped; w.refuse = () => true; await w.go(); w.refuse = null
+  assert.equal((await w.look()).shots[0].clip.state, "failed"); assert.equal(w.units, units)
+  await w.engine.redoClip(owner, w.id, 1, v.shots[0].units); w.outcome[w.sent.at(-1).task] = dropped; w.clock += 20 * 60_000; await w.go()
+  w.outcome[w.sent.at(-1).task] = "missing"; await w.go()
+  assert.equal((await w.look()).shots[0].clip.state, "working", "a job sent a moment ago isn't lost yet")
+  w.clock += 11 * 60_000; await w.go(); assert.equal((await w.look()).shots[0].clip.state, "failed"); assert.equal(w.units, units)
+})
 test("one free redo for a singing shot, then it is charged; scenes always are; a failed free redo isn't used up", async () => {
   const w = await studio(); const v = await w.pictures()
   await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
@@ -318,7 +386,7 @@ test("one free redo for a singing shot, then it is charged; scenes always are; a
   await w.engine.redoClip(owner, w.id, sing, 0)
   assert.equal((await w.look()).shots[sing - 1].clip.url !== null, true, "the earlier clip stays until the new one is ready")
   await refused(w.engine.redoClip(owner, w.id, sing, 0), /already being made/)
-  w.outcome[w.sent.at(-1).task] = "failed"; w.outcome[w.sent.at(-1).task] = { state: "failed", error: "x" }; await w.go()
+  w.outcome.clip = { state: "failed", error: "x" }; await w.go(); await w.go(); w.outcome.clip = undefined
   assert.ok((await w.look()).shots[sing - 1].clip.freeRedo)
   await Promise.allSettled([w.engine.redoClip(owner, w.id, sing, 0), w.engine.redoClip(owner, w.id, sing, 0)]); await w.go()
   assert.equal(w.units, left); assert.equal((await w.look()).shots[sing - 1].clip.freeRedo, false)
@@ -338,7 +406,7 @@ test("a new picture needs approving again, and its old clip no longer counts", a
 })
 test("a change that fails leaves the approved picture and its clip alone", async () => {
   const w = await studio(); const v = await w.pictures(); w.outcome.still = { state: "failed", error: "x" }
-  const units = w.units; await w.engine.changePicture(owner, w.id, 1, "make it rain"); await w.go()
+  const units = w.units; await w.engine.changePicture(owner, w.id, 1, "make it rain"); await w.go(); await w.go()
   const n = await w.look(); assert.equal(n.shots[0].still.id, v.shots[0].still.id); assert.ok(n.shots[0].still.approved); assert.equal(w.units, units)
 })
 test("switching a shot asks for a new picture; singing needs words and a singer", async () => {
@@ -352,9 +420,9 @@ test("switching a shot asks for a new picture; singing needs words and a singer"
   await refused(none.engine.switchShot(owner, none.id, 1, true), /Add a singer/)
 })
 test("a song that can't be separated or heard says so, and can be retried or made with scenes only", async () => {
-  const w = await studio(); w.outcome.vocals = { state: "failed", error: "x" }; await w.go()
+  const w = await studio(); w.outcome.vocals = { state: "failed", error: "x" }; await w.go(); await w.go()
   assert.match((await w.look()).problem, /couldn't be separated/)
-  await w.engine.retrySong(owner, w.id); await w.go(); await w.engine.retrySong(owner, w.id); await w.go()
+  for (let i = 0; i < 2; i++) { await w.engine.retrySong(owner, w.id); await w.go(); await w.go() }
   await refused(w.engine.retrySong(owner, w.id), /scenes only/)
   await w.engine.scenesOnly(owner, w.id); await w.engine.plan(owner, w.id, []); assert.equal((await w.look()).stage, "storyboard")
   const d = await studio(); d.deaf = true; await d.go(); assert.match((await d.look()).problem, /couldn't be heard/); await d.go(); assert.equal(d.transcripts, 1, "it doesn't loop")
@@ -637,4 +705,11 @@ test("undo goes back five changes, including singing or scene, and nobody else c
 test("a full song's shots can all be approved and changed: the actions allow as many shots as a video can have", () => {
   const code = read("core/actions/music-video.ts")
   assert.match(code, /shotNumber = z\.number\(\)\.int\(\)\.min\(1\)\.max\(MAX_MUSIC_SHOTS\)/); assert.match(code, /uuid\(\)\)\.max\(MAX_MUSIC_SHOTS\)/); assert.doesNotMatch(code, /\.max\(20\)/)
+})
+test("the photo check speaks up only for a real problem, and never when it can't tell", () => {
+  assert.equal(F.faceProblem({ faces: "one", view: "clear" }), null)
+  assert.equal(F.faceProblem({ faces: "none", view: "clear" }), "none"); assert.equal(F.faceProblem({ faces: "several", view: "clear" }), "many")
+  assert.equal(F.faceProblem({ faces: "one", view: "hidden" }), "hidden"); assert.equal(F.faceProblem({ faces: "one", view: "small" }), "small")
+  for (const odd of [null, "", {}, "sorry", { faces: 3, view: "clear" }]) assert.equal(F.faceProblem(odd), null)
+  assert.ok(F.FACE_PHOTO.test("data:image/jpeg;base64,/9j/4AAQ")); for (const bad of ["https://x.co/a.jpg", "data:text/html;base64,/9j/4A", "data:image/jpeg;base64,/9j/4A\nhttps://x"]) assert.ok(!F.FACE_PHOTO.test(bad))
 })
