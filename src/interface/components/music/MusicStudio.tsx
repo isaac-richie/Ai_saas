@@ -11,8 +11,9 @@ import music from "./music.module.css"
 import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
 import { MusicBoard } from "./MusicBoard"
+import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, songPeaks } from "./music-files"
-import { clock, count, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { clock, count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 import { steadyLinks } from "./steady"
 
 /**
@@ -28,6 +29,9 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const [past, setPast] = useState<MusicVideoCard[]>([])
   const [keepDays, setKeepDays] = useState<number | null>(null)
   const [steady] = useState(() => steadyLinks())
+  const [advanced, setAdvanced] = useAdvanced()
+  /** The Advanced step the creator chose; until then it follows the video. */
+  const [chosen, setChosen] = useState<MusicStep | null>(null)
   const turn = useRef(0), shown = useRef(0), current = useRef<string | null>(null)
 
   const remember = (id: string | null) => {
@@ -79,24 +83,31 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   // What Visio needs to know to help by voice.
   useEffect(() => shareMusicState(() => ({
     id: view?.id ?? null, stage: opening ? "opening" : !view ? "start" : view.stage === "storyboard" ? "shots" : view.stage, working: waiting,
-    problem: view?.stage === "listening" ? view.problem : null, hasSinger: Boolean(view?.hasSinger),
+    problem: view?.stage === "listening" ? view.problem : null, hasSinger: Boolean(view?.hasSinger), cuts: (view?.shots ?? []).map((s) => `${s.key}:${s.end}:${s.sing}`).join(),
     shots: (view?.shots ?? []).map((s) => ({
       n: s.n, sing: s.sing, lyric: Boolean(s.lyric), hasPicture: Boolean(s.still.id), filmed: Boolean(s.clip.url && s.still.approved), working: s.still.state === "working" || s.clip.state === "working",
       failed: s.clip.state === "failed" || s.still.state === "failed", again: s.clip.freeRedo ? 0 : s.units,
     })),
   })), [view, opening, waiting])
 
-  function close() { remember(null); setView(null); setError(null); refreshPast() }
+  function close() { remember(null); setView(null); setChosen(null); setError(null); refreshPast() }
 
   const steps = ["Song", "Words", "Pictures", "Film"]
+  const choice = Boolean(view && view.stage !== "listening")
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
+
+  const board = view?.stage === "storyboard", step: MusicStep = !board ? "song" : chosen ?? (at === 3 ? "make" : "scenes")
 
   return (
     <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
       {view && (
-        <div className="mb-5 flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50 lg:mb-8">
-          <span aria-live="polite">Step {at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>
-          <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11`}>All music videos</button>
+        <div className="mb-5 lg:mb-8">
+          <div className="flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50">
+            {choice && <ModeSwitch advanced={advanced} set={setAdvanced} />}
+            {!(choice && advanced) && <span aria-live="polite" className={choice ? "mr-auto" : ""}><span className={choice ? "max-sm:sr-only" : ""}>Step </span>{at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>}
+            <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11 shrink-0`}>All <span className={choice ? "max-sm:sr-only" : ""}>music </span>videos</button>
+          </div>
+          {choice && advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : ["song"]} onPick={setChosen} />}
         </div>
       )}
 
@@ -112,7 +123,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
             onDelete={async (v) => { const r = await api.remove(v).catch(() => ({ error: "It couldn't be deleted. Try again." })); if (r.error) setError(r.error); refreshPast() }} />
         : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
         : view.stage === "lyrics" ? <Lyrics key={view.id} view={view} busy={busy === "plan" || view.busy} onPlan={(lines) => ask("plan", () => api.plan(view.id, lines))} />
-        : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} />}
+        : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} step={advanced ? step : null} onStep={setChosen} />}
     </div>
   )
 }
@@ -427,6 +438,8 @@ function Lyrics({ view, busy, onPlan }: { view: MusicView; busy: boolean; onPlan
   const [lines, setLines] = useState(() => view.lines.map((l) => l.text))
   const [line, setLine] = useState<number | null>(null)
   const audio = useRef<HTMLAudioElement>(null)
+  const [voice, setVoice] = useState(false)
+  const sound = voice && view.vocalsUrl ? view.vocalsUrl : view.songUrl
   useEffect(() => onVisioListening(() => audio.current?.pause()), [])
   function play(i: number) {
     const a = audio.current
@@ -438,7 +451,8 @@ function Lyrics({ view, busy, onPlan }: { view: MusicView; busy: boolean; onPlan
   return (
     <div className={`${styles.enter} mx-auto max-w-[760px]`}>
       <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."} gold={lines.length ? "the words" : "to plan"}>{lines.length ? "Check" : "Ready"}</Title>
-      {view.songUrl && <audio ref={audio} src={view.songUrl} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
+      {lines.length > 0 && view.vocalsUrl && <div className="mt-5"><Hear vocals={voice} set={(v) => { audio.current?.pause(); setLine(null); setVoice(v) }} /></div>}
+      {sound && <audio ref={audio} src={sound} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
       {lines.length > 0 && (
         <ol className="mt-7">
           {lines.map((text, i) => (

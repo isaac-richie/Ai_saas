@@ -360,6 +360,115 @@
   outline-color: var(--accent);
 }
 
+/* ── Advanced ── */
+.small .tab {
+  font-size: 14px;
+}
+.tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.steps {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+.step {
+  min-height: 48px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: clamp(14px, 4vw, 16px);
+  box-shadow: 0 1px 0 transparent;
+  transition: color 200ms ease, box-shadow 200ms ease;
+}
+.step:hover:not(:disabled) {
+  color: #fff;
+}
+.step:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.step[aria-current] {
+  color: #f3e5c0;
+  box-shadow: 0 1px 0 var(--accent);
+}
+@media (min-width: 640px) {
+  .steps {
+    justify-content: flex-start;
+    gap: 40px;
+  }
+}
+
+/* The song from left to right. Every shot is as wide as it is long. */
+.track {
+  position: relative;
+  min-width: 100%;
+  height: 92px;
+  flex-shrink: 0;
+}
+.block {
+  position: absolute;
+  top: 0;
+  height: 74px;
+  padding-right: 3px;
+}
+.blockFace {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #151615;
+}
+/* Drawn over the picture, which fills the shot to its edge. */
+.blockFace::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  content: "";
+  transition: border-color 180ms ease;
+}
+.block:hover .blockFace::after {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.block:focus-visible {
+  outline: none;
+}
+.blockOn .blockFace::after,
+.blockOn:hover .blockFace::after {
+  border-color: var(--accent);
+}
+.block:focus-visible .blockFace::after {
+  border-color: #fff;
+}
+.voice {
+  position: absolute;
+  inset: auto 0 4px;
+  height: 4px;
+}
+.voice span {
+  position: absolute;
+  height: 100%;
+  border-radius: 4px;
+  background: rgba(217, 192, 138, 0.5);
+}
+.nudge {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.7);
+  transition: color 180ms ease;
+}
+.nudge:hover:not(:disabled) {
+  color: #fff;
+}
+.nudge:disabled {
+  cursor: not-allowed;
+  opacity: 0.25;
+}
+
 /* Widescreen and square: the picture gets the room, and the row of shots keeps its height. */
 [data-shape="16:9"] .stage {
   width: 100%;
@@ -389,6 +498,32 @@
   }
 }
 
+/* Advanced on a phone: the picture steps back, so the time line and the button are in sight while cutting. */
+@media (max-width: 1023px) {
+  [data-step]:not([data-step="preview"])[data-shape="9:16"] .stage {
+    width: min(34vw, calc((100svh - 560px) * 9 / 16));
+    min-width: 104px;
+    border-radius: 16px;
+  }
+  [data-step]:not([data-step="preview"])[data-shape="1:1"] .stage {
+    width: min(56vw, calc(100svh - 560px));
+    min-width: 160px;
+  }
+}
+/* Preview: the whole picture and the time line on one screen. */
+@media (min-width: 1024px) {
+  [data-step="preview"][data-shape="9:16"] .stage {
+    width: calc((100svh - 470px) * 9 / 16);
+  }
+  [data-step="preview"][data-shape="16:9"] .stage {
+    max-width: calc((100svh - 470px) * 16 / 9);
+    min-width: 480px;
+  }
+  [data-step="preview"][data-shape="1:1"] .stage {
+    width: max(280px, calc(100svh - 470px));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tile,
   .tile img,
@@ -397,6 +532,9 @@
   .picture,
   .ring,
   .tab,
+  .step,
+  .blockFace::after,
+  .nudge,
   .bar {
     transition: none;
   }

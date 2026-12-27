@@ -1,13 +1,15 @@
 import type { MusicMode, MusicShape, MusicStyle } from "@/core/config/music"
 
 /** What can be asked of Music Video. Nothing here spends anything: every paid step still waits for a yes. */
-export type MusicStep = "next" | "start" | "retry" | "plan" | "pictures" | "approve" | "clips" | "finish" | "play" | "captions_on" | "captions_off"
+export type MusicStep = "next" | "start" | "retry" | "plan" | "pictures" | "approve" | "clips" | "finish" | "play" | "captions_on" | "captions_off" | "advanced" | "quick" | "undo"
+/** Changes to where a shot starts and ends. All free. */
+export type MusicCut = "split" | "join" | "shorter" | "longer"
 export type MusicCommand =
   /** A new music video. The song, the singer's photo and the permission tick stay with the creator. */
   | { kind: "music_video"; prompt: string; look: MusicStyle | null; seconds: number | null; shape: MusicShape | null; mode: MusicMode | null }
   | { kind: "music_step"; step: MusicStep }
   /** One shot, 1-based; -1 for the last, null for the one picked on screen. */
-  | { kind: "music_shot"; /** Film it, or film it again. */ action: "refilm" | "sing" | "scene"; shot: number | null }
+  | { kind: "music_shot"; /** Film it, or film it again. */ action: "refilm" | "sing" | "scene" | MusicCut; shot: number | null }
 
 /** The names of the styles themselves. Once a style is picked its name adds nothing to the idea. */
 const LOOKS: [RegExp, MusicStyle][] = [
@@ -63,11 +65,35 @@ const STEPS: [string, MusicStep][] = [
   ["(?:play|play (?:it|" + VIDEO + "|(?:the |my )?song|" + SHOTS + ")(?: back)?|watch (?:it|" + VIDEO + "))", "play"],
   ["(?:show|add|turn on|switch on) (?:the )?(?:lyrics|captions|subtitles)(?: on(?: the)? screen)?|(?:turn|switch) (?:the )?(?:lyrics|captions|subtitles) on|(?:lyrics|captions|subtitles) on", "captions_on"],
   ["(?:hide|remove|turn off|switch off) (?:the )?(?:lyrics|captions|subtitles)|(?:turn|switch) (?:the )?(?:lyrics|captions|subtitles) off|(?:lyrics|captions|subtitles) off", "captions_off"],
+  ["(?:(?:switch|go|change|turn) (?:back )?(?:to |on )?|open |use |show )?(?:the )?advanced(?: mode| view| settings)?", "advanced"],
+  ["(?:(?:switch|go|change) (?:back )?(?:to )?|open |use |show )?(?:the )?quick(?: mode| view)?", "quick"],
+  ["(?:undo|take back)(?: (?:it|that|this|(?:the |my )?last (?:change|cut|edit|one)))?", "undo"],
 ]
 const ON_PAGE = STEPS.map(([words, step]) => [new RegExp(`^(?:${words})$`, "i"), step] as const)
 
 const SECONDS: Record<string, number> = { thirty: 30, sixty: 60, fifteen: 15, twenty: 20, forty: 40 }
 const SHOT_KIND = /^(?:make|turn|change|switch) (?:it )?(?:in)?(?:to )?(?:be )?(?:a )?(scene|sing|singing)(?: shot)?$/i
+
+const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+const THIS = "(?:it|this|that)(?: one| shot)?"
+const CUTS: [RegExp, MusicCut][] = [
+  [new RegExp(`^(?:(?:split|divide)(?: ${THIS})?(?: here| there)?|(?:split|divide|cut)(?: ${THIS})? (?:in|into) (?:two|2|half|halves)(?: shots| parts| pieces)?|cut ${THIS})$`, "i"), "split"],
+  [new RegExp(`^(?:(?:trim|shorten)(?: ${THIS})?|make (?:${THIS} )?(?:a (?:bit|little) )?shorter)$`, "i"), "shorter"],
+  [new RegExp(`^(?:(?:extend|lengthen)(?: ${THIS})?|make (?:${THIS} )?(?:a (?:bit|little) )?longer)$`, "i"), "longer"],
+]
+const JOIN = new RegExp(`^(?:join|merge|combine) ${THIS}(?: (?:and|with|to|into) (?:the )?(?:(?:next|following)(?: one| shot)?|(?:shot )?(\\d{1,2}|${NUMBERS.join("|")})))?$`, "i")
+
+/** "Split shot three", "make this one shorter", "join shots 3 and 4": the cut itself, never a new picture. */
+function readCut(action: string, findShot: FindShot): MusicCommand | null {
+  const named = findShot(action.replace(/\bshots (?=\w+ (?:and|with|to)\b)/i, "shot ")), rest = (named?.rest ?? action).trim()
+  const cut = named && /^cut$/i.test(rest) ? "split" : CUTS.find(([words]) => words.test(rest))?.[1]
+  if (cut) return { kind: "music_shot", action: cut, shot: named?.shot ?? null }
+  const join = rest.match(JOIN)
+  if (!join) return null
+  // A join always takes the shot after, so "join 4 with 3" is about shot 3.
+  const other = join[1] ? NUMBERS.indexOf(join[1].toLowerCase()) + 1 || Number(join[1]) : null
+  return { kind: "music_shot", action: "join", shot: named?.shot && other && other < named.shot ? other : named?.shot ?? null }
+}
 
 type FindShot = (text: string) => { shot: number | null; rest: string } | null
 
@@ -106,6 +132,8 @@ export function readMusicRequest(action: string, onPage: boolean, findShot: Find
     for (const [pattern, step] of ON_PAGE) if (pattern.test(action)) return { kind: "music_step", step }
   }
   if (onPage) {
+    const cut = readCut(action, findShot)
+    if (cut) return cut
     const named = findShot(action), rest = named?.rest ?? action
     if (/^(?:re-?film|re-?shoot|redo|(?:film|shoot|animate)\b.*\bagain|(?:film|shoot|animate)(?: only| just)?$)\b/i.test(rest) && (named || /^(?:re-?film|re-?shoot|redo|film|shoot) (?:it|this)(?: again)?$/i.test(rest))) return { kind: "music_shot", action: "refilm", shot: named?.shot ?? null }
     const kind = rest.match(SHOT_KIND)?.[1] ?? (/^(?:make|have|let) (?:her|him|them|the singer) sing(?: it)?$/i.test(rest) ? "sing" : null)

@@ -23,6 +23,8 @@ export const MAX_IDEA_CHARS = 600
 /** Shots start and end on tenths of a second, so every cut is a whole frame at 30 fps. */
 export const MIN_SHOT_S = 4
 export const MAX_SHOT_S = 10
+/** The shortest clip the video model makes: a very wordy song, or a cut made by hand. */
+export const MIN_CUT_S = 3
 /** Extra singing filmed past the cut, so a clip is never a frame short of its place. */
 export const SING_TAIL_S = 0.4
 

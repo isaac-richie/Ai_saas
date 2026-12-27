@@ -139,7 +139,7 @@ const compile = (file) => ts.transpileModule(src(file), { compilerOptions: { mod
 /** A pretend page: buttons are found by the same selectors the real ones carry. */
 function page({ stage = "shots", next = "clips", shots, form, exported = "none", on = "true", id = "v1", problem = null } = {}) {
   const s = {
-    state: { id: stage === "start" ? null : id, stage, working: false, problem, hasSinger: true,
+    state: { id: stage === "start" ? null : id, stage, working: false, problem, hasSinger: true, cuts: "1:5,2:9",
       shots: shots ?? [1, 2, 3].map((n) => ({ n, sing: n !== 2, lyric: true, hasPicture: true, filmed: true, working: false, failed: false, again: n === 1 ? 0 : 2 })) },
     form: form ?? null, exported, opened: 0, clicks: [], told: [], undo: 0, kept: 0, alerts: new Set(),
   }
@@ -155,6 +155,10 @@ function page({ stage = "shots", next = "clips", shots, form, exported = "none",
     const action = selector.match(/data-music-action="?(\w+)/)?.[1]
     if (action) return s.next?.dataset.musicAction === action ? s.next : s.extra[action] ?? null
     if (selector.includes("data-music-note")) return s.note
+    const mode = selector.match(/data-music-mode="(\w+)/)?.[1]
+    if (mode) return s.modes?.[mode] ?? null
+    const trim = selector.match(/data-music-trim="([\w ]+)/)?.[1]
+    if (trim) return s.trims?.[trim] ?? null
     if (selector.includes("data-music-captions")) return s.captions ?? null
     return {}
   }
@@ -296,4 +300,38 @@ test("the page's music stops whenever Visio listens", () => {
   const agent = src("interface/components/visio/VisioAgent.tsx")
   assert.equal(agent.match(/announceListening\(\)/g).length, 2)
   assert.equal((src("interface/components/music/MusicStudio.tsx") + src("interface/components/music/MusicBoard.tsx")).match(/onVisioListening\(/g).length, 3)
+})
+
+test("cutting words change the cut, and never buy a picture", () => {
+  const cut = (said, action, shot) => assert.deepEqual(onPage(said, 6), { kind: "music_shot", action, shot }, said)
+  for (const said of ["split shot 3", "split shot three in two", "cut shot 3 in half", "cut shot 3", "divide shot three"]) cut(said, "split", 3)
+  for (const said of ["split it", "split this shot", "split this one here", "cut it in half"]) cut(said, "split", null)
+  for (const said of ["join shot 3 with the next one", "join shots 3 and 4", "merge shot three and four", "join shot 3 with shot 4", "join shot four with three"]) cut(said, "join", 3)
+  for (const said of ["join this with the next shot", "merge it with the next one"]) cut(said, "join", null)
+  for (const said of ["trim shot 3", "make shot 3 shorter", "make shot three a bit shorter"]) cut(said, "shorter", 3)
+  cut("make the last shot longer", "longer", -1); cut("make it longer", "longer", null)
+  for (const [said, step] of [["undo", "undo"], ["undo that", "undo"], ["undo the last change", "undo"], ["switch to advanced", "advanced"], ["go back to quick mode", "quick"]]) assert.deepEqual(onPage(said, 6), { kind: "music_step", step }, said)
+  for (const said of ["split the crowd in shot 3", "in shot 3, split the screen", "make her hair longer", "join the dancers in shot 3", "make shot 3 a quick chase", "cut the lights in shot 2"]) assert.equal(onPage(said, 6).kind, "revise", said)
+  assert.equal(read("undo").kind, "unclear"); assert.notEqual(read("split shot 3").kind, "music_shot")
+})
+
+test("cutting by voice opens Advanced, asks first, presses once, and says why it can't", async () => {
+  const s = page(), press = (name, data = {}) => ({ disabled: false, isConnected: true, dataset: data, getAttribute: () => "false", click() { s.clicks.push(name); s.onClick?.(name) } })
+  s.modes = { advanced: press("advanced"), quick: press("quick") }
+  s.extra.split = { ...press("split", { musicAction: "split", at: "0:14.2" }) }; s.extra.join = { ...press("join", { musicAction: "join", with: "3" }) }; s.extra.undo = { ...press("undo", { musicAction: "undo" }) }
+  s.trims = { "end earlier": { ...press("end earlier"), disabled: true }, "start later": press("start later") }
+  const { question, submit } = await s.run({ kind: "music_shot", action: "split", shot: 1 })
+  assert.match(question, /^Split shot 1 at 0:14.2\? It’s free/); assert.deepEqual(s.clicks.filter((c) => c !== undefined), ["advanced"])
+  s.onClick = () => { s.state.cuts = "changed" }
+  assert.match((await submit(() => {})).line, /I split shot 1.*undo/); assert.deepEqual(s.clicks, ["advanced", "split"])
+  assert.match((await s.run({ kind: "music_shot", action: "join", shot: 2 })).question, /Join shot 2 with shot 3/)
+  assert.match((await s.run({ kind: "music_shot", action: "shorter", shot: 3 })).question, /Make shot 3 a little shorter/, "the last shot is trimmed at its start")
+  s.trims["start later"].disabled = true
+  await assert.rejects(s.run({ kind: "music_shot", action: "shorter", shot: 3 }), (e) => e instanceof Answer && /can’t get any shorter/.test(e.message))
+  s.extra.split.disabled = true
+  await assert.rejects(s.run({ kind: "music_shot", action: "split", shot: 1 }), /too short to split/)
+  assert.match((await s.step("undo")).question, /Undo your last change/); s.extra.undo = null
+  await assert.rejects(s.step("undo"), /nothing to undo/)
+  await assert.rejects(page({ stage: "lyrics" }).run({ kind: "music_shot", action: "split", shot: 1 }), /no shots yet/)
+  await assert.rejects(s.step("advanced"), (e) => e instanceof Answer && /trim, split and join/.test(e.message))
 })

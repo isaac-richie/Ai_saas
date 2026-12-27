@@ -2,7 +2,7 @@
  * Cuts a song into shots. Pure: words in, shots out. Shots cover the whole song with no gaps, and a cut
  * is only ever made between two words, so nobody's mouth is cut off in the middle of one.
  */
-import { MAX_SHOT_S, MIN_SHOT_S, type MusicMode } from "@/core/config/music"
+import { MAX_SHOT_S, MIN_CUT_S, MIN_SHOT_S, type MusicMode } from "@/core/config/music"
 import { wordsToCaptionSegments, type CaptionWord } from "@/core/services/captions"
 
 export type SungWord = { word: string; start: number; end: number }
@@ -27,10 +27,14 @@ export function cleanWords(words: SungWord[], seconds: number): SungWord[] {
   return out
 }
 
+/** The words sung in a stretch of the song. */
+const wordsIn = (words: SungWord[], start: number, end: number) => words.filter((w) => (w.start + w.end) / 2 >= start && (w.start + w.end) / 2 < end)
+export const lyricIn = (words: SungWord[], start: number, end: number) => wordsIn(words, start, end).map((w) => w.word).join(" ")
+
 const tenth = (n: number) => Math.round(n * 10) / 10
 
 /** Every tenth of a second where a cut is allowed, and how good a place it is (0 is best). */
-function cutPoints(words: SungWord[], seconds: number, beats: number[]) {
+export function cutPoints(words: SungWord[], seconds: number, beats: number[]) {
   const beatTenths = new Set(beats.map((b) => Math.round(b * 10)))
   const points: { at: number; cost: number }[] = []
   let next = 0
@@ -83,13 +87,13 @@ export function cutSong(input: { words: SungWord[]; seconds: number; beats?: num
   const seconds = tenth(input.seconds)
   const words = cleanWords(input.words, seconds)
   const points = cutPoints(words, seconds, input.beats ?? [])
-  // A very wordy song may not allow 4 s everywhere; 3 s is the shortest clip the video model makes.
-  const cuts = bestCuts(points, seconds, MIN_SHOT_S, MAX_SHOT_S) ?? bestCuts(points, seconds, 3, MAX_SHOT_S)
+  // A very wordy song may not allow 4 s everywhere.
+  const cuts = bestCuts(points, seconds, MIN_SHOT_S, MAX_SHOT_S) ?? bestCuts(points, seconds, MIN_CUT_S, MAX_SHOT_S)
   if (!cuts) throw new Error("This part of the song couldn't be cut into shots.")
   let run = 0
   return cuts.slice(1).map((end, i) => {
     const start = cuts[i]
-    const inside = words.filter((w) => (w.start + w.end) / 2 >= start && (w.start + w.end) / 2 < end)
+    const inside = wordsIn(words, start, end)
     const sung = inside.reduce((sum, w) => sum + w.end - w.start, 0)
     const enough = inside.length >= 2 && sung / (end - start) >= 0.25
     const sing = input.hasSinger && input.mode !== "story" && enough && (input.mode === "performance" || run < 2)

@@ -1,5 +1,5 @@
 import { MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel } from "@/core/config/music"
-import type { MusicCommand } from "@/core/services/visio/music"
+import type { MusicCommand, MusicCut } from "@/core/services/visio/music"
 import { VisioAnswer, VisioProblem } from "./VisioAgent"
 import { musicFilm, musicForm, musicState, type MusicState, type MusicStep } from "./music-hooks"
 import { awaitOutcome, pageAlerts } from "./outcome"
@@ -216,11 +216,39 @@ async function newVideo(stage: Stage, command: Extract<MusicCommand, { kind: "mu
   return { ...next, question: `${did}${length} ${next.question}` }
 }
 
+/** Cutting lives in Advanced, which shows the same video. */
+async function openAdvanced(stage: Stage, on = true) {
+  const button = stage.look(`${studio} button[data-music-mode="${on ? "advanced" : "quick"}"]`) as HTMLButtonElement | null
+  if (button && button.getAttribute("aria-checked") !== "true") { await stage.press(button); await stage.wait(60) }
+  return Boolean(button)
+}
+
+/** One change to where a shot starts or ends. Free, but asked first: it can mean filming a shot again. */
+async function cutShot(stage: Stage, now: MusicState, action: MusicCut, asked: number | null): Promise<Prepared> {
+  if (now.stage === "shots") await openAdvanced(stage)
+  const shot = await pickShot(stage, now, asked)
+  const trims = action === "shorter" ? ["end earlier", "start later"] : ["end later", "start earlier"]
+  const find = () => {
+    if (action === "split" || action === "join") return actionButton(stage, action)
+    const all = trims.map((t) => stage.look(`${studio} button[data-music-trim="${t}"]`) as HTMLButtonElement | null)
+    return all.find((b) => b && !b.disabled) ?? null
+  }
+  const button = find()
+  if (!button || button.disabled) throw new VisioAnswer(action === "split" ? `Shot ${shot.n} is too short to split. Each half needs at least 3 seconds.` : action === "join" ? `Shot ${shot.n} can’t be joined. Together they’d be longer than 10 seconds.` : `Shot ${shot.n} can’t get any ${action} without cutting into a word or breaking the 3 to 10 second limit.`)
+  const before = now.cuts
+  return confirmPress(stage, find, (b) => action === "split" ? `Split shot ${shot.n} at ${b.dataset.at}? It’s free, and the second half will need its own picture.`
+    : action === "join" ? `Join shot ${shot.n} with shot ${b.dataset.with}? It’s free, and it keeps the earlier picture.` : `Make shot ${shot.n} a little ${action}? It’s free.${shot.filmed ? " A filmed shot that gets longer has to be filmed again." : ""}`, async (_, alerts) => {
+    const outcome = await awaitOutcome(stage, { before: alerts, timeoutMs: 30_000, done: () => { const cuts = musicState()?.cuts; return cuts !== undefined && cuts !== before } })
+    return outcomeLine(outcome, `${action === "split" ? `I split shot ${shot.n}` : action === "join" ? "They’re one shot now" : `Shot ${shot.n} is a little ${action}`}. Say “undo” to take it back.`)
+  })
+}
+
 /** Every Music Video request. Paid steps come back as a question; nothing is pressed until the yes. */
 export async function prepareMusic(stage: Stage, command: MusicCommand, openMusic: () => void, tell: Tell): Promise<Prepared> {
   const now = await openStudio(stage, openMusic)
   if (command.kind === "music_video") return newVideo(stage, command, now, tell)
   if (command.kind === "music_shot") {
+    if (command.action === "split" || command.action === "join" || command.action === "shorter" || command.action === "longer") return cutShot(stage, now, command.action, command.shot)
     const shot = await pickShot(stage, now, command.shot)
     if (command.action === "refilm") {
       const first = !shot.filmed
@@ -251,6 +279,20 @@ export async function prepareMusic(stage: Stage, command: MusicCommand, openMusi
     const on = command.step === "captions_on"
     if (box.checked !== on) await stage.press(box)
     throw new VisioAnswer(`The lyrics will ${on ? "show" : "stay off"} on screen. Say “finish my video” to make it.`)
+  }
+  if (command.step === "advanced" || command.step === "quick") {
+    const on = command.step === "advanced"
+    if (!(await openAdvanced(stage, on))) throw new VisioAnswer("Add your song first. Once I’ve listened to it, you can switch to Advanced.")
+    throw new VisioAnswer(on ? "This is Advanced. You can trim, split and join shots, and hear the vocals on their own." : "Back to Quick.")
+  }
+  if (command.step === "undo") {
+    if (now.stage === "shots") await openAdvanced(stage)
+    if (!actionButton(stage, "undo")) throw new VisioAnswer("There’s nothing to undo.")
+    const cuts = now.cuts
+    return confirmPress(stage, () => actionButton(stage, "undo"), () => "Undo your last change to the shots? It’s free.", async (_, before) => {
+      const outcome = await awaitOutcome(stage, { before, timeoutMs: 30_000, done: () => { const after = musicState()?.cuts; return after !== undefined && after !== cuts } })
+      return outcomeLine(outcome, "Done. Your shots are back to how they were.")
+    })
   }
   const next = currentStep(stage, now)
   const wanted = command.step === "next" ? next : command.step
