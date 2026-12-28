@@ -13,7 +13,7 @@ import { clock, clockT, count } from "./music-ui"
 export type Shot = MusicView["shots"][number]
 export const working = (s: Shot) => s.still.state === "working" || s.clip.state === "working"
 const missed = (s: Shot) => s.clip.state === "failed" || (s.still.state === "failed" && !s.still.id)
-export const label = (s: Shot) => (s.still.state === "working" ? "making the picture" : s.clip.state === "working" ? "filming" : s.clip.url ? "filmed" : missed(s) ? "didn’t come through" : s.still.approved ? "approved" : s.still.id ? "to approve" : "no picture yet")
+export const label = (s: Shot) => (s.still.again || s.clip.again ? "trying again, free" : s.still.state === "working" ? "making the picture" : s.clip.state === "working" ? "filming" : s.clip.url ? "filmed" : missed(s) ? "didn’t come through" : s.still.approved ? "approved" : s.still.id ? "to approve" : "no picture yet")
 
 /** What a shot looks like wherever it is small: its picture, and one mark for how far it is. */
 export function ShotFace({ shot: s, look }: { shot: Shot; look: string }) {
@@ -135,7 +135,7 @@ export function MakeStep({ view, onPick }: { view: MusicView; onPick(shot: Shot)
           <button type="button" onClick={() => onPick(s)} className="flex min-h-12 w-full items-center gap-4 py-2 text-left text-[14px] text-white/75 transition-colors hover:text-white">
             <span className="w-14 shrink-0">Shot {s.n}</span>
             <span className="min-w-0 flex-1 truncate text-[13px] text-white/50">{s.sing ? "Singing" : "Scene"} · {(s.end - s.start).toFixed(1)} s · {label(s)}</span>
-            <span className="shrink-0 tabular-nums">{s.clip.url ? "Paid" : s.clip.state === "working" ? "Filming" : count(s.units, "unit")}</span>
+            <span className="shrink-0 tabular-nums">{s.clip.url ? "Paid" : s.clip.again ? "Trying again" : s.clip.state === "working" ? "Filming" : count(s.units, "unit")}</span>
           </button>
         </li>
       ))}

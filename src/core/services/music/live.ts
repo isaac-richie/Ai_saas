@@ -6,6 +6,7 @@ import { tmpdir } from "os"
 import { join } from "path"
 import { DAY_MS, MAX_SONG_SECONDS, musicKeepDays, singModel } from "@/core/config/music"
 import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
+import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { quickImageModel } from "@/core/config/quick-image"
 import { attachReservationToTask, getBillingSnapshotForUser, reserveUsageQuota, settleUsageQuota } from "@/core/services/billing"
 import { decodeMono, detectBeats } from "@/core/services/beat-detect"
@@ -34,7 +35,7 @@ async function withFile<T>(bytes: Buffer, work: (ffmpeg: string, path: string, d
   } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}) }
 }
 
-/** `session` is the signed-in creator's client; the callback and the sweep have none and never start work. */
+/** `session` is the signed-in creator's client; the callback and the sweep have none. All they may send is a failed job once more, on units already held. */
 export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }, callbackUrl?: string) {
   const apiKey = process.env.KIE_AI_API_KEY
   if (!apiKey) throw new Error("Kie isn't set up on this server.")
@@ -65,9 +66,8 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
       },
       attach: attachReservationToTask,
       settle: settleUsageQuota,
-      async paused() {
-        if (!session) return true
-        return Boolean((await getBillingSnapshotForUser(session.db, session.userId))?.beta?.paused)
+      async paused(userId) {
+        return Boolean((await getBillingSnapshotForUser(session?.db ?? createAdminClient(), userId))?.beta?.paused)
       },
     },
     download: (url, max) => fetchPublicBytes(url, max, AbortSignal.timeout(90_000)),
@@ -89,10 +89,10 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
 }
 
 export async function finishMusicTask(task: string): Promise<boolean | null> {
-  return liveMusicEngine().finishByTask(task)
+  return liveMusicEngine(undefined, await kieCallbackUrl()).finishByTask(task)
 }
 export async function sweepMusicTasks(before: Date, limit: number) {
-  return liveMusicEngine().finishStale(before, limit)
+  return liveMusicEngine(undefined, await kieCallbackUrl()).finishStale(before, limit)
 }
 /** One day of grace, because opening a video is only noted once a day. */
 export async function expireMusicVideos(limit: number) {

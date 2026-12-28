@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
 import type { MusicReply, MusicVideoCard } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
+import { FACE_PROBLEMS, type FaceProblem } from "@/core/services/music/face"
 import { ArrowRight, ChevronDown, ImagePlus, Loader2, Music2, Pause, Play, Trash2, UserRound, X } from "@/interface/components/ui/icons"
 import styles from "../reels/reels.module.css"
 import music from "./music.module.css"
@@ -12,7 +13,7 @@ import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
 import { MusicBoard } from "./MusicBoard"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
-import { cutSongFile, openSong, preparePicture, songPeaks } from "./music-files"
+import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
 import { clock, count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 import { steadyLinks } from "./steady"
 
@@ -143,6 +144,7 @@ function Title({ children, gold, sub }: { children: React.ReactNode; gold: strin
 type Picture = { url: string; blob: Blob; file: File }
 type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; songRights: true; photoRights: boolean }
 const BARS = 110
+const FACE_WAIT_MS = 12_000
 
 function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
   api: MusicApi; busy: boolean; onCreate(input: CreateInput): Promise<boolean>; onError(m: string | null): void
@@ -164,6 +166,8 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [more, setMore] = useState(false)
   const [work, setWork] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [face, setFace] = useState<{ photo: Picture; problem: FaceProblem } | null>(null)
+  const looked = useRef<{ photo: Picture; done: boolean; work: Promise<boolean> } | null>(null)
   const sound = useRef<{ stop(): void } | null>(null), head = useRef<HTMLSpanElement>(null), songInput = useRef<HTMLInputElement>(null)
   const total = song?.buffer.duration ?? 0, seconds = Math.min(length, total)
 
@@ -216,11 +220,30 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   }
 
   const people = Boolean(singer || scenes.length), ticked = people ? agreed === "all" : agreed !== null
+  // The photo is only looked at once they've said they may use it. The answer advises; it never stops them.
+  const allowed = agreed === "all" ? singer : null
+  useEffect(() => { if (allowed) void lookAt(allowed) })
+  /** Looks at each photo once. Resolves to true when it has just shown a warning. */
+  function lookAt(photo: Picture): Promise<boolean> {
+    if (looked.current?.photo !== photo) {
+      const answer = smallPhoto(photo.blob).then(api.face).catch(() => ({ problem: null }))
+      const slow = new Promise<{ problem: null }>((ok) => setTimeout(() => ok({ problem: null }), FACE_WAIT_MS))
+      looked.current = { photo, done: false, work: Promise.race([answer, slow]).then(({ problem }) => {
+        const mine = looked.current?.photo === photo
+        if (mine) { looked.current!.done = true; if (problem) setFace({ photo, problem }) }
+        return mine && Boolean(problem)
+      }) }
+    }
+    return looked.current!.done ? Promise.resolve(false) : looked.current!.work
+  }
+  const warning = singer && face?.photo === singer ? FACE_PROBLEMS[face.problem] : null
   useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length, setLength: chooseLength, setShape: chooseShape, setMode })))
   async function begin() {
     if (!song || work || !ticked) return
     hush(); onError(null); setWork("upload")
     try {
+      // Pressed before the photo was looked at: show what's wrong first. Pressing again goes ahead.
+      if (singer && (await lookAt(singer))) return
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
         api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
       ])
@@ -270,12 +293,15 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
 
           <section aria-label="The singer" className={music.row}>
             {singer ? (
+              <>
               <div className="flex items-center gap-4 py-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={singer.url} alt="Your picture of the singer" className="size-16 shrink-0 rounded-full object-cover object-[50%_20%]" />
                 <span className="min-w-0 flex-1"><span className="block text-[18px] text-white">Your singer</span><span className="block text-[13px] text-white/55">The same face in every shot</span></span>
                 <button type="button" onClick={() => setSinger(null)} aria-label="Remove the singer" className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Remove</button>
               </div>
+              {warning && <p role="alert" data-testid="music-face" className="-mt-1 pb-4 text-[14px] leading-relaxed text-gold-200">{warning} <span className="text-white/65">Lips match best with one clear face, looking at the camera. Try another photo, or start with this one.</span></p>}
+              </>
             ) : <PictureDrop big label="Add the singer" hint="A photo of one face, looking at the camera" busy={work === "singer"} icon={<UserRound className="size-6" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
           </section>
         </div>
@@ -330,7 +356,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
               <button type="button" data-music-action="start" onClick={() => void begin()} disabled={!song || !ticked || Boolean(work) || busy} className={`${styles.primary} ${music.go}`}>
                 {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Sending your song" : "Start"}{!loading && <ArrowRight className="size-4" aria-hidden />}
               </button>
-              <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
+              <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : warning ? <span className="text-gold-200">{warning} You can still start.</span> : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
             </div>
           </div>
         </div>
