@@ -10,12 +10,15 @@ const BACKUP_STYLE = {
   conversation: "You are a friendly, capable film-studio assistant talking to one person. Relaxed, warm and quick, like a colleague across the desk. Never sound like an announcer.",
 } as const
 
-type Style = keyof typeof MODELS
-type Backup = (request: { text: string; voice: string; style: Style; speed: number; key: string }) => Promise<ArrayBuffer>
+/** The model has no speed control, so the pace is a direction like any other. */
+const pace = (speed: number) => (speed <= 0.8 ? "very slow, unhurried pace" : speed < 0.97 ? "slow pace" : speed >= 1.15 ? "fast pace" : speed > 1.03 ? "slightly fast pace" : "")
 
-const openAi: Backup = async ({ text, voice, style, speed, key }) => {
+type Style = keyof typeof MODELS
+type Backup = (request: { text: string; voice: string; style: Style; speed: number; direction?: string; key: string }) => Promise<ArrayBuffer>
+
+const openAi: Backup = async ({ text, voice, style, speed, direction, key }) => {
   const speech = await new OpenAI({ apiKey: key, maxRetries: 0 }).audio.speech.create(
-    { model: "gpt-4o-mini-tts", voice, input: text, instructions: BACKUP_STYLE[style], response_format: "mp3", speed },
+    { model: "gpt-4o-mini-tts", voice, input: text, instructions: direction ? `${BACKUP_STYLE[style]} For this passage the delivery is: ${direction}.` : BACKUP_STYLE[style], response_format: "mp3", speed },
     { signal: AbortSignal.timeout(TIMEOUT_MS[style]) },
   )
   return speech.arrayBuffer()
@@ -30,17 +33,18 @@ export const canUseSpeech = ({ elevenKey, openAiKey }: SpeechKeys = speechKeys()
  * main service's error when nobody could, so a "busy" or "out of credit" reply reaches the person.
  */
 export async function speak(
-  { text, voice: id, style, speed = 1 }: { text: string; voice: StudioVoiceId | { eleven: string }; style: Style; speed?: number },
+  { text, voice: id, style, speed = 1, direction }: { text: string; voice: StudioVoiceId | { eleven: string }; style: Style; speed?: number; direction?: string },
   { elevenKey, openAiKey, fetcher = fetch, backup = openAi }: SpeechKeys & { fetcher?: typeof fetch; backup?: Backup } = speechKeys(),
 ): Promise<ArrayBuffer> {
   // A creator's own voice has no stand-in: a stranger's voice would be worse than an error.
   const voice = typeof id === "string" ? STUDIO_VOICES.find((v) => v.id === id)! : { ...id, backup: null }
+  const manner = [direction, pace(speed)].filter(Boolean).join(", ")
   let failure: unknown = new Error("No voice service is set up.")
   if (elevenKey) {
     try {
       const response = await elevenLabs(`text-to-speech/${voice.eleven}?output_format=mp3_44100_128`, elevenKey, {
-        // ElevenLabs allows 0.7 to 1.2.
-        body: JSON.stringify({ text, model_id: MODELS[style], ...(speed === 1 ? {} : { voice_settings: { speed: Math.min(1.2, Math.max(0.7, speed)) } }) }),
+        // Words in square brackets are acted, not read.
+        body: JSON.stringify({ text: manner ? `[${manner}] ${text}` : text, model_id: MODELS[style] }),
         json: true, timeoutMs: TIMEOUT_MS[style],
       }, fetcher)
       const audio = await response.arrayBuffer()
@@ -51,7 +55,7 @@ export async function speak(
   }
   if (openAiKey && voice.backup) {
     try {
-      const audio = await backup({ text, voice: voice.backup, style, speed, key: openAiKey })
+      const audio = await backup({ text, voice: voice.backup, style, speed, direction, key: openAiKey })
       if (audio.byteLength) return audio
     } catch (error) {
       console.error("[speech] the backup voice failed", error instanceof Error ? error.message : error)

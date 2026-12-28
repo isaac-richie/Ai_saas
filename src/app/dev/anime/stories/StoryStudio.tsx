@@ -20,7 +20,9 @@ import {
   MAX_IDEA_CHARS,
   shotLimits,
   storyFormatSchema,
+  STEADY_CAST,
   STORY_ASPECT,
+  STORY_STORE,
   type StoryFormat,
   STORY_SECONDS,
   type Story,
@@ -35,7 +37,7 @@ import {
   type Character,
 } from '@/core/services/anime/characters';
 import { castApi } from '../cast/api';
-import { readTags, tagOf, unnamed } from '@/core/services/anime/tags';
+import { readTags, retag, tagOf, unnamed } from '@/core/services/anime/tags';
 import {
   MentionTextarea,
   type MentionReference,
@@ -43,11 +45,11 @@ import {
 import FilmCast, { MAX_FILM_CAST } from './FilmCast';
 import { lookName, sameLook } from '@/core/services/anime/looks';
 import LookPicker from '../LookPicker';
+import { tagColour } from '../cast/CharacterDetails';
 import SavedPilot from '../SavedPilot';
 import AnimeProduction from './AnimeProduction';
 import { StoryboardReview, ShotFrame } from './StoryPreview';
 
-const STORE = 'visiowave.anime.story.v1';
 const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
 const field =
   'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15';
@@ -115,7 +117,7 @@ export default function StoryStudio({
   api?: StoryApi;
   owner?: string;
 }) {
-  const store = owner ? STORE + '.' + owner : STORE;
+  const store = owner ? STORY_STORE + '.' + owner : STORY_STORE;
   const [saved, setSaved] = useState(() => restore(store));
   const { seconds: length = STORY_SECONDS, aspectRatio = STORY_ASPECT } = saved;
   const limits = shotLimits(saved);
@@ -137,6 +139,11 @@ export default function StoryStudio({
   const [castNote, setCastNote] = useState('');
   const usable = savedCharacters(mine);
   const picked = saved.chosen.flatMap((id) => usable.find((c) => c.character === id) ?? []);
+  /** The same colour as on their card; anyone else takes the colours after those. */
+  const colourOf = (c: Story['cast'][number], n: number) => {
+    const at = c.pin ? saved.chosen.indexOf(c.pin.character) : -1;
+    return at >= 0 ? at : saved.chosen.length + n;
+  };
   const missing = unnamed(saved.idea, picked, usable);
   const addTag = (tag: string) =>
     setSaved((s) => ({
@@ -168,7 +175,7 @@ export default function StoryStudio({
               role: '',
               label,
               title: c.name,
-              detail: c.look,
+              detail: c.role || c.look,
               previewUrl:
                 mine.find((m) => m.id === c.character)?.versions.find((v) => v.id === c.version)
                   ?.face ?? undefined,
@@ -441,6 +448,10 @@ export default function StoryStudio({
               api={api}
               onChoose={(chosen) => setSaved((s) => ({ ...s, chosen }))}
               onTag={addTag}
+              onChanged={setMine}
+              onRenamed={(from, to) =>
+                setSaved((s) => ({ ...s, idea: retag(s.idea, from, to).slice(0, MAX_IDEA_CHARS) }))
+              }
               onAdded={(characters, added) => {
                 setMine(characters);
                 setSaved((s) => ({ ...s, chosen: [...s.chosen, added].slice(-MAX_FILM_CAST) }));
@@ -775,7 +786,7 @@ export default function StoryStudio({
                   <fieldset data-testid="who">
                     <legend>Who is in it</legend>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {story.cast.map((c) => {
+                      {story.cast.map((c, n) => {
                         const on = shot.cast.includes(c.id);
                         return (
                           <button
@@ -784,7 +795,8 @@ export default function StoryStudio({
                             aria-pressed={on}
                             className={
                               button +
-                              ' inline-flex items-center gap-2 aria-pressed:border-amber-200 aria-pressed:text-amber-200'
+                              ' inline-flex items-center gap-2 ' +
+                              (on ? tagColour(colourOf(c, n)) : 'text-white/60')
                             }
                             onClick={() =>
                               patchShot(
@@ -803,6 +815,11 @@ export default function StoryStudio({
                         );
                       })}
                     </div>
+                    {shot.cast.length > STEADY_CAST && (
+                      <p role="status" className="mt-2 text-sm text-amber-100">
+                        Shots with more than {STEADY_CAST} characters may look less steady.
+                      </p>
+                    )}
                   </fieldset>
                 )}
                 <DirectionControls
@@ -875,6 +892,14 @@ export default function StoryStudio({
                     </label>
                   )}
                 </div>
+                {story.shots.some((s) => s.line) && (
+                  <Link
+                    className="inline-flex min-h-11 items-center text-sm text-white/75 underline hover:text-white"
+                    href={owner ? '/dashboard/voice?scenes=anime' : '/dev/voice?scenes=anime'}
+                  >
+                    Hear every line in Voice Studio
+                  </Link>
+                )}
                 <label className="block">
                   Words to read on screen <span className="text-white/50">(optional)</span>
                   <input

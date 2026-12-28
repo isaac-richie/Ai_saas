@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { STUDIO_VOICE_IDS } from '@/core/config/voices';
+import { cleanDirection, MAX_DIRECTION, MAX_PART } from './scenes';
 
 export const voiceTake = z.strictObject({
   /** A studio voice, or the id of one the creator made. */
   voice: z.union([z.enum(STUDIO_VOICE_IDS), z.uuid()]),
   speed: z.number().min(0.7).max(1.2),
-  text: z.string().trim().min(3).max(1500),
+  text: z.string().trim().min(3).max(MAX_PART),
+  /** How to say it, such as "whispering, a little sad". */
+  direction: z.string().max(MAX_DIRECTION).transform(cleanDirection).optional(),
   mode: z.enum(['preview', 'full']),
 });
 

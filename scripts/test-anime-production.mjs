@@ -121,3 +121,26 @@ test('approved reference changes survive reload and force a fresh comparison', a
   assert.equal(referenceChanged(clip, anchors), false);
   assert.equal(referenceChanged(clip, ['https://example.org/new']), true);
 });
+test('five characters fit in one drawing: every face first, nothing sent twice', () => {
+  const story = sampleStory();
+  story.cast = [1, 2, 3, 4, 5].map((n) => ({ id: 'c_' + n, name: 'P' + n, look: 'A person in a coat.', pin: { character: 'c' + n, version: 'v' + n, number: 1 } }));
+  story.shots.forEach((s) => { s.cast = story.cast.map((c) => c.id); s.line = null; });
+  const url = (v, n) => `https://example.org/${v}${n}`;
+  const mine = (extra, one) => [1, 2, 3, 4, 5].map((n) => ({ id: 'c' + n, versions: [{ id: 'v' + n, style: story.look, approved: true, face: url('f', n), body: one ? url('f', n) : url('b', n), extra: extra ? url('x', n) : null }] }));
+  let shot = productionShots(story, mine(true))[0];
+  assert.equal(shot.refs.length, 7, 'one place is kept for the opening image');
+  for (let n = 1; n <= 5; n++) assert.ok(shot.refs.includes(url('f', n)));
+  assert.match(shot.prompt, /in order: P1 \(face, full body\), P2 \(face, full body\), P3 \(face\)/);
+  shot = productionShots(story, mine(false, true))[0];
+  assert.deepEqual(shot.refs, [1, 2, 3, 4, 5].map((n) => url('f', n)));
+  assert.match(shot.prompt, /P1 \(face and outfit\)/);
+  story.shots.forEach((s) => (s.cast = ['c_1', 'c_2']));
+  shot = productionShots(story, mine(true))[0];
+  assert.deepEqual(shot.refs, [url('f', 1), url('b', 1), url('x', 1), url('f', 2), url('b', 2), url('x', 2)]);
+  assert.match(shot.prompt, /P1 \(face, full body, another view\)/);
+  // Characters without saved pictures are matched to earlier drawings, which need places too.
+  story.cast.slice(2).forEach((c) => delete c.pin);
+  story.shots.forEach((s) => (s.cast = story.cast.map((c) => c.id)));
+  shot = productionShots(story, mine(true))[0];
+  assert.equal(shot.refs.length + 3 + 1, 8);
+});

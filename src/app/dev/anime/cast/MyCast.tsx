@@ -10,10 +10,12 @@ import {
   type Character,
   type CharacterText,
   type CharacterVersion,
+  type PictureView,
 } from '@/core/services/anime/characters';
 import { lookName, sameLook } from '@/core/services/anime/looks';
 import LookPicker from '../LookPicker';
 import CharacterBuilder from './CharacterBuilder';
+import CharacterDetails from './CharacterDetails';
 import { castApi, type CastApi } from './api';
 
 const PENDING = 'visiowave.anime.art.v1';
@@ -235,6 +237,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
                     <Portrait src={v.face} name={v.name} />
                     <span className="min-w-0">
                       <span className="block truncate">{v.name}</span>
+                      {c.role && <span className="block truncate text-xs text-white/75">{c.role}</span>}
                       <span className="block text-xs text-white/60">
                         {jobs.some((j) => j.character === c.id)
                           ? 'Drawing…'
@@ -372,23 +375,28 @@ function TextFields({
   text,
   onChange,
   disabled,
+  named = true,
 }: {
+  /** False when the name is edited with their other details. */
+  named?: boolean;
   text: CharacterText;
   onChange: (t: CharacterText) => void;
   disabled?: boolean;
 }) {
   return (
     <>
-      <label className="block">
-        Name
-        <input
-          className={field}
-          disabled={disabled}
-          maxLength={32}
-          value={text.name}
-          onChange={(e) => onChange({ ...text, name: e.target.value })}
-        />
-      </label>
+      {named && (
+        <label className="block">
+          Name
+          <input
+            className={field}
+            disabled={disabled}
+            maxLength={32}
+            value={text.name}
+            onChange={(e) => onChange({ ...text, name: e.target.value })}
+          />
+        </label>
+      )}
       {!disabled && (
         <CharacterBuilder look={text.look} onChange={(look) => onChange({ ...text, look })} />
       )}
@@ -429,7 +437,7 @@ function Editor({
   onChange: (command: Record<string, unknown>) => Promise<Character[] | null>;
   onMake: (character: string, version: string, view: ArtView, note: string) => Promise<void>;
   onUpload: (
-    input: { character: string; version: string; view: ArtView },
+    input: { character: string; version: string; view: PictureView },
     file: File
   ) => Promise<unknown>;
   onGone: () => void;
@@ -451,7 +459,8 @@ function Editor({
     const was = view === 'face' ? v.faceStyle : v.bodyStyle;
     return was !== null && !sameLook(was, draft ? text.style : v.style);
   };
-  const mismatch = Boolean(draft) && (stale('face') || stale('body'));
+  const staleExtra = Boolean(v.extraStyle != null && !sameLook(v.extraStyle, draft ? text.style : v.style));
+  const mismatch = Boolean(draft) && (stale('face') || stale('body') || staleExtra);
   const values = draft ? text : { name: v.name, look: v.look, style: v.style };
 
   /** Pictures are always drawn from the saved words, so save them first. */
@@ -577,6 +586,54 @@ function Editor({
           );
         })}
       </div>
+      {(v.extra || (draft && mine && v.face)) && (
+        <div data-testid="extra-picture" className="flex flex-wrap items-center gap-4">
+          <div className="relative h-28 w-21 shrink-0 overflow-hidden rounded-xl bg-[#1a1b1d]">
+            {v.extra && (
+              <Image src={v.extra} alt={`${v.name}, another view`} fill unoptimized className="object-contain" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 basis-48">
+            <h3>Another view</h3>
+            <p className="text-sm text-white/60">
+              {staleExtra
+                ? 'This was added for another style. Replace it or remove it.'
+                : 'Optional. A side view or an expression helps keep them the same.'}
+            </p>
+            {draft && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {mine && (
+                  <label
+                    className={
+                      button +
+                      ' grid cursor-pointer place-items-center focus-within:border-amber-200' +
+                      (locked ? ' pointer-events-none opacity-40' : '')
+                    }
+                  >
+                    {v.extra ? 'Replace' : 'Upload mine'}
+                    <input
+                      type="file"
+                      className="sr-only"
+                      disabled={locked}
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void saved().then((ok) => ok && onUpload({ ...ids, view: 'extra' }, file));
+                      }}
+                    />
+                  </label>
+                )}
+                {v.extra && (
+                  <button className={button} disabled={locked} onClick={() => void onChange({ op: 'drop-extra', ...ids })}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {draft && (
         <>
           <label className="flex min-h-11 items-center gap-3 text-sm text-white/80">
@@ -590,13 +647,28 @@ function Editor({
           </label>
           {v.body && (
             <p className="text-sm text-white/60">
-              Changing the face clears the full body, so the two always match.
+              Changing the face clears the other pictures, so they always match.
             </p>
           )}
         </>
       )}
       <div className="max-w-2xl space-y-6">
-        <TextFields text={values} onChange={setText} disabled={!draft || Boolean(drawing)} />
+        <TextFields
+          text={values}
+          onChange={setText}
+          disabled={!draft || Boolean(drawing)}
+          named={Boolean(draft)}
+        />
+      </div>
+      <div className="max-w-2xl border-t border-white/10 pt-5">
+        <CharacterDetails
+          key={approved?.id ?? 'new'}
+          character={c}
+          // An open draft already has a name box above.
+          name={draft ? null : (approved?.name ?? null)}
+          disabled={busy}
+          onChange={onChange}
+        />
       </div>
       {draft ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -629,7 +701,9 @@ function Editor({
           )}
           <p className="w-full text-sm text-white/60">
             {mismatch
-              ? `These pictures were drawn in ${lookName((stale('face') ? v.faceStyle : v.bodyStyle) ?? '')}. Redraw them to match, face first, or change the style back.`
+              ? staleExtra && !stale('face') && !stale('body')
+                ? 'Another view was added for a different style. Replace it or remove it first.'
+                : `These pictures were drawn in ${lookName((stale('face') ? v.faceStyle : v.bodyStyle) ?? '')}. Redraw them to match, face first, or change the style back.`
               : v.face && v.body
                 ? 'Check that both pictures match the words. An approved version can’t be changed, so your films stay the same.'
                 : 'Add both pictures to approve.'}

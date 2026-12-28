@@ -1,17 +1,22 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, X } from '@phosphor-icons/react';
+import { PencilSimple, Plus, X } from '@phosphor-icons/react';
 import {
   approvedOf,
+  MAX_ROLE,
   type Character,
   type CharacterVersion,
   type SavedCharacter,
 } from '@/core/services/anime/characters';
 import { lookName, sameLook } from '@/core/services/anime/looks';
 import { lookFromPicture, nextName, tagOf } from '@/core/services/anime/tags';
+import { MAX_CAST } from '@/core/services/anime/story';
+import CharacterDetails, { tagColour } from '../cast/CharacterDetails';
 import type { castApi } from '../cast/api';
 
-export const MAX_FILM_CAST = 3;
+export const MAX_FILM_CAST = MAX_CAST;
+/** The face, the full body and one more view. */
+const PICTURES = ['Main', 'Full body', 'Another view'] as const;
 export type FilmCastApi = { change: typeof castApi.change; upload: typeof castApi.upload };
 
 const field =
@@ -30,6 +35,8 @@ export default function FilmCast({
   onChoose,
   onTag,
   onAdded,
+  onChanged,
+  onRenamed,
 }: {
   mine: Character[];
   usable: SavedCharacter[];
@@ -40,7 +47,12 @@ export default function FilmCast({
   onChoose: (characters: string[]) => void;
   onTag: (tag: string) => void;
   onAdded: (characters: Character[], added: string) => void;
+  onChanged: (characters: Character[]) => void;
+  onRenamed: (from: string, to: string) => void;
 }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
   const [adding, setAdding] = useState(false);
   const full = picked.length >= MAX_FILM_CAST;
   const ids = picked.map((c) => c.character);
@@ -49,6 +61,24 @@ export default function FilmCast({
     const c = mine.find((m) => m.id === id);
     return c ? (approvedOf(c)?.face ?? null) : null;
   };
+  async function change(command: Record<string, unknown>) {
+    setSaving(true);
+    setProblem('');
+    try {
+      const r = await api.change(command);
+      if ('error' in r) {
+        setProblem(r.error);
+        return null;
+      }
+      onChanged(r.characters);
+      return r.characters;
+    } catch {
+      setProblem('Couldn’t reach your cast. Try again.');
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <fieldset disabled={disabled} className="min-w-0">
       <legend>
@@ -59,25 +89,29 @@ export default function FilmCast({
         <ul className="mt-2 divide-y divide-white/10">
           {picked.map((c, i) => {
             const tag = tagOf(c.name) ?? '@Image' + (i + 1);
+            const who = mine.find((m) => m.id === c.character);
             const clash = look.trim() !== '' && !sameLook(c.style, look);
             return (
               <li
                 key={c.character}
                 data-film-cast={c.name}
-                className="flex items-center gap-3 py-2.5"
+                className="flex flex-wrap items-center gap-3 py-2.5"
               >
                 <Face src={face(c.character)} name={c.name} />
                 <span className="min-w-0 flex-1">
                   <button
                     type="button"
-                    className="min-h-8 max-w-full truncate text-left font-medium text-[#f5d39f] hover:underline"
+                    className={'min-h-8 max-w-full truncate rounded-lg border px-2 text-left text-sm font-medium hover:bg-white/5 ' +
+                      tagColour(i)
+                    }
                     title="Put this tag in your idea"
                     onClick={() => onTag(tag)}
                   >
                     {tag}
                   </button>
                   <span className="block truncate text-xs text-white/55">
-                    Image {i + 1} · {c.look}
+                    Image {i + 1} · {c.role ? c.role + ' · ' : ''}
+                    {c.look}
                   </span>
                   {clash && (
                     <span className="block text-xs text-amber-100">
@@ -88,12 +122,41 @@ export default function FilmCast({
                 </span>
                 <button
                   type="button"
+                  aria-label={`Name, role and voice for ${c.name}`}
+                  aria-expanded={editing === c.character}
+                  className="grid size-11 shrink-0 place-items-center text-white/60 hover:text-white"
+                  onClick={() => {
+                    setProblem('');
+                    setEditing(editing === c.character ? null : c.character);
+                  }}
+                >
+                  <PencilSimple size={16} aria-hidden />
+                </button>
+                <button
+                  type="button"
                   aria-label={`Take ${c.name} out of this film`}
                   className="grid size-11 shrink-0 place-items-center text-white/60 hover:text-white"
                   onClick={() => onChoose(ids.filter((x) => x !== c.character))}
                 >
                   <X size={16} aria-hidden />
                 </button>
+                {editing === c.character && who && (
+                  <div data-testid="character-details" className="w-full pb-2">
+                    <CharacterDetails
+                      character={who}
+                      name={c.name}
+                      disabled={saving}
+                      onChange={change}
+                      onRenamed={onRenamed}
+                      onDone={() => setEditing(null)}
+                    />
+                    {problem && (
+                      <p role="alert" className="mt-2 text-sm text-rose-200">
+                        {problem}
+                      </p>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -180,6 +243,7 @@ function NewCharacter({
 }) {
   const [name, setName] = useState('');
   const [details, setDetails] = useState('');
+  const [role, setRole] = useState('');
   const [pictures, setPictures] = useState<Picked[]>([]);
   const [mine, setMine] = useState(false);
   const [busy, setBusy] = useState('');
@@ -192,9 +256,9 @@ function NewCharacter({
   useEffect(() => () => open.current.forEach((p) => URL.revokeObjectURL(p.preview)), []);
 
   function add(files: File[]) {
-    const fit = files.slice(0, 2 - pictures.length);
+    const fit = files.slice(0, PICTURES.length - pictures.length);
     setError(
-      files.length > fit.length ? 'Two pictures are enough: the face, then the full body.' : ''
+      files.length > fit.length ? 'Three pictures are enough: the face, the full body, then one more view.' : ''
     );
     setPictures([
       ...pictures,
@@ -226,6 +290,7 @@ function NewCharacter({
       const made = await api.change({
         op: 'create',
         text: { name: called, look: lookFromPicture(details), style: look },
+        ...(role.trim() ? { role: role.trim() } : {}),
       });
       if ('error' in made) return setError(made.error);
       // Newest first, so this is the one just made even if another tab added some.
@@ -233,9 +298,9 @@ function NewCharacter({
       if (!draft) return setError('That didn’t save. Try again.');
       character = draft.id;
       const version = draft.versions[0].id;
-      const views = ['face', 'body'] as const;
+      const views = (['face', 'body', 'extra'] as const).slice(0, Math.max(2, pictures.length));
       for (const [i, view] of views.entries()) {
-        setBusy(pictures.length > 1 ? `Uploading picture ${i + 1} of 2…` : 'Uploading…');
+        setBusy(pictures.length > 1 ? `Uploading picture ${i + 1} of ${pictures.length}…` : 'Uploading…');
         // One picture stands for both views.
         const sent = await api.upload(
           { character, version, view },
@@ -273,8 +338,8 @@ function NewCharacter({
       <div className="flex flex-wrap items-start gap-3">
         {pictures.map((p, i) => (
           <div key={p.preview} className="relative w-20">
-            <Face src={p.preview} name={i ? 'Full body' : 'Face'} />
-            <span className="mt-1 block text-xs text-white/55">{i ? 'Full body' : 'Main'}</span>
+            <Face src={p.preview} name={PICTURES[i]} />
+            <span className="mt-1 block text-xs text-white/55">{PICTURES[i]}</span>
             <button
               type="button"
               disabled={Boolean(busy)}
@@ -288,14 +353,14 @@ function NewCharacter({
             </button>
           </div>
         ))}
-        {pictures.length < 2 && (
+        {pictures.length < PICTURES.length && (
           <button
             type="button"
             disabled={Boolean(busy)}
             className={button + ' border-dashed'}
             onClick={() => input.current?.click()}
           >
-            {pictures.length ? 'Add a full-body picture' : 'Choose or drop a picture'}
+            {['Choose or drop a picture', 'Add a full-body picture', 'Add one more view'][pictures.length]}
           </button>
         )}
         <input
@@ -322,12 +387,22 @@ function NewCharacter({
         />
       </label>
       <label className="mt-3 block text-sm">
+        Role <span className="text-white/50">(optional)</span>
+        <input
+          className={field}
+          maxLength={MAX_ROLE}
+          placeholder="Main hero"
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+        />
+      </label>
+      <label className="mt-3 block text-sm">
         Details <span className="text-white/50">(optional)</span>
         <textarea
           className={field}
           rows={2}
           maxLength={240}
-          placeholder="Main hero. Short silver hair, red scarf…"
+          placeholder="Short silver hair, red scarf…"
           value={details}
           onChange={(e) => setDetails(e.target.value)}
         />

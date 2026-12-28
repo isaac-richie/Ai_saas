@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { STUDIO_VOICES } from '@/core/config/voices';
+import ScenesPanel, { type CastApi } from './ScenesPanel';
 import { MyVoiceTools, VoiceMaker } from './VoiceMaker';
 import { useMyVoices, type VoiceId } from './use-my-voices';
 import { previewLine } from '@/core/services/speech/voice-studio';
@@ -71,8 +72,7 @@ export function Audition({
       const label =
         name +
         ' · ' +
-        speed +
-        '× · ' +
+        (speed < 0.97 ? 'slower · ' : speed > 1.03 ? 'faster · ' : '') +
         (mode === 'full' ? 'Full take' : 'Preview');
       const next = [{ key, url, label }, ...takes.filter((take) => take.key !== key)];
       for (const item of next.slice(4)) {
@@ -159,14 +159,31 @@ export function Audition({
 const tab =
   'min-h-11 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-[#e9c682] aria-selected:text-white motion-safe:transition-colors sm:text-base';
 
-export function VoiceStudio() {
+const TABS = [
+  { id: 'choose', label: 'One voice' },
+  { id: 'scenes', label: 'Scenes' },
+  { id: 'create', label: 'Create a voice' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string; start?: Tab; cast?: CastApi }) {
   const [voice, setVoice] = useState<VoiceId>('stefanie');
   const [text, setText] = useState(
     'The last train had gone. Then the station clock began to run backwards.'
   );
   const [speed, setSpeed] = useState(1);
   const [query, setQuery] = useState('');
-  const [making, setMaking] = useState(false);
+  const [open, setOpen] = useState<Tab>(start);
+  // Scenes read what this browser remembered, so they are only drawn once asked for, then kept.
+  const [scenes, setScenes] = useState(false);
+  const show = (id: Tab) => {
+    setOpen(id);
+    if (id === 'scenes') setScenes(true);
+  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (start === 'scenes') setScenes(true);
+  }, [start]);
   const [notice, setNotice] = useState('');
   const mine = useMyVoices();
   const wanted = query.trim().toLowerCase();
@@ -195,28 +212,30 @@ export function VoiceStudio() {
       <p className="text-xs tracking-[.26em] text-[#e9c682] uppercase">Visiowave · Narration</p>
       <h1 className="my-2 font-serif text-3xl sm:my-4 sm:text-5xl">Voice Studio</h1>
       <p className="mb-4 text-sm text-white/65 sm:text-base">
-        Compare voices on your opening line, or create one of your own. Download takes before leaving.
+        Read a script in one voice, give every scene its own, or create a voice. Download takes before leaving.
       </p>
       <div role="tablist" aria-label="Voice Studio" className="mb-5 flex gap-6 border-b border-white/10 sm:mb-8">
-        {[false, true].map((create) => (
+        {TABS.map((t, i) => (
           <button
-            key={String(create)}
+            key={t.id}
             type="button"
             role="tab"
-            id={create ? 'tab-create' : 'tab-choose'}
-            aria-controls={create ? 'panel-create' : 'panel-choose'}
-            aria-selected={making === create}
-            tabIndex={making === create ? 0 : -1}
+            id={'tab-' + t.id}
+            aria-controls={'panel-' + t.id}
+            aria-selected={open === t.id}
+            tabIndex={open === t.id ? 0 : -1}
             className={tab}
-            onClick={() => setMaking(create)}
+            onClick={() => show(t.id)}
             onKeyDown={(e) => {
-              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+              if (!by) return;
               e.preventDefault();
-              setMaking(!create);
-              document.getElementById(create ? 'tab-choose' : 'tab-create')?.focus();
+              const next = TABS[(i + by + TABS.length) % TABS.length].id;
+              show(next);
+              document.getElementById('tab-' + next)?.focus();
             }}
           >
-            {create ? 'Create a voice' : 'Choose a voice'}
+            {t.label}
           </button>
         ))}
       </div>
@@ -224,7 +243,7 @@ export function VoiceStudio() {
         role="tabpanel"
         id="panel-choose"
         aria-labelledby="tab-choose"
-        hidden={making}
+        hidden={open !== 'choose'}
         className="grid gap-4 md:grid-cols-[250px_minmax(0,1fr)] md:gap-7 [&[hidden]]:hidden"
       >
         <aside className="grid grid-cols-2 content-start gap-2 md:grid-cols-1">
@@ -269,7 +288,7 @@ export function VoiceStudio() {
           />
           <p className="mb-2 text-right text-xs text-white/60">{text.length} / 1500</p>
           <label className="flex items-center gap-4">
-            Speed{' '}
+            Pace{' '}
             <input
               className="min-w-0 flex-1 accent-amber-200"
               type="range"
@@ -279,7 +298,7 @@ export function VoiceStudio() {
               value={speed}
               onChange={(e) => setSpeed(Number(e.target.value))}
             />
-            {speed.toFixed(2)}×
+            {speed < 0.97 ? 'Slower' : speed > 1.03 ? 'Faster' : 'Normal'}
           </label>
           <p className="mt-3 text-sm break-words text-white/65">Preview · {previewLine(text)}</p>
           <Audition voice={voice} label={label} text={text} speed={speed} allowFull />
@@ -297,7 +316,10 @@ export function VoiceStudio() {
           )}
         </section>
       </div>
-      <div role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden={!making}>
+      <div role="tabpanel" id="panel-scenes" aria-labelledby="tab-scenes" hidden={open !== 'scenes'}>
+        {scenes && <ScenesPanel mine={mine.voices} loaded={mine.canCreate !== null} owner={owner} cast={cast} />}
+      </div>
+      <div role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden={open !== 'create'}>
         <VoiceMaker
           script={text}
           ready={mine.canCreate}
@@ -307,7 +329,7 @@ export function VoiceStudio() {
             setQuery('');
             setVoice(v.id);
             setNotice(`${v.name} is ready to read your script.`);
-            setMaking(false);
+            setOpen('choose');
             document.getElementById('tab-choose')?.focus();
           }}
         />

@@ -3,7 +3,10 @@ import { markersForShot, type Rhythm } from '@/core/services/anime/direction';
 import { FPS } from '@/core/services/anime/preflight';
 import { drawingStyle, lookOf, sameLook } from '@/core/services/anime/looks';
 import type { Character } from '@/core/services/anime/characters';
-import type { Story } from '@/core/services/anime/story';
+import { MAX_CAST, type Story } from '@/core/services/anime/story';
+
+/** Pictures one drawing can take. One place is kept for the shot's own opening image. */
+const MAX_REFERENCES = 8;
 
 export function productionShots(story: Story, mine: Character[]) {
   const state = new Map(story.facts.map((f) => [f.id, f.start]));
@@ -15,6 +18,7 @@ export function productionShots(story: Story, mine: Character[]) {
     const refs: string[] = [];
     const labels: string[] = [];
     const versions: string[] = [];
+    const drawn: { name: string; face: string; body: string; extra: string | null }[] = [];
     let blocked = '';
     for (const id of shot.cast) {
       const c = story.cast.find((d) => d.id === id)!;
@@ -27,8 +31,24 @@ export function productionShots(story: Story, mine: Character[]) {
         blocked = 'Check the saved pictures and drawing style for ' + c.name + ' in Cast & world.';
         continue;
       }
-      refs.push(v.face, v.body);
-      labels.push(c.name + ' (face, full body)');
+      drawn.push({ name: c.name, face: v.face, body: v.body, extra: v.extra ?? null });
+    }
+    // Everyone's face comes first, then full bodies, then third pictures, until the artist's limit.
+    const room = MAX_REFERENCES - 1 - (shot.cast.length - versions.length);
+    const sent = new Set(
+      [...drawn.map((d) => d.face), ...drawn.map((d) => d.body), ...drawn.map((d) => d.extra)]
+        .filter((url, i, all): url is string => Boolean(url) && all.indexOf(url) === i)
+        .slice(0, room)
+    );
+    for (const d of drawn) {
+      const both = d.face === d.body;
+      const views = [
+        [d.face, both ? 'face and outfit' : 'face'],
+        [both ? null : d.body, 'full body'],
+        [d.extra, 'another view'],
+      ].filter(([url]) => url && sent.has(url));
+      refs.push(...views.map(([url]) => url!));
+      labels.push(d.name + ' (' + views.map(([, label]) => label).join(', ') + ')');
     }
     const facts = story.facts.filter(
       (f) => ids.includes(f.about) || shot.opens.some((o) => o.fact === f.id)
@@ -125,7 +145,7 @@ export function productionShots(story: Story, mine: Character[]) {
 
 const media = z.string().url().startsWith('https://');
 export const takeSchema = z.object({
-  anchors: z.array(media).max(3).optional(),
+  anchors: z.array(media).max(MAX_CAST).optional(),
   still: media.optional(),
   stillApproved: z.boolean().optional(),
   end: media.optional(),
@@ -138,7 +158,7 @@ export const takeSchema = z.object({
     .discriminatedUnion('kind', [
       z.object({
         kind: z.literal('still'),
-        anchors: z.array(media).max(3).optional(),
+        anchors: z.array(media).max(MAX_CAST).optional(),
         taskId: z.string(),
         ticket: z.string(),
       }),

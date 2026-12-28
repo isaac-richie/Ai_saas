@@ -8,6 +8,9 @@ import { BETA_LOCKED_MESSAGE, hasBetaAccess } from '@/core/services/beta-access'
 import { checkRateLimit } from '@/core/utils/security/rate-limit';
 import { fetchPublicBytes } from '@/core/utils/security/safe-fetch';
 import { REFERENCE_BUCKET } from '@/core/validation/media-reference';
+import { contentProblem } from '@/core/services/anime/story';
+import { tagOf } from '@/core/services/anime/tags';
+import { STUDIO_VOICE_IDS } from '@/core/config/voices';
 import { sameLook } from '@/core/services/anime/looks';
 import { imageKind } from '@/core/services/visio/memory';
 import { pollQuickImage, startQuickImage } from '@/core/actions/quick-image';
@@ -18,15 +21,18 @@ import {
   characterRows,
   characterText,
   characterView,
+  roleText,
   styleProblem,
   CHARACTER_BUCKET,
   MAX_ART_BYTES,
   type Character,
+  type PictureView,
 } from '@/core/services/anime/characters';
 
 type Failed = { error: string };
 type Listed = { characters: Character[] };
 const HOUR = 3600;
+const NOT_YET = 'This part of My cast isn’t switched on yet. Nothing was changed.';
 
 async function gate() {
   if (!animeStoriesOn()) return { error: 'Anime Studio isn’t open yet.' } as const;
@@ -56,6 +62,7 @@ const PLAIN: Record<string, string> = {
   'Face first': 'Make the face first, so the body can match it.',
   'Character unavailable': 'That character is no longer in your cast.',
   'Character limit reached': 'You can keep up to 50 characters. Delete one you don’t use.',
+  'Voice unavailable': 'That voice is no longer in Voice Studio. Choose another.',
   'Version limit reached': 'This character has 50 versions, the most it can keep.',
 };
 function explain(error: unknown): Failed {
@@ -79,7 +86,7 @@ async function change(work: (g: Open) => Promise<Failed | void>): Promise<Listed
 async function list({ admin, run }: Open): Promise<Character[]> {
   const rows = characterRows.parse(await run({ op: 'list' }));
   const paths = [
-    ...new Set(rows.flatMap((c) => c.versions ?? []).flatMap((v) => [v.face_path, v.body_path])),
+    ...new Set(rows.flatMap((c) => c.versions ?? []).flatMap((v) => [v.face_path, v.body_path, v.extra_path])),
   ].filter((p): p is string => Boolean(p));
   const links = new Map<string, string>();
   if (paths.length) {
@@ -103,11 +110,19 @@ export async function listCharacters() {
 
 const ids = { character: z.uuid(), version: z.uuid() };
 const command = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('create'), text: characterText }),
+  z.strictObject({ op: z.literal('create'), text: characterText, role: roleText.optional() }),
   z.strictObject({ op: z.literal('edit'), ...ids, text: characterText }),
   z.strictObject({ op: z.literal('draft'), character: z.uuid() }),
   z.strictObject({ op: z.literal('approve'), ...ids }),
   z.strictObject({ op: z.literal('discard'), ...ids }),
+  z.strictObject({ op: z.literal('drop-extra'), ...ids }),
+  z.strictObject({ op: z.literal('rename'), character: z.uuid(), name: characterText.shape.name }),
+  z.strictObject({ op: z.literal('role'), character: z.uuid(), role: roleText }),
+  z.strictObject({
+    op: z.literal('voice'),
+    character: z.uuid(),
+    voice: z.union([z.enum(STUDIO_VOICE_IDS), z.uuid()]).nullable(),
+  }),
   z.strictObject({ op: z.literal('archive'), character: z.uuid(), archived: z.boolean() }),
   z.strictObject({ op: z.literal('delete'), character: z.uuid() }),
 ]);
@@ -120,6 +135,24 @@ export async function changeCharacter(input: unknown): Promise<Listed | Failed> 
     const { admin, user, run } = g;
     if (!checkRateLimit(`anime-cast:${user.id}`, { max: 60, windowMs: 60_000 }).allowed)
       return { error: 'Please wait a moment, then try again.' };
+    const about = 'role' in c && c.role ? contentProblem(c.role) : null;
+    if (about) return { error: about };
+    if (c.op === 'rename' || c.op === 'role' || c.op === 'voice') {
+      const rows = characterRows.parse(await run({ op: 'list' }));
+      // The database update that adds these may not have been run yet.
+      if (rows.length && rows[0].role === undefined) return { error: NOT_YET };
+      if (c.op === 'rename') {
+        const problem = contentProblem(c.name);
+        if (problem) return { error: problem };
+        const tag = tagOf(c.name)?.toLowerCase();
+        if (!tag) return { error: 'Use at least one letter or number in the name.' };
+        const taken = rows.some((r) => {
+          const v = r.archived || r.id === c.character ? null : r.versions?.findLast((x) => x.approved_at);
+          return v && tagOf(v.name)?.toLowerCase() === tag;
+        });
+        if (taken) return { error: 'That name is already used. Please choose another.' };
+      }
+    }
     if ('text' in c) {
       const problem = characterProblem(c.text);
       if (problem) return { error: problem };
@@ -245,17 +278,23 @@ async function store(
   p: {
     character: string;
     version: string;
-    view: 'face' | 'body';
+    view: PictureView;
     bytes: Buffer;
     key: string;
     uploaded: boolean;
   }
 ): Promise<Failed | void> {
-  await draftRow(g, p.character, p.version);
+  const draft = await draftRow(g, p.character, p.version);
+  if (p.view === 'extra' && draft.extra_path === undefined) return { error: NOT_YET };
   const kind = imageKind(p.bytes);
   if (!kind) return { error: 'That file isn’t a picture we can use. Choose a PNG, JPEG or WebP.' };
   const file = createHash('sha256')
-    .update(`${p.version}:${p.view}:${p.key}`)
+    // The same upload used for two views is one file, so it is never sent to the artist twice.
+    .update(
+      p.uploaded
+        ? `${p.version}:${createHash('sha256').update(p.bytes).digest('hex')}`
+        : `${p.version}:${p.view}:${p.key}`
+    )
     .digest('hex')
     .slice(0, 32);
   const path = `${g.user.id}/${p.character}/${file}.${kind}`;
@@ -276,7 +315,7 @@ async function store(
 
 const upload = z.strictObject({
   ...ids,
-  view,
+  view: z.enum(['face', 'body', 'extra']),
   path: z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp)$/),
   /** The creator ticked that they made this art or may use it. */
   mine: z.literal(true),

@@ -11,6 +11,7 @@ import { createAdminClient } from '@/infrastructure/supabase/admin';
 import { everyVersion, type SavedCharacter } from '@/core/services/anime/characters';
 import { animeStoriesOn } from '@/core/services/anime/access';
 import {
+  MAX_CAST,
   MAX_IDEA_CHARS,
   draftSchemaFor,
   storyFormatSchema,
@@ -24,7 +25,7 @@ const request = z.strictObject({
   cast: z.string().trim().max(600).default(''),
   look: z.string().trim().max(150).default(''),
   /** Saved characters to include, by version. Their looks are read from the database, never sent. */
-  saved: z.array(z.uuid()).max(3).default([]),
+  saved: z.array(z.uuid()).max(MAX_CAST).default([]),
 });
 
 /** Plans a story with the text model only. Makes no images or video and uses no allowance. */
