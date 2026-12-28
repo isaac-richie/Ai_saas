@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { STUDIO_VOICES, type StudioVoiceId } from '@/core/config/voices';
+import { STUDIO_VOICES } from '@/core/config/voices';
+import { MyVoiceTools, VoiceMaker } from './VoiceMaker';
+import { useMyVoices, type VoiceId } from './use-my-voices';
 import { previewLine } from '@/core/services/speech/voice-studio';
 
 const action =
@@ -8,11 +10,13 @@ const action =
 type Take = { key: string; url: string; label: string };
 export function Audition({
   voice,
+  label: name,
   text,
   speed = 1,
   allowFull = false,
 }: {
-  voice: StudioVoiceId;
+  voice: VoiceId;
+  label: string;
   text: string;
   speed?: number;
   allowFull?: boolean;
@@ -65,7 +69,7 @@ export function Audition({
       const url = URL.createObjectURL(blob);
       urls.current.add(url);
       const label =
-        STUDIO_VOICES.find((v) => v.id === voice)?.label +
+        name +
         ' · ' +
         speed +
         '× · ' +
@@ -152,24 +156,77 @@ export function Audition({
     </div>
   );
 }
+const tab =
+  'min-h-11 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-[#e9c682] aria-selected:text-white motion-safe:transition-colors sm:text-base';
+
 export function VoiceStudio() {
-  const [voice, setVoice] = useState<StudioVoiceId>('stefanie');
+  const [voice, setVoice] = useState<VoiceId>('stefanie');
   const [text, setText] = useState(
     'The last train had gone. Then the station clock began to run backwards.'
   );
   const [speed, setSpeed] = useState(1);
   const [query, setQuery] = useState('');
-  const options = STUDIO_VOICES.filter((v) =>
-    (v.label + ' ' + v.hint).toLowerCase().includes(query.trim().toLowerCase())
+  const [making, setMaking] = useState(false);
+  const [notice, setNotice] = useState('');
+  const mine = useMyVoices();
+  const wanted = query.trim().toLowerCase();
+  const own = mine.voices.filter((v) => `${v.name} ${v.description}`.toLowerCase().includes(wanted));
+  const ready = STUDIO_VOICES.filter((v) => `${v.label} ${v.hint}`.toLowerCase().includes(wanted));
+  const chosen = mine.voices.find((v) => v.id === voice);
+  const label = chosen?.name ?? STUDIO_VOICES.find((v) => v.id === voice)?.label ?? 'Voice';
+  const pick = (id: VoiceId) => {
+    setVoice(id);
+    setNotice('');
+  };
+  const option = (id: VoiceId, title: string, hint: string) => (
+    <button
+      key={id}
+      type="button"
+      aria-pressed={voice === id}
+      onClick={() => pick(id)}
+      className="block min-h-14 w-full min-w-0 rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-white/35 aria-pressed:border-[#e9c682] aria-pressed:bg-[#e9c682]/10 motion-safe:transition-colors md:p-4 md:text-base"
+    >
+      <span className="block break-words">{title}</span>
+      <span className="line-clamp-2 text-xs text-white/60 md:mt-1 md:text-sm">{hint}</span>
+    </button>
   );
   return (
     <main className="mx-auto max-w-5xl px-1 pt-4 pb-28 text-white sm:px-5 sm:pt-10">
       <p className="text-xs tracking-[.26em] text-[#e9c682] uppercase">Visiowave · Narration</p>
       <h1 className="my-2 font-serif text-3xl sm:my-4 sm:text-5xl">Voice Studio</h1>
-      <p className="mb-4 text-sm text-white/65 sm:mb-8 sm:text-base">
-        Compare voices on your opening line. Download takes before leaving.
+      <p className="mb-4 text-sm text-white/65 sm:text-base">
+        Compare voices on your opening line, or create one of your own. Download takes before leaving.
       </p>
-      <div className="grid gap-4 md:grid-cols-[250px_minmax(0,1fr)] md:gap-7">
+      <div role="tablist" aria-label="Voice Studio" className="mb-5 flex gap-6 border-b border-white/10 sm:mb-8">
+        {[false, true].map((create) => (
+          <button
+            key={String(create)}
+            type="button"
+            role="tab"
+            id={create ? 'tab-create' : 'tab-choose'}
+            aria-controls={create ? 'panel-create' : 'panel-choose'}
+            aria-selected={making === create}
+            tabIndex={making === create ? 0 : -1}
+            className={tab}
+            onClick={() => setMaking(create)}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              e.preventDefault();
+              setMaking(!create);
+              document.getElementById(create ? 'tab-choose' : 'tab-create')?.focus();
+            }}
+          >
+            {create ? 'Create a voice' : 'Choose a voice'}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id="panel-choose"
+        aria-labelledby="tab-choose"
+        hidden={making}
+        className="grid gap-4 md:grid-cols-[250px_minmax(0,1fr)] md:gap-7 [&[hidden]]:hidden"
+      >
         <aside className="grid grid-cols-2 content-start gap-2 md:grid-cols-1">
           <input
             className="col-span-full w-full rounded-xl border border-white/15 bg-transparent p-3"
@@ -178,23 +235,31 @@ export function VoiceStudio() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {options.map((v) => (
-            <button
-              key={v.id}
-              aria-pressed={voice === v.id}
-              onClick={() => setVoice(v.id)}
-              className="block min-h-14 w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-white/35 aria-pressed:border-[#e9c682] aria-pressed:bg-[#e9c682]/10 motion-safe:transition-colors md:p-4 md:text-base"
-            >
-              {v.label}
-              <span className="block text-xs text-white/60 md:mt-1 md:text-sm">{v.hint}</span>
-            </button>
-          ))}
-          {!options.length && <p>No matching voices. Try “warm” or “deep”.</p>}
+          {mine.error && (
+            <p role="alert" className="col-span-full text-sm text-rose-200">
+              {mine.error}{' '}
+              <button type="button" className="underline" onClick={mine.reload}>
+                Try again
+              </button>
+            </p>
+          )}
+          {own.length > 0 && <h2 className="col-span-full mt-1 text-sm text-white/65">My voices</h2>}
+          {own.map((v) => option(v.id, v.name, v.description))}
+          {own.length > 0 && ready.length > 0 && (
+            <h2 className="col-span-full mt-2 text-sm text-white/65">Ready voices</h2>
+          )}
+          {ready.map((v) => option(v.id, v.label, v.hint))}
+          {!own.length && !ready.length && (
+            <p className="col-span-full">No matching voices. Try “warm” or “deep”.</p>
+          )}
         </aside>
         <section className="min-w-0 rounded-2xl border border-white/10 bg-white/[.035] p-3 md:p-5">
-          <label htmlFor="voice-script">
-            Script · {STUDIO_VOICES.find((v) => v.id === voice)?.label}
-          </label>
+          {notice && (
+            <p role="status" className="mb-3 text-sm text-amber-200">
+              {notice}
+            </p>
+          )}
+          <label htmlFor="voice-script">Script · {label}</label>
           <textarea
             id="voice-script"
             className="mt-2 min-h-24 w-full rounded-xl bg-black/20 p-3 text-base leading-relaxed md:min-h-40 md:text-lg"
@@ -217,8 +282,35 @@ export function VoiceStudio() {
             {speed.toFixed(2)}×
           </label>
           <p className="mt-3 text-sm break-words text-white/65">Preview · {previewLine(text)}</p>
-          <Audition voice={voice} text={text} speed={speed} allowFull />
+          <Audition voice={voice} label={label} text={text} speed={speed} allowFull />
+          {chosen && (
+            <MyVoiceTools
+              key={chosen.id}
+              voice={chosen}
+              onRenamed={mine.keep}
+              onDeleted={(id) => {
+                mine.drop(id);
+                pick('stefanie');
+                setNotice(`${chosen.name} was deleted. Audio you already made is not affected.`);
+              }}
+            />
+          )}
         </section>
+      </div>
+      <div role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden={!making}>
+        <VoiceMaker
+          script={text}
+          ready={mine.canCreate}
+          saved={mine.voices}
+          onSaved={mine.keep}
+          onUse={(v) => {
+            setQuery('');
+            setVoice(v.id);
+            setNotice(`${v.name} is ready to read your script.`);
+            setMaking(false);
+            document.getElementById('tab-choose')?.focus();
+          }}
+        />
       </div>
     </main>
   );

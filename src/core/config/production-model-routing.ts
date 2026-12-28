@@ -17,6 +17,7 @@ const ECONOMY_ROLES = new Set([
   "shot-enhancer",
   "reframe-tracker",
   "visio-listener",
+  "voice-check",
 ])
 
 const BALANCED_ROLES = new Set([

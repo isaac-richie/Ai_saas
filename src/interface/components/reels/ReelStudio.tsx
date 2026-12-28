@@ -1,6 +1,7 @@
 "use client"
 
 import { Audition } from "../voice/VoiceStudio"
+import { useMyVoices, type VoiceId } from "../voice/use-my-voices"
 import Link from "next/link"
 import { isVoiceAnimation, reelDrivers, type ReelDriver } from "../visio/reel-steps"
 import { getCreativeMemory, rememberCastMember, rememberPreference, type MemoryView } from "@/core/actions/creative-memory"
@@ -119,7 +120,10 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   /** The cast's reference portraits, keyed by lower-case name. */
   const [portraits, setPortraits] = useState<Record<string, Job>>({})
   /** The AI voiceover for a reel without a voice note. */
-  const [voiceId, setVoiceId] = useState<StudioVoiceId>("stefanie")
+  const [voiceId, setVoiceId] = useState<VoiceId>("stefanie")
+  const myVoices = useMyVoices()
+  const voiceOptions = [...STUDIO_VOICES, ...myVoices.voices.map((v) => ({ id: v.id, label: v.name, hint: v.description }))]
+  const voiceLabel = (id: string | undefined) => voiceOptions.find((v) => v.id === id)?.label ?? "Your voice"
   const [narration, setNarration] = useState<{ status: "idle" | "working" | "failed"; error?: string }>({ status: "idle" })
   const [render, setRender] = useState<Render>({ phase: "idle" })
   const [captions, setCaptions] = useState(true)
@@ -310,7 +314,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }
 
   /** Reads the script aloud and times the shots to it, like a recorded voice note. */
-  async function narrate(p: ReelPlan, id: StudioVoiceId) {
+  async function narrate(p: ReelPlan, id: VoiceId) {
     setNarration({ status: "working" })
     const res = await narrateReel({ script: p.voiceover_script, targetS: p.total_s, voice: id }).catch(() => ({ error: "Couldn't reach the voice service. Try again." }))
     if (!("data" in res) || !res.data) { setNarration({ status: "failed", error: res.error ?? "The voiceover couldn't be made." }); return }
@@ -935,7 +939,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 <section className="mt-2" data-testid="reel-voiceover">
                   <h3 className={styles.label}>Voiceover <span className="normal-case tracking-normal text-white/25">· read by an AI voice, with word-by-word captions</span></h3>
                   <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Voice">
-                    {STUDIO_VOICES.map((v) => {
+                    {voiceOptions.map((v) => {
                       const on = voiceId === v.id
                       return (
                         <button key={v.id} type="button" role="radio" aria-checked={on} title={v.hint} disabled={narration.status === "working"}
@@ -952,13 +956,13 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                     <button type="button" className={styles.pill} disabled={narration.status === "working"} onClick={() => {
-                      void rememberPreference({ voice: voiceId }).catch(() => {})
+                      if (STUDIO_VOICES.some((v) => v.id === voiceId)) void rememberPreference({ voice: voiceId }).catch(() => {})
                       void narrate(plan, voiceId)
                     }}>Apply voice to reel</button>
                     <Link href="/dashboard/voice" className={styles.link}>Voice Studio</Link>
-                    {planned?.voice?.ai && <span>Current track · {STUDIO_VOICES.find(v => v.id === planned.voice?.ai)?.label}</span>}
+                    {planned?.voice?.ai && <span>Current track · {voiceLabel(planned.voice.ai)}</span>}
                   </div>
-                  <Audition voice={voiceId} text={plan.voiceover_script}/>
+                  <Audition voice={voiceId} label={voiceLabel(voiceId)} text={plan.voiceover_script}/>
                   {narration.status === "failed" && <p role="alert" className="mt-2 text-[13px] text-red-200/85">{narration.error}</p>}
                   <p className="mt-3 max-w-[64ch] whitespace-pre-line border-l border-white/10 pl-4 text-[14px] leading-relaxed text-white/55">{plan.voiceover_script}</p>
                 </section>

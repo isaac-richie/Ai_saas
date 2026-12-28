@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { visioGate } from '@/core/services/visio/gate';
 import { canUseSpeech, speak } from '@/core/services/speech/speak';
+import { liveVoiceDeps, voiceToSpeak } from '@/core/services/speech/my-voices';
+import { VOICE_SAYS } from '@/core/services/speech/voice-design';
 import { voiceTake, previewLine } from '@/core/services/speech/voice-studio';
 import { readBoundedBody } from '@/core/utils/security/bounded-body';
 import { createClient } from '@/infrastructure/supabase/server';
@@ -27,10 +29,12 @@ export async function POST(request: Request) {
       data: { user },
     } = await db.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 });
+    const chosen = await voiceToSpeak(liveVoiceDeps(), user.id, voice);
+    if (!chosen) return NextResponse.json({ error: VOICE_SAYS.missing }, { status: 404 });
     const script = sayAsRemembered(text, await rememberedPronunciations(db, user.id));
     const audio = await speak({
       text: mode === 'preview' ? previewLine(script) : script,
-      voice,
+      voice: chosen,
       speed,
       style: 'narration',
     });

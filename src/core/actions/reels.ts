@@ -3,6 +3,7 @@
 import { randomUUID } from "crypto"
 import { z } from "zod"
 import { STUDIO_VOICE_IDS, currentVoiceId } from "@/core/config/voices"
+import { liveVoiceDeps, voiceToSpeak } from "@/core/services/speech/my-voices"
 import { sayAsRemembered, spellAsWritten } from "@/core/services/visio/memory"
 import { rememberedPronunciations } from "@/core/services/visio/memory-store"
 import { canUseSpeech, speak } from "@/core/services/speech/speak"
@@ -127,7 +128,7 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
 const narrateSchema = z.object({
   script: z.string().trim().min(3).max(1500),
   targetS: z.number().min(5).max(MAX_VOICE_SEC),
-  voice: z.preprocess(currentVoiceId, z.enum(STUDIO_VOICE_IDS).default("stefanie")),
+  voice: z.preprocess(currentVoiceId, z.union([z.enum(STUDIO_VOICE_IDS), z.uuid()]).default("stefanie")),
 })
 
 /**
@@ -143,8 +144,10 @@ export async function narrateReel(input: unknown): Promise<Result<ReelVoice>> {
   if (!checkRateLimit(`reel-narrate:${g.user.id}`, { max: 8, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before making another voiceover." }
   const { script, targetS, voice } = parsed.data
   try {
+    const chosen = await voiceToSpeak(liveVoiceDeps(), g.user.id, voice)
+    if (!chosen) return { error: "That voice is no longer in your list. Pick another one." }
     const say = await rememberedPronunciations(g.db, g.user.id)
-    const audio = Buffer.from(await speak({ text: sayAsRemembered(script, say), voice, style: "narration", speed: narrationSpeed(script, targetS) }))
+    const audio = Buffer.from(await speak({ text: sayAsRemembered(script, say), voice: chosen, style: "narration", speed: narrationSpeed(script, targetS) }))
     const path = `${g.user.id}/reels/${randomUUID()}.mp3`
     const { error } = await g.db.storage.from("elements").upload(path, audio, { contentType: "audio/mpeg", upsert: false })
     if (error) return { error: "Couldn't save the voiceover. Try again." }
