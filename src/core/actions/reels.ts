@@ -19,7 +19,7 @@ import { referenceNotesSchema } from "@/core/services/reels/reference-video"
 import { buildReelTimeline, ownsReelClipUrl, type ReelAssembly } from "@/core/services/reels/assemble"
 import {
   IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMAT_IDS, REEL_LENGTHS, REFERENCE_VIDEO_EXTS, VOICE_EXTS,
-  isOwnReelUpload, narrationSpeed,
+  imageTagProblem, isOwnReelUpload, narrationSpeed,
 } from "@/core/config/reels"
 
 /**
@@ -49,6 +49,8 @@ const planSchema = z.object({
   lengthS: z.union(REEL_LENGTHS.map((n) => z.literal(n)) as [z.ZodLiteral<15>, z.ZodLiteral<30>, z.ZodLiteral<60>]).default(30),
   vibe: z.string().trim().max(30).nullish(),
   imagePaths: z.array(z.string()).max(MAX_REEL_IMAGES).default([]),
+  /** The creator ticked that they may use these pictures. */
+  imageRights: z.boolean().default(false),
   voicePath: z.string().nullish(),
   /** A studied reference video (from /api/reels/reference). Only its notes reach the Director. */
   reference: z.object({
@@ -86,6 +88,9 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
   if (!parsed.success) return { error: "Check your brief and settings." }
   const b = parsed.data
   if (!b.brief && !b.imagePaths.length && !b.voicePath && !b.reference) return { error: "Describe your reel, add images or record your voice first." }
+  if (b.imagePaths.length && !b.imageRights) return { error: "Please confirm you have permission to use these pictures." }
+  const tag = imageTagProblem(b.brief, b.imagePaths.length)
+  if (tag) return { error: tag }
   if (b.imagePaths.some((p) => !isOwnReelUpload(p, g.user.id, IMAGE_EXTS))) return { error: "One of your images couldn't be verified. Upload it again." }
   if (b.voicePath && !isOwnReelUpload(b.voicePath, g.user.id, VOICE_EXTS)) return { error: "Your voice note couldn't be verified. Upload it again." }
   if (b.reference && !isOwnReelUpload(b.reference.path, g.user.id, REFERENCE_VIDEO_EXTS)) return { error: "Your reference video couldn't be verified. Add it again." }

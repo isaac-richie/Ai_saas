@@ -360,7 +360,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
           </div>
         </div>
       ) : null}
-      <input ref={picker} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" aria-label="Add reference images"
+      <input ref={picker} type="file" hidden multiple accept="image/*,.heic,.heif" aria-label="Add reference images"
         onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; if (files.length) actions.onAddReferenceFiles(item, files) }} />
       <header className="flex items-center gap-2 px-3 pt-3">
         <GripVertical aria-hidden className="h-4 w-4 shrink-0 cursor-grab text-white/25 transition group-hover/shot:text-gold-300/70 active:cursor-grabbing" />

@@ -6,6 +6,7 @@ import { Film, ImagePlus, Loader2, Sparkles, X } from "@/interface/components/ui
 import { toast } from "sonner"
 import { MentionTextarea, type MentionReference } from "./MentionTextarea"
 import { normalizeReferenceImage } from "./normalize-image"
+import { uploadReferenceFile } from "./upload-reference"
 import { clipFrames, readClip } from "./clip-frames"
 import {
   MAX_CORRECTION_ATTACHMENTS, clipFrameTimes, clipMomentsFromNote, clipProblem, formatClock, isClipFile,
@@ -18,25 +19,18 @@ type Attachment =
   | { kind: "image"; id: string; name: string; url: string }
   | { kind: "video"; id: string; name: string; localUrl: string; thumbnail: string; durationSec: number }
 
-async function uploadImage(file: File | Blob, name: string) {
-  const body = new FormData(); body.set("file", file, name)
-  const response = await fetch("/api/upload", { method: "POST", body })
-  const result = await response.json().catch(() => null)
-  if (!response.ok || !result?.url) throw new Error(result?.error || `${name} didn't upload. Try again.`)
-  return result.url as string
-}
-
 /**
  * "Request a corrected take": what is visibly wrong, in words (with @-tags for the film's references
  * and any attached clip), plus up to five images or videos showing it. The correction supervisor sees
  * the images, and for each video a run of frames with their times.
  */
-export function CorrectionBox({ note, onNote, references, busy, onSubmit }: {
+export function CorrectionBox({ note, onNote, references, busy, onSubmit, upload = uploadReferenceFile }: {
   note: string
   onNote: (value: string) => void
   references: MentionReference[]
   busy?: boolean
   onSubmit: (attachments: { imageUrls: string[]; clips: CorrectionClip[] }) => void
+  upload?: (file: File) => Promise<string>
 }) {
   const [items, setItems] = useState<Attachment[]>([])
   const [adding, setAdding] = useState(false)
@@ -85,7 +79,7 @@ export function CorrectionBox({ note, onNote, references, busy, onSubmit }: {
         }
         if (!picked.type.startsWith("image/") && !/\.(heic|heif)$/i.test(picked.name)) { toast.error(`${picked.name} isn't an image or a video.`); continue }
         const file = await normalizeReferenceImage(picked)
-        const url = await uploadImage(file, file.name || picked.name)
+        const url = await upload(file)
         setItems((current) => [...current, { kind: "image", id: crypto.randomUUID(), name: picked.name, url }])
       }
       if (files.length > room) toast.message(`Only ${room} more fit.`)
@@ -112,7 +106,7 @@ export function CorrectionBox({ note, onNote, references, busy, onSubmit }: {
       for (const [index, clip] of clips.entries()) {
         const times = clipFrameTimes(clip.durationSec, moments.get(index + 1))
         const blobs = await clipFrames(clip.localUrl, times)
-        const urls = await Promise.all(blobs.map((blob, n) => uploadImage(blob, `clip${index + 1}-frame${n + 1}.jpg`)))
+        const urls = await Promise.all(blobs.map((blob, n) => upload(new File([blob], `clip${index + 1}-frame${n + 1}.jpg`, { type: blob.type || "image/jpeg" }))))
         prepared.push({ name: clip.name, durationSec: Math.round(clip.durationSec * 10) / 10, frames: urls.map((url, n) => ({ url, atSec: times[n] })) })
       }
       onSubmit({ imageUrls, clips: prepared })

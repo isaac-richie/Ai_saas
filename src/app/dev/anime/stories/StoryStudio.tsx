@@ -35,6 +35,12 @@ import {
   type Character,
 } from '@/core/services/anime/characters';
 import { castApi } from '../cast/api';
+import { readTags, tagOf, unnamed } from '@/core/services/anime/tags';
+import {
+  MentionTextarea,
+  type MentionReference,
+} from '@/interface/components/fast-video/MentionTextarea';
+import FilmCast, { MAX_FILM_CAST } from './FilmCast';
 import { lookName, sameLook } from '@/core/services/anime/looks';
 import LookPicker from '../LookPicker';
 import SavedPilot from '../SavedPilot';
@@ -55,11 +61,13 @@ type Saved = StoryFormat & {
   rhythm?: Rhythm;
   idea: string;
   cast: string;
+  /** Saved characters chosen for this film, in order. */
+  chosen: string[];
   look: string;
   story: Story | null;
   approved: string | null;
 };
-const blank: Saved = { idea: '', cast: '', look: '', story: null, approved: null };
+const blank: Saved = { idea: '', cast: '', chosen: [], look: '', story: null, approved: null };
 function restore(store: string): Saved {
   try {
     const raw = JSON.parse(localStorage.getItem(store) ?? 'null');
@@ -72,6 +80,9 @@ function restore(store: string): Saved {
       rhythm: rhythmSchema.safeParse(raw.rhythm).data,
       idea: text(raw.idea, MAX_IDEA_CHARS),
       cast: text(raw.cast, 600),
+      chosen: Array.isArray(raw.chosen)
+        ? raw.chosen.filter((x: unknown) => typeof x === 'string').slice(0, MAX_FILM_CAST)
+        : [],
       look: text(raw.look, 150),
       story: story.success ? story.data : null,
       approved: text(raw.approved, 40) || null,
@@ -86,8 +97,14 @@ export type StoryApi = {
   plan: typeof planAnimeStory;
   cast: typeof castApi.list;
   change: typeof castApi.change;
+  upload: typeof castApi.upload;
 };
-const live: StoryApi = { plan: planAnimeStory, cast: castApi.list, change: castApi.change };
+const live: StoryApi = {
+  plan: planAnimeStory,
+  cast: castApi.list,
+  change: castApi.change,
+  upload: castApi.upload,
+};
 
 export default function StoryStudio({
   savedJobs,
@@ -117,10 +134,15 @@ export default function StoryStudio({
   const [unsaved, setUnsaved] = useState(false);
   const planning = useRef(0);
   const [mine, setMine] = useState<Character[]>([]);
-  const [chosen, setChosen] = useState<string[]>([]);
   const [castNote, setCastNote] = useState('');
   const usable = savedCharacters(mine);
-  const picked = usable.filter((c) => chosen.includes(c.character));
+  const picked = saved.chosen.flatMap((id) => usable.find((c) => c.character === id) ?? []);
+  const missing = unnamed(saved.idea, picked, usable);
+  const addTag = (tag: string) =>
+    setSaved((s) => ({
+      ...s,
+      idea: `${s.idea.trimEnd()}${s.idea.trim() ? ' ' : ''}${tag} `.slice(0, MAX_IDEA_CHARS),
+    }));
   useEffect(() => {
     let on = true;
     // Signed out or not set up yet: the story still works without saved characters.
@@ -132,6 +154,29 @@ export default function StoryStudio({
       on = false;
     };
   }, [api]);
+  const mentions = useMemo<MentionReference[]>(() => {
+    const cast = savedCharacters(mine);
+    const first = saved.chosen.flatMap((id) => cast.find((c) => c.character === id) ?? []);
+    return [...first, ...cast.filter((c) => !first.includes(c))].flatMap((c) => {
+      const label = tagOf(c.name);
+      return label
+        ? [
+            {
+              id: c.character,
+              name: c.name,
+              mediaType: 'image' as const,
+              role: '',
+              label,
+              title: c.name,
+              detail: c.look,
+              previewUrl:
+                mine.find((m) => m.id === c.character)?.versions.find((v) => v.id === c.version)
+                  ?.face ?? undefined,
+            },
+          ]
+        : [];
+    });
+  }, [mine, saved.chosen]);
   const { story } = saved;
 
   useEffect(() => {
@@ -187,6 +232,13 @@ export default function StoryStudio({
     setSaved((s) => ({ ...s, story: last }));
   }
   async function plan() {
+    const { text: idea, used, problem } = readTags(saved.idea, picked, usable);
+    const film = [...picked, ...used.filter((c) => !picked.includes(c))];
+    if (problem) return setError(problem);
+    if (film.length > MAX_FILM_CAST)
+      return setError(`A film can have ${MAX_FILM_CAST} characters. Take one out of your idea.`);
+    if (film.length > picked.length)
+      setSaved((s) => ({ ...s, chosen: film.map((c) => c.character) }));
     const run = ++planning.current;
     setBusy(true);
     setError('');
@@ -194,11 +246,11 @@ export default function StoryStudio({
       const result = await api.plan({
         seconds: length,
         aspectRatio,
-        idea: saved.idea,
+        idea: idea.slice(0, MAX_IDEA_CHARS),
         rhythm: saved.rhythm,
         cast: saved.cast,
         look: saved.look,
-        saved: picked.map((c) => c.version),
+        saved: film.map((c) => c.version),
       });
       if (run !== planning.current) return;
       if ('error' in result) setError(result.error);
@@ -341,15 +393,20 @@ export default function StoryStudio({
       {step === 0 && (
         <section className="grid items-stretch gap-5 @3xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
           <div className="min-w-0 space-y-5 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
-            <label className="block">
-              <span className="font-semibold">What happens?</span>
-              <textarea
-                className={field}
+            <div>
+              <label htmlFor="anime-idea" className="font-semibold">
+                What happens?
+              </label>
+              <MentionTextarea
+                id="anime-idea"
+                references={mentions}
+                emptyHint="Add a character below, then type @ to name them here."
+                className={field + ' md:text-base'}
                 rows={6}
                 maxLength={MAX_IDEA_CHARS}
                 placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
                 value={saved.idea}
-                onChange={(e) => setSaved({ ...saved, idea: e.target.value })}
+                onChange={(idea) => setSaved((s) => ({ ...s, idea }))}
               />
               <span className="mt-1 block text-xs text-white/50">
                 <span>
@@ -361,43 +418,36 @@ export default function StoryStudio({
                   {saved.idea.length} / {MAX_IDEA_CHARS}
                 </span>
               </span>
-            </label>
+              {missing.length > 0 && saved.idea.trim().length >= 10 && (
+                <p role="status" className="mt-2 text-xs text-white/60">
+                  {missing.map((c) => tagOf(c.name) ?? c.name).join(' and ')}{' '}
+                  {missing.length > 1 ? 'aren’t' : 'isn’t'} in your idea yet. You can still plan;
+                  the Director will find them a part.
+                </p>
+              )}
+            </div>
             <ReferenceStudy
               reading={setReading}
               busy={busy}
               value={saved.rhythm}
               change={(rhythm) => setSaved((prev) => ({ ...prev, rhythm }))}
             />
-            {usable.length > 0 && (
-              <fieldset>
-                <legend>
-                  From my cast <span className="text-white/50">(up to 3)</span>
-                </legend>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {usable.map((c) => (
-                    <button
-                      key={c.character}
-                      className={
-                        button + ' aria-pressed:border-amber-200 aria-pressed:text-amber-200'
-                      }
-                      aria-pressed={chosen.includes(c.character)}
-                      disabled={!chosen.includes(c.character) && picked.length >= 3}
-                      onClick={() =>
-                        setChosen(
-                          chosen.includes(c.character)
-                            ? chosen.filter((x) => x !== c.character)
-                            : [...picked.map((x) => x.character), c.character]
-                        )
-                      }
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
+            <FilmCast
+              mine={mine}
+              usable={usable}
+              picked={picked}
+              look={saved.look}
+              disabled={busy}
+              api={api}
+              onChoose={(chosen) => setSaved((s) => ({ ...s, chosen }))}
+              onTag={addTag}
+              onAdded={(characters, added) => {
+                setMine(characters);
+                setSaved((s) => ({ ...s, chosen: [...s.chosen, added].slice(-MAX_FILM_CAST) }));
+              }}
+            />
             <label className="block">
-              Characters <span className="text-white/50">(optional)</span>
+              Anyone else? <span className="text-white/50">(optional, in words)</span>
               <textarea
                 className={field}
                 rows={3}
@@ -721,6 +771,40 @@ export default function StoryStudio({
                     onChange={(e) => patchShot({ action: e.target.value })}
                   />
                 </label>
+                {story.cast.length > 0 && (
+                  <fieldset data-testid="who">
+                    <legend>Who is in it</legend>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {story.cast.map((c) => {
+                        const on = shot.cast.includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            aria-pressed={on}
+                            className={
+                              button +
+                              ' inline-flex items-center gap-2 aria-pressed:border-amber-200 aria-pressed:text-amber-200'
+                            }
+                            onClick={() =>
+                              patchShot(
+                                {
+                                  cast: on
+                                    ? shot.cast.filter((x) => x !== c.id)
+                                    : [...shot.cast, c.id],
+                                },
+                                true
+                              )
+                            }
+                          >
+                            {on && <Check size={14} aria-hidden />}
+                            {tagOf(c.name) ?? (c.name || 'No name')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                )}
                 <DirectionControls
                   markers={markersForShot(saved.rhythm, story.shots, at)}
                   key={shot.id}

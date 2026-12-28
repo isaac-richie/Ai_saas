@@ -360,3 +360,27 @@ describe('tap-to-build', async () => {
     }
   });
 });
+
+it('@ tags in an anime idea name saved characters', async () => {
+  const T = await loadTs('core/services/anime/tags.ts');
+  const c = (name, n) => ({ character: 'c' + n, version: 'v' + n, number: 1, name, look: 'Silver hair and a red scarf', style: '' });
+  const mika = c('Mika', 1), ren = c('Old Ren', 2), yuki = c('雪', 3), all = [mika, ren, yuki];
+  assert.equal(T.tagOf('Old Ren'), '@OldRen');
+  assert.equal(T.tagOf('!!'), null);
+  let r = T.readTags('@mika’s cat bites @OldRen, then @雪 laughs.', [mika, ren, yuki], all);
+  assert.deepEqual([r.text, r.problem, r.used.map((u) => u.name)], ['Mika’s cat bites Old Ren, then 雪 laughs.', null, ['Mika', 'Old Ren', '雪']]);
+  r = T.readTags('Image 2 chases @Image1 past image 9', [ren, mika], all);
+  assert.equal(r.text, 'Mika chases Old Ren past image 9');
+  assert.match(T.readTags('@Image4 runs', [mika], all).problem, /@Image4 doesn’t match/);
+  assert.match(T.readTags('@Kai runs', [], all).problem, /@Kai/);
+  assert.equal(T.readTags('write to a@Kai.com', [], all).problem, null, 'an email address is not a tag');
+  assert.deepEqual(T.readTags('@OldRen naps', [], all).used, [ren], 'a tag can name anyone in the cast');
+  const twin = c('old ren', 4);
+  assert.match(T.readTags('@OldRen naps', [], [...all, twin]).problem, /Two of your characters/);
+  assert.deepEqual(T.readTags('@OldRen naps', [twin], [...all, twin]).used, [twin], 'the chosen one wins');
+  assert.equal(T.readTags('@A runs', [c('A', 5)], [c('A', 5)]).text, 'A runs');
+  assert.equal(T.readTags('@Cash runs', [c('$& Cash', 6)], [c('$& Cash', 6)]).text, '$& Cash runs', 'names are never read as patterns');
+  assert.deepEqual(T.unnamed('mika waits alone', [mika, ren], all), [ren]);
+  assert.equal(T.nextName(['Character 1', 'character2']), 'Character 3');
+  for (const d of ['', 'tall', 'Short silver hair, red scarf.']) assert.ok(T.lookFromPicture(d).length >= 10);
+});

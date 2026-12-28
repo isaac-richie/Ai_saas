@@ -78,7 +78,8 @@ export const REEL_HEIGHT = 1920
 export const SAFE_ZONE = { left: 65, right: 890, top: 290, bottom: 1250 } as const
 
 export const MAX_REEL_IMAGES = 8
-export const MAX_IMAGE_BYTES = 12 * 1024 * 1024
+/** The largest photo that can be picked. Anything over 10 MB is made smaller before it is sent. */
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024
 export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"] as const
 /** A reel to copy the format of: its hook, pacing, captions and look (never its words or people). */
 export const REFERENCE_VIDEO_EXTS = ["mp4", "mov", "webm", "m4v"] as const
@@ -146,6 +147,44 @@ export function reelUsage(shots: number, videoUnitsPerClip: number) {
 
 export function fileExt(name: string) {
   return (name.split(".").pop() ?? "").toLowerCase()
+}
+
+const TYPE_EXT: Record<string, string> = {
+  "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/wav": "wav", "audio/x-wav": "wav",
+  "audio/webm": "webm", "audio/ogg": "ogg", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-m4v": "m4v",
+}
+/** The allowed extension for a sound or video file, from its name or else its type; null if we can't take it. */
+export function allowedExt(file: { name: string; type: string }, exts: readonly string[]): string | null {
+  const named = fileExt(file.name)
+  if (exts.includes(named)) return named
+  const typed = TYPE_EXT[file.type.split(";")[0].trim().toLowerCase()]
+  return typed && exts.includes(typed) ? typed : null
+}
+
+// ── Pictures named in the brief: @Image1 is the first picture, @Image2 the second ──
+const IMAGE_TAG = /@image\s?(\d+)(?![\p{L}\p{N}])/giu
+export const imageTag = (index: number) => `@Image${index + 1}`
+
+/** Why the brief's tags can't be used, or null. */
+export function imageTagProblem(brief: string, count: number): string | null {
+  for (const m of brief.matchAll(IMAGE_TAG)) {
+    if (Number(m[1]) < 1 || Number(m[1]) > count) return `@Image${m[1]} doesn't match a picture you added. Add it, or change the tag.`
+  }
+  return null
+}
+/** The brief as the Director reads it. */
+export function withoutImageTags(brief: string) {
+  return brief.replace(IMAGE_TAG, (_, n) => `image ${n}`)
+}
+/** Keeps every tag on its own picture after picture `removed` (from 0) is taken away. */
+export function retagBrief(brief: string, removed: number) {
+  let dropped = false
+  const text = brief.replace(IMAGE_TAG, (tag, d) => {
+    const n = Number(d)
+    if (n === removed + 1) { dropped = true; return "" }
+    return n > removed + 1 ? imageTag(n - 2) : tag
+  })
+  return { brief: dropped ? text.replace(/ {2,}/g, " ").replace(/ +([.,!?])/g, "$1").trim() : text, dropped }
 }
 
 /** Uploads for reels live in the creator's own folder: {userId}/reels/{uuid}.{ext}. */

@@ -2,6 +2,7 @@
 
 import { createClient } from "@/infrastructure/supabase/client"
 import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
+import { normalizeReferenceImage } from "./normalize-image"
 import { FRAME_MIME_TYPES, MAX_FRAME_BYTES } from "@/core/validation/shot-frames"
 
 /** Canvas capture needs same-origin pixels, so remote media goes through our proxy. */
@@ -64,8 +65,10 @@ export async function fetchImageBlob(url: string) {
   return response.blob()
 }
 
-/** Stores a frame image in the owner's private reference bucket. */
-export async function uploadFrameImage(blob: Blob): Promise<string> {
+/** Stores a frame image in the owner's private reference bucket. Photos in other formats, or too big, are converted first. */
+export async function uploadFrameImage(picked: Blob): Promise<string> {
+  const fits = picked.type === "image/webp" && picked.size > 0 && picked.size <= MAX_FRAME_BYTES
+  const blob = picked instanceof File && !fits ? await normalizeReferenceImage(picked) : picked
   const type = (FRAME_MIME_TYPES as readonly string[]).includes(blob.type) ? blob.type : ""
   if (!type) throw new Error("Use a JPG, PNG or WebP image for frames.")
   if (blob.size === 0 || blob.size > MAX_FRAME_BYTES) throw new Error("Frames must be non-empty images up to 10 MB.")

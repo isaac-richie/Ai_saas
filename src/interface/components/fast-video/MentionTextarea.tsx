@@ -9,8 +9,8 @@ import { REFERENCE_BUCKET, referenceRoles, type MediaReference } from "@/core/va
 
 const thumbs = new Map<string, string>()
 
-/** A mentionable item: a panel reference, or a film reference with a public preview URL. */
-export type MentionReference = MediaReference & {
+/** A mentionable item: a panel reference, a film reference with a public preview URL, a picture or a character. */
+export type MentionReference = Pick<MediaReference, "id" | "name" | "mediaType" | "role"> & Partial<MediaReference> & {
   previewUrl?: string
   /** Overrides for items that aren't film references (e.g. a clip attached to a correction). */
   title?: string
@@ -18,13 +18,14 @@ export type MentionReference = MediaReference & {
 }
 
 function MentionThumb({ reference }: { reference: MentionReference }) {
-  const [url, setUrl] = useState(() => reference.previewUrl ?? thumbs.get(reference.assetPath) ?? "")
+  const [url, setUrl] = useState(() => reference.previewUrl ?? thumbs.get(reference.assetPath ?? "") ?? "")
   useEffect(() => {
-    if (reference.previewUrl || reference.mediaType !== "image" || thumbs.has(reference.assetPath)) return
+    if (reference.previewUrl || !reference.assetPath || reference.mediaType !== "image" || thumbs.has(reference.assetPath)) return
     let cancelled = false
-    void createClient().storage.from(REFERENCE_BUCKET).createSignedUrl(reference.assetPath, 3600).then(({ data }) => {
+    const path = reference.assetPath
+    void createClient().storage.from(REFERENCE_BUCKET).createSignedUrl(path, 3600).then(({ data }) => {
       if (cancelled || !data) return
-      thumbs.set(reference.assetPath, data.signedUrl)
+      thumbs.set(path, data.signedUrl)
       setUrl(data.signedUrl)
     })
     return () => { cancelled = true }
@@ -63,7 +64,7 @@ type Mention = { start: number; query: string }
 
 /** "@" at the start or after whitespace, with an optional word query up to the caret. */
 function findMention(value: string, caret: number): Mention | null {
-  const match = value.slice(0, caret).match(/(^|\s)@([\w-]*)$/)
+  const match = value.slice(0, caret).match(/(^|\s)@([\p{L}\p{N}_-]*)$/u)
   return match ? { start: caret - match[2].length - 1, query: match[2].toLowerCase() } : null
 }
 
@@ -158,7 +159,7 @@ export function MentionTextarea({ value, onChange, references, emptyHint, classN
           role="listbox"
           aria-label="Your references"
           style={{ left: anchor.left, ...(anchor.above ? { bottom: `calc(100% - ${anchor.top - 8}px)` } : { top: anchor.top }) }}
-          className="absolute z-50 w-[min(260px,100%)] overflow-hidden rounded-xl border border-gold-400/25 bg-[#121412]/98 p-1 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+          className="absolute z-50 w-[min(260px,100%)] overflow-hidden rounded-xl border border-gold-400/25 max-h-64 overflow-y-auto bg-[#121412]/98 p-1 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl"
         >
           {references.length === 0 ? (
             <p className="px-3 py-2.5 text-[12.5px] leading-snug text-[#B0B8C4]">{emptyHint ?? "No references added yet. Upload in the Media panel under More options."}</p>
