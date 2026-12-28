@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { STUDIO_VOICE_IDS } from '@/core/config/voices';
 
 export const voiceTake = z.strictObject({
-  voice: z.enum(STUDIO_VOICE_IDS),
+  /** A studio voice, or the id of one the creator made. */
+  voice: z.union([z.enum(STUDIO_VOICE_IDS), z.uuid()]),
   speed: z.number().min(0.7).max(1.2),
   text: z.string().trim().min(3).max(1500),
   mode: z.enum(['preview', 'full']),

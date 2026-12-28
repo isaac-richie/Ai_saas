@@ -299,7 +299,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
                     value={draft.dialogue}
                     onChange={(e) => update({ dialogue: e.target.value })}
                   />
-                  <Audition voice={draft.voice} text={draft.dialogue} />
+                  <Audition voice={draft.voice} label={STUDIO_VOICES.find((v) => v.id === draft.voice)?.label ?? ""} text={draft.dialogue} />
                 </details>
               )}
             </>

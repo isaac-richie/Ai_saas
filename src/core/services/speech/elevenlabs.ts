@@ -3,9 +3,9 @@ export class SpeechServiceError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-export async function elevenLabs(path: string, key: string, init: { body: BodyInit; json?: boolean; timeoutMs: number }, fetcher: typeof fetch = fetch): Promise<Response> {
+export async function elevenLabs(path: string, key: string, init: { method?: "POST" | "DELETE"; body?: BodyInit; json?: boolean; timeoutMs: number }, fetcher: typeof fetch = fetch): Promise<Response> {
   const response = await fetcher(`https://api.elevenlabs.io/v1/${path}`, {
-    method: "POST",
+    method: init.method ?? "POST",
     headers: { "xi-api-key": key, ...(init.json ? { "Content-Type": "application/json" } : {}) },
     body: init.body,
     signal: AbortSignal.timeout(init.timeoutMs),
