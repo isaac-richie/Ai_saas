@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import { ReelStudio } from "@/interface/components/reels/ReelStudio"
+import type { ImageUploader } from "@/interface/components/reels/use-reel-images"
+import { normalizeReferenceImage } from "@/interface/components/fast-video/normalize-image"
 
 /** Writes sample state for one step before Reels mounts (?seed=plan|stills|reel|done). Local preview only. */
 function seed(step: string) {
@@ -20,7 +22,16 @@ function seed(step: string) {
   localStorage.setItem("visiowave.reels.current", JSON.stringify({ brief: "3 mistakes everyone makes with their morning coffee, funny and fast", format: "top_n", lengthS: 30, vibe: "Funny", images: [], voice: null, planned: { plan, voice: null, imageUrls: [] }, plan, hookIndex: 0, runs, portraits: step === "plan" ? { ines: { status: "ready", url: "https://picsum.photos/seed/ines/600/800" }, theo: { status: "failed", error: "The image didn't come through." } } : { ines: { status: "ready", url: "https://picsum.photos/seed/ines/600/800" }, theo: { status: "ready", url: "https://picsum.photos/seed/theo/600/800" } }, captions: true, render }))
 }
 
-export function DevReels({ step }: { step: string | null }) {
+/** Stand-in uploads (?upload=1): pictures stay in this tab. A file with "fail" in its name fails once. */
+const failedOnce = new Set<string>()
+const stayHere: ImageUploader = async (picked, onProgress, signal) => {
+  const file = await normalizeReferenceImage(picked)
+  for (let i = 1; i <= 4; i++) { await new Promise((r) => setTimeout(r, 120)); signal?.throwIfAborted(); onProgress?.(i / 4) }
+  if (picked.name.includes("fail") && !failedOnce.has(picked.name)) { failedOnce.add(picked.name); throw new Error("The upload did not finish. Check your connection and try again.") }
+  return { path: `dev/${crypto.randomUUID()}`, url: URL.createObjectURL(file), name: picked.name }
+}
+
+export function DevReels({ step, upload }: { step: string | null; upload?: boolean }) {
   useState(() => { if (typeof window !== "undefined" && step) seed(step); return null })
-  return <ReelStudio />
+  return <ReelStudio {...(upload ? { uploadImage: stayHere } : {})} />
 }

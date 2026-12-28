@@ -418,3 +418,48 @@ test("animated genres keep their own look in every prompt", () => {
   assert.match(reels.reelGenre("toy_world").rule, /Never use a real game's characters, logos or names/)
   assert.match(director.clipPrompt({ visual: "v", motion: "m" }), /art style as the first frame/)
 })
+
+test("picture tags follow their pictures and reach the Director as plain numbers", () => {
+  assert.equal(reels.imageTagProblem("Show @Image1 then @image2.", 2), null)
+  assert.match(reels.imageTagProblem("Show @Image4", 3), /@Image4 doesn't match/)
+  assert.match(reels.imageTagProblem("Show @Image0", 3), /@Image0/)
+  assert.match(reels.imageTagProblem("Show @Image1", 0), /@Image1/)
+  assert.equal(reels.imageTagProblem("mail me@images.com, an image 9 idea", 1), null)
+  assert.deepEqual(reels.retagBrief("@Image1 meets @Image2, then @Image3.", 1), { brief: "@Image1 meets, then @Image2.", dropped: true })
+  assert.deepEqual(reels.retagBrief("  only @Image1 ", 2), { brief: "  only @Image1 ", dropped: false }, "untouched text keeps its spaces")
+  assert.equal(reels.retagBrief("@Image10 and @Image1", 0).brief, "@Image9 and")
+  assert.equal(JSON.parse(director.directorInput(brief({ text: "@Image2 pours @Image1's tea", imageCount: 2 }))).brief, "image 2 pours image 1's tea")
+  assert.match(director.DIRECTOR_INSTRUCTIONS, /when the brief says image 2, it means the second one/)
+})
+
+test("sound and video files without a usable name are read by type", () => {
+  const f = (name, type = "") => ({ name, type })
+  assert.equal(reels.allowedExt(f("Note.M4A"), reels.VOICE_EXTS), "m4a")
+  assert.equal(reels.allowedExt(f("recording", "audio/webm;codecs=opus"), reels.VOICE_EXTS), "webm")
+  assert.equal(reels.allowedExt(f("clip", "video/quicktime"), reels.REFERENCE_VIDEO_EXTS), "mov")
+  assert.equal(reels.allowedExt(f("a.pdf", "application/pdf"), reels.VOICE_EXTS), null)
+  assert.equal(reels.allowedExt(f("a.pdf", "application/pdf"), reels.REFERENCE_VIDEO_EXTS), null)
+})
+
+test("photos are known by their contents, not their names", async () => {
+  const { imageSignature, normalizeReferenceImage } = await loadTs("interface/components/fast-video/normalize-image.ts")
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]), png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  assert.equal(imageSignature(jpg), "image/jpeg")
+  assert.equal(imageSignature(png), "image/png")
+  assert.equal(imageSignature(new Uint8Array([0x25, 0x50, 0x44, 0x46])), null)
+  assert.equal(imageSignature(new Uint8Array()), null)
+  for (const [name, type] of [["photo", ""], ["a.jfif", "image/jpeg"], ["wrong.heic", "image/heic"]]) assert.equal((await normalizeReferenceImage(new File([jpg], name, { type }))).type, "image/jpeg", name)
+  await assert.rejects(normalizeReferenceImage(new File([new Uint8Array(20)], "a.heic", { type: "image/heic" })), /HEIC/)
+  await assert.rejects(normalizeReferenceImage(new File(["%PDF"], "a.pdf", { type: "application/pdf" })), /isn't an image/)
+})
+
+test("Reels uploads: problems show beside the question, and pictures need permission on the server too", () => {
+  const page = read("../src/interface/components/reels/ReelStudio.tsx"), actions = read("../src/core/actions/reels.ts")
+  assert.match(page, /notes\.voice && <p role="alert"/)
+  assert.match(page, /notes\.reference && <p role="alert"/)
+  assert.match(page, /alertRef\.current\?\.scrollIntoView/, "a message at the top is brought into view")
+  assert.match(page, /if \(!gone\.used\) void removeFromLibrary/, "a planned picture is never deleted")
+  assert.match(actions, /b\.imagePaths\.length && !b\.imageRights/)
+  assert.match(actions, /imageTagProblem\(b\.brief, b\.imagePaths\.length\)/)
+  for (const f of ["shots/ElementUpload.tsx", "fast-video/CorrectionBox.tsx"]) assert.doesNotMatch(read(`../src/interface/components/${f}`), /"\/api\/upload"/, `${f} isn't capped by our server`)
+})

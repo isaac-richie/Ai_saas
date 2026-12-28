@@ -161,7 +161,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .enter, .shimmer, .pulse, .recDot { animation: none; }
-  .fadeImg { transition: none; }
+  .fadeImg, .imageProgress { transition: none; }
 }
 
 .primaryLg {
@@ -185,6 +185,50 @@
 .dropTile:hover:not(:disabled) {
   border-color: rgba(217, 192, 138, 0.55);
   color: #fff;
+}
+
+.imageTile {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 88px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+button.imageTile:hover {
+  outline: 1px solid rgba(217, 192, 138, 0.55);
+}
+.imageProgress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #d9c08a;
+  transform-origin: left;
+  transition: transform 200ms ease;
+}
+/* Always in sight: phones have no hover. The clear border makes it easier to tap. */
+.imageRemove {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 5px solid transparent;
+  border-radius: 999px;
+  background: #0b0c0b padding-box;
+  color: rgba(255, 255, 255, 0.8);
+}
+.imageRemove:hover {
+  color: #fff;
+}
+.dropping {
+  outline: 1px dashed rgba(217, 192, 138, 0.7);
+  outline-offset: 12px;
+  border-radius: 8px;
 }
 
 .pill {

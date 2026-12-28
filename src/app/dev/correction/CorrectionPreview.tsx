@@ -1,26 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { CorrectionBox, type CorrectionClip } from "@/interface/components/fast-video/CorrectionBox"
 
 /** Uploads stay in this tab (blob URLs) so the whole flow runs without signing in. */
 export function CorrectionPreview() {
   const [note, setNote] = useState("")
   const [sent, setSent] = useState<{ imageUrls: string[]; clips: CorrectionClip[] } | null>(null)
-  useEffect(() => {
-    const real = window.fetch
-    window.fetch = async (input, init) => {
-      if (String(input) === "/api/upload" && init?.body instanceof FormData) {
-        const file = init.body.get("file") as Blob
-        return new Response(JSON.stringify({ url: URL.createObjectURL(file) }), { status: 200 })
-      }
-      return real(input, init)
-    }
-    return () => { window.fetch = real }
-  }, [])
   return (
     <main className="mx-auto max-w-2xl p-6 text-white">
-      <CorrectionBox note={note} onNote={setNote} references={[]} onSubmit={setSent} />
+      <CorrectionBox note={note} onNote={setNote} references={[]} onSubmit={setSent} upload={async (file) => URL.createObjectURL(file)} />
       {sent ? (
         <section id="sent" className="mt-4 space-y-3 rounded-xl border border-white/10 p-3 text-xs">
           <p>Images: {sent.imageUrls.length}</p>

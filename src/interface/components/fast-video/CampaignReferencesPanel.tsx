@@ -156,7 +156,7 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
         type="file"
         hidden
         multiple
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*,.heic,.heif"
         aria-label="Upload reference images"
         onChange={(event) => {
           const files = Array.from(event.target.files || [])

@@ -8,7 +8,11 @@ import { announceMemory } from "../visio/memory-events"
 import { castKey } from "@/core/services/visio/memory"
 import type { ReelJobState } from "@/core/services/visio/job"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { createClient } from "@/infrastructure/supabase/client"
+import { normalizeReferenceImage } from "../fast-video/normalize-image"
+import { removeFromLibrary, uploadToLibrary, type UploadProgress } from "../fast-video/upload-reference"
+import { MentionTextarea, type MentionReference } from "../fast-video/MentionTextarea"
+import { ReelImages, IMAGE_ACCEPT } from "./ReelImages"
+import { useReelImages, type ImageUploader, type Upload as ReelUpload } from "./use-reel-images"
 import { STUDIO_VOICES, STUDIO_VOICE_IDS, type StudioVoiceId } from "@/core/config/voices"
 import { planReel, assembleReel, narrateReel, type PlannedReel } from "@/core/actions/reels"
 import { startQuickImage, pollQuickImage } from "@/core/actions/quick-image"
@@ -16,8 +20,8 @@ import { generateFastVideo, pollFastVideoStatus } from "@/core/actions/fast-vide
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
 import { clipPrompt, portraitPrompt, revisionPrompt, shotCast, stillPrompt, type ReelPlan } from "@/core/services/reels/director"
 import {
-  IMAGE_EXTS, MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES, fitShotDurations,
-  VOICE_EXTS, MAX_REFERENCE_VIDEO_BYTES, REFERENCE_VIDEO_EXTS, fileExt, type ReelFormat, type ReelLength,
+  MAX_BRIEF_CHARS, MAX_IMAGE_BYTES, MAX_REEL_IMAGES, MAX_VOICE_BYTES, MAX_VOICE_SEC, REEL_FORMATS, REEL_LENGTHS, REEL_VIBES, fitShotDurations,
+  VOICE_EXTS, MAX_REFERENCE_VIDEO_BYTES, REFERENCE_VIDEO_EXTS, allowedExt, imageTag, imageTagProblem, retagBrief, type ReelFormat, type ReelLength,
 } from "@/core/config/reels"
 import type { ReelReference } from "@/core/services/reels/reference-video"
 import {
@@ -36,7 +40,6 @@ import styles from "./reels.module.css"
  * Quick video's own generation, so they are held while they run and given back if they fail.
  */
 
-type Upload = { path: string; url: string; name: string }
 type Render = { phase: "idle" | "assembling" | "rendering" | "done" | "failed"; projectId?: string; timelineId?: string; progress?: number; stage?: string | null; outputUrl?: string | null; error?: string | null }
 type Recent = { title: string; url: string; projectId: string; at: string }
 
@@ -50,17 +53,19 @@ const EXAMPLES = [
   "Our handmade ceramic mug: why it keeps coffee hot longer, with a call to action",
 ]
 
-async function uploadToReels(file: File, exts: readonly string[], maxBytes: number, label: string): Promise<Upload> {
-  const ext = fileExt(file.name)
-  if (!exts.includes(ext)) throw new Error(`Use ${label}.`)
+/** A voice note or video: straight to the creator's own reels folder. */
+async function uploadToReels(file: File, exts: readonly string[], maxBytes: number, label: string, onProgress?: UploadProgress): Promise<ReelUpload> {
+  const ext = allowedExt(file, exts)
+  if (!ext) throw new Error(`Use ${label}.`)
   if (file.size > maxBytes) throw new Error(`That file is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`)
-  const db = createClient()
-  const { data: { user } } = await db.auth.getUser()
-  if (!user) throw new Error("Please sign in again.")
-  const path = `${user.id}/reels/${crypto.randomUUID()}.${ext}`
-  const { error } = await db.storage.from("elements").upload(path, file, { contentType: file.type || undefined, upsert: false })
-  if (error) throw new Error("The upload didn't finish. Try again.")
-  return { path, url: db.storage.from("elements").getPublicUrl(path).data.publicUrl, name: file.name }
+  return { ...(await uploadToLibrary(file, { name: `reels/${crypto.randomUUID()}`, ext, onProgress })), name: file.name }
+}
+
+/** Any photo a phone or computer has: read by its contents, turned into JPG and made smaller if needed. */
+const uploadPicture: ImageUploader = async (picked, onProgress, signal) => {
+  if (picked.size > MAX_IMAGE_BYTES) throw new Error(`This picture is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB. Try a smaller one.`)
+  const file = await normalizeReferenceImage(picked)
+  return { ...(await uploadToLibrary(file, { name: `reels/${crypto.randomUUID()}`, ext: file.type === "image/png" ? "png" : "jpg", onProgress, signal })), name: picked.name }
 }
 
 function readStore<T>(key: string): T | null {
@@ -75,21 +80,29 @@ function StillPreview({url, label}: {url: string; label: string}) {
   return <img src={proxy ? "/api/media/proxy?url=" + encodeURIComponent(url) : url} alt={label} onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
 }
 
-export function ReelStudio() {
+export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: ImageUploader } = {}) {
   // ── Brief ──
   const [brief, setBrief] = useState("")
   const [format, setFormat] = useState<ReelFormat>("auto")
   const [lengthS, setLengthS] = useState<ReelLength>(30)
   const [vibe, setVibe] = useState<string | null>(null)
-  const [images, setImages] = useState<Upload[]>([])
-  const [voice, setVoice] = useState<Upload | null>(null)
+  const [images, setImages] = useState<ReelUpload[]>([])
+  /** The creator ticked that they may use these pictures. */
+  const [rights, setRights] = useState(false)
+  const pictures = useReelImages({ count: images.length, add: (image) => setImages((prev) => [...prev, image]), upload: uploadImage })
+  /** Problems with one question, shown beside it: the top of the page is out of sight from there. */
+  const [notes, setNotes] = useState<{ voice?: string; reference?: string }>({})
+  const [progress, setProgress] = useState(0)
+  const [dropping, setDropping] = useState(false)
+  const alertRef = useRef<HTMLParagraphElement>(null)
+  const [voice, setVoice] = useState<ReelUpload | null>(null)
   /** A video whose format the Director copies, once studied. */
   const [reference, setReference] = useState<(ReelReference & { name: string }) | null>(null)
   const referenceInput = useRef<HTMLInputElement>(null)
-  const [uploading, setUploading] = useState<string | null>(null)
+  const [uploadingFile, setUploading] = useState<"voice" | "reference" | null>(null)
+  const uploading = uploadingFile ?? (pictures.busy ? "images" : null)
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
-  const imageInput = useRef<HTMLInputElement>(null)
   const voiceInput = useRef<HTMLInputElement>(null)
   const replaceInput = useRef<HTMLInputElement>(null)
   const replaceIndex = useRef<number | null>(null)
@@ -144,8 +157,9 @@ export function ReelStudio() {
       if (REEL_FORMATS.some((f) => f.id === saved.format)) setFormat(saved.format as ReelFormat)
       if (REEL_LENGTHS.includes(saved.lengthS as ReelLength)) setLengthS(saved.lengthS as ReelLength)
       if (typeof saved.vibe === "string") setVibe(saved.vibe)
-      if (Array.isArray(saved.images)) setImages((saved.images as Upload[]).slice(0, MAX_REEL_IMAGES))
-      if (saved.voice && typeof saved.voice === "object") setVoice(saved.voice as Upload)
+      if (Array.isArray(saved.images)) setImages((saved.images as ReelUpload[]).slice(0, MAX_REEL_IMAGES))
+      setRights(saved.rights === true)
+      if (saved.voice && typeof saved.voice === "object") setVoice(saved.voice as ReelUpload)
       if (saved.reference && typeof saved.reference === "object" && typeof (saved.reference as ReelReference).path === "string") setReference(saved.reference as ReelReference & { name: string })
       if (saved.planned && saved.plan) {
         setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan)
@@ -179,53 +193,74 @@ export function ReelStudio() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render, job: job?.status === "running" ? { budget: job.budget, max: job.max, status: "running" } : null }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render, job: job?.status === "running" ? { budget: job.budget, max: job.max, status: "running" } : null }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render, job])
+  }, [loaded, brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render, job])
+
+  // The message sits at the top; whoever pressed a button further down must see it.
+  useEffect(() => { if (error) alertRef.current?.scrollIntoView({ block: "center" }) }, [error])
+
+  // A file dropped beside the box must never make the browser leave the page and lose the reel.
+  useEffect(() => {
+    const hold = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault() }
+    window.addEventListener("dragover", hold); window.addEventListener("drop", hold)
+    return () => { window.removeEventListener("dragover", hold); window.removeEventListener("drop", hold) }
+  }, [])
+
+  const mentions = useMemo<MentionReference[]>(() => images.map((image, i) => ({
+    id: String(i + 1), name: image.name, mediaType: "image", role: "", label: imageTag(i), previewUrl: image.url, title: `Image ${i + 1}`, detail: image.name,
+  })), [images])
 
   const patchRun = useCallback((i: number, part: "still" | "clip", job: Partial<Job>) => {
     setRuns((prev) => prev.map((r, k) => (k === i ? { ...r, [part]: { ...r[part], ...job } } : r)))
   }, [])
 
   // ── Uploads and voice ──
-  async function addImages(files: FileList | null) {
-    if (!files?.length) return
-    setError(null)
-    const room = MAX_REEL_IMAGES - images.length
-    if (room <= 0) { setError(`Up to ${MAX_REEL_IMAGES} images per reel.`); return }
-    setUploading("images")
-    try {
-      for (const file of Array.from(files).slice(0, room)) {
-        const up = await uploadToReels(file, IMAGE_EXTS, MAX_IMAGE_BYTES, "a JPG, PNG or WebP image")
-        setImages((prev) => [...prev, up])
-      }
-    } catch (e) { setError(e instanceof Error ? e.message : "The upload didn't finish.") }
-    finally { setUploading(null) }
+  function removeImage(index: number) {
+    const gone = images[index]
+    if (!gone) return
+    setImages((prev) => prev.filter((x) => x.path !== gone.path))
+    if (images.length === 1) setRights(false)
+    const next = retagBrief(brief, index)
+    setBrief(next.brief)
+    pictures.setNote(next.dropped ? `Your brief named Image ${index + 1}, so that tag was taken out. Check it still reads well.` : null)
+    // A planned reel may still show this picture in a finished still, so only an unused one is deleted.
+    if (!gone.used) void removeFromLibrary(gone.path)
+  }
+
+  /** Files dropped anywhere on the brief go to the question they answer. */
+  function dropFiles(files: File[]) {
+    const video = files.find((f) => allowedExt(f, REFERENCE_VIDEO_EXTS) && !f.type.startsWith("audio/"))
+    const sound = files.find((f) => f !== video && allowedExt(f, VOICE_EXTS))
+    pictures.addFiles(files.filter((f) => f !== video && f !== sound))
+    if (uploadingFile || recording) return
+    if (video && !reference) void addReference(video)
+    else if (sound && !voice) void setVoiceFile(sound)
   }
 
   async function setVoiceFile(file: File | null) {
     if (!file) return
-    setError(null); setUploading("voice")
-    try { setVoice(await uploadToReels(file, VOICE_EXTS, MAX_VOICE_BYTES, "an MP3, M4A, WAV or WebM voice note")) }
-    catch (e) { setError(e instanceof Error ? e.message : "The upload didn't finish.") }
+    setNotes((n) => ({ ...n, voice: undefined })); setProgress(0); setUploading("voice")
+    try { setVoice(await uploadToReels(file, VOICE_EXTS, MAX_VOICE_BYTES, "an MP3, M4A, WAV or WebM voice note", setProgress)) }
+    catch (e) { const voice = e instanceof Error ? e.message : "The upload didn't finish."; setNotes((n) => ({ ...n, voice })) }
     finally { setUploading(null) }
   }
 
   async function addReference(file: File | null) {
     if (!file) return
-    setError(null); setUploading("reference")
+    setNotes((n) => ({ ...n, reference: undefined })); setProgress(0); setUploading("reference")
     try {
-      const up = await uploadToReels(file, REFERENCE_VIDEO_EXTS, MAX_REFERENCE_VIDEO_BYTES, "an MP4, MOV or WebM video")
+      const up = await uploadToReels(file, REFERENCE_VIDEO_EXTS, MAX_REFERENCE_VIDEO_BYTES, "an MP4, MOV or WebM video", setProgress)
       const res = await fetch("/api/reels/reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: up.path }) })
       const json = (await res.json().catch(() => ({}))) as { reference?: ReelReference; error?: string }
       if (!res.ok || !json.reference) throw new Error(json.error || "The video couldn't be studied. Try again.")
       setReference({ ...json.reference, name: file.name })
-    } catch (e) { setError(e instanceof Error ? e.message : "The video couldn't be added.") } finally { setUploading(null) }
+    } catch (e) { const reference = e instanceof Error ? e.message : "The video couldn't be added."; setNotes((n) => ({ ...n, reference })) } finally { setUploading(null) }
   }
 
   async function toggleRecording() {
     if (recording) { recorder.current?.stop(); return }
-    setError(null)
+    setNotes((n) => ({ ...n, voice: undefined }))
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const rec = new MediaRecorder(stream)
@@ -244,17 +279,25 @@ export function ReelStudio() {
       // A reel's voice is short; stop on its own at the limit.
       setTimeout(() => { if (rec.state === "recording") rec.stop() }, MAX_VOICE_SEC * 1000)
     } catch {
-      setError("The microphone isn't available. Allow it in your browser, or upload a voice note instead.")
+      setNotes((n) => ({ ...n, voice: "The microphone isn't available. Allow it in your browser, or upload a voice note instead." }))
     }
   }
 
   // ── Plan ──
   async function runPlan() {
-    setError(null); setPlanning(true)
+    if (images.length && !rights) {
+      pictures.setNote("Please confirm you have permission to use these pictures.")
+      document.querySelector<HTMLElement>("[data-reel-rights]")?.focus()
+      return
+    }
+    const tag = imageTagProblem(brief, images.length)
+    if (tag) { setError(tag); alertRef.current?.scrollIntoView({ block: "center" }); return }
+    pictures.setNote(null); setError(null); setPlanning(true)
     const remembered = (memoryRef.current?.cast ?? []).map((c) => ({ name: c.name, look: c.look }))
-    const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), voicePath: voice?.path ?? null, reference: reference ? { path: reference.path, durationS: reference.durationS, cuts: reference.cuts, cutRate: reference.cutRate, notes: reference.notes } : null, remembered }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
+    const result = await planReel({ brief, format, lengthS, vibe, imagePaths: images.map((i) => i.path), imageRights: rights, voicePath: voice?.path ?? null, reference: reference ? { path: reference.path, durationS: reference.durationS, cuts: reference.cuts, cutRate: reference.cutRate, notes: reference.notes } : null, remembered }).catch(() => ({ error: "Couldn't reach the Director. Check your connection and try again." }))
     setPlanning(false)
     if (!("data" in result) || !result.data) { setError(result.error ?? "The Director couldn't plan this reel."); return }
+    if (images.length) setImages((prev) => prev.map((i) => ({ ...i, used: true })))
     // Remembered cast keep their look and portrait, so they look the same as last time and cost nothing.
     const kept = memoryRef.current?.cast ?? []
     const reused = (result.data.plan.cast ?? []).flatMap((c) => { const m = kept.find((k) => castKey(k.name) === castKey(c.name)); return m ? [{ name: c.name, m }] : [] })
@@ -325,7 +368,7 @@ export function ReelStudio() {
     const key = name.toLowerCase()
     setError(null); patchPortrait(key, { status: "working", taskId: null, ticket: null, error: null })
     try {
-      const up = await uploadToReels(file, IMAGE_EXTS, MAX_IMAGE_BYTES, "a JPG, PNG or WebP image")
+      const up = await uploadImage(file)
       patchPortrait(key, { status: "ready", url: up.url, own: true })
     } catch (e) { patchPortrait(key, { status: "failed", error: e instanceof Error ? e.message : "The upload didn't finish." }) }
   }
@@ -432,7 +475,7 @@ export function ReelStudio() {
     if (!file || i === null) return
     setError(null); patchRun(i, "still", { status: "working", taskId: null, error: null })
     try {
-      const up = await uploadToReels(file, IMAGE_EXTS, MAX_IMAGE_BYTES, "a JPG, PNG or WebP image")
+      const up = await uploadImage(file)
       patchRun(i, "still", { status: "ready", url: up.url, own: true, taskId: null })
     } catch (e) { patchRun(i, "still", { status: "failed", error: e instanceof Error ? e.message : "The upload didn't finish." }) }
   }
@@ -634,7 +677,7 @@ export function ReelStudio() {
           </ol>
 
           {error && (
-            <p role="alert" className="mb-8 flex items-start gap-3 border-l-2 border-red-400/70 pl-4 text-sm text-red-100">
+            <p ref={alertRef} role="alert" className="mb-8 flex items-start gap-3 border-l-2 border-red-400/70 pl-4 text-sm text-red-100">
               <span className="min-w-0 flex-1">{error}</span>
               <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-red-200/60 transition-colors hover:text-red-100"><X className="size-4" aria-hidden /></button>
             </p>
@@ -651,7 +694,13 @@ export function ReelStudio() {
 
           {/* ── Brief: four plain questions, one button ── */}
           {step === "brief" && (
-            <div className={styles.enter}>
+            <div
+              className={`${styles.enter} ${dropping ? styles.dropping : ""}`}
+              data-testid="reel-brief"
+              onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true) } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false) }}
+              onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDropping(false); dropFiles([...e.dataTransfer.files]) }}
+            >
               <h2 className={`${styles.display} text-[32px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
               <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/50">Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve.</p>
 
@@ -673,13 +722,15 @@ export function ReelStudio() {
 
               <Question n={2} title="What's it about?">
                 <div className={styles.composer}>
-                  <textarea
+                  <MentionTextarea
                     data-reel-brief value={brief}
-                    onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF_CHARS))}
+                    onChange={(value) => setBrief(value.slice(0, MAX_BRIEF_CHARS))}
+                    references={mentions}
+                    emptyHint="Add a picture below, then type @ to name it here."
                     rows={3}
                     placeholder="3 mistakes everyone makes with their morning coffee…"
                     aria-label="What's the reel about?"
-                    className="w-full resize-none !bg-transparent px-4 pt-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/25 focus:outline-none"
+                    className="w-full resize-none rounded-none border-0 !bg-transparent px-4 pb-0 pt-3.5 text-[16px] leading-relaxed text-white shadow-none placeholder:text-white/25 focus:outline-none focus-visible:ring-0 md:text-[16px]"
                   />
                   <p className="px-4 pb-2.5 text-right font-mono text-[10px] tabular-nums text-white/25">{brief.length}/{MAX_BRIEF_CHARS}</p>
                 </div>
@@ -691,26 +742,12 @@ export function ReelStudio() {
               </Question>
 
               <Question n={3} title="Who or what's in it?" hint="Your product, character or photos · optional">
-                <div
-                  className="flex flex-wrap items-center gap-2.5"
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => { e.preventDefault(); void addImages(e.dataTransfer.files) }}
-                >
-                  {images.map((img, i) => (
-                    <div key={img.path} className="group relative">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img.url} alt={`Image ${i + 1}`} className="h-[88px] w-[50px] rounded-md object-cover" />
-                      <span className="absolute bottom-1 left-1 font-mono text-[11px] text-white [text-shadow:0_1px_2px_#000]">{i + 1}</span>
-                      <button type="button" onClick={() => setImages((p) => p.filter((x) => x.path !== img.path))} aria-label={`Remove image ${i + 1}`} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-[#0b0c0b] text-white/70 opacity-0 ring-1 ring-white/20 transition-opacity group-hover:opacity-100 focus:opacity-100"><X className="size-3" aria-hidden /></button>
-                    </div>
-                  ))}
-                  {images.length < MAX_REEL_IMAGES && (
-                    <button type="button" onClick={() => imageInput.current?.click()} disabled={Boolean(uploading)} className={styles.dropTile}>
-                      {uploading === "images" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
-                      <span>{images.length ? "Add" : "Add or drop images"}</span>
-                    </button>
-                  )}
-                </div>
+                <ReelImages
+                  images={images} pending={pictures.pending} note={pictures.note} busy={pictures.busy} rights={rights}
+                  onRights={(on) => { setRights(on); if (on) pictures.setNote(null) }}
+                  onFiles={pictures.addFiles} onRemove={removeImage} onRetry={pictures.retry} onDrop={pictures.drop}
+                  onTag={(i) => setBrief((b) => `${b.trimEnd()}${b.trim() ? " " : ""}${imageTag(i)} `.slice(0, MAX_BRIEF_CHARS))}
+                />
               </Question>
 
               <Question n={4} title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
@@ -728,9 +765,10 @@ export function ReelStudio() {
                     <button type="button" onClick={() => voiceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}>
                       <Upload className="size-4" aria-hidden />Upload a file
                     </button>
-                    {uploading === "voice" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Uploading</span>}
+                    {uploading === "voice" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Uploading {Math.round(progress * 100)}%</span>}
                   </div>
                 )}
+                {notes.voice && <p role="alert" className="mt-2 text-[13px] text-red-100">{notes.voice}</p>}
               </Question>
 
               <Question n={5} title="Copy a video" hint="A reel you like. The Director copies its hook, pacing, captions and look, never its words or people · optional">
@@ -753,9 +791,10 @@ export function ReelStudio() {
                     <button type="button" onClick={() => referenceInput.current?.click()} disabled={Boolean(uploading) || Boolean(recording)} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}>
                       <Film className="size-4" aria-hidden />Add a video
                     </button>
-                    {uploading === "reference" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />Studying the video</span>}
+                    {uploading === "reference" && <span className="inline-flex items-center gap-1.5 text-xs text-white/45"><Loader2 className="size-3.5 animate-spin" aria-hidden />{progress < 1 ? `Uploading ${Math.round(progress * 100)}%` : "Studying the video"}</span>}
                   </div>
                 )}
+                {notes.reference && <p role="alert" className="mt-2 text-[13px] text-red-100">{notes.reference}</p>}
               </Question>
 
               <Question n={6} title="What's the vibe?">
@@ -766,7 +805,6 @@ export function ReelStudio() {
                 </div>
               </Question>
 
-              <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { void addImages(e.target.files); e.target.value = "" }} />
               <input ref={referenceInput} type="file" accept="video/mp4,video/quicktime,video/webm,.m4v" hidden onChange={(e) => { void addReference(e.target.files?.[0] ?? null); e.target.value = "" }} />
               <input ref={voiceInput} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm" hidden onChange={(e) => { void setVoiceFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
@@ -862,7 +900,7 @@ export function ReelStudio() {
                               )}
                               <label className={`${styles.link} inline-flex min-h-9 cursor-pointer items-center gap-1`}>
                                 <Upload className="size-3" aria-hidden />Mine
-                                <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={j.status === "working"} onChange={(e) => { void replacePortrait(c.name, e.target.files?.[0] ?? null); e.target.value = "" }} />
+                                <input type="file" accept={IMAGE_ACCEPT} hidden disabled={j.status === "working"} onChange={(e) => { void replacePortrait(c.name, e.target.files?.[0] ?? null); e.target.value = "" }} />
                               </label>
                             </div>
                           )}
@@ -975,7 +1013,7 @@ export function ReelStudio() {
                   </li>
                 ))}
               </ul>
-              <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void replaceStill(e.target.files?.[0] ?? null); e.target.value = "" }} />
+              <input ref={replaceInput} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => { void replaceStill(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
               <label className="mt-8 flex w-fit cursor-pointer items-center gap-3 text-[14px] text-white/70">
                 <input type="checkbox" checked={captions} onChange={(e) => { setCaptions(e.target.checked); void rememberPreference({ captions: e.target.checked }).catch(() => {}) }} className="size-4 accent-[#d9c08a]" />

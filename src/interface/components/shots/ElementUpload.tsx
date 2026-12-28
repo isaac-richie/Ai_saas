@@ -9,6 +9,8 @@ import { Button } from "@/interface/components/ui/button"
 import { Input } from "@/interface/components/ui/input"
 import { Textarea } from "@/interface/components/ui/textarea"
 import { createElement } from "@/core/actions/elements"
+import { normalizeReferenceImage } from "@/interface/components/fast-video/normalize-image"
+import { uploadReferenceFile } from "@/interface/components/fast-video/upload-reference"
 import { toast } from "sonner"
 
 interface ElementUploadProps {
@@ -58,15 +60,16 @@ export function ElementUpload({ projectId, onUploadSuccess }: ElementUploadProps
         }
     }
 
-    const pickFile = (picked: File | undefined) => {
-        if (!picked) return
-        if (!["image/jpeg", "image/png", "image/webp"].includes(picked.type)) { toast.error("Use a JPG, PNG or WebP image."); return }
+    const pickFile = async (original: File | undefined) => {
+        if (!original) return
+        let picked: File
+        try { picked = await normalizeReferenceImage(original) } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Use a JPG, PNG or WebP image."); return }
         setFile(picked)
         setPreviewUrl(URL.createObjectURL(picked))
         void autoTag(picked)
     }
 
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => pickFile(e.target.files?.[0])
+    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => void pickFile(e.target.files?.[0])
 
     const clearFile = () => {
         setFile(null)
@@ -80,23 +83,14 @@ export function ElementUpload({ projectId, onUploadSuccess }: ElementUploadProps
 
         setIsUploading(true)
         try {
-            // 1. Upload file to Supabase Storage via our API route
-            const formData = new FormData()
-            formData.append("file", file)
-
-            const uploadRes = await fetch("/api/upload", {
-                method: "POST",
-                body: formData
-            })
-            const uploadData = await uploadRes.json()
-
-            if (!uploadRes.ok) throw new Error(uploadData.error || "Upload failed")
+            // 1. Straight to storage: our own server would refuse photos over about 4.5 MB.
+            const imageUrl = await uploadReferenceFile(file)
 
             // 2. Save Element record to DB
             const dbFormData = new FormData()
             dbFormData.append("name", name)
             dbFormData.append("type", type)
-            dbFormData.append("image_url", uploadData.url)
+            dbFormData.append("image_url", imageUrl)
             dbFormData.append("description", description)
             dbFormData.append("project_id", projectId)
 
@@ -124,7 +118,7 @@ export function ElementUpload({ projectId, onUploadSuccess }: ElementUploadProps
                 <h2 className="text-[15px] font-medium text-[#f3eee2]">References</h2>
                 <p className="mt-1 text-[13px] text-[#9aa1ab]">Characters, products and places you reuse across shots.</p>
             </div>
-            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFileSelect} />
+            <input ref={fileInputRef} type="file" accept="image/*,.heic,.heif" hidden onChange={handleFileSelect} />
             {previewUrl ? (
                 <div className="relative overflow-hidden rounded-xl border border-gold-400/20">
                     <img src={previewUrl} alt="Reference preview" className="aspect-[4/3] w-full object-cover" />
@@ -143,7 +137,7 @@ export function ElementUpload({ projectId, onUploadSuccess }: ElementUploadProps
                     onClick={() => fileInputRef.current?.click()}
                     onDragOver={(event) => { event.preventDefault(); setIsOver(true) }}
                     onDragLeave={() => setIsOver(false)}
-                    onDrop={(event) => { event.preventDefault(); setIsOver(false); pickFile(event.dataTransfer.files?.[0]) }}
+                    onDrop={(event) => { event.preventDefault(); setIsOver(false); void pickFile(event.dataTransfer.files?.[0]) }}
                     className={`flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-7 text-center transition ${isOver ? "border-gold-300/70 bg-gold-400/[0.08]" : "border-gold-400/25 bg-white/[0.02] hover:border-gold-300/50"}`}
                 >
                     <UploadCloud className="h-5 w-5 text-gold-200/80" />

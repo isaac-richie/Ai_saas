@@ -9,6 +9,7 @@ import { referenceForDirector, type ReelReference } from "./reference-video"
 import {
   MAX_ON_SCREEN_CHARS, MAX_SHOT_S, MAX_SHOTS, MIN_SHOT_S, MIN_SHOTS, REEL_FORMAT_IDS, REEL_FORMATS, reelGenre, fitShotDurations, shotRange,
   type ReelFormat,
+  withoutImageTags,
 } from "@/core/config/reels"
 
 export const hookSchema = z.object({
@@ -90,7 +91,7 @@ export const DIRECTOR_INSTRUCTIONS = [
   "Each still prompt is a vertical 9:16 photographic or illustrated frame. Always ask for no text, letters, captions, logos or watermarks in the image (AI text comes out garbled), except a shot with prop_text, whose prompt asks for only those words. Keep one consistent look and the same main character or product across shots.",
   `Prop text: when the story depends on readable words on an object (a note, a sign, a phone screen), put those words, at most ${MAX_PROP_WORDS} words, in prop_text and show the object close up. Otherwise prop_text is empty.`,
   `On-screen text: at most ${MAX_ON_SCREEN_CHARS} characters, sentence case, one idea per shot; empty when the voice carries it.`,
-  "When the creator supplied images, use them: set image to the image's number for the shots that should show it (for a slideshow, every shot uses one of their images, in a sensible order). Otherwise image is null.",
+  "When the creator supplied images, use them: set image to the image's number for the shots that should show it (for a slideshow, every shot uses one of their images, in a sensible order). Images are numbered in the order given; when the brief says image 2, it means the second one, so use that exact image in the shots about it. Otherwise image is null.",
   "When a voice note is given, its transcript is the voiceover: split it across the shots in order, time the shots to its lines, and set total_s to the voice length. Without one, write a voiceover script of about 2.3 words per second the creator can record.",
   "Never invent statistics, reviews, prices, awards or guarantees the brief doesn't supply. Never depict real or famous people, real brands' logos, or anything unsafe. Note anything you left out in warnings.",
   "When a reference_video is given, copy its format: the kind of hook, the shot length and cut rhythm, the camera moves, the look and art style (put it in every still prompt), the caption style, and the beat structure. Fit it to this reel's length. Never copy its words, characters, people or brands.",
@@ -101,7 +102,7 @@ export function directorInput(brief: ReelBrief) {
   const total = brief.voice ? Math.round(brief.voice.durationS * 10) / 10 : brief.lengthS
   const { min, max } = shotRange(total)
   return JSON.stringify({
-    brief: brief.text.slice(0, 2000),
+    brief: withoutImageTags(brief.text).slice(0, 2000),
     format: brief.format,
     vibe: brief.vibe ?? null,
     total_s: total,

@@ -147,7 +147,7 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
         ref={fileInput}
         type="file"
         hidden
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*,.heic,.heif"
         aria-label="Upload frame image"
         onChange={(event) => {
           const file = event.target.files?.[0]

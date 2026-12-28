@@ -4,14 +4,23 @@ const MAX_BYTES = 10 * 1024 * 1024
 
 export class ImageNormalizeError extends Error {}
 
+/** What a picture really is, from its first bytes. Names and types from phones and Windows are often missing or wrong. */
+export function imageSignature(head: Uint8Array): "image/jpeg" | "image/png" | null {
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "image/jpeg"
+  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => head[i] === byte)) return "image/png"
+  return null
+}
+
 /**
- * Makes any photo usable as a reference: JPG/PNG under 10 MB pass through untouched; WebP, AVIF,
+ * Makes any photo usable as a reference: JPG/PNG under 10 MB pass through untouched, whatever they are named; WebP, AVIF,
  * GIF, HEIC (where the browser can read it) and oversized images are redrawn as a high-quality JPEG,
  * resized to at most 3072 px on the long side.
  */
 export async function normalizeReferenceImage(file: File): Promise<File> {
-  const ok = ["image/jpeg", "image/png"].includes(file.type) && file.size > 0 && file.size <= MAX_BYTES
-  if (ok) return file
+  const real = imageSignature(new Uint8Array(await file.slice(0, 8).arrayBuffer()))
+  if (real && file.size <= MAX_BYTES) {
+    return file.type === real ? file : new File([file], file.name, { type: real, lastModified: file.lastModified })
+  }
   const heic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)
   let bitmap: ImageBitmap
   try {
