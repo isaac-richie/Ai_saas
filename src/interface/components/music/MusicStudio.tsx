@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
+import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
 import type { MusicReply, MusicVideoCard } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
 import { FACE_PROBLEMS, type FaceProblem } from "@/core/services/music/face"
@@ -11,10 +11,12 @@ import styles from "../reels/reels.module.css"
 import music from "./music.module.css"
 import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
+import { TOO_SHORT, firstSection, lengthOf, sectionLabel, withLength, type Section } from "@/core/services/music/section"
 import { MusicBoard } from "./MusicBoard"
+import { MusicTrimmer } from "./MusicTrimmer"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
-import { clock, count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 import { steadyLinks } from "./steady"
 
 /**
@@ -112,6 +114,8 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
         </div>
       )}
 
+      {view?.section && <p data-testid="music-used" className="mb-5 text-[13px] tabular-nums text-white/50">From your song: {sectionLabel(view.section)}</p>}
+
       {error && (
         <p role="alert" className="sticky top-[76px] z-30 mx-auto mb-6 flex max-w-[760px] items-start gap-3 rounded-2xl bg-[#2a1413] py-3 pl-5 pr-3 text-[14px] leading-relaxed text-red-100">
           <span className="min-w-0 flex-1">{error}</span>
@@ -142,7 +146,7 @@ function Title({ children, gold, sub }: { children: React.ReactNode; gold: strin
 // ── 1. Song, singer and look ─────────────────────────────────────────────────────────────────────
 
 type Picture = { url: string; blob: Blob; file: File }
-type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; songRights: true; photoRights: boolean }
+type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; section: Section; songRights: true; photoRights: boolean }
 const BARS = 110
 const FACE_WAIT_MS = 12_000
 
@@ -151,8 +155,9 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   past: MusicVideoCard[]; keepDays: number | null; onOpen(id: string): void; onDelete(id: string): Promise<void>
 }) {
   const [song, setSong] = useState<{ name: string; buffer: AudioBuffer; peaks: number[] } | null>(null)
-  const [start, setStart] = useState(0)
-  const [length, setLength] = useState<number>(30)
+  const [section, setSection] = useState<Section>({ start: 0, end: 0 })
+  /** A length asked for by voice before there was a song. */
+  const [asked, setAsked] = useState<number | null>(null)
   const [singer, setSinger] = useState<Picture | null>(null)
   const [scenes, setScenes] = useState<Picture[]>([])
   const [style, setStyle] = useState<MusicStyle>(MUSIC_STYLES[0].id)
@@ -169,14 +174,15 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [face, setFace] = useState<{ photo: Picture; problem: FaceProblem } | null>(null)
   const looked = useRef<{ photo: Picture; done: boolean; work: Promise<boolean> } | null>(null)
   const sound = useRef<{ stop(): void } | null>(null), head = useRef<HTMLSpanElement>(null), songInput = useRef<HTMLInputElement>(null)
-  const total = song?.buffer.duration ?? 0, seconds = Math.min(length, total)
+  const total = song?.buffer.duration ?? 0, start = section.start, seconds = lengthOf(section)
 
   const hush = useCallback(() => { sound.current?.stop(); sound.current = null; setPlaying(false) }, [])
   useEffect(() => () => sound.current?.stop(), [])
   useEffect(() => onVisioListening(hush), [hush])
 
   function chooseLength(n: number) {
-    hush(); setLength(n); setStart((s) => Math.max(0, Math.min(s, Math.floor((total - n) * 10) / 10)))
+    hush()
+    if (song) setSection((s) => withLength(s, n, total)); else setAsked(n)
   }
   function chooseLook(next: MusicStyle) { setStyle(next); setSeen((p) => (p.includes(next) ? p : [...p, next])) }
   function chooseShape(next: MusicShape) {
@@ -190,8 +196,8 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     hush(); onError(null); setWork("song")
     try {
       const buffer = await openSong(file)
-      if (buffer.duration < MIN_SONG_SECONDS) throw new Error(`Use a song of at least ${MIN_SONG_SECONDS} seconds.`)
-      setSong({ name: file.name.replace(/\.[a-z0-9]{2,4}$/i, ""), buffer, peaks: songPeaks(buffer, BARS) }); setStart(0)
+      if (buffer.duration < MIN_SONG_SECONDS) throw new Error(TOO_SHORT)
+      setSong({ name: file.name.replace(/\.[a-z0-9]{2,4}$/i, ""), buffer, peaks: songPeaks(buffer, BARS) }); setSection(firstSection(buffer.duration, asked ?? undefined)); setAsked(null)
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
   function listen() {
@@ -237,7 +243,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     return looked.current!.done ? Promise.resolve(false) : looked.current!.work
   }
   const warning = singer && face?.photo === singer ? FACE_PROBLEMS[face.problem] : null
-  useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length, setLength: chooseLength, setShape: chooseShape, setMode })))
+  useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length: song ? seconds : (asked ?? 0), setLength: chooseLength, setShape: chooseShape, setMode })))
   async function begin() {
     if (!song || work || !ticked) return
     hush(); onError(null); setWork("upload")
@@ -247,10 +253,10 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
         api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
       ])
-      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, idea, songRights: true, photoRights: people })
+      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, idea, section, songRights: true, photoRights: people })
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
-  const guess = musicEstimate(seconds || length)
+  const guess = musicEstimate(seconds)
   const loading = busy || work === "upload"
   const extras = [scenes.length ? count(scenes.length, "scene") : null, idea.trim() ? "your idea" : null].filter(Boolean).join(" and ")
 
@@ -270,23 +276,11 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
                   <button type="button" onClick={listen} aria-label={playing ? "Stop" : "Play this part"} className={`${styles.primary} size-14 shrink-0 justify-center !p-0`}>{playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}</button>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[18px] text-white">{song.name}</span>
-                    <span className="block text-[13px] tabular-nums text-white/55">{clock(start)} to {clock(start + seconds)}</span>
+                    <span className="block text-[13px] tabular-nums text-gold-200" data-testid="music-section">{sectionLabel(section)}</span>
                   </span>
                   <button type="button" onClick={() => songInput.current?.click()} className={`${styles.link} min-h-11 shrink-0 text-[14px]`}>Change</button>
                 </div>
-                <div className={music.wave}>
-                  <div className={music.bars} aria-hidden>
-                    {song.peaks.map((p, i) => { const t = ((i + 0.5) / BARS) * total; return <span key={i} className={`${music.bar} ${t >= start && t <= start + seconds ? music.barOn : ""}`} style={{ height: `${Math.max(5, p * 100)}%` }} /> })}
-                  </div>
-                  {playing && <span ref={head} className={music.playhead} style={{ left: `${(start / total) * 100}%` }} aria-hidden />}
-                  {total > seconds + 0.1 && <input type="range" min={0} max={Math.floor((total - seconds) * 10) / 10} step={0.1} value={start} onChange={(e) => { hush(); setStart(Number(e.target.value)) }} aria-label="Where the video starts in the song" aria-valuetext={`Starts at ${clock(start)}`} className={music.slider} />}
-                </div>
-                <div className={`${music.tabs} mt-4`} role="radiogroup" aria-label="Length">
-                  {MUSIC_LENGTHS.filter((n, i) => !i || total > MUSIC_LENGTHS[i - 1]).map((n) => (
-                    <button key={n} type="button" role="radio" aria-checked={length === n} onClick={() => chooseLength(n)} className={music.tab}>{lengthLabel(n)}</button>
-                  ))}
-                </div>
-                {total > seconds + 0.1 && <p className="mt-1 text-[13px] text-white/50">Drag the wave to choose the part</p>}
+                <MusicTrimmer key={song.name + total} peaks={song.peaks} total={total} section={section} onChange={(s) => { hush(); setSection(s) }} playing={playing} head={head} />
               </div>
             )}
           </section>

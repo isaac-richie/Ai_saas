@@ -14,6 +14,7 @@ const W = await loadTs("core/services/music/wav.ts")
 const E = await loadTs("core/services/music/engine.ts")
 const F = await loadTs("core/services/music/face.ts")
 const A = await loadTs("core/services/music/assemble.ts")
+const S = await loadTs("core/services/music/section.ts")
 const C = await loadTs("core/config/music.ts")
 const { KieProvider } = await loadTs("infrastructure/ai/providers/kie.provider.ts")
 const read = (p) => readFileSync(new URL("../src/" + p, import.meta.url), "utf8")
@@ -472,7 +473,8 @@ test("deleting waits for open jobs, then removes the private song, vocals and pi
 })
 test("bad songs are refused before anything is sent", async () => {
   await assert.rejects(studio({ seconds: 5 }), /at least 12 seconds/)
-  const long = await studio({ seconds: 250 }); assert.equal((await long.look()).seconds, 240)
+  await assert.rejects(studio({ seconds: 10 }), /This song is too short\. Add one that is at least 12 seconds long\./)
+  await assert.rejects(studio({ seconds: 250 }), /can be up to 4 minutes/)
 })
 test("the view never shows private paths or provider ids", async () => {
   const w = await studio(); await w.pictures(); const text = JSON.stringify(await w.look())
@@ -712,4 +714,59 @@ test("the photo check speaks up only for a real problem, and never when it can't
   assert.equal(F.faceProblem({ faces: "one", view: "hidden" }), "hidden"); assert.equal(F.faceProblem({ faces: "one", view: "small" }), "small")
   for (const odd of [null, "", {}, "sorry", { faces: 3, view: "clear" }]) assert.equal(F.faceProblem(odd), null)
   assert.ok(F.FACE_PHOTO.test("data:image/jpeg;base64,/9j/4AAQ")); for (const bad of ["https://x.co/a.jpg", "data:text/html;base64,/9j/4A", "data:image/jpeg;base64,/9j/4A\nhttps://x"]) assert.ok(!F.FACE_PHOTO.test(bad))
+})
+
+// ── Trimming the song ──
+test("a new song starts on the right part, and only lengths it has are offered", () => {
+  assert.deepEqual(S.firstSection(19), { start: 0, end: 19 }); assert.equal(S.sectionLabel(S.firstSection(19)), "0:00 to 0:19 \u00b7 19 seconds")
+  assert.deepEqual(S.firstSection(26.04), { start: 0, end: 26 }); assert.deepEqual(S.firstSection(180), { start: 0, end: 30 }); assert.deepEqual(S.firstSection(12), { start: 0, end: 12 })
+  const labels = (t) => S.quickLengths(t).map((q) => q.label)
+  assert.deepEqual(labels(12), ["12 seconds"]); assert.deepEqual(labels(19), ["12 seconds", "15 seconds", "Full song"]); assert.deepEqual(labels(30), ["12 seconds", "15 seconds", "20 seconds", "30 seconds"])
+  assert.deepEqual(labels(130).slice(-3), ["1 minute", "2 minutes", "Full song"]); assert.equal(labels(300).at(-1), "4 minutes"); assert.equal(labels(240).at(-1), "Full song")
+})
+test("ends stop at the shortest and longest part; the middle and quick lengths keep the song's edges", () => {
+  const s = { start: 42, end: 60 }
+  assert.deepEqual(S.moveEdge(s, "end", 50, 130), { section: { start: 42, end: 54 }, limit: "min" })
+  assert.deepEqual(S.moveEdge(s, "start", 58, 130), { section: { start: 48, end: 60 }, limit: "min" })
+  assert.deepEqual(S.moveEdge(s, "end", 72.34, 130), { section: { start: 42, end: 72.3 }, limit: null })
+  assert.deepEqual(S.moveEdge({ start: 0, end: 200 }, "end", 299, 300), { section: { start: 0, end: 240 }, limit: "max" })
+  assert.deepEqual(S.slide(s, 500, 130), { start: 112, end: 130 }); assert.deepEqual(S.slide(s, -9, 130), { start: 0, end: 18 })
+  assert.deepEqual(S.withLength({ start: 120, end: 132 }, 30, 130), { start: 100, end: 130 }); assert.deepEqual(S.withLength(s, 15, 130), { start: 42, end: 57 })
+  assert.deepEqual(S.withLength(s, 240, 130), { start: 0, end: 130 })
+})
+test("typed times", () => {
+  for (const [t, v] of [["1:10", 70], ["1:10.5", 70.5], ["70", 70], ["70,5", 70.5], [" 0:42 ", 42], ["1:75", null], ["abc", null], ["", null], ["-5", null], ["1:1", null]]) assert.equal(S.parseTime(t), v, t)
+  const now = { start: 0, end: 30 }
+  assert.deepEqual(S.typedSection(now, "1:10", "1:30", 180), { start: 70, end: 90 })
+  assert.deepEqual(S.typedSection(now, "1:10", "0:30", 180), { start: 70, end: 100 }, "a new start alone brings the part with it")
+  for (const [a, b] of [["0:00", "0:10"], ["0:00", "3:01"], ["2:55", "0:30"], ["x", "0:30"], ["0:30", "0:10"]]) assert.equal(S.typedSection(now, a, b, 180), null, a + " " + b)
+  assert.equal(S.typedSection({ start: 0, end: 240 }, "0:00", "4:30", 300), null)
+})
+test("whatever is dragged, the part is always one the server accepts", () => {
+  for (let i = 0; i < 20_000; i++) {
+    const total = 12 + rand() * 320; let s = S.firstSection(total)
+    for (let k = 0; k < 4; k++) {
+      const to = rand() * 400 - 40, n = Math.floor(rand() * 4)
+      s = n === 0 ? S.moveEdge(s, "start", to, total).section : n === 1 ? S.moveEdge(s, "end", to, total).section : n === 2 ? S.slide(s, to, total) : S.withLength(s, to, total)
+      const length = S.lengthOf(s)
+      assert.ok(s.start >= 0 && s.end <= total + 1e-9 && length >= 12 && length <= 240, JSON.stringify({ s, total, n, to }))
+      assert.deepEqual(S.typedSection(s, S.timeLabel(s.start), S.timeLabel(s.end), total), s, "what is shown can be typed back")
+    }
+  }
+})
+test("every length from 12 to 30 seconds is planned to exactly its end", () => {
+  for (let t = 120; t <= 300; t++) for (const mode of ["mix", "performance", "story"]) {
+    const shots = P.cutSong({ words: song(t / 10), seconds: t / 10, hasSinger: true, mode })
+    assert.equal(shots[0].start, 0); assert.ok(Math.abs(shots.at(-1).end - t / 10) < 1e-6, `${t} ${mode}`)
+  }
+})
+test("1:10 to 1:30 of a song is exactly that sound, and that is what is planned and kept", async () => {
+  const { cutSongFile } = await loadTs("interface/components/music/music-files.ts")
+  const rate = 8000, data = Float32Array.from({ length: 180 * rate }, (_, i) => ((i % 20011) / 20011) * 0.9)
+  const cut = W.readWav(new Uint8Array(await cutSongFile({ sampleRate: rate, length: data.length, numberOfChannels: 1, getChannelData: () => data }, 70, 20).arrayBuffer()))
+  assert.equal(cut.seconds, 20)
+  for (const i of [0, 1, 79_999, 159_999]) assert.ok(Math.abs(cut.data.readInt16LE(i * 4) / 0x7fff - data[70 * rate + i]) < 1e-3, String(i))
+  const w = await studio({ seconds: 20, brief: { section: { start: 70, end: 90 } } }); const v = await w.board()
+  assert.equal(v.seconds, 20); assert.deepEqual(v.section, { start: 70, end: 90 }); assert.equal(v.shots.at(-1).end, 20)
+  const wrong = await studio({ seconds: 20, brief: { section: { start: 0, end: 60 } } }); assert.equal((await wrong.look()).section, null, "times that don't match the sound aren't kept")
 })
