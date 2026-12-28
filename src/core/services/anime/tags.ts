@@ -9,6 +9,16 @@ const bare = (name: string) => name.normalize('NFKC').replace(/[^\p{L}\p{N}_]+/g
 /** Null for a name with no letters or numbers in it, which can't be typed as a tag. */
 export const tagOf = (name: string) => (bare(name) ? '@' + bare(name) : null);
 
+/** Swaps one tag for another wherever it was typed, so a rename never leaves an old tag behind. */
+export function retag(idea: string, from: string, to: string) {
+  const was = tagOf(from);
+  const now = tagOf(to);
+  if (!was || !now) return idea;
+  return idea.replace(/(?<![\p{L}\p{N}_.])@[\p{L}\p{N}_]+/gu, (tag) =>
+    plain(tag) === plain(was) ? now : tag
+  );
+}
+
 export type TagRead = {
   /** The idea with every tag replaced by the character's name. */
   text: string;

@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { enforcePromptCompliance } from '@/core/utils/ai/prompt-compliance';
 import { FPS, animePlanSchema } from './preflight';
 
+/** Where a browser keeps the story being written, before the owner's id. */
+export const STORY_STORE = 'visiowave.anime.story.v1';
 export const STORY_SECONDS = 15;
 export const STORY_ASPECT = '9:16';
 export const storyFormatSchema = z.object({
@@ -28,6 +30,12 @@ export const MIN_STORY_SHOTS = 3;
 export const MAX_STORY_SHOTS = shotLimits({ seconds: 60 }).max;
 export const MAX_IDEA_CHARS = 2000;
 export const MAX_WORDS = 6;
+/** Characters in one film. */
+export const MAX_CAST = 5;
+/** More than this in one shot still works, but is harder to keep steady. */
+export const STEADY_CAST = 4;
+/** Characters, objects and the place together: the most one drawing can hold. */
+export const MAX_IN_SHOT = 8;
 const SPOKEN_WORDS_PER_SECOND = 2.6;
 
 const name = z.string().trim().min(1).max(32);
@@ -43,7 +51,7 @@ const factKind = z.enum(['object', 'knowledge', 'condition']);
 export const storyDraftSchema = z.strictObject({
   title: z.string().trim().min(2).max(60),
   look: style,
-  cast: z.array(z.strictObject({ name, look })).min(1).max(3),
+  cast: z.array(z.strictObject({ name, look })).min(1).max(MAX_CAST),
   places: z.array(z.strictObject({ name, look })).min(1).max(4),
   props: z.array(z.strictObject({ name, look })).max(4),
   facts: z
@@ -58,7 +66,7 @@ export const storyDraftSchema = z.strictObject({
         action,
         camera,
         place: name,
-        cast: z.array(name).max(3),
+        cast: z.array(name).max(MAX_CAST),
         props: z.array(name).max(4),
         opens: z.array(z.strictObject({ fact: name, value })).max(8),
         changes: z
@@ -109,7 +117,7 @@ export const storySchema = z
     ...storyFormatSchema.shape,
     title: typed(60),
     look: typed(150),
-    cast: z.array(member).max(3),
+    cast: z.array(member).max(MAX_CAST),
     places: z.array(design).min(1).max(4),
     props: z.array(design).max(4),
     facts: z
@@ -135,7 +143,7 @@ export const storySchema = z
           cue: cueSchema.optional(),
           camera: typed(120),
           place: id,
-          cast: z.array(id).max(3),
+          cast: z.array(id).max(MAX_CAST),
           props: z.array(id).max(4),
           opens: z.array(z.strictObject({ fact: id, value })).max(8),
           changes: z
@@ -543,6 +551,12 @@ export function checkStory(s: Story): StoryIssue[] {
       push('action', 'Move the impact or sound inside shot ' + (i + 1) + '.');
     if (x.action.trim().length < 5) push('action', `Say what happens in shot ${i + 1}.`);
     if (x.camera.trim().length < 3) push('camera', `Describe the camera in shot ${i + 1}.`);
+    const crowd = x.cast.length + x.props.length + 1;
+    if (crowd > MAX_IN_SHOT)
+      push(
+        'crowd',
+        `${at} shows too much at once. Take out ${crowd - MAX_IN_SHOT} of its characters or objects.`
+      );
     if (x.line && !x.line.text.trim())
       push('line', `${at} has a speaker but no line.`, {
         label: 'No one speaks',

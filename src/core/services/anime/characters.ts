@@ -13,6 +13,10 @@ export const characterText = z.strictObject({
 });
 export type CharacterText = z.infer<typeof characterText>;
 export type ArtView = 'face' | 'body';
+/** The third picture is the creator's own (a side view, an expression); it is never drawn here. */
+export type PictureView = ArtView | 'extra';
+export const MAX_ROLE = 40;
+export const roleText = z.string().trim().max(MAX_ROLE, `Keep the role under ${MAX_ROLE + 1} characters.`);
 
 const row = z.object({
   id: z.uuid(),
@@ -24,10 +28,19 @@ const row = z.object({
   body_path: z.string().nullable(),
   face_style: z.string().nullable(),
   body_style: z.string().nullable(),
+  // Missing until 0072 has been run.
+  extra_path: z.string().nullish(),
+  extra_style: z.string().nullish(),
   approved_at: z.string().nullable(),
 });
 export const characterRows = z.array(
-  z.object({ id: z.uuid(), archived: z.boolean(), versions: z.array(row).nullable() })
+  z.object({
+    id: z.uuid(),
+    archived: z.boolean(),
+    role: z.string().optional(),
+    voice: z.string().nullish(),
+    versions: z.array(row).nullable(),
+  })
 );
 /** What the screens see: links instead of storage paths. */
 export type CharacterVersion = CharacterText & {
@@ -39,8 +52,18 @@ export type CharacterVersion = CharacterText & {
   /** The style each picture was really drawn in, which can lag behind the words. */
   faceStyle: string | null;
   bodyStyle: string | null;
+  extra?: string | null;
+  extraStyle?: string | null;
 };
-export type Character = { id: string; archived: boolean; versions: CharacterVersion[] };
+export type Character = {
+  id: string;
+  archived: boolean;
+  /** Their part in the story, such as "Main hero". */
+  role?: string;
+  /** A ready voice, or the id of one the creator made in Voice Studio. */
+  voice?: string | null;
+  versions: CharacterVersion[];
+};
 
 export function characterView(input: unknown, links: Map<string, string>): Character[] {
   const link = (path: string | null) => (path ? (links.get(path) ?? null) : null);
@@ -50,6 +73,8 @@ export function characterView(input: unknown, links: Map<string, string>): Chara
           {
             id: c.id,
             archived: c.archived,
+            role: c.role ?? '',
+            voice: c.voice ?? null,
             versions: c.versions.map((v) => ({
               id: v.id,
               number: v.number,
@@ -61,6 +86,8 @@ export function characterView(input: unknown, links: Map<string, string>): Chara
               body: link(v.body_path),
               faceStyle: v.face_style,
               bodyStyle: v.body_style,
+              extra: link(v.extra_path ?? null),
+              extraStyle: v.extra_style ?? null,
             })),
           },
         ]
@@ -79,8 +106,9 @@ export function styleProblem(v: {
   style: string;
   face_style: string | null;
   body_style: string | null;
+  extra_style?: string | null;
 }) {
-  const stale = [v.face_style, v.body_style].find((s) => s !== null && !sameLook(s, v.style));
+  const stale = [v.face_style, v.body_style, v.extra_style ?? null].find((s) => s !== null && !sameLook(s, v.style));
   return stale === undefined || stale === null
     ? null
     : `The pictures were drawn in ${lookName(stale)}. Draw them again in ${lookName(v.style)}, or change the style back.`;
@@ -121,6 +149,7 @@ export type SavedCharacter = {
   number: number;
   name: string;
   look: string;
+  role?: string;
 };
 export function savedCharacters(list: Character[]): SavedCharacter[] {
   return list.flatMap((c) => {
@@ -134,6 +163,7 @@ export function savedCharacters(list: Character[]): SavedCharacter[] {
             name: v.name,
             look: v.look,
             style: v.style,
+            role: c.role ?? '',
           },
         ]
       : [];
@@ -155,6 +185,7 @@ export function everyVersion(rows: unknown): SavedCharacter[] {
                 name: v.name,
                 look: v.look,
                 style: v.style,
+                role: c.role ?? '',
               },
             ]
           : []

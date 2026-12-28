@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
+import type { CastApi } from '@/interface/components/voice/ScenesPanel';
 import { VoiceStudio } from '@/interface/components/voice/VoiceStudio';
 import { namesSomeone, sampleText, VOICE_SAYS, voiceCommand, type MyVoice } from '@/core/services/speech/voice-design';
 
@@ -14,6 +15,28 @@ function tone(hz: number) {
   for (let i = 0; i < count; i++) view.setUint8(44 + i, 128 + 40 * Math.sin((2 * Math.PI * hz * i) / rate));
   return new Uint8Array(view.buffer);
 }
+
+/** Two seconds of silent MP3: 77 empty frames. */
+function silence() {
+  const out = new Uint8Array(77 * 417);
+  for (let i = 0; i < 77; i++) out.set([0xff, 0xfb, 0x90, 0xc4], i * 417);
+  return out;
+}
+const person = (id: string, name: string, voice: string | null) => ({
+  id,
+  archived: false,
+  role: '',
+  voice,
+  versions: [{ id: id + 'v', number: 1, name, look: 'A traveller in a grey coat.', style: '', approved: true, face: null, body: null, faceStyle: null, bodyStyle: null }],
+});
+let cast = [person('mika', 'Mika', 'luana'), person('ren', 'Old Ren', null)];
+const people = {
+  list: async () => ({ characters: cast }),
+  change: async (c: { character: string; voice: string | null }) => {
+    cast = cast.map((x) => (x.id === c.character ? { ...x, voice: c.voice } : x));
+    return { characters: cast };
+  },
+} as unknown as CastApi;
 
 /**
  * Voice Studio with a stand-in voice service: free, and nothing leaves the page.
@@ -33,6 +56,12 @@ function StandIn() {
       const path = String(input instanceof Request ? input.url : input);
       if (!path.startsWith('/api/voice-studio')) return real(input, init);
       await new Promise((r) => setTimeout(r, 400));
+      if (!path.endsWith('/voices')) {
+        const asked = JSON.parse(String(init?.body ?? '{}'));
+        (window as unknown as { voiceAsked?: unknown[] }).voiceAsked = [...((window as unknown as { voiceAsked?: unknown[] }).voiceAsked ?? []), asked];
+        if (/broken/i.test(asked.text)) return json({ error: 'Could not make this take. Your previous audio is still available.' }, 502);
+        if (location.search.includes('mp3')) return new Response(silence(), { headers: { 'Content-Type': 'audio/mpeg' } });
+      }
       if (!path.endsWith('/voices')) return new Response(tone(220), { headers: { 'Content-Type': 'audio/wav' } });
       if (!init?.method) return json({ voices, canCreate: !flags.has('off') });
       const parsed = voiceCommand.safeParse(JSON.parse(String(init.body)));
@@ -61,7 +90,7 @@ function StandIn() {
     };
     return true;
   });
-  return <VoiceStudio />;
+  return <VoiceStudio start={location.search.includes('scenes') ? 'scenes' : 'choose'} cast={people} />;
 }
 
 export const DevVoice = dynamic(() => Promise.resolve(StandIn), { ssr: false });

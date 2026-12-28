@@ -42,6 +42,9 @@ before(async () => {
   await db.exec(sql('0067_anime_pilot.sql'));
   await db.exec(sql('0068_anime_characters.sql'));
   await db.exec(sql('0068_anime_characters.sql'));
+  await db.exec(sql('0071_my_voices.sql'));
+  await db.exec(sql('0072_anime_cast_details.sql'));
+  await db.exec(sql('0072_anime_cast_details.sql'));
   await db.query('insert into auth.users values ($1),($2)', [owner, other]);
 });
 after(() => db.close());
@@ -128,6 +131,110 @@ describe('versions', () => {
     await db.query('insert into auth.users values ($1)', [user]);
     for (let i = 0; i < 50; i++) await cmd({ op: 'create', ...text }, user);
     await assert.rejects(cmd({ op: 'create', ...text }, user), /limit reached/);
+  });
+});
+
+describe('role, voice, third picture and renaming', () => {
+  const list = async () => cmd({ op: 'list' });
+  it('keeps a role, and tells the Director about it', async () => {
+    const { character } = await cmd({ op: 'create', ...text, name: 'Kit', role: 'Main hero' });
+    assert.equal((await get(character)).role, 'Main hero');
+    await cmd({ op: 'role', character, role: '' });
+    assert.equal((await get(character)).role, '');
+    await assert.rejects(cmd({ op: 'role', character, role: 'x'.repeat(41) }));
+    await assert.rejects(cmd({ op: 'role', character, role: 'Rival' }, other), /unavailable/);
+    let sent;
+    const who = { character: randomUUID(), version: randomUUID(), number: 1, name: 'Maya', look: text.look, style: '', role: 'Rival' };
+    await directStory(async (_, input) => ((sent = input), structuredClone(platformSevenDraft)), { idea: 'Maya finds a letter', saved: [who] });
+    assert.equal(JSON.parse(sent.split('\n\nYour previous')[0]).saved_cast[0].role, 'Rival');
+  });
+  it('links a ready voice or their own, never someone else’s, and forgets a deleted one', async () => {
+    const { character } = await cmd({ op: 'create', ...text, name: 'Vox' });
+    const voice = async (user, ready = 'p') => {
+      const id = randomUUID();
+      await db.query('insert into user_voices(id,user_id,name,description,offered_id,provider_voice_id) values ($1,$2,$3,$4,$5,$6)', [id, user, 'V', 'A warm and gentle storyteller', randomUUID(), ready]);
+      return id;
+    };
+    const own = await voice(owner), theirs = await voice(other), half = await voice(owner, null);
+    const now = async () => C.characterView(await list(), new Map()).find((c) => c.id === character).voice;
+    assert.equal(await now(), null);
+    await cmd({ op: 'voice', character, voice: 'kevin' });
+    assert.equal(await now(), 'kevin');
+    for (const bad of [theirs, half, randomUUID()]) await assert.rejects(cmd({ op: 'voice', character, voice: bad }), /Voice unavailable/);
+    assert.equal(await now(), 'kevin');
+    await cmd({ op: 'voice', character, voice: own });
+    assert.equal(await now(), own);
+    await db.query('delete from user_voices where id=$1', [own]);
+    assert.equal(await now(), null, 'the character stays, without a voice');
+    await cmd({ op: 'voice', character, voice: 'luana' });
+    await cmd({ op: 'voice', character, voice: null });
+    assert.equal(await now(), null);
+  });
+  it('a third picture follows the face, survives new versions, and leaves cleanly', async () => {
+    const { character, version } = await cmd({ op: 'create', ...text, name: 'Tri' });
+    const ids = { character, version };
+    const art = (at, view, name) => cmd({ op: 'art', ...at, view, path: path(character, name), uploaded: true });
+    await assert.rejects(art(ids, 'extra', 'x'), /Face first/);
+    await art(ids, 'face', 'one'); await art(ids, 'body', 'one'); await art(ids, 'extra', 'x');
+    await cmd({ op: 'approve', ...ids });
+    const d = await cmd({ op: 'draft', character });
+    assert.equal((await get(character)).versions[1].extra_path, path(character, 'x'));
+    assert.deepEqual((await cmd({ op: 'drop-extra', ...d })).paths, [], 'the approved version still uses it');
+    await art(d, 'extra', 'y');
+    assert.deepEqual((await cmd({ op: 'drop-extra', ...d })).paths, [path(character, 'y')]);
+    await art(d, 'extra', 'one');
+    assert.deepEqual((await cmd({ op: 'drop-extra', ...d })).paths, [], 'it is also the face');
+    await art(d, 'extra', 'z'); await art(d, 'face', 'two');
+    const v = (await get(character)).versions[1];
+    assert.deepEqual([v.body_path, v.extra_path, v.extra_style], [null, null, null]);
+    await assert.rejects(art({ character, version }, 'extra', 'q'), /Draft changed/);
+    assert.deepEqual([...(await cmd({ op: 'delete', character })).paths].sort(), ['one', 'two', 'x'].map((n) => path(character, n)));
+  });
+  it('renaming makes a new approved version and leaves older films alone', async () => {
+    const ids = await made('Old');
+    const before = C.everyVersion(await list()).find((v) => v.version === ids.version);
+    const film = C.castSaved(sampleStory(), 'c_maya', before);
+    await cmd({ op: 'rename', character: ids.character, name: 'New' });
+    const { versions } = await get(ids.character);
+    assert.deepEqual(versions.map((v) => [v.number, v.name, Boolean(v.approved_at)]), [[1, 'Old', true], [2, 'New', true]]);
+    assert.equal(versions[1].face_path, versions[0].face_path);
+    assert.equal(C.pinProblem(film, C.everyVersion(await list())), null);
+    await cmd({ op: 'rename', character: ids.character, name: 'New' });
+    assert.equal((await get(ids.character)).versions.length, 2, 'the same name changes nothing');
+    await assert.rejects(cmd({ op: 'rename', character: ids.character, name: 'X' }, other), /unavailable/);
+    const unfinished = await cmd({ op: 'create', ...text, name: 'Raw' });
+    await assert.rejects(cmd({ op: 'rename', character: unfinished.character, name: 'Done' }), /Draft changed/);
+  });
+  it('renaming never approves or loses an open draft', async () => {
+    const ids = await made('Ann');
+    const d = await cmd({ op: 'draft', character: ids.character });
+    await cmd({ op: 'edit', ...d, ...text, name: 'Ann', look: 'Adult courier with a new green cape.' });
+    await cmd({ op: 'rename', character: ids.character, name: 'Bea' });
+    const { versions } = await get(ids.character);
+    assert.deepEqual(versions.map((v) => [v.number, v.name, Boolean(v.approved_at)]), [[1, 'Ann', true], [2, 'Bea', true], [3, 'Bea', false]]);
+    assert.match(versions[2].look, /green cape/);
+    assert.equal(versions[2].id, d.version);
+    await cmd({ op: 'approve', ...d });
+  });
+  it('rows from before the update still open', () => {
+    const v = { id: randomUUID(), number: 1, name: 'A', look: text.look, style: '', face_path: 'f', body_path: 'b', face_style: '', body_style: '', approved_at: 'x' };
+    const [c] = C.characterView([{ id: randomUUID(), archived: false, versions: [v] }], new Map([['f', 'F']]));
+    assert.deepEqual([c.role, c.voice, c.versions[0].extra, c.versions[0].face], ['', null, null, 'F']);
+    assert.equal(C.styleProblem(v), null);
+  });
+  it('a film can hold five characters, and a crowded shot is explained', () => {
+    const s = sampleStory();
+    for (let i = s.cast.length; i < 5; i++) s.cast.push({ id: 'c_x' + i, name: 'Extra ' + i, look: 'Another traveller in grey.' });
+    s.shots[0].cast = s.cast.map((c) => c.id);
+    assert.ok(storySchema.safeParse(s).success);
+    assert.deepEqual(checkStory(s), []);
+    const c = compileStory(s);
+    assert.equal(reviewAnime(c.plan, c.policy).ready, true);
+    for (let i = s.props.length; i < 4; i++) s.props.push({ id: 'p_x' + i, name: 'Thing ' + i, look: 'A small round thing.' });
+    s.shots[0].props = s.props.map((p) => p.id);
+    assert.match(checkStory(s).map((i) => i.message).join(), /Shot 1 shows too much at once\. Take out 2/);
+    s.cast.push({ id: 'c_six', name: 'Six', look: 'One too many people.' });
+    assert.equal(storySchema.safeParse(s).success, false);
   });
 });
 
@@ -363,6 +470,8 @@ describe('tap-to-build', async () => {
 
 it('@ tags in an anime idea name saved characters', async () => {
   const T = await loadTs('core/services/anime/tags.ts');
+  assert.equal(T.retag('@mika meets @Mikasa and a@Mika.com, @Mika!', 'Mika', 'Old Ren'), '@OldRen meets @Mikasa and a@Mika.com, @OldRen!');
+  assert.equal(T.retag('@雪 runs', '雪', 'Yu$&ki'), '@Yuki runs');
   const c = (name, n) => ({ character: 'c' + n, version: 'v' + n, number: 1, name, look: 'Silver hair and a red scarf', style: '' });
   const mika = c('Mika', 1), ren = c('Old Ren', 2), yuki = c('雪', 3), all = [mika, ren, yuki];
   assert.equal(T.tagOf('Old Ren'), '@OldRen');

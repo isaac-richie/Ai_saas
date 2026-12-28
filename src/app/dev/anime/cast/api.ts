@@ -9,6 +9,7 @@ import {
   listCharacters,
   startCharacterArt,
 } from '@/core/actions/anime-characters';
+import type { PictureView } from '@/core/services/anime/characters';
 import { normalizeReferenceImage } from '@/interface/components/fast-video/normalize-image';
 
 const TYPES: Record<string, string> = {
@@ -28,7 +29,7 @@ export const castApi = {
     const got = await getCreativeMemory();
     return (got.data?.cast ?? []).map((c) => ({ name: c.name, look: c.look }));
   },
-  async upload(input: { character: string; version: string; view: 'face' | 'body' }, picked: File) {
+  async upload(input: { character: string; version: string; view: PictureView }, picked: File) {
     const file = await normalizeReferenceImage(picked);
     const ext = TYPES[file.type];
     if (!ext) return { error: 'Choose a PNG, JPEG or WebP picture.' };

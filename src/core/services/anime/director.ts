@@ -14,7 +14,10 @@ import {
   toStory,
   shotLimits,
   type StoryFormat,
+  MAX_CAST,
+  MAX_IN_SHOT,
   MAX_WORDS,
+  STEADY_CAST,
   STORY_ASPECT,
   STORY_SECONDS,
   type Story,
@@ -41,8 +44,9 @@ function instructions(format: StoryFormat) {
     'Stage original Japanese animation with readable action. Establish geography in a wide shot, cut on motion, keep screen direction and eyelines consistent. Describe the starting pose and final pose. The following shot must pick up that pose unless time or location changes. For combat, plan anticipation, contact, reaction and recovery as separate beats. Allow a quiet hold before acceleration.',
     'For fights, establish relative size, screen sides, weapon ownership, grip and one fixed landmark. Keep them through close-ups. Show any crossing or hand change on screen. Carry the exact closing pose into the next continuous opening, including planted feet, contact point and travel direction. A held pose may repeat across a cut.',
     'For combat, build contrast around the decisive hit. Hold a readable silhouette, accelerate along one clear arc, stop at a precise contact point, then show recoil and delayed environmental response. Use a wide recovery to reveal distance and consequence. Reserve the strongest effect for the decisive blow. Do not add a second strike or new weapon to fill time.',
-    'cast: 1 to 3 characters who recur, each with one fixed look: age, face, hair, exact clothes with colours, one memorable detail. places: every setting used. props: only objects that matter to the story. Use exactly the same name everywhere you mention any of them.',
-    'saved_cast: characters the creator already designed and chose for this film. Every one of them must be in cast and appear in a shot, with exactly that name and look. You may add others only if there is room.',
+    `cast: 1 to 3 characters who recur, or up to ${MAX_CAST} when the idea or saved_cast needs them. Show at most ${STEADY_CAST} of them in one shot, and at most ${MAX_IN_SHOT - 1} characters and props together.`,
+    'Each character has one fixed look: age, face, hair, exact clothes with colours, one memorable detail. places: every setting used. props: only objects that matter to the story. Use exactly the same name everywhere you mention any of them.',
+    'saved_cast: characters the creator already designed and chose for this film. Every one of them must be in cast and appear in a shot, with exactly that name and look. A role, when given, says what part they play in the story. You may add others only if there is room.',
     'When look is given as style, background and motion, return its style as look, and let the background and motion shape your places, action and camera.',
     'look: one short description of the drawing style (line, shading, colour, light). Never name a studio, artist, series or existing character.',
     'facts: things that change and must stay true from shot to shot. For example a letter that is sealed then opened (object), what someone knows (knowledge), or someone who is dry then soaked (condition). about is the exact name of the character, prop or place. start is how it is before shot 1. permanent is true when it cannot be undone, such as breaking or learning something. Use short plain values. Leave facts empty only when nothing changes.',
@@ -68,7 +72,7 @@ export async function directStory(model: DirectorModel, brief: StoryBrief): Prom
     motion_reference: brief.rhythm,
     cast_notes: brief.cast || null,
     look: lookBrief(brief.look ?? ''),
-    saved_cast: saved.map((c) => ({ name: c.name, look: c.look })),
+    saved_cast: saved.map((c) => ({ name: c.name, look: c.look, ...(c.role ? { role: c.role } : {}) })),
   });
   let best: { story: Story; problems: string[]; faults: number } | null = null;
   let errors: string[] = [];

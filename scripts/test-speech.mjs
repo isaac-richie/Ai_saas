@@ -15,15 +15,18 @@ console.error = () => {}
 const mp3 = new Uint8Array([1, 2, 3]).buffer
 const refuse = (status, body = "no") => async () => new Response(body, { status })
 
-test("the voiceover uses ElevenLabs with the chosen voice, model and a legal speed", async () => {
+test("the voiceover uses ElevenLabs with the chosen voice, model and pace", async () => {
   const calls = []
   const fetcher = async (url, init) => { calls.push([url, JSON.parse(init.body), init.headers["xi-api-key"]]); return new Response(mp3) }
   const deps = { elevenKey: "k", openAiKey: "o", fetcher, backup: async () => assert.fail("no backup needed") }
   assert.equal((await speak({ text: "Hi.", voice: "christian", style: "narration", speed: 1.25 }, deps)).byteLength, 3)
   await speak({ text: "Hi.", voice: "stefanie", style: "conversation" }, deps)
   assert.equal(calls[0][0], "https://api.elevenlabs.io/v1/text-to-speech/IDnQ7bZayM4vuzVVjGRe?output_format=mp3_44100_128")
-  assert.deepEqual(calls[0].slice(1), [{ text: "Hi.", model_id: "eleven_v4", voice_settings: { speed: 1.2 } }, "k"])
+  assert.deepEqual(calls[0].slice(1), [{ text: "[fast pace] Hi.", model_id: "eleven_v4" }, "k"])
   assert.deepEqual(calls[1][1], { text: "Hi.", model_id: "eleven_v4_turbo" })
+  await speak({ text: "Hi.", voice: "kevin", style: "narration", direction: "whispering", speed: 0.7 }, deps)
+  await speak({ text: "Hi.", voice: "kevin", style: "narration", direction: "", speed: 1 }, deps)
+  assert.deepEqual(calls.slice(2).map((c) => c[1].text), ["[whispering, very slow, unhurried pace] Hi.", "Hi."])
 })
 
 test("the voiceover has a backup, and a clear error when both fail", async () => {
@@ -33,6 +36,8 @@ test("the voiceover has a backup, and a clear error when both fail", async () =>
   assert.deepEqual([got.voice, got.speed, got.style], ["ash", 0.9, "narration"])
   await speak(ask, { elevenKey: "k", openAiKey: "o", fetcher: async () => new Response(new ArrayBuffer(0)), backup: async (r) => { got = "empty"; return mp3 } })
   assert.equal(got, "empty", "an empty file counts as a failure")
+  await speak({ ...ask, direction: "sad" }, { openAiKey: "o", backup: async (r) => { got = r; return mp3 } })
+  assert.deepEqual([got.text, got.direction], ["Hi.", "sad"], "the stand-in is told, and never reads the note aloud")
   const gone = async () => { throw Object.assign(new Error("model retired"), { status: 404 }) }
   for (const reply of [refuse(402), refuse(429), refuse(401, '{"detail":{"status":"quota_exceeded"}}')]) {
     await assert.rejects(speak(ask, { elevenKey: "k", openAiKey: "o", fetcher: reply, backup: gone }), { status: 429 })
