@@ -170,7 +170,7 @@ function page({ stage = "shots", next = "clips", shots, form, exported = "none",
   const exports = {}
   const location = (s.location = { href: "/dashboard/music?v=v1" })
   const mods = {
-    "@/core/config/music": { MUSIC_LENGTHS: [30, 60, 120, 240], lengthLabel: (n) => `${n} seconds`, MUSIC_SHAPES: [{ id: "16:9", label: "Widescreen" }], MUSIC_MODES: [{ id: "story", label: "Story" }], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }, { id: "choir", label: "Choir" }] },
+    "@/core/config/music": { MIN_SONG_SECONDS: 12, MAX_SONG_SECONDS: 240, lengthLabel: (n) => `${n} seconds`, MUSIC_SHAPES: [{ id: "16:9", label: "Widescreen" }], MUSIC_MODES: [{ id: "story", label: "Story" }], MUSIC_STYLES: [{ id: "neon", label: "Neon night" }, { id: "choir", label: "Choir" }] },
     "./VisioAgent": { VisioProblem: Problem, VisioAnswer: Answer },
     "./music-hooks": { musicState: () => (s.onPage ? s.state : null), musicForm: () => s.form, musicFilm: () => ({ export: s.exported, picked: 2 }) },
     "./outcome": { pageAlerts: () => s.alerts, awaitOutcome: async (_, o) => (s.fails ? { ok: false, reason: s.fails } : o.done() ? { ok: true } : { ok: "slow" }) },
@@ -233,9 +233,13 @@ test("a new video keeps its draft and an unsupported length is said out loud", a
   const s = page({ stage: "start", form: { song: false, agreed: false, singer: false, setLength: (n) => lengths.push(n) } })
   const ask = (seconds) => s.run({ kind: "music_video", prompt: "", look: null, seconds })
   await assert.rejects(ask(60), (e) => e instanceof Answer && /60 seconds.*add your song and a photo/.test(e.message))
-  await assert.rejects(ask(45), /the full song, so I left the length alone/)
-  assert.deepEqual(lengths, [60])
-  assert.equal(s.kept, 2)
+  await assert.rejects(ask(45), /set it to 45 seconds/)
+  await assert.rejects(ask(10), /from 12 seconds to 4 minutes of a song, so I left the length alone/)
+  await assert.rejects(ask(300), /left the length alone/)
+  assert.deepEqual(lengths, [60, 45])
+  assert.equal(s.kept, 4)
+  const short = page({ stage: "start", form: { song: true, agreed: false, singer: true, length: 19, setLength() {} } })
+  await assert.rejects(short.run({ kind: "music_video", prompt: "", look: null, seconds: 30 }), /shorter than that, so I’m using 19 seconds/)
   const set = []
   Object.assign(s.form, { setShape: (v) => set.push(v), setMode: (v) => set.push(v) })
   await assert.rejects(s.run({ kind: "music_video", prompt: "", look: null, seconds: 240, shape: "16:9", mode: "story" }), /set it to the full song, made it widescreen and chosen story for the singer/)

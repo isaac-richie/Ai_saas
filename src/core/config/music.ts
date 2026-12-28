@@ -4,13 +4,14 @@
  */
 import { fastTrackUnitsForDuration } from "@/core/config/kie-video-models"
 
-export const MUSIC_LENGTHS = [30, 60, 120, 240] as const
-/** The longest is offered as "Full song": the whole song, up to four minutes of it. */
+/** Quick lengths. Any length from MIN_SONG_SECONDS to MAX_SONG_SECONDS can be trimmed; one past the maximum is never offered. */
+export const MUSIC_LENGTHS = [12, 15, 20, 30, 60, 120, 240] as const
 export const lengthLabel = (n: number) => (n === 60 ? "1 minute" : n === 120 ? "2 minutes" : n === MAX_SONG_SECONDS ? "Full song" : `${n} seconds`)
-export type MusicLength = (typeof MUSIC_LENGTHS)[number]
 /** A song shorter than this has too little to cut into shots. */
 export const MIN_SONG_SECONDS = 12
 export const MAX_SONG_SECONDS = 240
+/** How much of a longer song is picked to begin with. */
+export const START_SONG_SECONDS = 30
 /** The database and the export both stop here. */
 export const MAX_MUSIC_SHOTS = 60
 /** The file the creator picks. Only the chosen part is uploaded, as a WAV of about 10 MB a minute. */

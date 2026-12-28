@@ -3,6 +3,7 @@
  * be started twice, and gives its units back when it fails. Everything outside the database is injected.
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { SECTION_NOTES, TOO_SHORT, lengthOf, type Section } from "@/core/services/music/section"
 import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape } from "@/core/config/music"
 import type { MusicBrief, MusicPlan } from "./director"
 import { musicChangePrompt, musicClipPrompt, musicStillPrompt } from "./director"
@@ -24,7 +25,7 @@ export type MusicVideo = {
   id: string; user_id: string; title: string; stage: "listening" | "lyrics" | "storyboard"
   song: { path: string; seconds: number; beats?: number[]; vocals?: string | null }
   /** Videos made before there was a choice have no shape or mode: vertical, and both. */
-  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode; /** The shots before each of the last changes, newest last. */ undo?: MusicShot[][] }
+  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode; /** Where the audio was cut from the creator's song. */ section?: Section; /** The shots before each of the last changes, newest last. */ undo?: MusicShot[][] }
   words: SungWord[]; shots: MusicShot[]
   finished: { project: string; timeline: string; clips: string[]; captions: boolean; /** Where its cuts are. */ cuts?: string } | null
   problem: string | null; busy_until: string | null; used_at: string | null; created_at: string; updated_at: string
@@ -347,10 +348,14 @@ export function musicEngine(deps: MusicDeps) {
     const wav = readWav(await read(input.songPath))
     if (!wav) return stop("That song couldn't be read. Choose it again.")
     if (wav.data.length > MAX_SONG_WAV_BYTES) stop("That part of the song is too large.")
-    const seconds = Math.floor(Math.min(wav.seconds + 0.01, MAX_SONG_SECONDS) * 10) / 10
-    if (seconds < MIN_SONG_SECONDS) stop(`Choose at least ${MIN_SONG_SECONDS} seconds of the song.`)
+    const seconds = Math.floor((wav.seconds + 0.01) * 10) / 10
+    if (seconds < MIN_SONG_SECONDS) stop(TOO_SHORT)
+    if (seconds > MAX_SONG_SECONDS) stop(SECTION_NOTES.max)
+    // The audio decides. Times that don't describe it are not kept.
+    const { section, ...rest } = input.brief
+    const brief = section && Math.abs(lengthOf(section) - seconds) < 0.15 ? { ...rest, section } : rest
     const { data, error } = await db.from("music_videos")
-      .insert({ user_id: userId, song: { path: input.songPath, seconds }, brief: input.brief, rights_at: iso(), used_at: iso() }).select("*")
+      .insert({ user_id: userId, song: { path: input.songPath, seconds }, brief, rights_at: iso(), used_at: iso() }).select("*")
     if (error || !data?.length) throw new Error(error?.message ?? "Not saved")
     return data[0] as MusicVideo
   }
@@ -658,7 +663,7 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
   const again = (t?: MusicTask) => Boolean(isOpen(t) && t!.made_from.again)
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
   return {
-    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, problem: video.problem, style: video.brief.style, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
+    id: video.id, title: video.title, stage: video.stage, seconds: video.song.seconds, section: video.brief.section ?? null, problem: video.problem, style: video.brief.style, shape: musicShape(video.brief.shape).id, mode: musicMode(video.brief.mode),
     busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
     songUrl: await link(video.song.path).catch(() => null),
     vocalsUrl: video.song.vocals ? await link(video.song.vocals).catch(() => null) : null,

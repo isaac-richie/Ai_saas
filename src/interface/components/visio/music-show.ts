@@ -1,4 +1,4 @@
-import { MUSIC_LENGTHS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel } from "@/core/config/music"
+import { MAX_SONG_SECONDS, MIN_SONG_SECONDS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, lengthLabel } from "@/core/config/music"
 import type { MusicCommand, MusicCut } from "@/core/services/visio/music"
 import { VisioAnswer, VisioProblem } from "./VisioAgent"
 import { musicFilm, musicForm, musicState, type MusicState, type MusicStep } from "./music-hooks"
@@ -200,16 +200,17 @@ async function newVideo(stage: Stage, command: Extract<MusicCommand, { kind: "mu
     if (tile.getAttribute("aria-checked") !== "true") await stage.press(tile)
     done.push(`picked the ${MUSIC_STYLES.find((s) => s.id === command.look)!.label} look`)
   }
-  const fits = MUSIC_LENGTHS.some((n) => n === command.seconds)
-  if (command.seconds !== null && fits) { musicForm()?.setLength(command.seconds); done.push(command.seconds === MUSIC_LENGTHS.at(-1) ? "set it to the full song" : `set it to ${lengthLabel(command.seconds)}`) }
+  const fits = command.seconds !== null && command.seconds >= MIN_SONG_SECONDS && command.seconds <= MAX_SONG_SECONDS
+  if (command.seconds !== null && fits) { musicForm()?.setLength(command.seconds); done.push(command.seconds === MAX_SONG_SECONDS ? "set it to the full song" : `set it to ${lengthLabel(command.seconds)}`) }
   if (command.shape) { musicForm()?.setShape(command.shape); done.push(`made it ${MUSIC_SHAPES.find((s) => s.id === command.shape)!.label.toLowerCase()}`) }
   if (command.mode) { musicForm()?.setMode(command.mode); done.push(command.mode === "mix" ? "mixed singing and scenes" : `chosen ${MUSIC_MODES.find((m) => m.id === command.mode)!.label.toLowerCase()} for the singer`) }
   // It's a free draft, so it stays on the page whatever is said next.
   stage.keep()
-  const length = command.seconds !== null && !fits ? " I can do 30 seconds, one or two minutes, or the full song, so I left the length alone." : ""
   const did = done.length ? `I’ve ${done.length > 1 ? `${done.slice(0, -1).join(", ")} and ${done.at(-1)}` : done[0]}.` : "Let’s make a music video."
   await stage.wait(60)
   const ready = musicForm()
+  const length = command.seconds !== null && !fits ? ` I can use from ${MIN_SONG_SECONDS} seconds to ${MAX_SONG_SECONDS / 60} minutes of a song, so I left the length alone.`
+    : ready?.song && command.seconds !== null && command.seconds < MAX_SONG_SECONDS && ready.length < command.seconds ? ` Your song is shorter than that, so I’m using ${ready.length} seconds.` : ""
   if (!ready?.song) throw new VisioAnswer(`${did}${length} Now add your song${ready?.singer ? "" : " and a photo of the singer"}, tick the permission box, then say “start”.`)
   if (!ready.agreed) throw new VisioAnswer(`${did}${length} Tick the permission box, then say “start”.`)
   const next = await runStep(stage, "start", tell)
