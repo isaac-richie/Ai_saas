@@ -1,5 +1,6 @@
 "use server"
 
+import { KIE_VIDEO_MODEL_FAMILIES, type VideoModelChoice } from "@/core/config/kie-video-models"
 import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
@@ -57,6 +58,7 @@ const createSchema = z.object({
   songPath: z.string(), singer: z.string().nullable(), scenes: z.array(z.string()).max(MAX_SCENE_PICTURES),
   style: z.enum(MUSIC_STYLE_IDS), shape: z.enum(MUSIC_SHAPE_IDS).default("9:16"), mode: z.enum(MUSIC_MODE_IDS).default("mix"), idea: z.string().trim().max(MAX_IDEA_CHARS),
   section: z.object({ start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000) }).optional(),
+  model: z.enum(["auto", ...KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id)] as [VideoModelChoice, ...VideoModelChoice[]]).default("auto"),
   songRights: z.literal(true), photoRights: z.boolean(),
 })
 
@@ -73,7 +75,7 @@ export async function createMusicVideo(input: unknown): Promise<MusicReply> {
     if (!isOwnMusicFile(b.songPath, c.userId, "wav")) return { error: "Your song couldn't be verified. Choose it again." }
     if ([b.singer, ...b.scenes].some((p) => p !== null && !isOwnMusicFile(p, c.userId, "jpg"))) return { error: "One of your pictures couldn't be verified. Add it again." }
     if (!checkRateLimit(`music-create:${c.userId}`, { max: 3, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before starting another." }
-    const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, shape: b.shape, mode: b.mode, idea: b.idea, singer: b.singer, scenes: b.scenes, ...(b.section ? { section: b.section } : {}) } })
+    const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, shape: b.shape, mode: b.mode, model: b.model, idea: b.idea, singer: b.singer, scenes: b.scenes, ...(b.section ? { section: b.section } : {}) } })
     return { view: await musicView(await c.engine.load(c.userId, id), c.engine.link) }
   } catch (e) { return { error: said(e) } }
 }

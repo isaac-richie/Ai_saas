@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { createClient } from "@/infrastructure/supabase/server"
 import { Database, Json } from "@/core/types/db"
 import type { StudioAdCampaignPlan } from "@/core/validation/studio-ad"
+import { getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
 import { frameCapability } from "@/core/validation/shot-frames"
 import { readMemory } from "@/core/services/visio/memory"
 import { campaignMode, campaignCharacters, campaignProducts, characterReferenceSchema, labelledCampaignReferences, referenceCapability, productReferenceSchema, qualityFlagsSchema, validateOwnedCampaignReferences, type CampaignReferences, type CharacterReference, type ProductReference, type QualityFlags } from "@/core/validation/campaign-references"
@@ -251,7 +252,7 @@ export async function updateStudioAdCampaignItem(input: UpdateCampaignItemInput)
   }
   if (input.generationModel) {
     // Provider, model and capability snapshot stored on the asset (migration 0036).
-    const family = input.generationModel.includes("seedance") ? "seedance" : "kling"
+    const family = getKieVideoModelFamilyByModel(input.generationModel)?.id ?? "kling"
     extras.generation_model = input.generationModel.slice(0, 120)
     extras.provider = "kie"
     extras.capability_snapshot = { model: input.generationModel, family, frames: frameCapability(family), references: referenceCapability(family) }

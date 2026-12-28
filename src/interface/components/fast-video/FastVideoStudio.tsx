@@ -30,9 +30,15 @@ import {
 } from "@/core/config/fast-video-presets"
 import {
   DEFAULT_KIE_VIDEO_MODEL_FAMILY,
-  KIE_VIDEO_MODEL_FAMILIES,
   LIP_SYNC_MODEL,
+  MIN_FAST_TRACK_SECONDS,
   type KieVideoModelFamilyId,
+  type VideoModelChoice,
+  enabledVideoModels,
+  getKieVideoModelFamilyByModel,
+  isVideoModelChoice,
+  maxVideoSeconds,
+  modelForChoice,
   clampDurationForFamily,
   fastTrackUnitsForDuration,
   getKieVideoModelFamily,
@@ -94,6 +100,7 @@ import { AspectGlyph, SegmentedPreset } from "./PresetPicker"
 import { orderPresets } from "./preset-order"
 import { TemplateGallery } from "./StudioPickers"
 import { ShotLookSection } from "./ShotLookSection"
+import { VideoModelPicker } from "../video-model/VideoModelPicker"
 import { PROMPT_TEMPLATES, type PromptTemplate } from "@/core/config/fast-video-templates"
 import { ShotFramesPanel } from "./ShotFramesPanel"
 import { MotionAdCard } from "./MotionAdCard"
@@ -141,7 +148,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [stylePresetId, setStylePresetId] = useState<string>("")
   const [motionPresetId, setMotionPresetId] = useState<string>("")
   const [lightingPresetId, setLightingPresetId] = useState<string>("")
-  const [modelFamilyId, setModelFamilyId] = useState<KieVideoModelFamilyId>(DEFAULT_KIE_VIDEO_MODEL_FAMILY)
+  const [modelChoice, setModelChoice] = useState<VideoModelChoice>("auto")
   const [aspectRatio, setAspectRatio] = useState<FastVideoAspectRatio>("16:9")
   const [variation, setVariation] = useState<FastVideoVariation>("balanced")
   const [durationSeconds, setDurationSeconds] = useState(5)
@@ -271,7 +278,28 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   )
   const hasStoryboardDestination = Boolean(selectedProjectId && selectedSceneId)
 
-  const activeModelFamily = useMemo(() => getKieVideoModelFamily(modelFamilyId), [modelFamilyId])
+  // What this shot asks of its model: Auto picks from it, and models that can't do it are greyed out.
+  const shotNeeds = useMemo(() => {
+    const applied = currentReferences.filter((ref) => ref.applied)
+    const guides = applied.filter((ref) => ref.target === "director")
+    return {
+      seconds: durationSeconds,
+      exactFrame: hasShotFrames(shotFrames) || Boolean(referenceImageUrl) || applied.some((ref) => ref.target === "provider"),
+      referenceImages: guides.filter((ref) => ref.mediaType === "image").length,
+      referenceVideos: guides.filter((ref) => ref.mediaType === "video").length,
+    }
+  }, [currentReferences, durationSeconds, referenceImageUrl, shotFrames])
+  const activeModelFamily = useMemo(() => modelForChoice(modelChoice, shotNeeds), [modelChoice, shotNeeds])
+  const modelFamilyId = activeModelFamily.id
+  /** Auto can always move to a model that opens on a frame, so the frame controls stay available. */
+  const frameFamily = modelChoice === "auto" ? modelForChoice("auto", { ...shotNeeds, exactFrame: true }) : activeModelFamily
+  const lengthRange = modelChoice === "auto" ? { min: MIN_FAST_TRACK_SECONDS, max: maxVideoSeconds() } : { min: activeModelFamily.minSeconds, max: activeModelFamily.maxSeconds }
+  const chooseModel = (choice: VideoModelChoice) => {
+    const next = modelForChoice(choice, shotNeeds)
+    const seconds = clampDurationForFamily(durationSeconds, next)
+    if (seconds !== durationSeconds) toast.message(`${next.label} makes ${next.minSeconds} to ${next.maxSeconds} seconds, so the length is now ${seconds}.`)
+    setModelChoice(choice)
+  }
   // Each model accepts a different length range; keep the chosen length inside it.
   useEffect(() => {
     setDurationSeconds((current) => clampDurationForFamily(current, activeModelFamily))
@@ -351,7 +379,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     setStatus("completed")
     setStatusMessage("Loaded from saved clips")
     setTaskId(clip.taskId)
-    setModelFamilyId(clip.modelFamilyId || DEFAULT_KIE_VIDEO_MODEL_FAMILY)
+    setModelChoice(clip.modelFamilyId || "auto")
     setUseDirectVideoUrl(false)
     generationSnapshotRef.current = { ...clip, modelFamilyId: clip.modelFamilyId || DEFAULT_KIE_VIDEO_MODEL_FAMILY }
     restoreReferences(clip.mediaReferences || [])
@@ -430,6 +458,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         motionPresetId?: string
         lightingPresetId?: string
         modelFamilyId?: KieVideoModelFamilyId
+        modelChoice?: unknown
         aspectRatio?: FastVideoAspectRatio
         variation?: FastVideoVariation
         durationSeconds?: number
@@ -474,7 +503,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       if (typeof parsed.stylePresetId === "string") setStylePresetId(parsed.stylePresetId)
       if (typeof parsed.motionPresetId === "string") setMotionPresetId(parsed.motionPresetId)
       if (typeof parsed.lightingPresetId === "string") setLightingPresetId(parsed.lightingPresetId)
-      if (parsed.modelFamilyId) setModelFamilyId(parsed.modelFamilyId)
+      // Drafts from before Auto always say Kling, picked or not; only a different model was a real choice.
+      if (isVideoModelChoice(parsed.modelChoice)) setModelChoice(parsed.modelChoice)
+      else if (parsed.modelFamilyId === "seedance") setModelChoice("seedance")
       if (parsed.aspectRatio) setAspectRatio(parsed.aspectRatio)
       if (parsed.variation) setVariation(parsed.variation)
       if (typeof parsed.durationSeconds === "number") setDurationSeconds(parsed.durationSeconds)
@@ -484,7 +515,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         return result.success ? [result.data] : []
       }))
       if (parsed.campaignSettings && typeof parsed.campaignSettings.aspectRatio === "string" && typeof parsed.campaignSettings.durationSeconds === "number") {
-        setCampaignSettings({ aspectRatio: parsed.campaignSettings.aspectRatio, durationSeconds: parsed.campaignSettings.durationSeconds, modelOverride: parsed.campaignSettings.modelOverride === "kling" || parsed.campaignSettings.modelOverride === "seedance" ? parsed.campaignSettings.modelOverride : null })
+        setCampaignSettings({ aspectRatio: parsed.campaignSettings.aspectRatio, durationSeconds: parsed.campaignSettings.durationSeconds, modelOverride: enabledVideoModels().find((family) => family.id === parsed.campaignSettings?.modelOverride)?.id ?? null })
       }
       if (parsed.campaignReferences) {
         const refs = campaignReferencesSchema.safeParse(parsed.campaignReferences)
@@ -563,6 +594,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           motionPresetId,
           lightingPresetId,
           modelFamilyId,
+          modelChoice,
           aspectRatio,
           variation,
           durationSeconds,
@@ -615,6 +647,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     campaignReferences,
     campaignSettings,
     modelFamilyId,
+    modelChoice,
     aspectRatio,
     variation,
     durationSeconds,
@@ -1141,7 +1174,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     setSubject(item.masterPrompt)
     setDurationSeconds(item.durationSeconds)
     setAspectRatio(safeAspectRatio)
-    if (campaignMode(campaignReferences) === "generic") setModelFamilyId(item.modelFamilyId)
+    if (campaignMode(campaignReferences) === "generic") setModelChoice(item.modelFamilyId)
     // The ads live in their own tab; the prompt is used from Create.
     setActiveTab("builder")
     toast.success("Ad prompt loaded into Create", {
@@ -2210,7 +2243,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     setShotFrames({ start: item.startFrame ?? null, end: null, transitionDirection: "" })
     setSubject(prompt)
     setDurationSeconds(item.durationSeconds)
-    if (item.modelFamilyId) setModelFamilyId(item.modelFamilyId)
+    if (item.modelFamilyId) setModelChoice(item.modelFamilyId)
     // A continued shot also inherits the previous shot's wardrobe / location continuity locks.
     if (previous?.sourceClipId) {
       const continuity = await loadContinuity(previous.sourceClipId)
@@ -2653,20 +2686,11 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               onTogglePin: toggleFavoriteMotion, expanded: showAllMotionChips, onToggleExpanded: () => setShowAllMotionChips((prev) => !prev),
             }}
             lighting={{ selectedId: lightingPresetId, onSelect: setLightingPresetId }}
-            modelFamilyId={modelFamilyId}
-            onModelChange={setModelFamilyId}
-            showModel={false}
           />
 
           <div className={sectionClass}>
             <div className="space-y-3">
-              <SegmentedPreset
-                label="AI model"
-                options={KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id)}
-                value={modelFamilyId}
-                onChange={setModelFamilyId}
-                render={(id) => getKieVideoModelFamily(id).label}
-              />
+              <VideoModelPicker id="quick-video-model" value={modelChoice} onChange={chooseModel} needs={shotNeeds} />
               <div className="flex items-center justify-between">
                 <label htmlFor="fast-video-length" className="text-[13px] font-medium text-[#ece6d6]">Length</label>
                 <span className="text-[13px] tabular-nums text-gold-100">{durationSeconds} seconds</span>
@@ -2674,15 +2698,15 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               <input
                 id="fast-video-length"
                 type="range"
-                min={activeModelFamily.minSeconds}
-                max={activeModelFamily.maxSeconds}
+                min={lengthRange.min}
+                max={lengthRange.max}
                 step={1}
                 value={durationSeconds}
                 onChange={(event) => setDurationSeconds(Number(event.target.value))}
                 className="h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-gold-300"
               />
               <div className="flex items-center justify-between text-[12px] text-[#9aa1ab]">
-                <span>{activeModelFamily.minSeconds}–{activeModelFamily.maxSeconds}s with {activeModelFamily.label}</span>
+                <span>{lengthRange.min}–{lengthRange.max}s with {modelChoice === "auto" ? "Auto" : activeModelFamily.label}</span>
                 <span>
                   Uses {fastTrackUnitsForDuration(durationSeconds)} {fastTrackUnitsForDuration(durationSeconds) === 1 ? "generation" : "generations"}
                 </span>
@@ -2777,8 +2801,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 <ShotFramesPanel
                   frames={shotFrames}
                   onChange={setShotFrames}
-                  modelFamilyId={modelFamilyId}
-                  modelLabel={activeModelFamily.label}
+                  modelFamilyId={frameFamily.id}
+                  modelLabel={frameFamily.label}
                   captureSource={videoUrl ? {
                     url: useDirectVideoUrl ? videoUrl : `/api/media/proxy?url=${encodeURIComponent(videoUrl)}`,
                     currentTime: () => videoRef.current?.currentTime ?? 0,
@@ -3103,6 +3127,19 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                     className="inline-flex items-center gap-1.5 text-gold-200/90 transition hover:text-gold-50"
                   >
                     <Clapperboard className="h-3.5 w-3.5" /> Add to a longer film
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const picker = document.getElementById("quick-video-model") as HTMLDetailsElement | null
+                      if (!picker) return
+                      picker.open = true
+                      picker.scrollIntoView({ block: "center" })
+                      picker.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true })
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[#B0B8C4] transition hover:text-white"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Try another model
                   </button>
                   <button
                     type="button"
@@ -3575,7 +3612,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                           </div>
                         )}
                         <div className="pointer-events-none absolute left-2 top-2 flex gap-1">
-                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? (item.generationModel.includes("seedance") ? "seedance" : "kling") : campaignModel ?? item.modelFamilyId).label}</span>
+                          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">{getKieVideoModelFamily(item.generationModel ? getKieVideoModelFamilyByModel(item.generationModel)?.id : campaignModel ?? item.modelFamilyId).label}</span>
                           <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">{item.durationSeconds}s · {item.aspectRatio}</span>
                         </div>
                       </div>

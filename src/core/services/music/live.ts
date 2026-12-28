@@ -5,7 +5,7 @@ import { promisify } from "util"
 import { tmpdir } from "os"
 import { join } from "path"
 import { DAY_MS, MAX_SONG_SECONDS, musicKeepDays, singModel } from "@/core/config/music"
-import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
+import { modelForChoice } from "@/core/config/kie-video-models"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { quickImageModel } from "@/core/config/quick-image"
 import { attachReservationToTask, getBillingSnapshotForUser, reserveUsageQuota, settleUsageQuota } from "@/core/services/billing"
@@ -56,7 +56,7 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
       clip: (c) => generate(c.sing
         ? { prompt: c.prompt, output_type: "video", model: singModel(), image_prompt: c.image, audio_url: c.audio }
         // The song is laid over the whole video, so a scene's own sound would only cost more.
-        : { prompt: c.prompt, output_type: "video", model: getKieVideoModelFamily("kling").i2vModel, image_prompt: c.image, aspect_ratio: c.shape, duration_seconds: c.seconds, is_generate_audio: false }),
+        : { prompt: c.prompt, output_type: "video", model: modelForChoice(c.model, { seconds: c.seconds, exactFrame: true }).i2vModel, image_prompt: c.image, aspect_ratio: c.shape, duration_seconds: c.seconds, is_generate_audio: false }),
     },
     units: {
       async reserve(id, feature, units, batch) {

@@ -19,11 +19,9 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { buildMediaFilename } from "@/lib/download-filename"
-import {
-    DEFAULT_KIE_VIDEO_MODEL_FAMILY,
-    KIE_VIDEO_MODEL_FAMILIES,
-    resolveKieVideoModelByFamily,
-} from "@/core/config/kie-video-models"
+import { modelForChoice } from "@/core/config/kie-video-models"
+import { VideoModelPicker } from "@/interface/components/video-model/VideoModelPicker"
+import { useVideoModel } from "@/interface/components/video-model/use-video-model"
 
 interface ShotListProps {
     projectId: string
@@ -82,20 +80,19 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
     const [selectedSequenceId, setSelectedSequenceId] = useState<string | null>(null)
     const [compareTargets, setCompareTargets] = useState<ShotOption[]>([])
     const [compareSet, setCompareSet] = useState<string[]>([])
+    const [videoModel, setVideoModel] = useVideoModel("scene")
     const [videoPromptDialog, setVideoPromptDialog] = useState<{
         open: boolean
         optionId: string | null
         prompt: string
         useSourceImage: boolean
         durationSeconds: 5 | 10 | 15
-        modelFamily: "kling" | "seedance"
     }>({
         open: false,
         optionId: null,
         prompt: "Cinematic motion, subtle camera move, natural lighting",
         useSourceImage: true,
         durationSeconds: 5,
-        modelFamily: DEFAULT_KIE_VIDEO_MODEL_FAMILY,
     })
     const [deleteDialog, setDeleteDialog] = useState<{
         open: boolean
@@ -308,7 +305,6 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
             prompt: option.prompt?.trim() || "Cinematic motion, subtle camera move, natural lighting",
             useSourceImage: true,
             durationSeconds: 5,
-            modelFamily: DEFAULT_KIE_VIDEO_MODEL_FAMILY,
         })
     }
 
@@ -316,10 +312,9 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
         if (!videoPromptDialog.optionId) return
         setGeneratingId(videoPromptDialog.optionId)
         try {
-            const resolvedModel = resolveKieVideoModelByFamily({
-                familyId: videoPromptDialog.modelFamily,
-                useImageToVideo: videoPromptDialog.useSourceImage,
-            })
+            const resolvedModel = modelForChoice(videoModel, {
+                seconds: videoPromptDialog.durationSeconds, exactFrame: videoPromptDialog.useSourceImage,
+            }).i2vModel
             const res = await generateVideoShot(videoPromptDialog.optionId, {
                 customPrompt: videoPromptDialog.prompt,
                 useSourceImage: videoPromptDialog.useSourceImage,
@@ -998,7 +993,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                 open={videoPromptDialog.open}
                 onOpenChange={(open) => setVideoPromptDialog((prev) => ({ ...prev, open }))}
             >
-                <DialogContent className="max-w-xl border-line bg-obsidian-800 text-white">
+                <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto border-line bg-obsidian-800 text-white">
                     <VisuallyHidden.Root>
                         <DialogTitle>Video Generation Prompt</DialogTitle>
                     </VisuallyHidden.Root>
@@ -1057,35 +1052,8 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                 Use selected image as start frame
                             </label>
                         </div>
-                        <div className="space-y-2 rounded-xl border border-line bg-white/[0.03] p-3">
-                            <Label className="text-white/85">Video Model</Label>
-                            <div className="grid gap-2 sm:grid-cols-3">
-                                {KIE_VIDEO_MODEL_FAMILIES.map((family) => (
-                                    <button
-                                        key={family.id}
-                                        type="button"
-                                        onClick={() => setVideoPromptDialog((prev) => ({ ...prev, modelFamily: family.id }))}
-                                        className={`rounded-xl border px-3 py-2 text-left transition ${
-                                            videoPromptDialog.modelFamily === family.id
-                                                ? "border-gold-400 bg-gold-400/15 text-gold-100"
-                                                : "border-gold-400/20 bg-white/5 text-white/70 hover:bg-gold-400/[0.08]"
-                                        }`}
-                                    >
-                                        <div className="text-xs font-semibold">{family.label}</div>
-                                        <div className="mt-1 text-[10px] text-white/50">{family.description}</div>
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="text-[11px] text-white/45">
-                                Active slug:{" "}
-                                <span className="text-white/70">
-                                    {resolveKieVideoModelByFamily({
-                                        familyId: videoPromptDialog.modelFamily,
-                                        useImageToVideo: videoPromptDialog.useSourceImage,
-                                    })}
-                                </span>
-                            </div>
-                        </div>
+                        <VideoModelPicker value={videoModel} onChange={setVideoModel}
+                            needs={{ seconds: videoPromptDialog.durationSeconds, exactFrame: videoPromptDialog.useSourceImage }} />
                         <div className="flex justify-end gap-2">
                             <Button
                                 variant="ghost"

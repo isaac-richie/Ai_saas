@@ -46,6 +46,18 @@ export const KIE_MODEL_CATALOG: KieModelDefinition[] = [
     mode: "text-to-video",
   },
   {
+    slug: "happywan/video",
+    type: "video",
+    label: "HappyWan",
+    mode: "text-to-video",
+  },
+  {
+    slug: "muse/video-2-0",
+    type: "video",
+    label: "Muse 2.0",
+    mode: "text-to-video",
+  },
+  {
     slug: "bytedance/seedance-2",
     type: "video",
     label: "Bytedance Seedance 2.0",

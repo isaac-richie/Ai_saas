@@ -4,12 +4,15 @@ import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import vm from "node:vm"
 import ts from "typescript"
+import { loadTs } from "./load-ts.mjs"
 
 // Exercise the shared TypeScript contract without adding a test-only runtime dependency.
 const source = readFileSync(new URL("../src/core/validation/media-reference.ts", import.meta.url), "utf8")
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+const nodeRequire = createRequire(import.meta.url)
+const kieModels = await loadTs("core/config/kie-video-models.ts")
 const module = { exports: {} }
-vm.runInNewContext(compiled, { module, exports: module.exports, require: createRequire(import.meta.url) })
+vm.runInNewContext(compiled, { module, exports: module.exports, require: (id) => id === "@/core/config/kie-video-models" ? kieModels : nodeRequire(id) })
 const { mediaReferenceSchema, mediaReferencesSchema, referenceLibrarySchema, referenceCompatibility, referenceConflicts, referenceIsInContext, referencePrompt, referencePromptBudget, referencePromptFits, validateOwnedReferences, labelReferences, resolveLockedRoles, referenceRoles, withRoles, MAX_REFERENCES } = module.exports
 const user = "123e4567-e89b-42d3-a456-426614174000"
 const project = "123e4567-e89b-42d3-a456-426614174001"

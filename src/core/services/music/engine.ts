@@ -2,6 +2,7 @@
  * Music Video's engine. Every paid step is a saved row before it is sent, so it survives a closed tab, can't
  * be started twice, and gives its units back when it fails. Everything outside the database is injected.
  */
+import type { VideoModelChoice } from "@/core/config/kie-video-models"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { SECTION_NOTES, TOO_SHORT, lengthOf, type Section } from "@/core/services/music/section"
 import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape } from "@/core/config/music"
@@ -25,7 +26,7 @@ export type MusicVideo = {
   id: string; user_id: string; title: string; stage: "listening" | "lyrics" | "storyboard"
   song: { path: string; seconds: number; beats?: number[]; vocals?: string | null }
   /** Videos made before there was a choice have no shape or mode: vertical, and both. */
-  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode; /** Where the audio was cut from the creator's song. */ section?: Section; /** The shots before each of the last changes, newest last. */ undo?: MusicShot[][] }
+  brief: { style: string; idea: string; singer: string | null; scenes: string[]; shape?: MusicShape; mode?: MusicMode; /** Films the scenes; the singing has its own model. */ model?: VideoModelChoice; /** Where the audio was cut from the creator's song. */ section?: Section; /** The shots before each of the last changes, newest last. */ undo?: MusicShot[][] }
   words: SungWord[]; shots: MusicShot[]
   finished: { project: string; timeline: string; clips: string[]; captions: boolean; /** Where its cuts are. */ cuts?: string } | null
   problem: string | null; busy_until: string | null; used_at: string | null; created_at: string; updated_at: string
@@ -52,7 +53,7 @@ export type MusicDeps = {
     check(task: string): Promise<KieTask>
     separate(audioUrl: string): Promise<Sent>
     still(input: { prompt: string; references: string[]; shape: MusicShape }): Promise<Sent>
-    clip(input: { sing: true; prompt: string; image: string; audio: string } | { sing: false; prompt: string; image: string; seconds: number; shape: MusicShape }): Promise<Sent>
+    clip(input: { sing: true; prompt: string; image: string; audio: string } | { sing: false; prompt: string; image: string; seconds: number; shape: MusicShape; model?: VideoModelChoice }): Promise<Sent>
   }
   units: {
     reserve(id: string, feature: "studio" | "fast_video", units: number, batch: string): Promise<{ ok: true } | { error: string }>
@@ -243,7 +244,7 @@ export function musicEngine(deps: MusicDeps) {
       }
       const [start, end] = from.cut ?? [shot.start, shot.end], seconds = Math.round((end - start) * 10) / 10
       const image = await link(file(from.still)), prompt = musicClipPrompt(shot)
-      if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape })
+      if (!shot.sing) return kie.clip({ sing: false, prompt, image, seconds: Math.max(3, Math.ceil(seconds)), shape, model: video.brief.model })
       const vocals = ready.vocals ?? await vocalsFor(video)
       const audio = await put(voicePath(task), sliceWav(vocals, start, seconds + SING_TAIL_S), "audio/wav")
       return kie.clip({ sing: true, prompt, image, audio: await link(audio) })

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/infrastructure/supabase/server"
+import { MAX_FAST_TRACK_SECONDS } from "@/core/config/kie-video-models"
 import { Database } from "@/core/types/db"
 import { validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { shotFrameSchema } from "@/core/validation/shot-frames"
@@ -80,7 +81,7 @@ function sanitizeStoryboardItem(
     url: item.url,
     subject: item.subject.trim() || "Storyboard shot",
     prompt: item.prompt.trim(),
-    duration_seconds: Math.max(1, Math.min(30, Math.round(item.durationSeconds || 5))),
+    duration_seconds: Math.max(1, Math.min(MAX_FAST_TRACK_SECONDS, Math.round(item.durationSeconds || 5))),
     model_family_id: item.modelFamilyId || null,
     scene_group: SCENE_GROUPS.has(item.sceneGroup) ? item.sceneGroup : "Scene A",
     note: item.note.trim(),

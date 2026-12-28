@@ -1,5 +1,6 @@
 "use server";
 
+import { videoModelOffMessage } from "@/core/config/kie-video-models";
 import { createClient } from "@/infrastructure/supabase/server";
 import { ProviderFactory } from "@/infrastructure/ai/factory";
 import { decrypt } from "@/core/utils/security/encryption";
@@ -571,6 +572,8 @@ export async function generateVideoShot(
         || (typeof optionParameters?.video_model === "string" ? optionParameters.video_model : undefined)
         || (typeof optionParameters?.model === "string" ? optionParameters.model : undefined)
         || undefined;
+    const modelOff = videoModelOffMessage(configuredModel);
+    if (modelOff) return { error: modelOff };
     // Each model reads a different amount (Kling 3.0: 2,500). Longer prompts are condensed by the AI
     // director, never cut off mid-sentence; a sentence-boundary trim is the last resort.
     // Studio animations get the same rule: spoken or sung words are heard, never painted as captions.

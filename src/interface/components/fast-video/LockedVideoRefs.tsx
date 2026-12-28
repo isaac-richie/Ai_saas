@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react"
 import { Check, Film, Loader2, Play, Search, Upload, X } from "@/interface/components/ui/icons"
+import { getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
 import type { ProductionAsset } from "@/core/validation/production-assets"
 import { ENDPOINT_CAPABILITIES, endpointKeyFor } from "@/core/services/long-form-locks"
 import {
@@ -55,7 +56,7 @@ export const videoRowInput = (r: VideoRow) => ({
 export const videoCount = (rows: VideoRow[]) => new Set(rows.map(r => `${r.sourceUrl}|${r.startMs}-${r.endMs ?? "end"}`)).size
 
 const sec = (ms: number) => Number((ms / 1000).toFixed(1))
-const modelName = (model: string) => model.includes("seedance") ? "Seedance 2.5" : model.includes("kling") ? "Kling 3.0 Pro" : model
+const modelName = (model: string) => getKieVideoModelFamilyByModel(model)?.label ?? model
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"]
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 

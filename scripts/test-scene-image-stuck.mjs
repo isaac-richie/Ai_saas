@@ -59,6 +59,7 @@ function loadPoll({ option, lookupError = null, kie, apiKey = "kie-key" }) {
   const module = { exports: {} }
   const js = ts.transpileModule(generation, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const stubs = {
+    "@/core/config/kie-video-models": { videoModelOffMessage: () => null },
     "@/infrastructure/supabase/server": { createClient: async () => db },
     "@/infrastructure/ai/factory": { ProviderFactory: { create: () => ({ checkStatus: kie, generate: async () => ({ status: "failed" }) }) } },
     "@/core/utils/security/encryption": { decrypt: () => null },

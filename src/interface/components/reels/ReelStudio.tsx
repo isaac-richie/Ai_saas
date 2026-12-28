@@ -2,6 +2,9 @@
 
 import { Audition } from "../voice/VoiceStudio"
 import { useMyVoices, type VoiceId } from "../voice/use-my-voices"
+import { VideoModelPicker } from "../video-model/VideoModelPicker"
+import { useVideoModel } from "../video-model/use-video-model"
+import { modelForChoice } from "@/core/config/kie-video-models"
 import Link from "next/link"
 import { isVoiceAnimation, reelDrivers, type ReelDriver } from "../visio/reel-steps"
 import { getCreativeMemory, rememberCastMember, rememberPreference, type MemoryView } from "@/core/actions/creative-memory"
@@ -80,6 +83,9 @@ function StillPreview({url, label}: {url: string; label: string}) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={proxy ? "/api/media/proxy?url=" + encodeURIComponent(url) : url} alt={label} onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
 }
+
+/** Every reel clip brings one approved picture to life for five seconds. */
+const REEL_CLIP = { seconds: 5, exactFrame: true }
 
 export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: ImageUploader } = {}) {
   // ── Brief ──
@@ -485,6 +491,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }
 
   // ── Clips ──
+  const [clipModel, setClipModel] = useVideoModel("reels")
   const startClip = useCallback(async (i: number, attempt = 1) => {
     if (!plan) return
     const run = runsRef.current[i]
@@ -494,14 +501,14 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     const res = await generateFastVideo({
       request_type: "fast_video",
       prompt_inputs: { text_subject: clipPrompt(shot), aspect_ratio: "9:16", reference_image: run.still.url, variation_setting: "balanced" },
-      settings: { duration_seconds: 5, ...(reelKey ? { batch_key: reelKey } : {}), ...(budgetRef.current ? { visio_budget: budgetRef.current } : {}) },
+      settings: { duration_seconds: 5, model: modelForChoice(clipModel, REEL_CLIP).i2vModel, ...(reelKey ? { batch_key: reelKey } : {}), ...(budgetRef.current ? { visio_budget: budgetRef.current } : {}) },
     }).catch(() => ({ error: "Couldn't start this clip." }))
     if (!("data" in res) || !res.data) { patchRun(i, "clip", { status: "failed", error: ("error" in res && res.error) || "Couldn't start this clip." }); return }
     const d = res.data as { taskId?: string | null; url?: string | null; status?: string }
     if (d.url) patchRun(i, "clip", { status: "ready", url: d.url })
     else if (d.taskId) patchRun(i, "clip", { status: "working", taskId: d.taskId })
     else patchRun(i, "clip", { status: "failed", error: "The clip couldn't be started." })
-  }, [plan, hookIndex, reelKey, patchRun])
+  }, [plan, hookIndex, reelKey, patchRun, clipModel])
 
   async function animateAll(fromVoice: boolean) {
     setReviewBeforeExport(fromVoice)
@@ -1006,7 +1013,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                       <span className="absolute left-2 top-2 font-mono text-[10px] text-white/80 [text-shadow:0_1px_2px_#000]">{String(i + 1).padStart(2, "0")}</span>
                     </button>
                     {r.still.status === "ready" && r.still.error ? <p role="status" className="mt-1 text-[11px] leading-snug text-amber-200/80">{r.still.error}</p> : null}
-                    <div className="mt-0.5 flex items-center justify-between text-[12px]">
+                    <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 text-[12px]">
                       <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className={`${styles.link} inline-flex min-h-9 items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
                         <RefreshCw className="size-3" aria-hidden />{shots[i]?.image !== null ? "Reset" : "Redo"}
                       </button>
@@ -1023,6 +1030,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 <input type="checkbox" checked={captions} onChange={(e) => { setCaptions(e.target.checked); void rememberPreference({ captions: e.target.checked }).catch(() => {}) }} className="size-4 accent-[#d9c08a]" />
                 Burn in the hook and captions
               </label>
+              <div className="mt-6 max-w-xl"><VideoModelPicker value={clipModel} onChange={setClipModel} needs={REEL_CLIP} disabled={busy} /></div>
 
               <Footer note={<>Animating uses <b className="font-medium text-white">{usage.clips} clips ({usage.videoUnits} video units)</b>. A clip that fails is retried free.</>}>
                 <button key={actionKey} data-reel-action="clips" data-clips={usage.clips} data-units={usage.videoUnits} type="button" onClick={event => void animateAll(isVoiceAnimation(event.currentTarget))} disabled={busy || !stillsReady(runs)} className={styles.primary}>
@@ -1073,6 +1081,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                       <button type="button" onClick={() => void startClip(i, 1)} className={`${styles.link} ml-auto`}>Try again</button>
                     </li>
                   ))}
+                  <li className="max-w-xl"><VideoModelPicker value={clipModel} onChange={setClipModel} needs={REEL_CLIP} /></li>
                 </ul>
               )}
               {render.phase === "failed" && (

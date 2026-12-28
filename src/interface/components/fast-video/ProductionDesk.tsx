@@ -17,6 +17,7 @@ import { labelProductionAssets, productionAssetsSchema, type ProductionAsset } f
 import { isStaleServerActionError, recoverFromStaleServerAction } from "@/interface/lib/server-action-recovery"
 
 import { filmAspectRatio, productionShotSettingsSchema } from "@/core/validation/production-settings"
+import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
 import { ProductionShotSettings, ReviseProductionSettings, emptyShotSettings, type ShotSettingDraft } from "./ProductionShotSettings"
 
 import { latestFilms } from "@/core/utils/production/latest-films"
@@ -299,7 +300,7 @@ export function ProductionDesk() {
             </details>}
             <div className="mt-4 grid gap-3 lg:grid-cols-3">{job.plan.deliverables.map((shot, index) => <section key={`${shot.id}-${index}`} className="min-w-0 rounded-lg bg-white/5 p-4">
               <h4 className="text-sm font-medium text-white">{index + 1}. {shot.title}</h4>
-              <p className="mt-2 text-xs text-white/50">{shot.modelFamilyId} / {shot.durationSeconds}s requested / {shot.aspectRatio}</p>
+              <p className="mt-2 text-xs text-white/50">{getKieVideoModelFamily(shot.modelFamilyId).label} / {shot.durationSeconds}s requested / {shot.aspectRatio}</p>
               <p className="mt-3 text-sm text-white/70">{shot.creatorDirection}</p>
               {shot.continuityStartState && <div className="mt-3 rounded-lg border border-line bg-black/20 p-3 text-xs text-white/55"><p><strong className="text-white/80">Starts</strong> {shot.continuityStartState}</p><p className="mt-1"><strong className="text-white/80">Ends</strong> {shot.continuityEndState}</p><p className="mt-1"><strong className="text-white/80">Allowed changes</strong> {shot.intentionalChanges?.join(", ") || "None"}</p></div>}
               <details className="mt-3 text-xs text-white/60"><summary className="cursor-pointer">Shot prompt</summary><p className="mt-2 whitespace-pre-wrap">{shot.masterPrompt}</p></details>

@@ -13,7 +13,7 @@ function loadReplan() {
 
 // Pure config with no imports; the real model ranges, never a stub.
 const kieModelsModule = { exports: {} }
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/core/config/kie-video-models.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { module: kieModelsModule, exports: kieModelsModule.exports })
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/core/config/kie-video-models.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { module: kieModelsModule, exports: kieModelsModule.exports, process: { env: {} } })
 const kieModels = kieModelsModule.exports
 const filmModule = { exports: {} }
 const crewFailure = { exports: {} }
@@ -39,7 +39,7 @@ const approvalTree = ts.createSourceFile('production-crew-validation.ts', approv
 const approvalNames = new Set(['hasExecutableProviderPrompt', 'supportsRequestedTiming', 'canApproveProduction'])
 const approvalFunctions = approvalTree.statements.filter(node => ts.isFunctionDeclaration(node) && approvalNames.has(node.name?.text)).map(node => node.getText(approvalTree)).join('\n')
 const approvalModule = { exports: {} }
-vm.runInNewContext(ts.transpileModule(approvalFunctions, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { MAX_SHOT_PROMPT_CHARS: film.MAX_SHOT_PROMPT_CHARS, module: approvalModule, exports: approvalModule.exports, getKieVideoModelFamily: kieModels.getKieVideoModelFamily, productionPlanSchema: { safeParse: value => ({ success: true, data: value }) } })
+vm.runInNewContext(ts.transpileModule(approvalFunctions, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { MAX_SHOT_PROMPT_CHARS: film.MAX_SHOT_PROMPT_CHARS, module: approvalModule, exports: approvalModule.exports, KIE_VIDEO_MODEL_FAMILIES: kieModels.KIE_VIDEO_MODEL_FAMILIES, productionPlanSchema: { safeParse: value => ({ success: true, data: value }) } })
 
 const errorModule = { exports: {} }
 const errorSource = readFileSync(new URL('../src/core/services/production-crew.ts', import.meta.url), 'utf8')
@@ -553,6 +553,9 @@ test('longer plans cannot silently lose shots during compilation', () => {
   assert.throws(() => module.exports.compileCrewShotsForReview({}, { shots: input.editor.shots.slice(0, 3) }, settings), /wrong shot count/)
 })
 
+// Its own rows are covered in test-video-models; here it is found and its choice sent through.
+const VideoModelPicker = () => null
+
 test('shot settings frontend renders twelve editable shots with model-specific duration choices', async () => {
   const React = await import('react')
   const jsxRuntime = await import('react/jsx-runtime')
@@ -561,22 +564,17 @@ test('shot settings frontend renders twelve editable shots with model-specific d
   const source = readFileSync(new URL('../src/interface/components/fast-video/ProductionShotSettings.tsx', import.meta.url), 'utf8')
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     module: result, exports: result.exports,
-    require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film
+    require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name.endsWith('/VideoModelPicker') ? { VideoModelPicker } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film
       // Lighting has its own tests; here the pickers render as nothing so the timing markup is checked alone.
       : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : name === '@/core/config/lighting-presets' ? lightingModule.exports : settingsModule.exports,
   })
   const render = (model, count = 24) => renderToStaticMarkup(React.createElement(result.exports.ProductionShotSettings, { value: Array.from({ length: count }, () => ({ model, durationSeconds: model === 'seedance' ? 15 : 10 })), onChange() {}, disabled: false }))
   const seedance = render('seedance')
   assert.equal((seedance.match(/role="tab"/g) || []).length, 24)
-  assert.equal((seedance.match(/aria-label="Shot \d+ duration"/g) || []).length, 1)
-  assert.match(seedance, /role="radio" aria-checked="true"[^>]*>15s</)
-  assert.match(seedance, />4s</)
-  assert.match(seedance, />30s</)
-  assert.equal((seedance.match(/>\d+s</g) || []).length, 27, 'Seedance offers 4 to 30 seconds')
+  assert.equal((seedance.match(/type="range"/g) || []).length, 1)
+  assert.match(seedance, /aria-valuetext="15 seconds" min="4" max="30"/)
   const kling = render('kling')
-  assert.doesNotMatch(kling, />16s</)
-  assert.match(kling, /role="radio" aria-checked="true"[^>]*>10s</)
-  assert.equal((kling.match(/>\d+s</g) || []).length, 13, 'Kling offers 3 to 15 seconds')
+  assert.match(kling, /aria-valuetext="10 seconds" min="3" max="15"/)
   assert.match(kling, /aria-label="Add a shot" disabled=""/, 'twenty-four shots is the maximum')
   assert.doesNotMatch(render('kling', 12), /aria-label="Add a shot" disabled=""/, 'twelve shots can still grow')
   assert.match(seedance, />4 min</, 'the 4 minute preset is offered')
@@ -589,7 +587,7 @@ test('sequence editor preserves other shots and keeps model timing valid', async
   const source = readFileSync(new URL('../src/interface/components/fast-video/ProductionShotSettings.tsx', import.meta.url), 'utf8')
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     module: result, exports: result.exports,
-    require: name => name === 'react' ? { useId: () => 'sequence', useRef: () => ({ current: [] }), useState: () => [selection, next => { selection = next }] } : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film : name === '@/core/config/lighting-presets' ? lightingModule.exports : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : settingsModule.exports,
+    require: name => name === 'react' ? { useId: () => 'sequence', useRef: () => ({ current: [] }), useState: () => [selection, next => { selection = next }] } : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name.endsWith('/VideoModelPicker') ? { VideoModelPicker } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film : name === '@/core/config/lighting-presets' ? lightingModule.exports : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : settingsModule.exports,
   })
   let value = [{ model: 'seedance', durationSeconds: 15 }, { model: 'kling', durationSeconds: 10 }, { model: 'kling', durationSeconds: 5 }]
   function render() {
@@ -608,16 +606,18 @@ test('sequence editor preserves other shots and keeps model timing valid', async
   const group = label => render().find(node => node.props?.['aria-label'] === label)
   const option = (label, name) => [].concat(group(label).props.children).find(node => text(node) === name)
   // Switching a 15 s Seedance shot to Kling keeps 15 s, which Kling 3.0 also accepts.
-  option('Shot 1 model', 'Kling 3.0 Pro').props.onClick()
+  const picker = () => render().find(node => node.type === VideoModelPicker)
+  const length = () => render().find(node => node.props?.type === 'range').props
+  picker().props.onChange('kling')
   assert.equal(value[0].model, 'kling')
   assert.equal(value[0].durationSeconds, 15)
   assert.equal(value[1].durationSeconds, 10, 'other shots are untouched')
   assert.equal(value[2].durationSeconds, 5)
-  option('Shot 1 duration', '5s').props.onClick()
+  length().onChange({ target: { value: '5' } })
   assert.equal(value[0].durationSeconds, 5)
   render().filter(node => node.props?.role === 'tab')[1].props.onClick()
   assert.equal(selection, 1)
-  option('Shot 2 duration', '5s').props.onClick()
+  length().onChange({ target: { value: '5' } })
   assert.equal(value[1].durationSeconds, 5)
   // One click sets every shot's model and keeps every duration valid.
   option('Model for all shots', 'Seedance 2.5').props.onClick()
@@ -644,6 +644,14 @@ test('sequence editor preserves other shots and keeps model timing valid', async
   option('Film length presets', '30 sec').props.onClick()
   assert.equal(value.length, 3)
   assert.equal(selection, 0)
+  // Auto keeps the length and finds a model for it, again each time the length changes.
+  option('Model for all shots', 'Auto').props.onClick()
+  assert.ok(value.every(shot => shot.auto && shot.model === 'kling' && shot.durationSeconds === 10))
+  length().onChange({ target: { value: '45' } })
+  assert.equal(JSON.stringify([value[0].model, value[0].durationSeconds, value[1].model]), '["happywan",45,"kling"]')
+  assert.equal(productionShotSettingsSchema.safeParse(value).data[0].auto, true)
+  picker().props.onChange('kling')
+  assert.equal(JSON.stringify([value[0].model, value[0].durationSeconds, value[0].auto ?? null]), '["kling",15,null]')
 })
 
 test('batch retries only failed or missing footage, never completed or active shots', () => {

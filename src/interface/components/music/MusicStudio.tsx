@@ -18,6 +18,9 @@ import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from ".
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
 import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
 import { steadyLinks } from "./steady"
+import { VideoModelPicker } from "../video-model/VideoModelPicker"
+import { useVideoModel } from "../video-model/use-video-model"
+import type { VideoModelChoice } from "@/core/config/kie-video-models"
 
 /**
  * Music Video: a song and a few pictures become a finished video. The server keeps everything,
@@ -146,7 +149,7 @@ function Title({ children, gold, sub }: { children: React.ReactNode; gold: strin
 // ── 1. Song, singer and look ─────────────────────────────────────────────────────────────────────
 
 type Picture = { url: string; blob: Blob; file: File }
-type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; idea: string; section: Section; songRights: true; photoRights: boolean }
+type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; model: VideoModelChoice; idea: string; section: Section; songRights: true; photoRights: boolean }
 const BARS = 110
 const FACE_WAIT_MS = 12_000
 
@@ -164,6 +167,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   /** Only looks that were opened are loaded, and they stay, so switching back fades. */
   const [seen, setSeen] = useState<MusicStyle[]>([MUSIC_STYLES[0].id])
   const [shape, setShape] = useState<MusicShape>("9:16")
+  const [model, setModel] = useVideoModel("music")
   const [mode, setMode] = useState<MusicMode>("mix")
   const [idea, setIdea] = useState("")
   /** What they agreed to. Adding a picture later asks again, because the words change. */
@@ -253,7 +257,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
         api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
       ])
-      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, idea, section, songRights: true, photoRights: people })
+      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, model, idea, section, songRights: true, photoRights: people })
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
   const guess = musicEstimate(seconds)
@@ -338,6 +342,10 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
                 <div className="mt-4 flex flex-wrap gap-3">
                   {scenes.map((s, i) => <Shown key={s.url} picture={s} label={`scene ${i + 1}`} onRemove={() => setScenes((p) => p.filter((x) => x !== s))} className="h-[128px]" style={{ width: Math.round(128 * ratioOf(shape)) }} />)}
                   {scenes.length < MAX_SCENE_PICTURES && <PictureDrop label={scenes.length ? "Add" : "Add scenes"} hint={scenes.length ? undefined : `Up to ${MAX_SCENE_PICTURES}, free to use`} many busy={work === "scene"} className={`h-[128px] ${scenes.length ? "!w-[72px]" : "!w-[190px]"}`} icon={<ImagePlus className="size-5 text-gold-200" aria-hidden />} onPick={(f) => void pickPictures(f, "scene")} />}
+                </div>
+                <div className="mt-6">
+                  <VideoModelPicker value={model} onChange={setModel} needs={{ seconds: 6, exactFrame: true }} />
+                  {singer && <p className="mt-2 text-[12.5px] text-white/50">For the scenes. Singing shots always use the model that follows the voice.</p>}
                 </div>
               </div>
             )}

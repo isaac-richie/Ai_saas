@@ -21,8 +21,8 @@ import { LOST_TASK_MESSAGE, isLostTask } from "@/core/services/lost-task"
 import { findBackgroundTake, finishBackgroundTake } from "@/core/services/background-takes"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
-import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
-import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
+import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, bindReferenceTags, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
+import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel, videoModelOffMessage } from "@/core/config/kie-video-models"
 import { promptBudgetFor } from "@/core/config/prompt-limits"
 import { NO_SCREEN_TEXT_DIRECTIVE, SCREEN_TEXT_NEGATIVES, speechDirective, wantsOnScreenText } from "@/core/utils/ai/screen-text"
 import { condensePrompt } from "@/core/services/prompt-condenser"
@@ -422,6 +422,9 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
   }
 
   const payload = parsed.data
+  const modelOff = payload.settings.lip_sync ? null : videoModelOffMessage(payload.settings.model)
+  if (modelOff) return { error: modelOff }
+  const pickedFamily = getKieVideoModelFamilyByModel(payload.settings.model)
   const requestedDuration = payload.settings.duration_seconds || 5
   const safeDuration = resolveModelAwareDuration(requestedDuration, payload.settings.model?.trim() || undefined)
   debug.push("request.validated", {
@@ -466,6 +469,8 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
   let lipSyncFace: string | undefined
   try {
     const refs = resolveLockedRoles(validateOwnedReferences(payload.prompt_inputs.media_references, user.id), {})
+      // Muse has no exact first frame, so a "direct" picture is one it matches. Lip-sync still opens on it.
+      .map((ref) => ref.target === "provider" && pickedFamily && !pickedFamily.exactFrame && !payload.settings.lip_sync ? { ...ref, target: "director" as const } : ref)
     payload.prompt_inputs.media_references = refs
     const conflicts = referenceConflicts(refs)
     if (conflicts.length) return { error: `${conflicts.join(" ")} Choose one primary reference per role before generating.` }
@@ -490,7 +495,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     if (hasShotFrames(frames)) {
       const requestedModel = payload.settings.model?.trim() || ""
       const family = KIE_VIDEO_MODEL_FAMILIES.find((item) => item.i2vModel === requestedModel)
-      if (!family) return { error: "Start and End Frames need an image-to-video model. Choose Kling or Seedance and retry; nothing was charged." }
+      if (!family) return { error: "Start and End Frames need an image-to-video model. Choose Auto and retry; nothing was charged." }
       const issues = frameIssues(frames, family.id)
       if (issues.length) return { error: issues.join(" ") }
       const sign = async (assetPath: string) => {
@@ -526,7 +531,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
       const requestedModel = payload.settings.model?.trim() || ""
       const family = KIE_VIDEO_MODEL_FAMILIES.find((item) => item.i2vModel === requestedModel || item.t2vModel === requestedModel)
       const issues = campaignReferenceIssues(campaign, family?.id)
-      if (!family) issues.push("Character and product references need Kling or Seedance.")
+      if (!family) issues.push("This model can't take character or product references. Choose Auto.")
       // "Product 2" in the prompt must point at a real Product 2, or the model guesses.
       const missing = missingReferenceMentions(payload.prompt_inputs.text_subject, campaign)
       if (missing.length) issues.push(missingReferenceMessage(missing))
@@ -538,9 +543,9 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
       }
       const labelled = labelledCampaignReferences(campaign)
       const ordered = labelled.map((item) => item.ref)
-      if (family!.id === "seedance") {
+      if (family!.id !== "kling") {
         if (payload.prompt_inputs.reference_image || hasShotFrames(frames)) {
-          return { error: "Seedance cannot combine character / product references with a starting image or Start / End Frames. Remove the frame, or switch to Kling. Nothing was charged." }
+          return { error: `${family!.label} cannot combine character / product references with a starting image or Start / End Frames. Remove the frame, or switch to Kling. Nothing was charged.` }
         }
         referenceImageUrls = []
         for (const ref of ordered) for (const path of ref.assetPaths) referenceImageUrls.push(await signReference(path))
@@ -612,10 +617,10 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     const unseen = lipSyncAudioUrl ? [] : unseenVideoReferences(deliveryRefs, plan)
     if (unseen.length) {
       const tags = unseen.map((ref) => ref.label ?? ref.name).join(", ")
-      const seedance = /seedance/i.test(payload.settings.model || "")
-      return { error: seedance
-        ? `${tags} can't be sent to Seedance as a video here (it needs to be 2 to 30 seconds, 30 seconds in total, with no start frame). Analyse it or write what it shows, then retry; nothing was charged.`
-        : `The selected model can't watch ${tags}. Switch to Seedance 2.5 to send the video itself, or analyse it so its content is described. Nothing was charged.` }
+      const watches = pickedFamily?.referenceVideos
+      return { error: watches
+        ? `${tags} can't be sent to ${pickedFamily.label} as a video here (it needs to be ${watches.minSeconds} to ${watches.maxSeconds} seconds, ${watches.totalSeconds} seconds in total${pickedFamily.exactFrame ? ", with no start frame" : ""}). Analyse it or write what it shows, then retry; nothing was charged.`
+        : `The selected model can't watch ${tags}. Switch to Auto or Seedance 2.5 to send the video itself, or analyse it so its content is described. Nothing was charged.` }
     }
     const sentVideos = deliveryRefs.filter((ref) => plan[ref.id] === "video")
     if (sentVideos.length) {
@@ -687,7 +692,11 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
   // Kling 3.0 and Seedance have no negative-prompt field on Kie: the avoid list goes into the prompt,
   // in the room reserved for it, and the separate field is not sent.
   const avoid = supportsNegativePrompt(payload.settings.model) ? "" : buildAvoidClause(checked.negativePrompt.split(","), AVOID_RESERVE - 2)
-  const compliance = avoid ? { ...checked, prompt: `${checked.prompt.replace(/[\s,.]+$/, "")}. ${avoid}` } : checked
+  const folded = avoid ? { ...checked, prompt: `${checked.prompt.replace(/[\s,.]+$/, "")}. ${avoid}` } : checked
+  // These two find each file by its place in the request, so the creator's own tags are turned into places.
+  const sentAs = (as: string) => delivery.filter((item) => item.as === as).map((item) => item.label)
+  const compliance = pickedFamily && ["happywan", "muse"].includes(pickedFamily.id) && !lipSyncAudioUrl
+    ? { ...folded, prompt: bindReferenceTags(folded.prompt, { images: sentAs("image"), videos: sentAs("video") }) } : folded
   if (avoid) debug.push("prompt.avoid_folded", { length: avoid.length })
   if (compliance.blocked) {
     debug.push("prompt.blocked", { reason: compliance.reason || "Prompt blocked by compliance guardrails" })

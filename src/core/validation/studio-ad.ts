@@ -1,3 +1,4 @@
+import { KIE_VIDEO_MODEL_FAMILIES, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { z } from 'zod';
 import { campaignReferencesSchema } from './campaign-references';
 
@@ -120,7 +121,7 @@ export const studioAdCampaignDeliverableSchema = z.object({
   negativePrompt: z.string().min(5).max(700),
   durationSeconds: z.number().int().min(5).max(15),
   aspectRatio: z.string().min(3).max(20),
-  modelFamilyId: z.enum(['kling', 'seedance']),
+  modelFamilyId: z.enum(KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id) as [KieVideoModelFamilyId, ...KieVideoModelFamilyId[]]),
   stylePresetId: z.string().max(120).nullable().optional(),
   motionPresetId: z.string().max(120).nullable().optional(),
   continuityAnchors: z.array(z.string().min(1).max(240)).max(12).default([]),

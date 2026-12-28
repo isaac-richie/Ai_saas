@@ -13,12 +13,13 @@ import {
 import { listSavedCampaignReferences } from "@/core/actions/studio-ad-campaigns"
 import { uploadFrameImage, fetchImageBlob } from "./frame-capture"
 import { GalleryPicker } from "./GalleryPicker"
+import { enabledVideoModels, type KieVideoModelFamilyId } from "@/core/config/kie-video-models"
 
 export type CampaignOutputSettings = {
   aspectRatio: string
   durationSeconds: number
   /** null = automatic (Seedance for reference campaigns). */
-  modelOverride: "kling" | "seedance" | null
+  modelOverride: KieVideoModelFamilyId | null
 }
 
 type Kind = "character" | "product"
@@ -384,8 +385,8 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
           <div className="grid grid-cols-2 gap-1.5">
             <label><span className={labelClass}>Aspect</span><select aria-label="Campaign aspect ratio" value={settings.aspectRatio} onChange={(event) => onSettingsChange({ ...settings, aspectRatio: event.target.value })} className={inputClass}>{["9:16", "1:1", "4:5", "16:9"].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}</select></label>
             <label><span className={labelClass}>Duration</span><select aria-label="Campaign duration" value={settings.durationSeconds} onChange={(event) => onSettingsChange({ ...settings, durationSeconds: Number(event.target.value) })} className={inputClass}>{[5, 8, 10, 15].map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}</select></label>
-            <label className="col-span-2"><span className={labelClass}>Model</span><select aria-label="Campaign model" value={settings.modelOverride ?? "auto"} onChange={(event) => onSettingsChange({ ...settings, modelOverride: event.target.value === "auto" ? null : event.target.value as "kling" | "seedance" })} className={inputClass}>
-              <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option><option value="kling">Kling</option><option value="seedance">Seedance</option>
+            <label className="col-span-2"><span className={labelClass}>Model</span><select aria-label="Campaign model" value={settings.modelOverride ?? "auto"} onChange={(event) => onSettingsChange({ ...settings, modelOverride: event.target.value === "auto" ? null : event.target.value as KieVideoModelFamilyId })} className={inputClass}>
+              <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option>{enabledVideoModels().map((family) => <option key={family.id} value={family.id}>{family.label}</option>)}
             </select></label>
           </div>
           {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[11px] text-[#a3a59a]">Kling needs 2 to 4 JPG/PNG images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}

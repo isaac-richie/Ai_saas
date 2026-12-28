@@ -2,11 +2,9 @@
 
 import type * as React from "react"
 import { Check, ChevronDown, Move3d, Sun } from "@/interface/components/ui/icons"
-import { KIE_VIDEO_MODEL_FAMILIES, type KieVideoModelFamilyId } from "@/core/config/kie-video-models"
 import { MOTION_PRESETS, STYLE_PRESETS, type MotionPreset, type StylePreset } from "@/core/config/fast-video-presets"
 import { PresetPicker } from "./PresetPicker"
 import { MotionGlyph, PRESET_PREVIEW_VIDEOS, StyleSwatch } from "./preset-visuals"
-import { ModelPicker } from "./StudioPickers"
 import { QUICK_LOOKS } from "./fast-video-studio.model"
 import { LightingPicker } from "./lighting-visuals"
 import { findLightingPreset } from "@/core/config/lighting-presets"
@@ -30,16 +28,12 @@ export type PresetFamilyState<T> = {
  * Shot Look: the style rail up front; camera movement and quick looks (style + camera together)
  * fold into one row that shows the current pick, so the default view stays short.
  */
-export function ShotLookSection({ className, style, motion, lighting, modelFamilyId, onModelChange, showModel = true }: {
+export function ShotLookSection({ className, style, motion, lighting }: {
   className: string
   style: PresetFamilyState<StylePreset>
   motion: PresetFamilyState<MotionPreset>
   /** A setup from the lighting library; empty means the idea decides the light. */
   lighting?: { selectedId: string; onSelect: (id: string) => void }
-  modelFamilyId: KieVideoModelFamilyId
-  onModelChange: (id: KieVideoModelFamilyId) => void
-  /** Create keeps the model under "More options"; the default pick suits most ideas. */
-  showModel?: boolean
 }) {
   const stylePresetId = style.selectedId
   const motionPresetId = motion.selectedId
@@ -150,7 +144,6 @@ export function ShotLookSection({ className, style, motion, lighting, modelFamil
         </div>
       </details>
       </div>
-      {showModel ? <ModelPicker families={KIE_VIDEO_MODEL_FAMILIES} value={modelFamilyId} onChange={onModelChange} /> : null}
     </div>
   )
 }
