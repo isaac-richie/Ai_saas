@@ -11,6 +11,9 @@ const BUDGETS: { match: RegExp; budget: number; hardLimit: number }[] = [
   // Kling: the provider appends reference-set tags after budgeting, so keep ~60 characters spare.
   { match: /kling/i, budget: 2440, hardLimit: 2500 },
   { match: /seedance/i, budget: 10_000, hardLimit: 20_000 },
+  // docs.kie.ai: HappyWan takes 20,000 characters, Muse 32,000.
+  { match: /happywan/i, budget: 10_000, hardLimit: 20_000 },
+  { match: /muse/i, budget: 10_000, hardLimit: 32_000 },
   { match: /gpt-image/i, budget: 2950, hardLimit: 3000 },
   { match: /nano-banana/i, budget: 10_000, hardLimit: 20_000 },
 ]

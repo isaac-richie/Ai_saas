@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { MAX_FILM_SHOTS, MIN_FILM_SHOTS } from "@/core/config/film"
-import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
+import { KIE_VIDEO_MODEL_FAMILIES, getKieVideoModelFamily, type KieVideoModelFamilyId } from "@/core/config/kie-video-models"
 import { findLightingPreset } from "@/core/config/lighting-presets"
 
 /**
@@ -17,7 +17,9 @@ export function isFilmAspectRatio(value: unknown): value is FilmAspectRatio {
 }
 
 export const productionShotSettingsSchema = z.array(z.object({
-  model: z.enum(["kling", "seedance"]),
+  model: z.enum(KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id) as [KieVideoModelFamilyId, ...KieVideoModelFamilyId[]]),
+  /** The app chose the model for the shot's length, and chooses again when the length changes. */
+  auto: z.boolean().optional(),
   durationSeconds: z.number().int(),
   /** The film's frame. Every shot carries the same one; films saved before it existed are 16:9. */
   aspectRatio: z.enum(FILM_ASPECT_RATIOS).optional(),
@@ -26,7 +28,7 @@ export const productionShotSettingsSchema = z.array(z.object({
 }).refine(shot => {
   const family = getKieVideoModelFamily(shot.model)
   return shot.durationSeconds >= family.minSeconds && shot.durationSeconds <= family.maxSeconds
-}, { message: "Kling supports 3 to 15 seconds; Seedance supports 4 to 30 seconds." })).min(MIN_FILM_SHOTS).max(MAX_FILM_SHOTS)
+}, { message: "A shot is longer or shorter than its model can make. Change its length, or choose Auto." })).min(MIN_FILM_SHOTS).max(MAX_FILM_SHOTS)
   .refine(shots => new Set(shots.map(shot => shot.aspectRatio ?? DEFAULT_FILM_ASPECT_RATIO)).size === 1, { message: "Every shot in a film uses the same aspect ratio." })
 
 export type ProductionShotSettings = z.infer<typeof productionShotSettingsSchema>

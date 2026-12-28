@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { ImagePlus, Film, AudioLines, LockKeyhole, ChevronDown, Loader2, Check } from "@/interface/components/ui/icons"
 import { toast } from "sonner"
 import { createClient } from "@/infrastructure/supabase/client"
-import { continueWithoutAnalysisTarget, labelReferences, planReferenceDelivery, type ReferenceDelivery, MAX_REFERENCE_BYTES, MAX_REFERENCES, REFERENCE_BUCKET, REFERENCE_MIME_TYPES, REFERENCE_ROLES, ROLE_CONTROLS, mediaReferenceSchema, referenceAnalysisSchema, referenceCompatibility, referenceConflicts, referenceRoles, unseenVideoReferences, withRoles, type MediaReference } from "@/core/validation/media-reference"
+import { continueWithoutAnalysisTarget, labelReferences, planReferenceDelivery, type ReferenceDelivery, MAX_REFERENCE_BYTES, MAX_REFERENCES, REFERENCE_BUCKET, REFERENCE_MIME_TYPES, REFERENCE_ROLES, ROLE_CONTROLS, mediaReferenceSchema, referenceAnalysisSchema, referenceCompatibility, referenceConflicts, referenceRoles, unseenVideoReferences, referenceIntake, withRoles, type MediaReference } from "@/core/validation/media-reference"
 import styles from "./MediaReferenceManager.module.css"
 import { normalizeReferenceImage } from "./normalize-image"
 
@@ -107,7 +107,7 @@ const DELIVERY_LABEL: Record<ReferenceDelivery, string> = { "start-frame": "Star
 const DELIVERY_HELP: Record<ReferenceDelivery, string> = {
   "start-frame": "This exact image becomes the first frame of the video.",
   image: "The image itself is sent to the model as a visual reference.",
-  video: "The video itself is sent to Seedance 2.5, which watches it as a reference.",
+  video: "The video itself is sent to the model, which watches it as a reference.",
   text: "Only this reference's written direction reaches the model; the file stays attached.",
   "not-used": "Not applied, so nothing from it is sent.",
 }
@@ -320,7 +320,7 @@ export function MediaReferenceManager({ references, onChange, projectId, sceneId
     else if (as === "video") counts.video += 1
     else if (as === "text") counts.text += 1
   }
-  const seedance = /seedance/i.test(model)
+  const intake = referenceIntake(model)
   // Same rule the server enforces: these would reach the model as a bare tag and be ignored.
   const unseen = unseenVideoReferences(labelled, delivery).map((ref) => ref.label ?? ref.name)
   return <section className={styles.manager} aria-label="Media references">
@@ -328,11 +328,11 @@ export function MediaReferenceManager({ references, onChange, projectId, sceneId
     <p className={styles.hint}>Give each reference one job. Review the direction, then apply it to your next shot.</p>
     {appliedCount > 0 && <p className={styles.delivery} role="status">
       Sent to {modelLabel}: {[counts.start && "1 start frame", counts.image && `${counts.image} image${counts.image === 1 ? "" : "s"}`, counts.video && `${counts.video} video${counts.video === 1 ? "" : "s"}`, counts.text && `${counts.text} as written direction only`].filter(Boolean).join(" · ") || "nothing yet"}.
-      {counts.text > 0 && !seedance ? " This model takes one image (the start frame); other references guide it by text." : null}
-      {counts.text > 0 && seedance && (hasStartFrame || counts.start > 0) ? " Seedance can't take reference images or videos alongside a start frame, so these guide by text." : null}
+      {counts.text > 0 && !intake.images ? " This model takes one image (the start frame); other references guide it by text." : null}
+      {counts.text > 0 && intake.images > 0 && intake.exactFrame && (hasStartFrame || counts.start > 0) ? ` ${modelLabel} can't take reference images or videos alongside a start frame, so these guide by text.` : null}
     </p>}
     {unseen.length > 0 && <p className={styles.warning} role="alert">
-      {modelLabel} can&apos;t see {unseen.join(", ")}: {seedance ? "it can't be sent as a video here (2 to 30 seconds, 30 seconds in total, no start frame)" : "only Seedance 2.5 can watch a reference video"}. Analyse it or write what it shows{seedance ? "" : ", or switch to Seedance 2.5"}, or generating will stop before anything is charged.
+      {modelLabel} can&apos;t see {unseen.join(", ")}: {intake.videos ? `it can't be sent as a video here (${intake.videos.minSeconds} to ${intake.videos.maxSeconds} seconds, ${intake.videos.totalSeconds} seconds in total${intake.exactFrame ? ", no start frame" : ""})` : "it can't watch a reference video"}. Analyse it or write what it shows{intake.videos ? "" : ", or switch the model to Auto"}, or generating will stop before anything is charged.
     </p>}
     <div className={styles.toolbar}>
       <button type="button" disabled={disabled || !!busy || full} onClick={() => pick("image")}><ImagePlus size={14} /> Add Image</button>
@@ -366,7 +366,7 @@ export function MediaReferenceManager({ references, onChange, projectId, sceneId
         </div>}
         <div className={styles.grid}>
           <div className={`${styles.field} ${styles.full}`}>Roles<RolePicker reference={ref} disabled={disabled || !!busy || ref.locked} onChange={(roles) => { const next = withRoles(ref, roles); update(ref.id, { roles: next.roles, role: next.role }, true) }} /></div>
-          <label className={styles.field} title="Direct image-to-video: this exact image becomes the video's first frame. Director guidance: on Seedance (with no start frame) the image itself is sent as a visual reference; otherwise only its written direction is used.">Use for<select disabled={disabled || !!busy || ref.locked} value={ref.target} onChange={(e) => update(ref.id, { target: e.target.value as MediaReference["target"] })}><option value="director">Director guidance</option><option value="provider" disabled={ref.mediaType !== "image"}>Direct image-to-video</option></select></label>
+          <label className={styles.field} title="Direct image-to-video: this exact image becomes the video's first frame. Director guidance: with no start frame, on a model that takes pictures, the image itself is sent as a visual reference; otherwise only its written direction is used.">Use for<select disabled={disabled || !!busy || ref.locked} value={ref.target} onChange={(e) => update(ref.id, { target: e.target.value as MediaReference["target"] })}><option value="director">Director guidance</option><option value="provider" disabled={ref.mediaType !== "image"}>Direct image-to-video</option></select></label>
           <label className={styles.field} title="Order and tie-break, not a model setting: primary references are described first, and if two primaries conflict you'll be asked to choose.">Priority<select disabled={disabled || !!busy || ref.locked} value={ref.priority} onChange={(e) => update(ref.id, { priority: e.target.value as MediaReference["priority"] })}>{["primary", "secondary", "supporting"].map((v) => <option key={v}>{v}</option>)}</select></label>
           <label className={styles.field} title="Wording only. The video models expose no image-strength control, so High asks more firmly in the prompt; it can't guarantee a match.">Influence<select disabled={disabled || !!busy || ref.locked} value={ref.influence} onChange={(e) => update(ref.id, { influence: e.target.value as MediaReference["influence"] })}>{["low", "medium", "high"].map((v) => <option key={v}>{v}</option>)}</select></label>
           <label className={`${styles.field} ${styles.full}`} title="Where this reference stays attached. Shot beats scene, scene beats project, for the same role. References never cross projects.">Scope<select disabled={disabled || !!busy || ref.locked} value={ref.scope} onChange={(e) => update(ref.id, { scope: e.target.value as MediaReference["scope"], projectId, sceneId })}><option value="shot">This shot / retries</option><option value="scene" disabled={!sceneId}>This scene</option><option value="project" disabled={!projectId}>This project</option></select></label>
@@ -377,7 +377,7 @@ export function MediaReferenceManager({ references, onChange, projectId, sceneId
             <label className={`${styles.field} ${styles.full}`}>Preview volume ({Math.round(ref.volume * 100)}%)<input type="range" min="0" max="1" step="0.05" disabled={disabled || !!busy || ref.locked} value={ref.volume} onChange={(e) => update(ref.id, { volume: Number(e.target.value) })} /></label>
           </>}
         </div>
-        <p className={`${styles.hint} ${styles.fieldHelp}`}><strong>Use for</strong>: Direct = this image is the first frame; Director guidance = sent as an image on Seedance (no start frame), otherwise text only. <strong>Priority</strong> orders references and settles conflicts. <strong>Influence</strong> changes prompt wording only; no model has an image-strength dial.</p>
+        <p className={`${styles.hint} ${styles.fieldHelp}`}><strong>Use for</strong>: Direct = this image is the first frame; Director guidance = sent as an image where the model takes them (no start frame), otherwise text only. <strong>Priority</strong> orders references and settles conflicts. <strong>Influence</strong> changes prompt wording only; no model has an image-strength dial.</p>
         {ref.target === "provider" && <p className={styles.warning}>One image is passed as the starting frame. Its entire composition may influence the result; role isolation and influence strength are not provider controls.</p>}
         {ref.mediaType === "audio" && <p className={styles.hint}>Speech roles use transcription. Music, effects, ambience and timing are listened to for sound and rhythm cues, not precise beat mapping or lip-sync.</p>}
         {ref.analysis && <div className={styles.analysis}>

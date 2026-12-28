@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { enabledVideoModels, getKieVideoModelFamily } from "@/core/config/kie-video-models"
 
 /**
  * Optional Character and Product references for the Campaign Director.
@@ -239,6 +240,16 @@ export const REFERENCE_CAPABILITIES: Record<string, ReferenceCapability> = {
     maxReferences: 9, maxImageMb: 30, durations: "4 to 30 s", method: "reference images", minImagesPerReference: 1, maxImagesPerReference: 4,
     note: "Seedance receives every character and product image as a reference.",
   },
+  happywan: {
+    supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: true,
+    maxReferences: 20, maxImageMb: 30, durations: "3 to 45 s", method: "reference images", minImagesPerReference: 1, maxImagesPerReference: 4,
+    note: "HappyWan receives every character and product image as a reference.",
+  },
+  muse: {
+    supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: true,
+    maxReferences: 20, maxImageMb: 30, durations: "4 to 30 s", method: "reference images", minImagesPerReference: 1, maxImagesPerReference: 4,
+    note: "Muse receives every character and product image as a reference.",
+  },
   kling: {
     supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: false,
     maxReferences: 3, maxImageMb: 10, durations: "3 to 15 s", method: "identity elements", minImagesPerReference: 2, maxImagesPerReference: 4,
@@ -266,15 +277,15 @@ export function campaignReferenceIssues(refs: CampaignReferences | null | undefi
       : `Confirm you own or are authorised to use the ${ref.name} images and branding.`)
   }
   if (!capability.supported) {
-    issues.push(`${capability.note} Choose Kling or Seedance, or remove the references.`)
+    issues.push(`${capability.note} Choose Auto, or remove the references.`)
     return issues
   }
   if (active.length > capability.maxReferences) {
     issues.push(`${familyId === "kling" ? "Kling" : "This model"} takes up to ${capability.maxReferences} references and you have ${active.length}. Switch to Seedance or remove one.`)
   }
   const images = active.reduce((sum, ref) => sum + ref.assetPaths.length, 0)
-  if (familyId === "seedance" && images > capability.maxReferences) {
-    issues.push(`Seedance takes up to ${capability.maxReferences} reference images in all and these references have ${images}. Remove ${images - capability.maxReferences}.`)
+  if (capability.method === "reference images" && images > capability.maxReferences) {
+    issues.push(`${getKieVideoModelFamily(familyId).label} takes up to ${capability.maxReferences} reference images in all and these references have ${images}. Remove ${images - capability.maxReferences}.`)
   }
   for (const ref of active) {
     if (ref.assetPaths.length < capability.minImagesPerReference) {
@@ -376,7 +387,7 @@ export function applicableQualityChecks(refs: CampaignReferences | null | undefi
  * image per reference; Kling needs 2 to 4 JPG/PNG images each.
  */
 export function recommendedCampaignModel(refs: CampaignReferences | null | undefined, override?: string | null): string | null {
-  if (override === "kling" || override === "seedance") return override
+  if (enabledVideoModels().some((family) => family.id === override)) return override!
   return campaignMode(refs) === "generic" ? null : "seedance"
 }
 

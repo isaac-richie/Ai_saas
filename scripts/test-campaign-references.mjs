@@ -17,8 +17,12 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../src/core/utils/ai
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
 const transpile = (code) => ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+const kieModelsModule = { exports: {} }
+vm.runInNewContext(transpile(read("../src/core/config/kie-video-models.ts")), { module: kieModelsModule, exports: kieModelsModule.exports, process: { env: {} } })
+const kieModels = kieModelsModule.exports
+const nodeRequire = createRequire(import.meta.url)
 const refsModule = { exports: {} }
-vm.runInNewContext(transpile(read("../src/core/validation/campaign-references.ts")), { module: refsModule, exports: refsModule.exports, require: createRequire(import.meta.url) })
+vm.runInNewContext(transpile(read("../src/core/validation/campaign-references.ts")), { module: refsModule, exports: refsModule.exports, require: (id) => id === "@/core/config/kie-video-models" ? kieModels : nodeRequire(id) })
 const {
   campaignReferencesSchema, campaignMode, campaignReferenceIssues, campaignLockDirective, campaignLockNegatives,
   validateOwnedCampaignReferences, applicableQualityChecks, referenceCapability, EMPTY_CAMPAIGN_REFERENCES, lockSummary,
@@ -120,9 +124,6 @@ test("the review checklist only asks about references that exist", () => {
 })
 
 // ─── Provider mapping ────────────────────────────────────────────────────
-const kieModelsModule = { exports: {} }
-vm.runInNewContext(transpile(read("../src/core/config/kie-video-models.ts")), { module: kieModelsModule, exports: kieModelsModule.exports })
-const kieModels = kieModelsModule.exports
 const kieModule = { exports: {} }
 vm.runInNewContext(transpile(read("../src/infrastructure/ai/providers/kie.provider.ts")), {
   module: kieModule, exports: kieModule.exports,
@@ -164,7 +165,7 @@ const generate = action.slice(action.indexOf("export async function generateFast
 
 test("references are validated, rights-checked and signed before credits are reserved", () => {
   const reserve = generate.indexOf("reserveUsageQuota(")
-  for (const step of ["validateOwnedCampaignReferences(", "campaignReferenceIssues(campaign, family?.id)", "signReference", "Seedance cannot combine character / product references"]) {
+  for (const step of ["validateOwnedCampaignReferences(", "campaignReferenceIssues(campaign, family?.id)", "signReference", "cannot combine character / product references"]) {
     const at = generate.indexOf(step)
     assert.ok(at > 0 && at < reserve, `${step} must run before credits are reserved`)
   }

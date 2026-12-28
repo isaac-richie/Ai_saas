@@ -580,7 +580,7 @@ export async function queueProductionShot(input: unknown) {
   let continuationPrefix = shot.previous_shot_id
     ? "Seamless continuation from the opening frame, which is the previous shot's final frame: keep its framing, lighting, positions and every character's identity, then perform this shot's action. "
     : ""
-  const family = shot.model === "seedance" ? "seedance" : "kling"
+  const family = getKieVideoModelFamily(shot.model).id
   const model = resolveKieVideoModelByFamily({ familyId: family, useImageToVideo: Boolean(continuityReferenceUrl) })
   // Each model's own range from Kie (Kling 3.0: 3-15 s, Seedance 2.5: 4-30 s); a fixed 15 s cap
   // used to cut 20-30 s Seedance shots short.

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { AudioLines, Check, Film, ImageIcon, Lock, Search, X } from "@/interface/components/ui/icons"
+import { getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
 import type { ProductionAsset } from "@/core/validation/production-assets"
 import { LOCK_ROLES, LOCK_ROLE_LABELS, type LockBinding, type LockRole } from "@/core/services/long-form-locks"
 import { getFilmLocks, preflightFilmLocks, saveLockScope, type FilmLockView, type ShotLockStatus } from "@/core/actions/long-form-locks"
@@ -151,7 +152,7 @@ export function shotAudioSummary(view: FilmLockView | null, shotNumber: number) 
   return { count: applies.length, needsAttention: view.audio.issues.some(i => (i.bindingId ? ids.has(i.bindingId) : false)) }
 }
 
-const modelName = (model: string) => model.includes("seedance") ? "Seedance 2.5" : model.includes("kling") ? "Kling 3.0 Pro" : model
+const modelName = (model: string) => getKieVideoModelFamilyByModel(model)?.label ?? model
 
 function StatusChip({ status }: { status?: ShotLockStatus }) {
   if (!status || status.status === "none") return <span className="truncate text-white/45">Not checked</span>

@@ -9,7 +9,9 @@ import { Button } from "@/interface/components/ui/button"
 import { generateShot, generateVideoShot } from "@/core/actions/generation"
 import { updateShotStatus } from "@/core/actions/shots"
 import { appendShotToSequence, createSequence } from "@/core/actions/sequences"
-import { DEFAULT_KIE_VIDEO_MODEL_FAMILY, resolveKieVideoModelByFamily } from "@/core/config/kie-video-models"
+import { modelForChoice } from "@/core/config/kie-video-models"
+import { VideoModelPicker } from "@/interface/components/video-model/VideoModelPicker"
+import { useVideoModel } from "@/interface/components/video-model/use-video-model"
 import { createClient } from "@/infrastructure/supabase/client"
 import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
 import { captureVideoFrame, uploadFrameImage } from "@/interface/components/fast-video/frame-capture"
@@ -34,6 +36,9 @@ export function shotStage(shot: FlowShot, busy: boolean): ShotStage {
   if (busy || options.some((opt) => opt.status === "processing")) return "generating"
   return options.some((opt) => opt.status === "failed") ? "failed" : "empty"
 }
+
+/** The approved picture, brought to life for five seconds. */
+const SHOT_CLIP = { seconds: 5, exactFrame: true }
 
 export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences, referenceNames, generating = false, onEdit, onContinue }: {
   shot: FlowShot
@@ -95,13 +100,14 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
     void run("approve", () => updateShotStatus(shot.id, id, "approved"), "Image approved. It's now the starting frame for this shot.")
   }
 
+  const [videoModel, setVideoModel] = useVideoModel("scene")
   const animate = () => {
     if (!approvedImage) return
     void run("animate", () => generateVideoShot(approvedImage.id, {
       customPrompt: (shot.description || approvedImage.prompt || "Cinematic motion, subtle camera move, natural lighting").slice(0, 2000),
       useSourceImage: true,
       durationSeconds: 5,
-      model: resolveKieVideoModelByFamily({ familyId: DEFAULT_KIE_VIDEO_MODEL_FAMILY, useImageToVideo: true }),
+      model: modelForChoice(videoModel, SHOT_CLIP).i2vModel,
     }), "Animating your approved image. Keep working; it appears here when ready.")
   }
 
@@ -230,6 +236,7 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
           </div>
           <div className="flex flex-col gap-2">
             <ReferenceSummary names={referenceNames} />
+            <VideoModelPicker value={videoModel} onChange={setVideoModel} needs={SHOT_CLIP} disabled={Boolean(busy) || stage === "animating"} />
             <Button type="button" variant="studio" onClick={animate} disabled={Boolean(busy) || stage === "animating"} className="h-10 font-semibold">
               {busy === "animate" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Video className="mr-1.5 h-4 w-4" />}Animate this image
             </Button>

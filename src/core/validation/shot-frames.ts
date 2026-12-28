@@ -50,6 +50,9 @@ export type FrameCapability = {
 export const FRAME_CAPABILITIES: Record<string, FrameCapability> = {
   kling: { start: true, end: true, endRequiresStart: true, note: "Kling uses an End Frame only together with a Start Frame." },
   seedance: { start: true, end: true, endRequiresStart: true, note: "Seedance uses an End Frame only together with a Start Frame." },
+  // docs.kie.ai/market/happywan/video: "only the first frame, only the last frame, or both".
+  happywan: { start: true, end: true, endRequiresStart: false, note: "HappyWan takes a Start Frame, an End Frame or both." },
+  muse: { start: false, end: false, endRequiresStart: true, note: "Muse uses pictures as a guide, never as an exact frame." },
 }
 
 export function frameCapability(familyId: string | null | undefined): FrameCapability {
@@ -65,8 +68,8 @@ export function frameIssues(frames: ShotFrames | null | undefined, familyId: str
   if (!hasShotFrames(frames)) return []
   const capability = frameCapability(familyId)
   const issues: string[] = []
-  if (frames?.start && !capability.start) issues.push("The selected model does not accept a Start Frame. Remove it or choose Kling or Seedance.")
-  if (frames?.end && !capability.end) issues.push("The selected model does not accept an End Frame. Remove it or choose Kling or Seedance.")
+  if (frames?.start && !capability.start) issues.push("The selected model does not accept a Start Frame. Remove it, or choose Auto.")
+  if (frames?.end && !capability.end) issues.push("The selected model does not accept an End Frame. Remove it, or choose Auto.")
   if (frames?.end && !frames.start && capability.endRequiresStart) issues.push(`${capability.note} Add a Start Frame or remove the End Frame.`)
   return issues
 }

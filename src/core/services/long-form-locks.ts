@@ -113,7 +113,7 @@ export type EndpointCapability = {
   frames: { start: boolean; end: boolean; formats: Format[] }
   references:
     | { kind: "elements"; maxElements: number; minPerElement: number; maxPerElement: number; formats: Format[]; maxBytes: number; withFrames: true }
-    | { kind: "images"; max: number; formats: Format[]; maxBytes: number; minSide: number; maxSide: number; minAspect: number; maxAspect: number; withFrames: false }
+    | { kind: "images"; max: number; formats: Format[]; maxBytes: number; minSide: number; maxSide: number; minAspect: number; maxAspect: number; withFrames: false; /** The request fields the pictures and videos go in. */ field: string; videoField: string }
   /** Reference videos, or null when the endpoint has no documented video-reference input. */
   videos: VideoCapability | null
 }
@@ -133,10 +133,27 @@ export const ENDPOINT_CAPABILITIES: Record<string, EndpointCapability> = {
     key: "kie:bytedance/seedance-2-5",
     label: "Seedance 2.5",
     frames: { start: true, end: true, formats: ["image/jpeg", "image/png", "image/webp"] },
-    references: { kind: "images", max: 30, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, withFrames: false },
+    references: { kind: "images", max: 30, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, withFrames: false, field: "reference_image_urls", videoField: "reference_video_urls" },
     // reference_video_urls: up to 10 clips, 2–30 s each, 30 s in total; like reference images, never
     // beside a first or last frame.
     videos: { max: 10, minMs: 2_000, maxMs: 30_000, totalMs: 30_000 },
+  },
+  // docs.kie.ai/market/happywan/video (checked 2026-12-28): references are exclusive with first/last frames.
+  "kie:happywan/video": {
+    key: "kie:happywan/video",
+    label: "HappyWan",
+    frames: { start: true, end: true, formats: ["image/jpeg", "image/png", "image/webp"] },
+    references: { kind: "images", max: 20, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 240, maxSide: 8000, minAspect: 0.125, maxAspect: 8, withFrames: false, field: "reference_image_urls", videoField: "reference_video_urls" },
+    videos: { max: 10, minMs: 2_000, maxMs: 45_000, totalMs: 45_000 },
+  },
+  // docs.kie.ai/market/muse/video-2-0 (checked 2026-12-28): references only, no frame fields. The page
+  // gives no picture size limits, so Seedance's stricter ones are kept.
+  "kie:muse/video-2-0": {
+    key: "kie:muse/video-2-0",
+    label: "Muse 2.0",
+    frames: { start: false, end: false, formats: [] },
+    references: { kind: "images", max: 20, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, withFrames: false, field: "reference_images", videoField: "reference_videos" },
+    videos: { max: 5, minMs: 2_000, maxMs: 30_000, totalMs: 30_000 },
   },
 }
 
@@ -145,6 +162,8 @@ export function endpointKeyFor(model: string): string | null {
   const slug = model.trim().toLowerCase()
   if (slug === "kling-3.0/video") return "kie:kling-3.0/video:pro"
   if (slug === "bytedance/seedance-2-5") return "kie:bytedance/seedance-2-5"
+  if (slug === "happywan/video") return "kie:happywan/video"
+  if (slug === "muse/video-2-0") return "kie:muse/video-2-0"
   return null
 }
 
@@ -243,13 +262,15 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
   const endImages = distinct(ends)
   if (startImages.length > 1) issues.push(`${startImages.length} different start frames are locked. A shot can open on only one; keep one start frame.`)
   if (endImages.length > 1) issues.push(`${endImages.length} different end frames are locked. A shot can end on only one; keep one end frame.`)
-  for (const frame of [...startImages, ...endImages]) {
+  const framed = cap.frames.start
+  if (!framed && (startImages.length || endImages.length)) issues.push(`${cap.label} can't open or end on an exact picture. Remove the frame locks, or switch to Kling 3.0 Pro.`)
+  else for (const frame of [...startImages, ...endImages]) {
     if (!cap.frames.formats.includes(frame.contentType)) issues.push(`${frame.assetName} is a ${frame.contentType.replace("image/", "").toUpperCase()} file, which ${cap.label} can't take as a frame.`)
   }
   const startUrl = startImages[0]?.assetUrl ?? null
   const endUrl = endImages[0]?.assetUrl ?? null
   const opening = startUrl ?? options.continuityStartUrl ?? null
-  if (endUrl && !opening) issues.push(`An end frame needs a start frame on ${cap.label}. Lock a start frame too, or remove the end frame.`)
+  if (framed && endUrl && !opening) issues.push(`An end frame needs a start frame on ${cap.label}. Lock a start frame too, or remove the end frame.`)
 
   const manifest: ManifestEntry[] = []
   const entry = (b: ResolvedBinding, field: string): ManifestEntry => ({ bindingKey: b.key, assetUrl: b.assetUrl, sha256: b.sha256, role: b.role, entityLabel: b.entityLabel, viewLabel: b.viewLabel, field })
@@ -299,8 +320,8 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
 
   if ((refs.length || sendVideos) && cap.references.kind === "images") {
     const r = cap.references
-    if ((startUrl || endUrl) && refs.length) issues.push(`${cap.label} can't combine locked reference images with a locked start or end frame. Remove the frame locks, or switch to Kling 3.0 Pro.`)
-    if ((startUrl || endUrl) && sendVideos) issues.push(`${cap.label} can't combine reference videos with a locked start or end frame. Remove the frame locks or the video references.`)
+    if (framed && (startUrl || endUrl) && refs.length) issues.push(`${cap.label} can't combine locked reference images with a locked start or end frame. Remove the frame locks, or switch to Kling 3.0 Pro.`)
+    if (framed && (startUrl || endUrl) && sendVideos) issues.push(`${cap.label} can't combine reference videos with a locked start or end frame. Remove the frame locks or the video references.`)
     // A continued shot normally opens on the previous shot's last frame, but Seedance can't take a
     // first frame beside reference images or videos. Locks are required and continuity is not, so the
     // last frame rides as reference image 1 and the prompt asks the model to open on it.
@@ -318,7 +339,7 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
       referenceImageUrls.push(img.assetUrl)
     }
     // Seedance references are role-free inputs, so one image can serve several bindings at one index.
-    for (const b of refs) manifest.push(entry(b, `reference_image_urls[${referenceImageUrls.indexOf(b.assetUrl)}]`))
+    for (const b of refs) manifest.push(entry(b, `${r.field}[${referenceImageUrls.indexOf(b.assetUrl)}]`))
     const offset = continuityAsReference ? 1 : 0
     if (continuityAsReference) noteParts.push("reference image 1 is the previous shot's final frame: open on it, matching its framing, lighting and positions")
     images.forEach((img, i) => noteParts.push(`reference image ${i + 1 + offset} is ${refs.filter(b => imageKey(b) === imageKey(img)).map(b => `${LOCK_ROLE_LABELS[b.role].toLowerCase()}${b.entityLabel ? ` ${b.entityLabel}` : ""}${b.viewLabel ? ` (${b.viewLabel})` : ""}`).join(" and ")}`))
@@ -326,10 +347,11 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
 
   const referenceVideoUrls: string[] = []
   const videoManifest: VideoManifestEntry[] = []
-  if (sendVideos) {
+  if (sendVideos && cap.references.kind === "images") {
+    const { videoField } = cap.references
     videos.forEach((video, index) => {
       referenceVideoUrls.push(video.clipUrl)
-      videoManifest.push({ key: video.key, clipUrl: video.clipUrl, sha256: video.sha256, assetId: video.assetId, trimStartMs: video.trimStartMs, trimEndMs: video.trimEndMs, clipDurationMs: video.clipDurationMs, purposes: [...new Set(video.guidance.map(g => g.purpose))], field: `reference_video_urls[${index}]` })
+      videoManifest.push({ key: video.key, clipUrl: video.clipUrl, sha256: video.sha256, assetId: video.assetId, trimStartMs: video.trimStartMs, trimEndMs: video.trimEndMs, clipDurationMs: video.clipDurationMs, purposes: [...new Set(video.guidance.map(g => g.purpose))], field: `${videoField}[${index}]` })
     })
   }
 

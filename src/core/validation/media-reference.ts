@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { KIE_VIDEO_MODEL_FAMILIES, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models"
 
 export const REFERENCE_BUCKET = "media-references"
 export const MAX_REFERENCE_BYTES = 25 * 1024 * 1024
@@ -344,8 +345,6 @@ export function validateOwnedReferences(input: unknown, userId: string) {
 /** What actually reaches the video model for one reference. */
 export type ReferenceDelivery = "start-frame" | "image" | "video" | "text" | "not-used"
 
-/** Seedance takes up to 9 reference images, but only when no start frame is set (Kie: mutually exclusive). */
-export const SEEDANCE_REFERENCE_IMAGE_LIMIT = 9
 
 /**
  * The single source of truth for reference delivery, shared by the panel and the server:
@@ -359,41 +358,55 @@ export function planReferenceDelivery(
   refs: MediaReference[],
   context: { model: string; hasStartFrame: boolean; campaignImages?: boolean }
 ): Record<string, ReferenceDelivery> {
-  const seedance = /seedance/i.test(context.model)
+  const { images, videos, exactFrame } = referenceIntake(context.model)
   const plan: Record<string, ReferenceDelivery> = {}
-  let startFrameTaken = context.hasStartFrame
-  let imageSlots = seedance && !context.campaignImages ? SEEDANCE_REFERENCE_IMAGE_LIMIT : 0
+  // Where a picture can be the exact first frame, that frame takes the place of every other reference.
+  let startFrameTaken = exactFrame && context.hasStartFrame
+  let imageSlots = context.campaignImages ? 0 : images
   for (const ref of refs) {
     if (!ref.applied) { plan[ref.id] = "not-used"; continue }
-    if (ref.mediaType === "image" && ref.target === "provider" && !startFrameTaken) {
+    if (exactFrame && ref.mediaType === "image" && ref.target === "provider" && !startFrameTaken) {
       plan[ref.id] = "start-frame"
       startFrameTaken = true
     }
   }
-  // Seedance 2.5 can watch reference videos, but never alongside a first frame (docs.kie.ai).
-  let videoSlots = /seedance-?2[-.]?5|^seedance$/i.test(context.model) ? SEEDANCE_REFERENCE_VIDEO_LIMIT : 0
-  let videoSecondsLeft = SEEDANCE_REFERENCE_VIDEO_TOTAL_SECONDS
+  let videoSlots = videos?.max ?? 0
+  let videoSecondsLeft = videos?.totalSeconds ?? 0
   for (const ref of refs) {
     if (plan[ref.id]) continue
+    const seconds = ref.duration
     if (ref.mediaType === "image" && !startFrameTaken && imageSlots > 0) {
       plan[ref.id] = "image"
       imageSlots -= 1
-    } else if (ref.mediaType === "video" && !startFrameTaken && videoSlots > 0 && fitsSeedanceVideo(ref, videoSecondsLeft)) {
+    } else if (ref.mediaType === "video" && !startFrameTaken && videos && videoSlots > 0
+      && typeof seconds === "number" && seconds >= videos.minSeconds && seconds <= videos.maxSeconds && seconds <= videoSecondsLeft) {
       plan[ref.id] = "video"
       videoSlots -= 1
-      videoSecondsLeft -= ref.duration ?? 0
+      videoSecondsLeft -= seconds
     } else plan[ref.id] = "text"
   }
   return plan
 }
 
-/** Seedance 2.5 reference videos: up to 10, each 2–30 s, 30 s in total. */
-export const SEEDANCE_REFERENCE_VIDEO_LIMIT = 10
-export const SEEDANCE_REFERENCE_VIDEO_TOTAL_SECONDS = 30
+/** What a model (its Kie name or our short id) can be sent beside the prompt. Unknown models read text only. */
+export function referenceIntake(model: string) {
+  const family = getKieVideoModelFamilyByModel(model) ?? KIE_VIDEO_MODEL_FAMILIES.find((item) => item.id === model)
+  if (family) return { images: family.maxReferenceImages, videos: family.referenceVideos, exactFrame: family.exactFrame }
+  // Older Seedance takes pictures but not videos.
+  return { images: /seedance/i.test(model) ? 9 : 0, videos: null, exactFrame: true }
+}
 
-function fitsSeedanceVideo(ref: MediaReference, secondsLeft: number) {
-  const seconds = ref.duration
-  return typeof seconds === "number" && seconds >= 2 && seconds <= 30 && seconds <= secondsLeft
+/**
+ * Creators write "@image3" by the order on their screen; the model counts the files it was sent. Each
+ * sent file's tag becomes "reference image 1", and the rest become "image guide 3", so a note about
+ * one picture is never read as being about another.
+ */
+export function bindReferenceTags(prompt: string, sent: { images: string[]; videos: string[] }): string {
+  const place = (labels: string[], tag: string) => labels.findIndex((label) => label.toLowerCase() === tag.toLowerCase()) + 1
+  return prompt.replace(/@(image|video|audio)(\d+)\b/gi, (tag, kind: string, number: string) => {
+    const image = place(sent.images, tag), video = place(sent.videos, tag)
+    return image ? `reference image ${image}` : video ? `reference video ${video}` : `${kind.toLowerCase()} guide ${number}`
+  })
 }
 
 /**

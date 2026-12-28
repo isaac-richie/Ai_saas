@@ -1,5 +1,5 @@
 import { MAX_FILM_SHOTS, MAX_SHOT_PROMPT_CHARS, MIN_FILM_SHOTS, SHOT_EDITOR_BATCH } from "@/core/config/film"
-import { MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, getKieVideoModelFamily } from "@/core/config/kie-video-models"
+import { MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, KIE_VIDEO_MODEL_FAMILIES } from "@/core/config/kie-video-models"
 import { z } from "zod"
 import { studioAdCampaignPlanSchema, studioAdCampaignDeliverableSchema } from "./studio-ad"
 
@@ -51,6 +51,7 @@ export const crewShotsSchema = z.object({
     action: z.string().min(10).max(500),
     prompt: z.string().min(30).max(MAX_SHOT_PROMPT_CHARS),
     negativePrompt: z.string().min(5).max(500),
+    // The crew writes for these two; the creator's own model for the shot always wins over it.
     model: z.enum(["kling", "seedance"]),
     editNote: z.string().min(3).max(1200),
     continuity: shotContinuityStateSchema.nullable(),
@@ -114,8 +115,8 @@ function hasExecutableProviderPrompt(prompt: string) {
 }
 
 function supportsRequestedTiming(model: string, durationSeconds: number) {
-  if (model !== "seedance" && model !== "kling") return false
-  const family = getKieVideoModelFamily(model)
+  const family = KIE_VIDEO_MODEL_FAMILIES.find((item) => item.id === model)
+  if (!family) return false
   return durationSeconds >= family.minSeconds && durationSeconds <= family.maxSeconds
 }
 

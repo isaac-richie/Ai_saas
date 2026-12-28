@@ -55,7 +55,7 @@ test('the project takes the film\'s frame, so Edit & deliver exports in it', () 
 test('the brief has the control, length presets keep it, and changing it later warns', () => {
   const ui = read('../src/interface/components/fast-video/ProductionShotSettings.tsx')
   assert.match(ui, /aria-label="Aspect ratio for every shot"/)
-  assert.match(ui, /durationSeconds: 10, aspectRatio: frame,/)
+  assert.match(ui, /durationSeconds: 10 \}, [^\n]*aspectRatio: frame,/)
   assert.match(ui, /onChange\(value\.map\(item => \(\{ \.\.\.item, aspectRatio \}\)\)\)/)
   assert.match(ui, /frameChanged && <p role="alert"/)
 })

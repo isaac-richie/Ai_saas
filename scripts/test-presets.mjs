@@ -113,11 +113,9 @@ test('every template points at real presets and shows a real style image', () =>
 test('applying a template can be undone and the model cards state real limits', () => {
   const studio = read('../src/interface/components/fast-video/FastVideoStudio.tsx')
   assert.match(studio, /label: "Undo",[\s\S]{0,120}setSubject\(before\.subject\)/)
-  const pickers = read('../src/interface/components/fast-video/StudioPickers.tsx')
-  assert.match(pickers, /3 to 15 s/)
-  assert.match(pickers, /4 to 30 s/)
-  assert.match(pickers, /frames\.start \? "Start \+ End frames" : "No frame control"/)
-  assert.match(pickers, /role="radiogroup" aria-label="Video model"/)
+  const picker = read('../src/interface/components/video-model/VideoModelPicker.tsx')
+  assert.match(picker, /\$\{family\.minSeconds\} to \$\{family\.maxSeconds\} s/, 'limits come from the shared list, never typed by hand')
+  assert.match(picker, /type="radio"/)
 })
 
 test('public test period: free plan is unlimited and Studio is open by default', () => {
@@ -196,5 +194,5 @@ test("film shots and editor retakes use each model's own length range, not a fix
   assert.match(production, /clampDurationForFamily\(shot\.duration_target \|\| 10, getKieVideoModelFamily\(family\)\)/)
   const clipPanel = read('../src/interface/components/editor/ClipPanel.tsx')
   assert.doesNotMatch(clipPanel, /max=\{15\}/, 'the retake slider stopped at 15 s')
-  assert.match(clipPanel, /max=\{MAX_FAST_TRACK_SECONDS\}/)
+  assert.match(clipPanel, /max=\{maxVideoSeconds\(\)\}/)
 })

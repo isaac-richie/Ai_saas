@@ -10,7 +10,7 @@ import {
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization";
 import { supportsNegativePrompt } from "@/core/utils/ai/avoid-clause";
 import { missingFromPayload } from "@/core/services/long-form-locks";
-import { clampDurationForFamily, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models";
+import { clampDurationForFamily, getKieVideoModelFamily, getKieVideoModelFamilyByModel } from "@/core/config/kie-video-models";
 
 export class KieProvider extends BaseProvider {
     private baseUrl = "https://api.kie.ai/api/v1";
@@ -131,7 +131,7 @@ export class KieProvider extends BaseProvider {
     }
 
     /** Kie's hard prompt caps (measured 2026-10-15). Budgets upstream stay below these; this is the last guard. */
-    static readonly HARD_PROMPT_LIMITS: [RegExp, number][] = [[/ai-avatar/i, 1000], [/kling/i, 2500], [/gpt-image/i, 3000], [/seedance|nano-banana/i, 20000]];
+    static readonly HARD_PROMPT_LIMITS: [RegExp, number][] = [[/ai-avatar/i, 1000], [/kling/i, 2500], [/gpt-image/i, 3000], [/seedance|nano-banana|happywan/i, 20000], [/muse/i, 32000]];
 
     /** Never send a prompt the provider would reject for length: trim at the last sentence that fits. */
     static clampPrompt(input: Record<string, unknown>, model: string): Record<string, unknown> {
@@ -141,6 +141,78 @@ export class KieProvider extends BaseProvider {
         const cut = prompt.slice(0, limit);
         const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
         return { ...input, prompt: (end > limit * 0.6 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "))).trimEnd() };
+    }
+
+    static readonly WIDE_ASPECTS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+
+    /** Our words for a sent file ("reference image 2", "reference images 1-2") in the model's own: "Image2", or "@Image2" for Muse. */
+    static nameReferences(prompt: string, sign: "" | "@", images: number, videos: number): string {
+        return prompt.replace(/@+([\w-]+)/g, "$1").replace(/reference (image|video)s? (\d+)(?:-(\d+))?/gi, (words, kind: string, from: string, to?: string) => {
+            const video = kind.toLowerCase() === "video", first = Number(from), last = Number(to ?? from);
+            if (first < 1 || last < first || last > (video ? videos : images)) return words;
+            return Array.from({ length: last - first + 1 }, (_, i) => `${sign}${video ? "Video" : "Image"}${first + i}`).join(" and ");
+        });
+    }
+
+    /**
+     * Every picture to match, in the order the model counts them. Planned references keep their places;
+     * a film's subject pictures follow, each with a line saying who or what it is.
+     */
+    private static referencePictures(request: GenerationRequest, limit: number) {
+        const urls = (request.reference_image_urls ?? []).slice(0, limit);
+        const place = (url: string) => {
+            if (!urls.includes(url) && urls.length < limit) urls.push(url);
+            return urls.indexOf(url) + 1;
+        };
+        const notes = () => (request.reference_elements ?? []).flatMap(({ description, image_urls }) => {
+            const places = image_urls.map(place).filter(Boolean);
+            return places.length ? [`${places.map((n) => `Reference image ${n}`).join(" and ")}: ${description.replace(/[.\s]+$/, "")}.`] : [];
+        });
+        return { urls, place, notes };
+    }
+
+    /** docs.kie.ai/market/happywan/video. A first or last frame can't travel with references. */
+    private static happyWanInput(request: GenerationRequest): Record<string, unknown> {
+        const family = getKieVideoModelFamily("happywan");
+        const framed = Boolean(request.image_prompt || request.end_image_prompt);
+        const pictures = KieProvider.referencePictures(request, family.maxReferenceImages);
+        const notes = framed ? [] : pictures.notes();
+        const videos = framed ? [] : (request.reference_video_urls ?? []).slice(0, family.referenceVideos!.max);
+        return {
+            prompt: KieProvider.nameReferences([...notes, request.prompt].join(" "), "", framed ? 0 : pictures.urls.length, videos.length),
+            ...(request.image_prompt ? { first_frame_url: request.image_prompt } : {}),
+            ...(request.end_image_prompt ? { last_frame_url: request.end_image_prompt } : {}),
+            ...(!framed && pictures.urls.length ? { reference_image_urls: pictures.urls } : {}),
+            ...(videos.length ? { reference_video_urls: videos } : {}),
+            // The output follows the frame, so nothing is cropped or stretched.
+            aspect_ratio: framed ? "adaptive" : KieProvider.nearestAspect(request.aspect_ratio ?? "", KieProvider.WIDE_ASPECTS) ?? "adaptive",
+            // Left out, Kie makes 1080P at twice the price.
+            resolution: "720P",
+            duration: clampDurationForFamily(request.duration_seconds, family),
+            audio: request.is_generate_audio ?? true,
+        };
+    }
+
+    /**
+     * docs.kie.ai/market/muse/video-2-0. It refuses unknown fields and has none for a first or last frame:
+     * an opening picture is one more reference, and the prompt asks the model to start on it.
+     */
+    private static museInput(request: GenerationRequest): Record<string, unknown> {
+        const family = getKieVideoModelFamily("muse");
+        const pictures = KieProvider.referencePictures(request, family.maxReferenceImages);
+        const opening = request.image_prompt ? pictures.place(request.image_prompt) : 0;
+        const ending = request.end_image_prompt ? pictures.place(request.end_image_prompt) : 0;
+        const notes = pictures.notes();
+        const videos = (request.reference_video_urls ?? []).slice(0, family.referenceVideos!.max);
+        const prompt = [opening ? `Use reference image ${opening} as the first frame.` : "", ending ? `End on the composition of reference image ${ending}.` : "", ...notes, request.prompt].filter(Boolean).join(" ");
+        return {
+            prompt: KieProvider.nameReferences(prompt, "@", pictures.urls.length, videos.length),
+            ...(pictures.urls.length ? { reference_images: pictures.urls } : {}),
+            ...(videos.length ? { reference_videos: videos } : {}),
+            ratio: KieProvider.nearestAspect(request.aspect_ratio ?? "", KieProvider.WIDE_ASPECTS) ?? "auto",
+            resolution: "720p",
+            duration: clampDurationForFamily(request.duration_seconds, family),
+        };
     }
 
     private buildMarketInput(request: GenerationRequest, model: string): Record<string, unknown> {
@@ -161,6 +233,9 @@ export class KieProvider extends BaseProvider {
                 duration: Math.max(3, Math.min(45, Math.floor(request.duration_seconds ?? 5))),
             };
         }
+
+        if (normalizedModel === "happywan/video") return KieProvider.happyWanInput(request);
+        if (normalizedModel === "muse/video-2-0") return KieProvider.museInput(request);
 
         // GPT Image 1.5 has a small schema: unknown fields (seed, negative prompt…) are not sent.
         if (normalizedModel.startsWith("gpt-image/")) {
@@ -274,7 +349,9 @@ export class KieProvider extends BaseProvider {
 
             // Always enable audio for Seedance or if explicitly requested for any video model
             const isSeedance = model.toLowerCase().includes("seedance");
-            if (isSeedance || request.is_generate_audio === true) {
+            if (isSeedance && request.is_generate_audio === false) {
+                input.generate_audio = false;
+            } else if (isSeedance || request.is_generate_audio === true) {
                 input.is_generate_audio = true;
                 if (isSeedance) {
                     // Seedance docs use `generate_audio`.

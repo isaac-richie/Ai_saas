@@ -2,22 +2,24 @@
 
 import { useId, useRef, useState } from "react"
 import { FILM_ASPECT_RATIOS, filmAspectRatio, productionShotSettingsSchema, type FilmAspectRatio, type ProductionShotSettings as Settings } from "@/core/validation/production-settings"
-import { KIE_VIDEO_MODEL_FAMILIES } from "@/core/config/kie-video-models"
+import { KIE_VIDEO_MODEL_FAMILIES, MIN_FAST_TRACK_SECONDS, enabledVideoModels, maxVideoSeconds, modelForChoice, type VideoModelChoice } from "@/core/config/kie-video-models"
 import { MAX_FILM_SHOTS, MIN_FILM_SHOTS } from "@/core/config/film"
 import styles from "./ProductionShotSettings.module.css"
 import { LightingPicker, LightingSwatch } from "./lighting-visuals"
+import { VideoModelPicker } from "../video-model/VideoModelPicker"
 import { findLightingPreset } from "@/core/config/lighting-presets"
 
-export type ShotSettingDraft = { model: string; durationSeconds: number; lighting?: string; aspectRatio?: FilmAspectRatio }
-// New films start ready to go: Kling 3.0 Pro at 5 s per shot; every shot can be changed.
-export const emptyShotSettings = (): ShotSettingDraft[] => Array.from({ length: 3 }, () => ({ model: "kling", durationSeconds: 5 }))
-const modelName = (model: string) => model === "seedance" ? "Seedance 2.5" : model === "kling" ? "Kling 3.0 Pro" : "Pick a model"
+export type ShotSettingDraft = { model: string; auto?: boolean; durationSeconds: number; lighting?: string; aspectRatio?: FilmAspectRatio }
+/** Film shots open on a picture or on the last frame before them, so Auto only picks models that can. */
+const filmNeeds = (seconds: number) => ({ seconds, exactFrame: true })
+const autoModel = (seconds: number) => modelForChoice("auto", filmNeeds(seconds)).id
+// New films start ready to go: Auto at 5 s per shot; every shot can be changed.
+export const emptyShotSettings = (): ShotSettingDraft[] => Array.from({ length: 3 }, () => ({ model: autoModel(5), auto: true, durationSeconds: 5 }))
+const modelName = (model: string) => KIE_VIDEO_MODEL_FAMILIES.find((item) => item.id === model)?.label ?? "Pick a model"
 const runtime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-const MODELS = ["kling", "seedance"] as const
-const MODEL_NOTES: Record<string, string> = { kling: "Steady realism · 3 to 15 s", seedance: "Punchy, stylised · 4 to 30 s" }
 const MIN_SHOTS = MIN_FILM_SHOTS
 const MAX_SHOTS = MAX_FILM_SHOTS
-/** Every whole-second length the model accepts on Kie (Kling 3.0: 3–15 s, Seedance 2.5: 4–30 s). */
+/** Every whole-second length the model accepts on Kie. */
 export const durationsFor = (model: string) => {
   const family = KIE_VIDEO_MODEL_FAMILIES.find((item) => item.id === model)
   return family ? Array.from({ length: family.maxSeconds - family.minSeconds + 1 }, (_, i) => family.minSeconds + i) : []
@@ -58,18 +60,29 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
   const shot = value[selected]
   const total = value.reduce((sum, item) => sum + item.durationSeconds, 0)
   const incomplete = value.filter(item => !item.model || !item.durationSeconds).length
-  const durations = durationsFor(shot?.model ?? "")
-  const sharedModel = value.every(item => item.model && item.model === value[0].model) ? value[0].model : ""
+  const durations = shot?.auto
+    ? Array.from({ length: maxVideoSeconds() - MIN_FAST_TRACK_SECONDS + 1 }, (_, i) => MIN_FAST_TRACK_SECONDS + i)
+    : durationsFor(shot?.model ?? "")
+  const allAuto = value.every(item => item.auto)
+  const sharedModel = allAuto ? "auto" : value.every(item => item.model && !item.auto && item.model === value[0].model) ? value[0].model : ""
   const frame = filmAspectRatio(value)
   const sharedLighting = value.every(item => (item.lighting || "") === (value[0].lighting || "")) ? value[0].lighting || "" : null
   function update(patch: Partial<ShotSettingDraft>) {
     if (!disabled) onChange(value.map((item, index) => index === selected ? { ...item, ...patch } : item))
   }
-  function setModel(model: string) {
-    update({ model, durationSeconds: retimeForModel(model, shot.durationSeconds) })
+  /** One shot with this choice. Auto keeps the length and finds a model for it; a model keeps itself and moves the length into range. */
+  function withModel(item: ShotSettingDraft, choice: VideoModelChoice): ShotSettingDraft {
+    if (choice === "auto") return { ...item, model: autoModel(item.durationSeconds || 10), auto: true, durationSeconds: item.durationSeconds || 10 }
+    return { ...item, model: choice, auto: undefined, durationSeconds: retimeForModel(choice, item.durationSeconds || 10) }
   }
-  function setModelForAll(model: string) {
-    if (!disabled) onChange(value.map(item => ({ ...item, model, durationSeconds: retimeForModel(model, item.durationSeconds || 10) })))
+  function setModel(choice: VideoModelChoice) {
+    if (!disabled) onChange(value.map((item, index) => index === selected ? withModel(item, choice) : item))
+  }
+  function setModelForAll(choice: VideoModelChoice) {
+    if (!disabled) onChange(value.map(item => withModel(item, choice)))
+  }
+  function setDuration(durationSeconds: number) {
+    update({ durationSeconds, ...(shot.auto ? { model: autoModel(durationSeconds) } : {}) })
   }
   // The frame belongs to the whole film: every shot is made in the same shape.
   function setFrame(aspectRatio: FilmAspectRatio) {
@@ -109,7 +122,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
         <span className={styles.label}>Film length</span>
         <div role="group" aria-label="Film length presets" className={styles.lengths}>{LENGTH_PRESETS.map(({ seconds, label }) => <button key={seconds} type="button" aria-pressed={total === seconds && value.length === seconds / 10 && value.every(item => item.durationSeconds === 10)} onClick={() => {
           setSelection(0)
-          onChange(Array.from({ length: seconds / 10 }, (_, index) => ({ model: value[index]?.model || value[0]?.model || "", durationSeconds: 10, aspectRatio: frame, ...(value[index]?.lighting ?? value[0]?.lighting ? { lighting: value[index]?.lighting ?? value[0]?.lighting } : {}) })))
+          onChange(Array.from({ length: seconds / 10 }, (_, index) => ({ ...withModel({ ...(value[index] ?? value[0]), durationSeconds: 10 }, (value[index] ?? value[0])?.auto ? "auto" : ((value[index] ?? value[0])?.model || "auto") as VideoModelChoice), aspectRatio: frame, ...(value[index]?.lighting ?? value[0]?.lighting ? { lighting: value[index]?.lighting ?? value[0]?.lighting } : {}) })))
         }}>{label}</button>)}</div>
       </div>
       <div>
@@ -122,7 +135,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       </div>
       <div>
         <span className={styles.label}>Model for all shots</span>
-        <div role="group" aria-label="Model for all shots" className={styles.lengths}>{MODELS.map(model => <button key={model} type="button" aria-pressed={sharedModel === model} onClick={() => setModelForAll(model)}>{modelName(model)}</button>)}</div>
+        <div role="group" aria-label="Model for all shots" className={styles.lengths}>{(["auto", ...enabledVideoModels().map((family) => family.id)] as VideoModelChoice[]).map(model => <button key={model} type="button" aria-pressed={sharedModel === model} onClick={() => setModelForAll(model)}>{model === "auto" ? "Auto" : modelName(model)}</button>)}</div>
       </div>
     </div>
 
@@ -150,10 +163,12 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
 
     <div role="tabpanel" id={`${id}-editor`} aria-labelledby={`${id}-shot-${selected}`} className={styles.editor}>
       <div className={styles.editorTitle}><strong>Shot {selected + 1}</strong><span>Set the look and timing.</span></div>
-      <div className={styles.modelControl}><span className={styles.label}>Video model</span><div role="radiogroup" aria-label={`Shot ${selected + 1} model`} className={styles.modelCards}>{MODELS.map(model => <button key={model} type="button" role="radio" aria-checked={shot.model === model} onClick={() => setModel(model)}>{modelName(model)}<small>{MODEL_NOTES[model]}</small></button>)}</div></div>
+      <div className="col-span-full"><VideoModelPicker value={shot.auto ? "auto" : shot.model as VideoModelChoice} onChange={setModel} needs={{ seconds: shot.durationSeconds }} disabled={disabled} />
+        {shot.model === "muse" && <p className="mt-2 text-[12.5px] leading-snug text-[#9aa1ab]">Muse matches your pictures, but doesn&rsquo;t start on the exact last frame of the shot before. For a seamless join, choose Auto.</p>}
+      </div>
       <div className={styles.durationControl}><span className={styles.label} id={`${id}-duration`}>Duration</span>
         {durations.length
-          ? <div role="radiogroup" aria-label={`Shot ${selected + 1} duration`} className={styles.chips} data-many={durations.length > 2}>{durations.map(seconds => <button key={seconds} type="button" role="radio" aria-checked={shot.durationSeconds === seconds} onClick={() => update({ durationSeconds: seconds })}>{seconds}s</button>)}</div>
+          ? <div className="flex min-h-11 items-center gap-4"><input type="range" aria-labelledby={`${id}-duration`} aria-valuetext={`${shot.durationSeconds} seconds`} min={durations[0]} max={durations[durations.length - 1]} step={1} value={shot.durationSeconds} onChange={event => setDuration(Number(event.target.value))} className="h-2 min-w-0 flex-1 cursor-pointer accent-[#d9c08a]" /><output className="w-12 text-right text-[13px] tabular-nums text-gold-100">{shot.durationSeconds} s</output></div>
           : <small>Select a model first</small>}
       </div>
       <div className="col-span-full border-t border-white/[0.06] pt-4">
