@@ -79,7 +79,7 @@ const BARELY_THERE = 0.003
  */
 export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1_500, tailMs = 400 } = {}) {
   const recent: { at: number; level: number }[] = []
-  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity, wasLoud = false
+  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity, wasLoud = false, softMs = 0
   // How loud this person has been lately. The middle reading, so a clap can't pass for their voice.
   const voiced: number[] = []
   return {
@@ -95,12 +95,15 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
       const loud = level > Math.max(midSpeech ? Math.max(bar * 0.6, floor * 1.4) : bar, Math.min(0.02, usual * 0.2))
       const talking = loud && (midSpeech || wasLoud)
       wasLoud = loud
+      softMs = level > Math.max(bar * 0.6, floor * 1.6) ? softMs + stepMs : 0
       if (loud) { speechMs += stepMs; voiced.push(level); if (voiced.length > 50) voiced.shift() }
       if (talking) lastTalk = now
       return talking
     },
     get speechMs() { return speechMs },
     get peak() { return peak },
+    /** Something a little quieter than talking has been going on: perhaps the last, trailing word. */
+    get trailing() { return softMs >= 180 },
     /** Nothing worth calling a voice reached the microphone. */
     get tooQuiet() { return peak < BARELY_THERE },
   }

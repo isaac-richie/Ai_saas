@@ -7,7 +7,7 @@ import { bargeInDetector, recoveryWav, longestTurn, speechMeter, turnDelay, word
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string; atLimit?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
+export type Heard = { text: string; atLimit?: boolean; /** The service was mostly guessing. */ unsure?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
@@ -18,6 +18,8 @@ type Listener = {
   extraPause?: boolean
   onRetry?: () => void
   onReady?: () => void
+  /** Names this person uses (their cast, the assistant), so they are heard as names. */
+  words?: string[]
 }
 export type Ears = { cancel: () => void; finish: () => void }
 
@@ -167,21 +169,23 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
 
 // ── Listening ────────────────────────────────────────────────────────────────────────────────────
 
+const wordsHeader = (words: string[] = []): Record<string, string> => (words.length ? { "X-Visio-Words": encodeURIComponent(words.join("|")).slice(0, 900) } : {})
+
 /** Retry a brief once on a transient transport fault. Never replay a confirmation. */
-export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void, about = ""): Promise<Heard> {
+export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void, about = "", words: string[] = []): Promise<Heard> {
   const errors = { 401: "session", 403: "access", 413: "format", 415: "format", 429: "limit" } as const
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) return { error: "busy" }
     try {
       const response = await fetch("/api/visio/listen", {
-        method: "POST", headers: { "Content-Type": audio.type, ...(about ? { "X-Visio-Audio": about } : {}) }, body: audio,
+        method: "POST", headers: { "Content-Type": audio.type, ...(about ? { "X-Visio-Audio": about } : {}), ...wordsHeader(words) }, body: audio,
         signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
       })
       if (response.ok) {
         const body = await response.json().catch(() => null)
         if (typeof body?.text !== "string") return { error: "busy" }
         const text = body.text.trim()
-        return text ? { text } : { error: "silent" }
+        return text ? { text, ...(body.unsure === true ? { unsure: true } : {}) } : { error: "silent" }
       }
       if (response.status in errors) return { error: errors[response.status as keyof typeof errors] }
       if (![502, 504].includes(response.status)) return { error: "busy" }
@@ -211,7 +215,7 @@ export function listen(mode: ListenMode, listener: Listener): Ears {
 }
 
 /** Records until the person stops talking, then has it transcribed. */
-function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, onRemaining, sensitivity, extraPause = false, kind = "request" }: Listener): Ears {
+function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, onRemaining, sensitivity, extraPause = false, kind = "request", words = [] }: Listener): Ears {
   let over = false
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
@@ -230,15 +234,15 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   const done = (heard: Heard) => { if (over) return; over = true; release(); onDone(heard) }
   let send = false, atLimit = false
   /** The whole recording's words, when a pause already had them read. */
-  let ready = ""
+  let ready = "", readyUnsure = false
   const voice = speechMeter(sensitivity)
   let metered = false, startedAt = 0
   /** Loudness and length only, so the server can say why a recording had no words in it. */
   const soundFacts = () => `ms=${Math.round(performance.now() - startedAt)};speech=${Math.round(voice.speechMs)};peak=${voice.peak.toFixed(4)};metered=${metered ? 1 : 0}`
-  const stop = (withSpeech: boolean, words = "") => {
+  const stop = (withSpeech: boolean, known = "") => {
     if (!recorder || recorder.state === "inactive") return
     clearInterval(timer)
-    ready = words
+    ready = known
     send = withSpeech
     recorder.stop()
   }
@@ -263,16 +267,21 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t))
       recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
       const parts: Blob[] = []
-      recorder.ondataavailable = (event) => { if (event.data.size) parts.push(event.data) }
+      let arrived: (() => void) | null = null
+      recorder.ondataavailable = (event) => { if (event.data.size) parts.push(event.data); arrived?.() }
+      // The recorder hands sound over every quarter second; without this an early read misses the last of it.
+      const upToNow = () => recorder?.state === "recording" && typeof recorder.requestData === "function"
+        ? new Promise<void>((resolve) => { arrived = resolve; setTimeout(resolve, 150); recorder!.requestData() }).finally(() => { arrived = null })
+        : null
       recorder.onerror = () => done({ error: "unavailable" })
       recorder.onstop = async () => {
         if (over) return
         release()
         if (!send) return done({ error: metered && voice.tooQuiet ? "quiet" : "silent" })
         onThinking()
-        if (ready) { upload.abort(); return done({ text: ready }) }
+        if (ready) { upload.abort(); return done({ text: ready, ...(readyUnsure ? { unsure: true } : {}) }) }
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts())
+        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts(), words)
         // A second pass can only offer an editable draft. Never retry spoken approvals.
         if (!over && kind === "request" && "error" in result && result.error === "silent" &&
             !soFar && voice.speechMs >= MIN_SPEECH_MS && !voice.tooQuiet && context) {
@@ -286,7 +295,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
             source.start()
             const wav = recoveryWav((await offline.startRendering()).getChannelData(0))
             if (wav && !over) {
-              const retry = await transcribeTurn(new Blob([wav], { type: "audio/wav" }), upload.signal)
+              const retry = await transcribeTurn(new Blob([wav], { type: "audio/wav" }), upload.signal, undefined, "", words)
               if ("text" in retry) return done({ error: "silent", partial: retry.text })
             }
           } catch { /* Some browsers cannot decode their own recorder format. */ }
@@ -315,20 +324,25 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       let ending: { at: number; since: number } | null = null
       // Which silence was read ahead, and which one's words arrived. A new word starts a new silence.
       let asked = -1, settled = -1
+      // Something soft was said after the early read, so its words may be missing the last one.
+      let trailed = false
       const finished = wordsStopped()
       const soundSince = (at: number) => resumed > at && performance.now() - quietSince < 150
       const peek = async (silence = -1) => {
         reading++
         const at = lastPeek = performance.now()
         try {
+          const flushed = upToNow()
+          if (flushed) await flushed
+          if (over) return
           const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-          const response = await fetch("/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
-          const body = (await response.json().catch(() => ({}))) as { text?: string }
+          const response = await fetch("/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type, ...wordsHeader(words) }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
+          const body = (await response.json().catch(() => ({}))) as { text?: string; unsure?: boolean }
           if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
           newest = at
           soFar = body.text
           onInterim(body.text)
-          if (silence === quietSince) settled = silence
+          if (silence === quietSince) { settled = silence; readyUnsure = body.unsure === true }
           // Where pauses can be heard they decide, so this waits longer there. Someone may have just started
           // again, so the whole recording is read once more rather than trusting these words.
           const patience = turnDelay(kind, voice.speechMs, body.text, extraPause) + (asked < 0 ? 0 : 2_300)
@@ -366,13 +380,14 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           const silence = now - quietSince
           const known = settled === quietSince ? soFar : ""
+          if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const wait = turnDelay(kind, speechMs, known, extraPause)
           const waiting = !known && reading > 0
-          if (!manual && speechMs >= MIN_SPEECH_MS && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait)) return stop(true, known)
+          if (!manual && speechMs >= MIN_SPEECH_MS && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait)) return stop(true, trailed ? "" : known)
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
             if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
-              if (reading < MAX_READS) { asked = quietSince; void peek(quietSince) }
+              if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
             } else if (speechMs >= 800 && !reading && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)

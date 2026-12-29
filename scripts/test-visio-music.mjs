@@ -120,8 +120,8 @@ test("one shot can be changed, filmed again or switched", () => {
 })
 
 test("everyday speech reaches Music Video through the model, and an idea is optional", () => {
-  const reading = (over) => understandingSchema.parse({ kind: "music_video", prompt: null, seconds: null, ratio: null, count: null, genre: null, limit: null, place: null, question: null, ...over })
-  const get = (over) => plain(toCommand(reading(over), { said: "x", editing: false })).command
+  const reading = (over) => understandingSchema.parse({ kind: "music_video", prompt: null, seconds: null, ratio: null, count: null, genre: null, limit: null, place: null, step: null, shot: null, help: null, question: null, ...over })
+  const get = (over) => plain(toCommand(reading(over), { said: "a girl on a train in the rain", editing: false })).command
   assert.deepEqual(get({}), { kind: "music_video", prompt: "", look: null, seconds: null, shape: null, mode: null })
   assert.deepEqual(get({ prompt: "a girl on a train", genre: "anime", seconds: 60 }), { kind: "music_video", prompt: "a girl on a train", look: "anime", seconds: 60, shape: null, mode: null })
   assert.deepEqual(get({ prompt: "the sea", ratio: "16:9", seconds: 240 }), { kind: "music_video", prompt: "the sea", look: null, seconds: 240, shape: "16:9", mode: null })

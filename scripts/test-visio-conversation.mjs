@@ -296,6 +296,22 @@ test("someone who carries on while the pause is being read is not cut off", asyn
   assert.equal(reply.text, "Make a reel. Nine by sixteen.")
 })
 
+test("a last word said softly, after the early read, is not lost", async () => {
+  // "... in the rain" trails off: too quiet to count as talking, too steady to be the room.
+  const speech = talk([500, 3000])
+  const { reply, calls } = await playTurn({ loud: t => t >= 3700 && t < 4100 ? 0.009 : speech(t), words: t => t < 3950 ? "A dog surfing in the city." : "A dog surfing in the city rain.", reads: 700 })
+  assert.equal(reply.text, "A dog surfing in the city rain.")
+  assert.equal(calls.full, 1)
+})
+
+test("a guessed transcript is passed on as one", async () => {
+  const { transcribeTurn } = load("speech", { AbortSignal, navigator: { onLine: true }, setTimeout, fetch: async (url, options) => { sent = options.headers; return { status: 200, ok: true, json: async () => ({ text: "go", unsure: true }) } } })
+  let sent
+  const heard = await transcribeTurn(new Blob(["voice"], { type: "audio/webm" }), new AbortController().signal, undefined, "", ["Visio", "Tolú"])
+  assert.equal(heard.unsure, true)
+  assert.equal(decodeURIComponent(sent["X-Visio-Words"]), "Visio|Tolú")
+})
+
 test("music in the room no longer holds the turn open until the limit", async () => {
   // Swings enough to pass for speech the whole time.
   const { reply, doneAt } = await playTurn({ loud: t => (Math.floor(t / 240) % 2 ? 0.07 : 0.004), words: t => t < 3000 ? "A perfume" : "A perfume bottle on marble." })

@@ -4,7 +4,7 @@ import { zodTextFormat } from "openai/helpers/zod"
 import { z } from "zod"
 import { resolveProductionModel } from "@/core/config/production-model-routing"
 import { visioGate } from "@/core/services/visio/gate"
-import { hasSessionCookie, toCommand, understandingPrompt, understandingSchema, UNDERSTAND_INSTRUCTIONS, type Understood } from "@/core/services/visio/understand"
+import { hasSessionCookie, SCREEN_AREAS, toCommand, understandingPrompt, understandingSchema, UNDERSTAND_INSTRUCTIONS, type Understood } from "@/core/services/visio/understand"
 import { readBoundedBody } from "@/core/utils/security/bounded-body"
 import { checkRateLimit, getClientIp } from "@/core/utils/security/rate-limit"
 
@@ -15,6 +15,7 @@ const schema = z.object({
   said: z.string().trim().min(1).max(600),
   page: z.string().trim().max(120).regex(/^\/[\w\-/?=&.]*$/),
   editing: z.boolean(),
+  screen: z.object({ area: z.enum(SCREEN_AREAS), shots: z.number().int().min(0).max(200), canChange: z.boolean() }).nullable().optional(),
   previous: z.object({ said: z.string().trim().min(1).max(600), asked: z.string().trim().min(1).max(300) }).nullable().optional(),
 })
 
@@ -30,13 +31,15 @@ async function read(input: z.infer<typeof schema>, signal: AbortSignal): Promise
     const result = await client().responses.parse({
       model: model(),
       store: false,
-      max_output_tokens: 300,
+      // Choosing from a short list doesn't need long thought, and someone is waiting to hear back.
+      reasoning: { effort: "low" },
+      max_output_tokens: 1200,
       instructions: UNDERSTAND_INSTRUCTIONS,
       input: understandingPrompt(input),
       text: { format: zodTextFormat(understandingSchema, "understanding") },
     }, { signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]) })
     const reading = understandingSchema.safeParse(JSON.parse(result.output_text || "null"))
-    return { understood: reading.success ? toCommand(reading.data, { said: input.said, editing: input.editing }) : null, ms: Date.now() - started }
+    return { understood: reading.success ? toCommand(reading.data, { said: input.said, editing: input.editing, screen: input.screen, previous: input.previous }) : null, ms: Date.now() - started }
   } catch {
     return { understood: null, ms: Date.now() - started }
   }
@@ -46,7 +49,7 @@ async function read(input: z.infer<typeof schema>, signal: AbortSignal): Promise
 export async function POST(request: Request) {
   if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: "Not set up." }, { status: 503 })
   let input: z.infer<typeof schema>
-  try { input = schema.parse(JSON.parse(await readBoundedBody(request, 6_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
+  try { input = schema.parse(JSON.parse(await readBoundedBody(request, 8_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   // The local demo has no sign-in; it runs on the developer's own machine with their own key.
   const local = process.env.NODE_ENV === "development"
   if (!local && !hasSessionCookie(request)) return NextResponse.json({ error: "Please sign in." }, { status: 401 })

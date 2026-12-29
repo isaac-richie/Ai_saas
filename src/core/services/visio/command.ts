@@ -1,8 +1,11 @@
+import type { VideoModelChoice } from "@/core/config/kie-video-models"
 import { readMusicRequest, type MusicCommand } from "./music"
 
 /** What Visio understood from one spoken or typed request. */
 export type VisioCommand =
-  | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null }
+  | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null; /** Only when they named one. */ model?: VideoModelChoice }
+  /** Picks the AI model on the page. */
+  | { kind: "model"; model: VideoModelChoice }
   | { kind: "reel"; prompt: string; genre: string; seconds: number | null }
   | { kind: "edit"; prompt: string }
   | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number; /** Generate after planning, never past this many units. */ limit?: number }
@@ -126,6 +129,31 @@ function readOpen(action: string): { kind: "open"; place: VisioPlace } | null {
   return null
 }
 
+const MODEL_NAMES: [string, VideoModelChoice][] = [
+  ["muse", "muse"], ["happy ?(?:wan|one|juan|won)", "happywan"], ["(?:kling|cling|klink)", "kling"],
+  ["(?:seedance|sea ?dance|seed dance|see dance)", "seedance"], ["ma(?:gi|ggie|ggy|gee)(?=[ -]?(?:2|two|model)\\b)", "magi"], ["magi", "magi"],
+]
+const MODEL_TAIL = "(?:[ -]?(?:2(?:\\.[05])?|3(?:\\.0)?|two|three)\\b)?(?: pro\\b)?(?: (?:ai )?model\\b)?"
+
+/** "... with Muse", "... using the Kling model": which model was asked for, and the idea without it. */
+export function takeModel(text: string): { model: VideoModelChoice | null; rest: string } {
+  for (const [name, model] of MODEL_NAMES) {
+    // "With a muse" is a person; "with Muse" is the model.
+    const m = text.match(new RegExp(`[ ,]*\\b(?:with|using|on|via|in|by|and use|use) (?:the )?${name}\\b${MODEL_TAIL}(?=[ ,.!?]|$)`, "i"))
+    if (m) return { model, rest: text.replace(m[0], "").replace(/\s+/g, " ").trim() }
+  }
+  return { model: null, rest: text }
+}
+
+/** "Use Muse", "switch to Kling", "change the model to auto". */
+function readModel(action: string): { kind: "model"; model: VideoModelChoice } | null {
+  const m = action.match(/^(?:use|switch(?: it)? to|change(?: it)? to|pick|choose|select|try|(?:change|switch|set) (?:the |my )?(?:ai |video )?model to) (?:the )?(.+?)(?: (?:for (?:this|it)(?: one| video)?|instead))?$/i)
+  if (!m) return null
+  if (/^(?:auto(?:matic)?)(?: model)?$/i.test(m[1])) return { kind: "model", model: "auto" }
+  const found = MODEL_NAMES.find(([name]) => new RegExp(`^${name}${MODEL_TAIL}$`, "i").test(m[1]))
+  return found ? { kind: "model", model: found[1] } : null
+}
+
 /** "Remember this cast", "remember Ada", "forget Ada", "what do you remember?" */
 function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> | null {
   const word = "([\\p{L}][\\p{L}'’-]{0,29})"
@@ -141,7 +169,8 @@ function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> |
   if (/^(?:this|the|my|our|whole|entire|all)?\s*(?:whole |entire )?(?:cast|characters?|people|portraits?|everyone)$|^(?:them|everyone|everybody)$/i.test(who)) return verb === "remember" ? { kind: "memory", action: "remember", name: null } : null
   // Only a name: one or two words, letters only, so "save the reel" or "remember to export" stay out.
   if (!/^[a-z][a-z'-]{1,23}(?: [a-z][a-z'-]{1,23})?$/i.test(who) || /^(?:to|that|it|this|the|my|reel|video|everything|me)\b/i.test(who)) return null
-  if (verb === "remember" && !/^(?:remember|memori[sz]e|keep)$/i.test(m[1]) && !/memory/i.test(action)) return null
+  // "Keep going" and "drop shadows" are not about memory unless they say so.
+  if (/^(?:keep|save|drop)$/i.test(m[1]) && !/memory/i.test(action)) return null
   return { kind: "memory", action: verb, name: who.replace(/\b[a-z]/g, (c) => c.toUpperCase()) }
 }
 
@@ -156,7 +185,9 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   let text = raw.replace(/\s+/g, " ").trim()
   // Speech recognition often hears "Visio" as "visual" or "vizio".
-  text = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name}|visio|vizio|visual)\\b[ ,.!:]*`, "i"), "")
+  text = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name}|visio|vizio)\\b[ ,.!:]*`, "i"), "")
+  // "Visual effects of fire" is an idea, not a greeting.
+  text = text.replace(/^(?:(?:hey|hi|hello|ok|okay)[ ,]+visual\b|visual(?=[,.!:]| (?:make|create|generate|build|plan|open|go|can|could|please|i|let's|show|use|edit|film|start|stop|next|finish)\b))[ ,.!:]*/i, "")
   text = text.replace(/^(?:hey|hi|hello|ok|okay)\b[ ,.!]*/i, "")
   if (!text) return { kind: "unclear" }
 
@@ -175,6 +206,8 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   for (const [pattern, step] of CONTINUATIONS) if (pattern.test(next)) return { kind: "continue", action: step }
   const job = readReelJob(action)
   if (job) return job
+  const model = readModel(action)
+  if (model) return model
   const memory = readMemory(action)
   if (memory) return memory
   const open = readOpen(action)
@@ -275,8 +308,10 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   text = text.replace(/^(?:please )?(?:make|create|generate|build|shoot|film|give|do)(?: me| us)?\b ?/i, "")
   text = text.replace(/^(?:an? |the )?(?:(?:quick|fast|short|new|little)[ ,]+)*(?:video|clip|shot)s?\b(?: (?:of|about|showing|where|with))?[ ,:]*/i, "")
   text = text.replace(/[ ,]*\b(?:please|thanks|thank you)[.!]?$/i, "").replace(/\s+([.,!?])/g, "$1").replace(/^[ ,.]+|[ ,.]+$/g, "")
+  const named = takeModel(text)
+  text = named.rest
   if (text.length < 3) return { kind: "unclear" }
-  return { kind: "fast_video", prompt: text[0].toUpperCase() + text.slice(1), seconds, ratio }
+  return { kind: "fast_video", prompt: text[0].toUpperCase() + text.slice(1), seconds, ratio, ...(named.model ? { model: named.model } : {}) }
 }
 
 const YES = new Set(["yes", "yeah", "yep", "yup", "sure", "go", "proceed"])
@@ -294,6 +329,12 @@ export function parseVisioAnswer(raw: string): "go" | "stop" | null {
   const words = text.split(" ").filter(Boolean)
   const agrees = words.some((word) => YES.has(word)) || YES_PHRASES.test(text)
   return agrees && words.length <= 10 && words.every((word) => YES.has(word) || FILLER.has(word)) ? "go" : null
+}
+
+/** More was said than yes or no ("no, make it a blue car"), so the rest must not be thrown away. */
+export function saysMore(raw: string): boolean {
+  const extra = raw.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu)?.filter((word) => !YES.has(word) && !FILLER.has(word) && !/^(?:no|nope|stop|cancel|don't|not|wait|never|mind|back|yet|i|to|a|the|this|that|one|want|you|actually|just|hold|on|please|thank|um|uh)$/.test(word)) ?? []
+  return extra.length >= 2
 }
 
 /**

@@ -61,13 +61,13 @@ test("the model is told the tools, the previous question, and to keep names", ()
 
 test("Visio asks the model, keeps its question for the answer, and can't be overtaken", async () => {
   const agent = src("interface/components/visio/VisioAgent.tsx")
-  assert.match(agent, /if \(!change && !rulesAreEnough\(command\)\)/)
-  assert.match(agent, /await understandSaid\(text, \{ editing, previous \}\)/)
+  assert.match(agent, /if \(!change && !known && !rulesAreEnough\(command\)\)/)
+  assert.match(agent, /await understandSaid\(text, \{ editing, previous, screen: screenNow\(\) \}\)/)
   assert.match(agent, /if \(turn !== listening\.current\) return/)
   assert.match(agent, /const reset = useCallback\(\(next: Phase, message = ""\) => \{\n    quiet\(\)\n    \/\/ A request still being read is dropped too\.\n    listening\.current \+= 1/)
   assert.doesNotMatch(agent, /Please rephrase/)
   // A question from the model is asked, even when the rules would have guessed a quick video.
-  assert.match(agent, /if \(understood && "command" in understood\) command = understood.command\n      else if \(understood\) \{/)
+  assert.match(agent, /if \(understood && "command" in understood\) command = understood.command\n      else if \(understood && "ignore" in understood\) return notForMe\(\)/)
   const route = src("app/api/visio/understand/route.ts")
   assert.match(route, /visioGate\("understand", 30\)/)
   assert.match(route, /resolveProductionModel\("visio-listener"\)/)
@@ -117,6 +117,6 @@ test("Visio says a quick acknowledgement while it thinks, ready ahead and not re
   // Fetched when Visio opens, so it plays at once.
   assert.match(agent, /warmUp\(\)\n    if \(!sound\.current\.muted\) for \(const line of ACKNOWLEDGEMENTS\) prepareLine\(line, sound\.current\.voice\)/)
   // Said before the model is asked, and "On it." is skipped after it.
-  assert.ok(agent.indexOf("void speak(ack)") < agent.indexOf("await understandSaid("))
+  assert.ok(agent.indexOf("void speak(ack)") < agent.indexOf("await understandSaid(text, { editing, previous"))
   assert.match(agent, /if \(!acked\) void speak\("On it\."\)/)
 })

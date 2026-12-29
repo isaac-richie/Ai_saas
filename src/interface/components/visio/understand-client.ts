@@ -1,7 +1,7 @@
 import type { VisioCommand } from "@/core/services/visio/command"
-import type { Understood } from "@/core/services/visio/understand"
+import { NOT_CLEAR, type Understood, type VisioScreen } from "@/core/services/visio/understand"
 
-const KINDS = new Set(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "music_video", "edit", "open"])
+const KINDS = new Set(["fast_video", "image", "reel", "ugc", "motion_ad", "film", "mimic", "music_video", "edit", "open", "music_step", "music_shot", "reel_step", "continue", "revise"])
 
 /** The page, as the model needs it: the path, and whether Create is showing longer films. */
 export function currentPage(): string {
@@ -9,17 +9,21 @@ export function currentPage(): string {
   return `${location.pathname.replace(/[^\w\-/.]/g, "")}${film ? "?mode=film" : ""}`.slice(0, 120)
 }
 
-/** Asks the server what the creator meant. Null when it can't say, so Visio falls back to its rules. */
-export async function understandSaid(said: string, context: { editing: boolean; previous: { said: string; asked: string } | null }, timeoutMs = 9_000): Promise<Understood | null> {
+/** Asks the server what the creator meant. Null only when it can't be reached, so Visio falls back to its rules. */
+export async function understandSaid(said: string, context: { editing: boolean; previous: { said: string; asked: string } | null; screen?: VisioScreen | null }, timeoutMs = 9_000): Promise<Understood | null> {
   try {
     const response = await fetch("/api/visio/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ said: said.slice(0, 600), page: currentPage(), editing: context.editing, previous: context.previous }),
+      body: JSON.stringify({ said: said.slice(0, 600), page: currentPage(), editing: context.editing, screen: context.screen ?? null, previous: context.previous && { said: context.previous.said.slice(-600), asked: context.previous.asked.slice(0, 300) } }),
       signal: AbortSignal.timeout(timeoutMs),
     })
+    // It was read and made no sense: the rules would only guess, so ask.
+    if (response.status === 422) return { say: NOT_CLEAR }
     if (!response.ok) return null
-    const body = await response.json() as { command?: VisioCommand; question?: unknown }
+    const body = await response.json() as { command?: VisioCommand; question?: unknown; say?: unknown; ignore?: unknown }
+    if (body.ignore === true) return { ignore: true }
+    if (typeof body.say === "string" && body.say.trim()) return { say: body.say.trim().slice(0, 300) }
     if (typeof body.question === "string" && body.question.trim()) return { question: body.question.trim().slice(0, 200) }
     if (body.command && KINDS.has(body.command.kind)) return { command: body.command }
     return null
@@ -51,7 +55,7 @@ export function warmUp(now = Date.now()): boolean {
 }
 
 /** What Visio says the moment it starts thinking, so there's no silent wait. Kept short and fetched ahead. */
-export const ACKNOWLEDGEMENTS = ["Got it.", "Okay, one sec.", "Sure, one moment."] as const
+export const ACKNOWLEDGEMENTS = ["Let me see.", "Okay, one sec.", "One moment."] as const
 let acknowledged = 0
 
 /** A different acknowledgement each time, so it doesn't sound like a recording. */

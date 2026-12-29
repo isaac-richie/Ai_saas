@@ -1,5 +1,5 @@
 import { quickSettings } from "../fast-video/production-form"
-import { fastTrackUnitsForDuration } from "@/core/config/kie-video-models"
+import { enabledVideoModels, fastTrackUnitsForDuration, getKieVideoModelFamily, type VideoModelChoice } from "@/core/config/kie-video-models"
 import { VisioProblem, type VisioShow } from "./VisioAgent"
 import type { Stage } from "./stage"
 
@@ -28,6 +28,27 @@ function guard(stage: Stage, prompt: HTMLTextAreaElement, text: string, bar: HTM
         !settings || quickSettings.get(bar) !== settings || bar.dataset.busy !== "false" ||
         !bar.contains(button) || button.matches(":disabled") || !button.getClientRects().length) throw new VisioProblem(changed)
   }
+}
+
+const PICKER = "details[data-video-model]"
+
+/** Picks the model on the page's own list. Null when this page has no list; the name to say when it worked. */
+export async function pickModel(stage: Stage, model: VideoModelChoice, { undo = true } = {}): Promise<string | null> {
+  const label = model === "auto" ? "Auto" : getKieVideoModelFamily(model).label
+  if (model !== "auto" && !enabledVideoModels().some((family) => family.id === model)) throw new VisioProblem(`${label} isn’t switched on right now. Say “use auto”, or name another model.`)
+  const box = stage.look(PICKER) as HTMLDetailsElement | null
+  if (!box) return null
+  const before = box.dataset.videoModel
+  if (before === model) return label
+  if (!box.open) await stage.press(await stage.find(`${PICKER} > summary`))
+  const row = (id: string) => box.querySelector<HTMLInputElement>(`input[type=radio][value="${id}"]`)
+  const wanted = row(model)
+  if (!wanted || wanted.matches(":disabled")) throw new VisioProblem("The model can’t be changed right now. Try again when this step is done.")
+  if (undo) stage.onCancel(() => { if (before) row(before)?.click() })
+  await stage.press(wanted)
+  await stage.wait(60)
+  if (box.dataset.videoModel !== model) throw new VisioProblem(`I couldn’t pick ${label}. Choose it from the AI model list.`)
+  return label
 }
 
 export async function prepareImage(stage: Stage, text: string, openCreate: () => void) {
@@ -88,6 +109,10 @@ export function createVideoShow({ openCreate, submit }: {
       narrate("Writing your idea…")
       await stage.type(prompt, command.prompt)
 
+      // The model first: it decides which lengths there are.
+      const named = command.model ? await pickModel(stage, command.model) : null
+      if (command.model && !named) throw new VisioProblem("I couldn’t find the AI model list on Create. Pick the model there, then ask again.")
+
       const length = (await stage.find("#fast-video-length")) as HTMLInputElement
       const seconds = Math.min(Number(length.max), Math.max(Number(length.min), command.seconds ?? 5))
       narrate(`Setting it to ${seconds} seconds…`)
@@ -118,7 +143,7 @@ export function createVideoShow({ openCreate, submit }: {
       const kept = [bar.dataset.look ? `the ${bar.dataset.look} style` : "", references ? `${references} ${references === 1 ? "reference" : "references"}` : ""].filter(Boolean).join(" and ")
       const units = fastTrackUnitsForDuration(seconds)
       return [
-        `Ready: ${seconds} seconds, ${ratio}.`,
+        `Ready: ${seconds} seconds, ${ratio}${named ? `, with ${named}` : ""}.`,
         command.seconds && command.seconds !== seconds ? `This model allows ${length.min} to ${length.max} seconds.` : "",
         kept ? `It keeps ${kept} from this page.` : "",
         `It will use ${units} ${units === 1 ? "generation" : "generations"}. Shall I go?`,
