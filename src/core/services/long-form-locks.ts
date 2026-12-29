@@ -155,6 +155,15 @@ export const ENDPOINT_CAPABILITIES: Record<string, EndpointCapability> = {
     references: { kind: "images", max: 20, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, withFrames: false, field: "reference_images", videoField: "reference_videos" },
     videos: { max: 5, minMs: 2_000, maxMs: 30_000, totalMs: 30_000 },
   },
+  // docs.kie.ai/market/magi-2 (checked 2026-12-29): a first frame, with or without a last one, or references.
+  // No picture size limits are given beyond 30 MB, so Seedance's stricter ones are kept.
+  "kie:magi-2/video": {
+    key: "kie:magi-2/video",
+    label: "MAGI-2",
+    frames: { start: true, end: true, formats: ["image/jpeg", "image/png", "image/webp"] },
+    references: { kind: "images", max: 10, formats: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30 * MB, minSide: 300, maxSide: 6000, minAspect: 0.4, maxAspect: 2.5, withFrames: false, field: "reference_image_urls", videoField: "reference_video_urls" },
+    videos: { max: 5, minMs: 2_000, maxMs: 30_000, totalMs: 30_000 },
+  },
 }
 
 /** The capability key for what the app would submit, or null when it is not a verified endpoint. */
@@ -164,6 +173,7 @@ export function endpointKeyFor(model: string): string | null {
   if (slug === "bytedance/seedance-2-5") return "kie:bytedance/seedance-2-5"
   if (slug === "happywan/video") return "kie:happywan/video"
   if (slug === "muse/video-2-0") return "kie:muse/video-2-0"
+  if (slug === "magi-2/video") return "kie:magi-2/video"
   return null
 }
 

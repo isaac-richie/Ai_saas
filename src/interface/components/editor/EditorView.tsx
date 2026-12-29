@@ -1,5 +1,6 @@
 'use client';
 
+import type { KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from '@/interface/components/ui/icons';
 import { useTimelineStore } from '@/interface/hooks/use-timeline-store';
@@ -578,10 +579,10 @@ export function EditorView({ projectId, title }: { projectId: string; title?: st
     }
   };
 
-  const onRegenerate = async (clipId: string, options: { durationSec?: number; note?: string; lighting?: string }) => {
+  const onRegenerate = async (clipId: string, options: { durationSec?: number; note?: string; lighting?: string; model?: KieVideoModelFamilyId }) => {
     await flush();
     setTakeStatus((t) => ({ ...t, [clipId]: { state: 'working', message: 'Sending to the studio…' } }));
-    const { ok, data } = await postJson('/api/timeline/regenerate', { clip_id: clipId, duration_sec: options.durationSec, note: options.note || undefined, lighting: options.lighting || undefined });
+    const { ok, data } = await postJson('/api/timeline/regenerate', { clip_id: clipId, duration_sec: options.durationSec, note: options.note || undefined, lighting: options.lighting || undefined, model: options.model });
     if (!ok) {
       setTakeStatus((t) => ({ ...t, [clipId]: { state: 'failed', message: data.error || 'Could not start a new take.' } }));
       return;

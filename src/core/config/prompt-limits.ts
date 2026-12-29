@@ -14,6 +14,8 @@ const BUDGETS: { match: RegExp; budget: number; hardLimit: number }[] = [
   // docs.kie.ai: HappyWan takes 20,000 characters, Muse 32,000.
   { match: /happywan/i, budget: 10_000, hardLimit: 20_000 },
   { match: /muse/i, budget: 10_000, hardLimit: 32_000 },
+  // docs.kie.ai/market/magi-2: 15,000 characters.
+  { match: /magi-2/i, budget: 10_000, hardLimit: 15_000 },
   { match: /gpt-image/i, budget: 2950, hardLimit: 3000 },
   { match: /nano-banana/i, budget: 10_000, hardLimit: 20_000 },
 ]

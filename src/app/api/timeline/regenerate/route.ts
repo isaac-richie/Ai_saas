@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { KIE_VIDEO_MODEL_FAMILIES, MAX_FAST_TRACK_SECONDS, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { createClient } from '@/infrastructure/supabase/server';
 import { checkRateLimit } from '@/core/utils/security/rate-limit';
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from '@/core/services/beta-access';
@@ -11,10 +12,12 @@ export const maxDuration = 120;
 
 const startSchema = z.object({
   clip_id: z.string().uuid(),
-  duration_sec: z.number().int().min(1).max(30).optional(),
+  duration_sec: z.number().int().min(1).max(MAX_FAST_TRACK_SECONDS).optional(),
   note: z.string().max(300).optional(),
   /** Relight: a setup from the lighting library for the new take. */
   lighting: z.string().max(64).optional(),
+  /** Another model for this take; without it the shot keeps its own. */
+  model: z.enum(KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id) as [KieVideoModelFamilyId, ...KieVideoModelFamilyId[]]).optional(),
 });
 
 const generator: TakeGenerator = {

@@ -1,6 +1,6 @@
 import { FAST_VIDEO_ASPECT_RATIOS } from '@/core/config/fast-video-presets';
 import { findLightingPreset } from '@/core/config/lighting-presets';
-import { getKieVideoModelFamily, resolveKieVideoModelByFamily } from '@/core/config/kie-video-models';
+import { clampDurationForFamily, getKieVideoModelFamily, resolveKieVideoModelByFamily, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { mediaReferencesSchema } from '@/core/validation/media-reference';
 import { shotFramesSchema } from '@/core/validation/shot-frames';
 import type { FastVideoRequest } from '@/core/validation/fast-video';
@@ -45,7 +45,7 @@ export const PENDING_TIMEOUT_MS = 30 * 60 * 1000;
 export function buildRegenerateRequest(
   shot: StoryboardShot,
   ctx: { projectId: string; sceneId: string | null; aspectRatio: string | null },
-  options: { durationSec?: number; note?: string; lighting?: string } = {},
+  options: { durationSec?: number; note?: string; lighting?: string; model?: KieVideoModelFamilyId } = {},
 ): { request: FastVideoRequest } | { error: string } {
   const base = (shot.enhanced_prompt || shot.prompt || shot.direction || '').trim();
   if (base.length < 3) return { error: 'This shot has no prompt to make it again from.' };
@@ -57,9 +57,9 @@ export function buildRegenerateRequest(
   const changes = [note, lighting ? `relight the whole shot with ${lighting.name.toLowerCase()} lighting; the light changes from the opening image` : ''].filter(Boolean).join('; ');
   const textSubject = changes ? `${base}\n\nChange for this take: ${changes}` : base;
 
-  const family = getKieVideoModelFamily(shot.model_family_id);
-  const wanted = options.durationSec ?? shot.duration_seconds ?? 5;
-  const duration = Math.round(Math.min(family.maxSeconds, Math.max(family.minSeconds, Number.isFinite(wanted) ? wanted : 5)));
+  // The shot keeps the model it was made with unless the creator picks another for this take.
+  const family = getKieVideoModelFamily(options.model ?? shot.model_family_id);
+  const duration = clampDurationForFamily(options.durationSec ?? shot.duration_seconds, family);
 
   // Stored frames and references are re-validated; anything malformed is dropped, never sent.
   const frames = shotFramesSchema.safeParse({ start: shot.start_frame ?? null, end: shot.end_frame ?? null, transitionDirection: '' });

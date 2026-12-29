@@ -14,7 +14,8 @@ import { useIsPro } from '@/interface/hooks/use-editor-mode';
 import { isClipLocked } from '@/core/services/edit-agent';
 import { CAPTION_PREVIEW_CLASS, TRANSITION_LABELS, formatClock, formatTime } from './labels';
 import { TransitionTiles, SpeedChips } from './TransitionTiles';
-import { maxVideoSeconds, MIN_FAST_TRACK_SECONDS, fastTrackUnitsForDuration } from '@/core/config/kie-video-models';
+import { VideoModelPicker } from '@/interface/components/video-model/VideoModelPicker';
+import { clampDurationForFamily, enabledVideoModels, maxVideoSeconds, MIN_FAST_TRACK_SECONDS, fastTrackUnitsForDuration, type KieVideoModelFamilyId, type VideoModelChoice } from '@/core/config/kie-video-models';
 import { LightingPicker } from '@/interface/components/fast-video/lighting-visuals';
 import { findLightingPreset } from '@/core/config/lighting-presets';
 
@@ -102,7 +103,7 @@ export type TakeStatus = { state: 'idle' | 'working' | 'failed'; message?: strin
 
 export function ClipPanel({ onSyncToBeat, onRegenerate, takeStatus }: {
   onSyncToBeat: () => void;
-  onRegenerate?: (clipId: string, options: { durationSec?: number; note?: string; lighting?: string }) => Promise<void>;
+  onRegenerate?: (clipId: string, options: { durationSec?: number; note?: string; lighting?: string; model?: KieVideoModelFamilyId }) => Promise<void>;
   takeStatus?: Record<string, TakeStatus>;
 }) {
   const { clips, tracks, selected_clip_id, playhead_ms, updateClip, removeClip, reorder, split, setSpeed } = useTimelineStore();
@@ -237,7 +238,7 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
   clip: TimelineClip;
   locked: boolean;
   status?: TakeStatus;
-  onRegenerate: (clipId: string, options: { durationSec?: number; note?: string; lighting?: string }) => Promise<void>;
+  onRegenerate: (clipId: string, options: { durationSec?: number; note?: string; lighting?: string; model?: KieVideoModelFamilyId }) => Promise<void>;
 }) {
   const { clips, tracks, commitClips } = useTimelineStore();
   const meta = (clip.metadata || {}) as { takes?: Take[]; pending_take?: unknown; source_duration_ms?: number; storyboard_item_id?: string };
@@ -246,6 +247,9 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
   const [seconds, setSeconds] = useState(Math.min(maxVideoSeconds(), Math.max(MIN_FAST_TRACK_SECONDS, currentSec)));
   const [note, setNote] = useState('');
   const [relight, setRelight] = useState('');
+  const [model, setModel] = useState<VideoModelChoice>('auto');
+  const picked = enabledVideoModels().find((family) => family.id === model);
+  const range = { min: picked?.minSeconds ?? MIN_FAST_TRACK_SECONDS, max: picked?.maxSeconds ?? maxVideoSeconds() };
   const [confirming, setConfirming] = useState(false);
   const takeSwitches = useRef(0);
   const working = status?.state === 'working' || (Boolean(meta.pending_take) && status?.state !== 'failed');
@@ -275,7 +279,7 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
             <span className="flex justify-between text-sm text-[#d6d0c0]">
               Length <span className="tabular-nums text-[#b0b8c4]">{seconds}s</span>
             </span>
-            <input type="range" min={MIN_FAST_TRACK_SECONDS} max={maxVideoSeconds()} step={1} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="mt-2 w-full accent-[#d9c08a]" />
+            <input type="range" min={range.min} max={range.max} step={1} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="mt-2 w-full accent-[#d9c08a]" />
           </label>
           <label className="block">
             <span className="text-sm text-[#d6d0c0]">What should change? <span className="text-[#9aa3ad]">(optional)</span></span>
@@ -294,9 +298,20 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
               </p>
             ) : null}
           </div>
+          <VideoModelPicker
+            value={model}
+            needs={{ seconds, exactFrame: true }}
+            autoTitle="Same model"
+            autoNote="The one this shot was made with"
+            onChange={(choice) => {
+              setModel(choice);
+              const next = enabledVideoModels().find((family) => family.id === choice);
+              if (next) setSeconds((current) => clampDurationForFamily(current, next));
+            }}
+          />
           <p className="text-xs leading-relaxed text-[#9aa3ad]">
             Same prompt, references and starting frame as the original, so it still fits the shots around it.
-            A shot keeps its model, so a length past that model&rsquo;s limit is shortened to fit.
+            {picked ? null : <>A length past the model&rsquo;s limit is shortened to fit. </>}
             Uses {fastTrackUnitsForDuration(seconds)} {fastTrackUnitsForDuration(seconds) === 1 ? 'generation' : 'generations'}.
           </p>
           <div className="flex gap-2">
@@ -304,9 +319,10 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
             <button
               onClick={() => {
                 setConfirming(false);
-                void onRegenerate(clip.id, { durationSec: seconds !== currentSec ? seconds : undefined, note: note.trim() || undefined, lighting: relight || undefined });
+                void onRegenerate(clip.id, { durationSec: seconds !== currentSec ? seconds : undefined, note: note.trim() || undefined, lighting: relight || undefined, model: picked?.id });
                 setNote('');
                 setRelight('');
+                setModel('auto');
               }}
               className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] py-2.5 text-sm font-semibold text-[#1a160e]"
             >

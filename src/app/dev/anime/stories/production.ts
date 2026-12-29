@@ -4,6 +4,7 @@ import { FPS } from '@/core/services/anime/preflight';
 import { drawingStyle, lookOf, sameLook } from '@/core/services/anime/looks';
 import type { Character } from '@/core/services/anime/characters';
 import { MAX_CAST, type Story } from '@/core/services/anime/story';
+import { enabledVideoModels, type KieVideoModelFamily, type VideoModelChoice } from '@/core/config/kie-video-models';
 import { currentVoice, lineVoiceSchema, spokenLine } from '@/core/services/anime/line-voice';
 
 /** Pictures one drawing can take. One place is kept for the shot's own opening image. */
@@ -159,7 +160,7 @@ export const takeSchema = z.object({
   endApproved: z.boolean().optional(),
   linkedFrom: media.optional(),
   clip: media.optional(),
-  resolution: z.enum(['480p', '1080p']).optional(),
+  resolution: z.enum(['480p', '720p', '1080p']).optional(),
   approved: z.boolean().optional(),
   /** The clip was filmed without speech. */
   mouthed: z.boolean().optional(),
@@ -175,7 +176,7 @@ export const takeSchema = z.object({
       z.object({ kind: z.literal('end'), taskId: z.string(), ticket: z.string() }),
       z.object({
         kind: z.literal('clip'),
-        resolution: z.enum(['480p', '1080p']).optional(),
+        resolution: z.enum(['480p', '720p', '1080p']).optional(),
         mouthed: z.boolean().optional(),
         taskId: z.string(),
       }),
@@ -347,6 +348,30 @@ export type Mode = (typeof modes)[number];
 export const imageCost = 18;
 // Kling 4.5 Preview bills the five generated seconds, even for a shorter edit.
 export const clipCost = { '480p': 59, '1080p': 221 };
+/** Five seconds with sound on each of the other models, from kie.ai's price pages on 2026-12-29. */
+const otherClips: Record<KieVideoModelFamily['id'], { cost: number; resolution?: '720p' | '1080p' }> = {
+  kling: { cost: 151, resolution: '1080p' },
+  // Kie lists no price for it, so it counts as the dearest clip here and a budget is never passed unseen.
+  seedance: { cost: 221 },
+  happywan: { cost: 100, resolution: '720p' },
+  muse: { cost: 30, resolution: '720p' },
+  magi: { cost: 88, resolution: '1080p' },
+};
+/** What one clip will be made with: Kling 4.5 Preview at the chosen quality, or the model picked instead. */
+export function clipPlan(choice: VideoModelChoice, mode: Mode, high: boolean) {
+  const family = enabledVideoModels().find((f) => f.id === choice);
+  if (family)
+    return { model: family.i2vModel, label: family.label, priced: family.id !== 'seedance', quality: undefined, ...otherClips[family.id] };
+  const resolution = resolutionFor(mode, high);
+  return {
+    model: 'kling-4.5-preview/image-to-video',
+    label: 'Kling 4.5 Preview',
+    priced: true,
+    cost: clipCost[resolution],
+    quality: resolution,
+    resolution,
+  };
+}
 export function resolutionFor(mode: Mode, high: boolean): keyof typeof clipCost {
   return mode === 'Cinematic' || (mode === 'Balanced' && high) ? '1080p' : '480p';
 }
@@ -363,12 +388,17 @@ export function initialHighlights(story: Story) {
   const max = Math.max(...weights);
   return [max ? weights.indexOf(max) : Math.floor(weights.length / 2)];
 }
-export function estimateTakes(takes: Take[], mode: Mode = 'Cinematic', high: number[] = []) {
+export function estimateTakes(
+  takes: Take[],
+  mode: Mode = 'Cinematic',
+  high: number[] = [],
+  choice: VideoModelChoice = 'auto'
+) {
   return takes.reduce(
     (n, t, i) =>
       n +
       (!t.still && t.job?.kind !== 'still' ? imageCost : 0) +
-      (!t.clip && t.job?.kind !== 'clip' ? clipCost[resolutionFor(mode, high.includes(i))] : 0),
+      (!t.clip && t.job?.kind !== 'clip' ? clipPlan(choice, mode, high.includes(i)).cost : 0),
     0
   );
 }

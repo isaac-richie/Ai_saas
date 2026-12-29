@@ -144,3 +144,30 @@ test('five characters fit in one drawing: every face first, nothing sent twice',
   shot = productionShots(story, mine(true))[0];
   assert.equal(shot.refs.length + 3 + 1, 8);
 });
+
+test('every model can film an anime shot, with its own price, and Auto stays on Kling 4.5 Preview', async () => {
+  const P = await loadTs('app/dev/anime/stories/production.ts');
+  const { KIE_VIDEO_MODEL_FAMILIES } = await loadTs('core/config/kie-video-models.ts');
+  const { fastVideoRequestSchema } = await loadTs('core/validation/fast-video.ts');
+  for (const choice of ['auto', 'gone', undefined]) {
+    assert.equal(P.clipPlan(choice, 'Economy', false).model, 'kling-4.5-preview/image-to-video');
+    assert.deepEqual([P.clipPlan(choice, 'Economy', false).cost, P.clipPlan(choice, 'Balanced', true).cost], [59, 221]);
+  }
+  const story = sampleStory();
+  const none = story.shots.map(() => ({}));
+  for (const family of KIE_VIDEO_MODEL_FAMILIES) {
+    const plan = P.clipPlan(family.id, 'Cinematic', true);
+    assert.equal(plan.model, family.i2vModel);
+    assert.equal(plan.quality, undefined, 'the quality choice belongs to Kling 4.5 Preview only');
+    assert.ok(plan.cost > 0);
+    assert.equal(P.estimateTakes(none, 'Economy', [], family.id), none.length * (P.imageCost + plan.cost));
+    const request = { request_type: 'fast_video', prompt_inputs: { text_subject: 'Draws a sword', reference_image: 'https://example.org/a.png', end_reference_image: 'https://example.org/b.png', aspect_ratio: '9:16', variation_setting: 'balanced' }, settings: { model: plan.model, duration_seconds: 5 } };
+    assert.ok(fastVideoRequestSchema.safeParse(request).success, family.id);
+    const job = { kind: 'clip', taskId: 't', resolution: plan.resolution };
+    const take = P.takeSchema.parse({ still: 'https://example.org/a.png', stillApproved: true, job });
+    const done = P.takeSchema.parse(P.finish(take, 'clip', 'https://example.org/c.mp4'));
+    assert.equal(done.resolution, plan.resolution, 'a finished clip survives a reload');
+    assert.ok(done.clip);
+  }
+  assert.equal(P.clipPlan('seedance', 'Economy', false).priced, false);
+});

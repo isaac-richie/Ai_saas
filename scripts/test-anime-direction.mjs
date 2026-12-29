@@ -203,7 +203,7 @@ test('Anime Studio sends Kling 4.5 Preview a numeric duration and only supported
     new URL('../src/app/dev/anime/stories/AnimeProduction.tsx', import.meta.url),
     'utf8'
   );
-  assert.ok(source.includes("model: '" + model + "'"));
+  assert.ok(source.includes('model: made.model'));
 });
 
 test('new animation takes preserve choreography through trim and retiming without changing saved keys', () => {

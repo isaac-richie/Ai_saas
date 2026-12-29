@@ -250,6 +250,11 @@ export const REFERENCE_CAPABILITIES: Record<string, ReferenceCapability> = {
     maxReferences: 20, maxImageMb: 30, durations: "4 to 30 s", method: "reference images", minImagesPerReference: 1, maxImagesPerReference: 4,
     note: "Muse receives every character and product image as a reference.",
   },
+  magi: {
+    supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: true,
+    maxReferences: 10, maxImageMb: 30, durations: "4 to 30 s", method: "reference images", minImagesPerReference: 1, maxImagesPerReference: 4,
+    note: "MAGI-2 receives every character and product image as a reference.",
+  },
   kling: {
     supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: false,
     maxReferences: 3, maxImageMb: 10, durations: "3 to 15 s", method: "identity elements", minImagesPerReference: 2, maxImagesPerReference: 4,

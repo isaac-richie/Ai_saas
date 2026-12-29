@@ -13,7 +13,7 @@ const listen = (update: () => void) => {
 const session = new Map<string, string>()
 
 /** The model last picked in one section of the studio, remembered on this device. Auto until one is. */
-export function useVideoModel(section: "reels" | "scene" | "music"): [VideoModelChoice, (choice: VideoModelChoice) => void] {
+export function useVideoModel(section: "reels" | "scene" | "music" | "anime"): [VideoModelChoice, (choice: VideoModelChoice) => void] {
   const key = `visiowave-video-model-${section}`
   const saved = useSyncExternalStore(listen, () => {
     try { return session.get(key) ?? window.localStorage.getItem(key) } catch { return session.get(key) ?? null }

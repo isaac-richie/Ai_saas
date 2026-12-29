@@ -58,6 +58,12 @@ export const KIE_MODEL_CATALOG: KieModelDefinition[] = [
     mode: "text-to-video",
   },
   {
+    slug: "magi-2/video",
+    type: "video",
+    label: "MAGI-2",
+    mode: "text-to-video",
+  },
+  {
     slug: "bytedance/seedance-2",
     type: "video",
     label: "Bytedance Seedance 2.0",

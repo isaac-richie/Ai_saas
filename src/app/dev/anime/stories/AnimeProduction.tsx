@@ -26,8 +26,11 @@ import {
   resolutionFor,
   initialHighlights,
   clipCost,
+  clipPlan,
   imageCost,
 } from './production';
+import { VideoModelPicker } from '@/interface/components/video-model/VideoModelPicker';
+import { useVideoModel } from '@/interface/components/video-model/use-video-model';
 import StoryPreview from './StoryPreview';
 import { AnimeExport } from './AnimeExport';
 import ShotVoice from './ShotVoice';
@@ -90,6 +93,9 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
     return { mode: 'Economy', high: initialHighlights(story) };
   });
   const { mode, high } = choice;
+  const [model, setModel] = useVideoModel('anime');
+  const plan = (i: number) => clipPlan(model, mode, high.includes(i));
+  const usual = Boolean(plan(0).quality);
   function choose(next: Mode, selected = high) {
     const value = { mode: next, high: selected };
     setChoice(value);
@@ -138,11 +144,12 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
       (kind === 'clip' && t.end && !t.endApproved)
     )
       return;
-    const resolution = resolutionFor(mode, high.includes(i));
-    const cost = kind === 'clip' ? clipCost[resolution] : imageCost;
+    const made = plan(i);
+    const { resolution } = made;
+    const cost = kind === 'clip' ? made.cost : imageCost;
     const action =
       kind === 'clip'
-        ? 'Animate five seconds at ' + resolution
+        ? 'Animate five seconds with ' + made.label + (resolution ? ' at ' + resolution : '')
         : kind === 'still'
           ? 'Draw opening'
           : 'Draw ending';
@@ -224,8 +231,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
             variation_setting: 'balanced',
           },
           settings: {
-            model: 'kling-4.5-preview/image-to-video',
-            kling_resolution: resolution,
+            model: made.model,
+            ...(made.quality ? { kling_resolution: made.quality } : {}),
             duration_seconds: 5,
             batch_key: 'reel-anime-' + storyKey(story),
           },
@@ -277,8 +284,15 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           /{takes.length} approved
         </h2>
         <fieldset disabled={pending} className="min-w-0 space-y-2">
-          <legend className="text-sm font-semibold">New takes · Kling 4.5 Preview</legend>
-          <div className="grid grid-cols-3 gap-1">
+          <legend className="text-sm font-semibold">New takes · {plan(0).label}</legend>
+          <VideoModelPicker
+            value={model}
+            onChange={setModel}
+            needs={{ seconds: 5, exactFrame: true }}
+            disabled={pending}
+            autoNote="Kling 4.5 Preview, at the quality you choose"
+          />
+          {usual && <div className="grid grid-cols-3 gap-1">
             {modes.map((m) => (
               <button
                 type="button"
@@ -297,12 +311,18 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                 <span className="mt-1 block tabular-nums">~{estimateTakes(takes, m, high)} cr</span>
               </button>
             ))}
-          </div>
+          </div>}
+          {!usual && (
+            <p className="text-xs text-white/75">
+              ~{estimateTakes(takes, mode, high, model)} credits to finish with {plan(0).label}.
+              {plan(0).priced ? '' : ' Kie does not list its price, so this is a high guess.'}
+            </p>
+          )}
           <p className="text-xs text-white/75">
             Estimated Kie credits for missing openings and clips. Each take bills five seconds even
-            when trimmed. Changing mode keeps existing clips.
+            when trimmed. Changing this keeps existing clips.
           </p>
-          {mode === 'Balanced' && (
+          {usual && mode === 'Balanced' && (
             <div className="flex flex-wrap gap-1">
               <p className="w-full text-xs">Select shots for 1080p. Others use 480p.</p>
               {shots.map((_, i) => (
@@ -326,11 +346,14 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         </fieldset>
         <details className="rounded-xl border border-white/15 p-3 text-sm">
           <summary className="cursor-pointer text-amber-100">
-            Budget · ~{estimateTakes(takes, mode, high)} Kie credits to finish
+            Budget · ~{estimateTakes(takes, mode, high, model)} Kie credits to finish
           </summary>
           <p className="my-2">
-            Estimate per request · {imageCost} per drawing, {clipCost['480p']} at 480p or{' '}
-            {clipCost['1080p']} at 1080p. Excludes optional endings, retries and cast. Reuse
+            Estimate per request · {imageCost} per drawing,{' '}
+            {usual
+              ? clipCost['480p'] + ' at 480p or ' + clipCost['1080p'] + ' at 1080p'
+              : plan(0).cost + ' per clip'}
+            . Excludes optional endings, retries and cast. Reuse
             matching endings for free.
           </p>
           <label>
@@ -375,7 +398,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         {warning && <p role="alert">Couldn’t save progress. Keep this tab open.</p>}
         {shots.map((s, i) => {
           const t = takes[i];
-          const resolution = resolutionFor(mode, high.includes(i));
+          const made = plan(i);
           const { blocked, changed, urls } = refs[i];
           const line = spokenLine(story, i, mine);
           return (
@@ -604,8 +627,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                         className={button}
                         onClick={() => start(i, 'clip')}
                       >
-                        {t.clip ? 'Retry animation' : 'Animate'} · {resolution} · ~
-                        {clipCost[resolution]} cr
+                        {t.clip ? 'Retry animation' : 'Animate'} · {made.resolution ?? made.label} · ~
+                        {made.cost} cr
                       </button>
                     )}
                     <button

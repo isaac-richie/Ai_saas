@@ -424,33 +424,27 @@
 .cinema-model-list {
   padding-top: 45px;
 }
-.cinema-model-list a {
+.cinema-model-row {
   display: flex;
   align-items: center;
   gap: 20px;
   border-bottom: 1px solid #ffffff26;
-  min-height: 105px;
-  transition:
-    color 0.2s,
-    padding 0.2s;
+  min-height: 92px;
 }
-.cinema-model-list a:hover {
-  color: var(--cinema-accent);
-  padding-left: 10px;
+.cinema-model-row > div {
+  flex: 1;
 }
 .cinema-model-index {
   font-size: 11px;
   color: var(--cinema-muted);
 }
 .cinema-model-list h3 {
-  flex: 1;
-  font-size: 36px;
+  font-size: 30px;
   letter-spacing: -0.035em;
   font-weight: 400;
 }
 .cinema-model-type {
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 13px;
   color: var(--cinema-muted);
 }
 .cinema-invitation {
@@ -828,11 +822,11 @@
   .cinema-model-list {
     padding-top: 0;
   }
-  .cinema-model-list a {
+  .cinema-model-row {
     min-height: 85px;
   }
   .cinema-model-list h3 {
-    font-size: 33px;
+    font-size: 26px;
   }
   .cinema-invitation {
     padding-block: 60px;

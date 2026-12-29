@@ -135,7 +135,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       </div>
       <div>
         <span className={styles.label}>Model for all shots</span>
-        <div role="group" aria-label="Model for all shots" className={styles.lengths}>{(["auto", ...enabledVideoModels().map((family) => family.id)] as VideoModelChoice[]).map(model => <button key={model} type="button" aria-pressed={sharedModel === model} onClick={() => setModelForAll(model)}>{model === "auto" ? "Auto" : modelName(model)}</button>)}</div>
+        <div role="group" aria-label="Model for all shots" className={styles.lengths} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))" }}>{(["auto", ...enabledVideoModels().map((family) => family.id)] as VideoModelChoice[]).map(model => <button key={model} type="button" aria-pressed={sharedModel === model} onClick={() => setModelForAll(model)}>{model === "auto" ? "Auto" : modelName(model)}</button>)}</div>
       </div>
     </div>
 
@@ -164,7 +164,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
     <div role="tabpanel" id={`${id}-editor`} aria-labelledby={`${id}-shot-${selected}`} className={styles.editor}>
       <div className={styles.editorTitle}><strong>Shot {selected + 1}</strong><span>Set the look and timing.</span></div>
       <div className="col-span-full"><VideoModelPicker value={shot.auto ? "auto" : shot.model as VideoModelChoice} onChange={setModel} needs={{ seconds: shot.durationSeconds }} disabled={disabled} />
-        {shot.model === "muse" && <p className="mt-2 text-[12.5px] leading-snug text-[#9aa1ab]">Muse matches your pictures, but doesn&rsquo;t start on the exact last frame of the shot before. For a seamless join, choose Auto.</p>}
+        {shot.model === "muse" && <p className="mt-2 text-[12.5px] leading-snug text-[#9aa1ab]">Muse opens close to the last frame of the shot before, but small details can shift. For a seamless join, choose Auto.</p>}
       </div>
       <div className={styles.durationControl}><span className={styles.label} id={`${id}-duration`}>Duration</span>
         {durations.length

@@ -52,7 +52,10 @@ export const FRAME_CAPABILITIES: Record<string, FrameCapability> = {
   seedance: { start: true, end: true, endRequiresStart: true, note: "Seedance uses an End Frame only together with a Start Frame." },
   // docs.kie.ai/market/happywan/video: "only the first frame, only the last frame, or both".
   happywan: { start: true, end: true, endRequiresStart: false, note: "HappyWan takes a Start Frame, an End Frame or both." },
-  muse: { start: false, end: false, endRequiresStart: true, note: "Muse uses pictures as a guide, never as an exact frame." },
+  // docs.kie.ai/market/muse/video-2-0: "use @Image1 as the first frame" in the prompt, with no promise of an exact match.
+  muse: { start: true, end: true, endRequiresStart: false, note: "Muse opens and ends close to your frames, but small details can shift." },
+  // docs.kie.ai/market/magi-2/image-to-video: the first frame is required, the last one optional.
+  magi: { start: true, end: true, endRequiresStart: true, note: "MAGI-2 uses an End Frame only together with a Start Frame." },
 }
 
 export function frameCapability(familyId: string | null | undefined): FrameCapability {
