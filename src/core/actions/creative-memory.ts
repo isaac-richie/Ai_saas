@@ -4,6 +4,7 @@ import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
 import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
+import { openPicture, pictureLink } from "@/core/services/private-pictures"
 import { fetchPublicBytes } from "@/core/utils/security/safe-fetch"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 import { STUDIO_VOICE_IDS } from "@/core/config/voices"
@@ -48,7 +49,7 @@ export async function getCreativeMemory(): Promise<{ data?: MemoryView; error?: 
 const rememberSchema = z.object({
   name: z.string().trim().min(1).max(24),
   look: z.string().trim().min(3).max(MAX_LOOK),
-  portraitUrl: z.string().url().startsWith("https://").max(2000),
+  portraitUrl: pictureLink,
 })
 
 /** Keeps one cast member: a copy of their portrait goes into the creator's private library. */
@@ -62,8 +63,11 @@ export async function rememberCastMember(input: unknown): Promise<{ data?: Memor
   if ("error" in got) return { error: got.error }
 
   let bytes: Buffer
-  try { bytes = await fetchPublicBytes(parsed.data.portraitUrl, MAX_PORTRAIT_BYTES, AbortSignal.timeout(20_000)) }
-  catch { return { error: "The portrait couldn't be copied. Wait until it shows, then try again." } }
+  try {
+    const portrait = await openPicture(db, user.id, parsed.data.portraitUrl)
+    if (!portrait) throw new Error("gone")
+    bytes = await fetchPublicBytes(portrait, MAX_PORTRAIT_BYTES, AbortSignal.timeout(20_000))
+  } catch { return { error: "The portrait couldn't be copied. Wait until it shows, then try again." } }
   const kind = imageKind(bytes)
   if (!kind) return { error: "That portrait isn't an image I can keep." }
   const path = `${user.id}/${randomUUID()}.${kind}`

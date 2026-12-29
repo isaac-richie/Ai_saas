@@ -308,6 +308,7 @@ export async function renderTimeline(ctx: RenderContext): Promise<{ url: string;
           volume: clip.volume,
           fadeInSec: Number(meta.fade_in_sec ?? 0.5),
           fadeOutSec: Number(meta.fade_out_sec ?? 1.5),
+          lead: meta.lead === true,
         });
       }
       const mixed = join(tmpDir, 'mixed.mp4');

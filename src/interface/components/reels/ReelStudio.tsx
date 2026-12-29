@@ -69,7 +69,7 @@ async function uploadToReels(file: File, exts: readonly string[], maxBytes: numb
 const uploadPicture: ImageUploader = async (picked, onProgress, signal) => {
   if (picked.size > MAX_IMAGE_BYTES) throw new Error(`This picture is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB. Try a smaller one.`)
   const file = await normalizeReferenceImage(picked)
-  return { ...(await uploadToLibrary(file, { name: `reels/${crypto.randomUUID()}`, ext: file.type === "image/png" ? "png" : "jpg", onProgress, signal })), name: picked.name }
+  return { ...(await uploadToLibrary(file, { name: `reels/${crypto.randomUUID()}`, ext: file.type === "image/png" ? "png" : "jpg", onProgress, signal, isPrivate: true })), name: picked.name }
 }
 
 function readStore<T>(key: string): T | null {
@@ -235,7 +235,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     setBrief(next.brief)
     pictures.setNote(next.dropped ? `Your brief named Image ${index + 1}, so that tag was taken out. Check it still reads well.` : null)
     // A planned reel may still show this picture in a finished still, so only an unused one is deleted.
-    if (!gone.used) void removeFromLibrary(gone.path)
+    if (!gone.used) void removeFromLibrary(gone)
   }
 
   /** Files dropped anywhere on the brief go to the question they answer. */

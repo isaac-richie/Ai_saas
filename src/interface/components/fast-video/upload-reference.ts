@@ -1,4 +1,6 @@
 import { createClient } from "@/infrastructure/supabase/client"
+import { privatePicturePath, privatePictureUrl } from "@/core/services/private-pictures"
+import { REFERENCE_BUCKET } from "@/core/validation/media-reference"
 
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
@@ -19,15 +21,15 @@ const UNFINISHED = "The upload did not finish. Check your connection and try aga
  */
 export async function uploadToLibrary(
   file: File,
-  { name, ext, type = file.type, onProgress, signal }: { /** Path inside the creator's folder, without the extension. */ name: string; ext: string; type?: string; onProgress?: UploadProgress; signal?: AbortSignal },
+  { name, ext, type = file.type, onProgress, signal, isPrivate = false }: { /** A picture only the creator can open. */ isPrivate?: boolean; /** Path inside the creator's folder, without the extension. */ name: string; ext: string; type?: string; onProgress?: UploadProgress; signal?: AbortSignal },
 ): Promise<{ path: string; url: string }> {
   const supabase = createClient()
   const { data: { session }, error } = await supabase.auth.getSession()
   signal?.throwIfAborted()
   if (!session) throw new Error(error?.name === "AuthRetryableFetchError" ? UNFINISHED : "Please sign in again to upload.")
   const path = `${session.user.id}/${name}.${ext}`
-  await send(path, file, type || "application/octet-stream", session.access_token, onProgress, signal)
-  return { path, url: supabase.storage.from("elements").getPublicUrl(path).data.publicUrl }
+  await send(isPrivate ? REFERENCE_BUCKET : "elements", path, file, type || "application/octet-stream", session.access_token, onProgress, signal)
+  return { path, url: isPrivate ? privatePictureUrl(path) : supabase.storage.from("elements").getPublicUrl(path).data.publicUrl }
 }
 
 /** A photo or video used as a reference. Returns its link. */
@@ -38,18 +40,18 @@ export async function uploadReferenceFile(file: File, onProgress?: UploadProgres
 }
 
 /** Takes back a file nothing uses any more. A leftover is harmless, so a failure is ignored. */
-export async function removeFromLibrary(path: string) {
-  await createClient().storage.from("elements").remove([path]).catch(() => {})
+export async function removeFromLibrary({ path, url }: { path: string; url: string }) {
+  await createClient().storage.from(privatePicturePath(url) ? REFERENCE_BUCKET : "elements").remove([path]).catch(() => {})
 }
 
 const tooLarge = (message: string) => /exceeded|too large|payload|413/i.test(message)
 
-function send(path: string, file: File, type: string, accessToken: string, onProgress?: UploadProgress, signal?: AbortSignal): Promise<void> {
+function send(bucket: string, path: string, file: File, type: string, accessToken: string, onProgress?: UploadProgress, signal?: AbortSignal): Promise<void> {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/+$/, "")
   return new Promise((resolve, reject) => {
     // XMLHttpRequest, because fetch can't report the bytes sent.
     const xhr = new XMLHttpRequest()
-    xhr.open("POST", `${base}/storage/v1/object/elements/${path}`)
+    xhr.open("POST", `${base}/storage/v1/object/${bucket}/${path}`)
     xhr.timeout = uploadTimeout(file.size)
     xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`)
     xhr.setRequestHeader("apikey", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)

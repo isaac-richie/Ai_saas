@@ -139,6 +139,8 @@ export interface MusicCue {
   volume: number;
   fadeInSec: number;
   fadeOutSec: number;
+  /** Someone speaking: always on top, with the clips' own sound lowered beneath it. */
+  lead?: boolean;
 }
 
 const n3 = (n: number) => (Number.isFinite(n) ? Math.max(0, n) : 0).toFixed(3);
@@ -169,23 +171,37 @@ export function buildMusicMixArgs(o: {
         `adelay=${delayMs}|${delayMs}[m${i}]`,
     );
   });
-  const musicInputs = o.music.map((_, i) => `[m${i}]`).join('');
-  filters.push(
-    o.music.length > 1
-      ? `${musicInputs}amix=inputs=${o.music.length}:duration=longest:normalize=0[music]`
-      : `${musicInputs}anull[music]`,
-  );
+  const mix = (lead: boolean, name: string) => {
+    const inputs = o.music.flatMap((m, i) => (Boolean(m.lead) === lead ? [`[m${i}]`] : []));
+    if (!inputs.length) return false;
+    filters.push(inputs.length > 1 ? `${inputs.join('')}amix=inputs=${inputs.length}:duration=longest:normalize=0[${name}]` : `${inputs[0]}anull[${name}]`);
+    return true;
+  };
+  const spoken = mix(true, 'lead');
+  const played = mix(false, 'music');
 
-  const endFade = Math.min(1.5, o.totalSec / 4);
+  // A last line is heard to its end.
+  const endFade = Math.min(spoken ? 0.3 : 1.5, o.totalSec / 4);
   const tail = `afade=t=out:st=${n3(o.totalSec - endFade)}:d=${n3(endFade)}`;
   if (o.keepVideoAudio) {
-    filters.push(
-      '[0:a]asplit=2[voice][key]',
-      '[music][key]sidechaincompress=threshold=0.04:ratio=6:attack=20:release=400[ducked]',
-      `[voice][ducked]amix=inputs=2:duration=first:normalize=0,${tail}[aout]`,
-    );
+    if (spoken) {
+      filters.push(
+        `[lead]apad=whole_dur=${n3(o.totalSec)},asplit=2[say][under]`,
+        '[0:a][under]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=300[bed]',
+      );
+    }
+    const bed = spoken ? '[bed]' : '[0:a]';
+    if (played) {
+      filters.push(
+        `${bed}asplit=2[voice][key]`,
+        '[music][key]sidechaincompress=threshold=0.04:ratio=6:attack=20:release=400[ducked]',
+      );
+    }
+    const layers = `${played ? '[voice][ducked]' : bed}${spoken ? '[say]' : ''}`;
+    filters.push(`${layers}amix=inputs=${1 + Number(played) + Number(spoken)}:duration=first:normalize=0,${tail}[aout]`);
   } else {
-    filters.push(`[music]apad,${tail}[aout]`);
+    if (spoken && played) filters.push('[lead][music]amix=inputs=2:duration=longest:normalize=0[all]');
+    filters.push(`${spoken && played ? '[all]' : spoken ? '[lead]' : '[music]'}apad,${tail}[aout]`);
   }
 
   return [

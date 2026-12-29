@@ -299,8 +299,9 @@ test("prop text: the only words allowed in a still, kept short", () => {
 
 test("quick image passes the cast's portraits to Kie as references", () => {
   const src = read("../src/core/actions/quick-image.ts")
-  assert.match(src, /references: z\.array\(z\.string\(\)\.url\(\)\.startsWith\("https:\/\/"\)/)
-  assert.match(src, /reference_image_urls: parsed\.data\.references\?\.length/)
+  assert.match(src, /references: z\.array\(pictureLink\)/)
+  assert.match(src, /reference_image_urls: references\.length/)
+  assert.ok(src.indexOf("return { error: PICTURE_GONE }") < src.indexOf("await spendFromBudget("), "a missing picture costs nothing")
   assert.doesNotMatch(src, /^export const/m, "a server action file exports only async functions")
 })
 

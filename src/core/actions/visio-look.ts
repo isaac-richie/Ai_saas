@@ -6,6 +6,7 @@ import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
 import { resolveProductionModel } from "@/core/config/production-model-routing"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
+import { openPicture, pictureLink } from "@/core/services/private-pictures"
 import { assertPublicHttpsUrl } from "@/core/utils/security/safe-fetch"
 
 const verdictSchema = z.object({
@@ -28,13 +29,15 @@ const INSTRUCTIONS = [
  */
 export async function checkShotChange(input: unknown): Promise<{ clear: boolean; question: string | null }> {
   const go = { clear: true, question: null }
-  const parsed = z.object({ stillUrl: z.string().url().startsWith("https://").max(2000), note: z.string().trim().min(3).max(400) }).safeParse(input)
+  const parsed = z.object({ stillUrl: pictureLink, note: z.string().trim().min(3).max(400) }).safeParse(input)
   if (!parsed.success || !process.env.OPENAI_API_KEY) return go
   const db = await createClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user || !checkRateLimit(`visio-look:${user.id}`, { max: 20, windowMs: 60_000 }).allowed) return go
   try {
-    await assertPublicHttpsUrl(parsed.data.stillUrl)
+    const still = await openPicture(db, user.id, parsed.data.stillUrl)
+    if (!still) return go
+    await assertPublicHttpsUrl(still)
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 })
     const result = await client.responses.parse({
       model: resolveProductionModel("reel-director").model,
@@ -43,7 +46,7 @@ export async function checkShotChange(input: unknown): Promise<{ clear: boolean;
       instructions: INSTRUCTIONS,
       input: [{ role: "user", content: [
         { type: "input_text", text: `The change: ${JSON.stringify(parsed.data.note)}` },
-        { type: "input_image", image_url: parsed.data.stillUrl, detail: "low" },
+        { type: "input_image", image_url: still, detail: "low" },
       ] }],
       text: { format: zodTextFormat(verdictSchema, "verdict") },
     }, { signal: AbortSignal.timeout(15_000) })

@@ -4,13 +4,14 @@ import { FPS } from '@/core/services/anime/preflight';
 import { drawingStyle, lookOf, sameLook } from '@/core/services/anime/looks';
 import type { Character } from '@/core/services/anime/characters';
 import { MAX_CAST, type Story } from '@/core/services/anime/story';
+import { currentVoice, lineVoiceSchema, spokenLine } from '@/core/services/anime/line-voice';
 
 /** Pictures one drawing can take. One place is kept for the shot's own opening image. */
 const MAX_REFERENCES = 8;
 
 export function productionShots(story: Story, mine: Character[]) {
   const state = new Map(story.facts.map((f) => [f.id, f.start]));
-  return story.shots.map((shot) => {
+  return story.shots.map((shot, index) => {
     const ids = [...shot.cast, shot.place, ...shot.props];
     const designs = ids.map(
       (id) => [...story.cast, ...story.places, ...story.props].find((d) => d.id === id)!
@@ -100,7 +101,9 @@ export function productionShots(story: Story, mine: Character[]) {
       labels.length ? 'Identity references first: ' + labels.join(', ') : '',
     ].join('\n');
     const seconds = +(shot.frames / FPS).toFixed(3);
-    const motionPrompt = (paired: boolean) =>
+    // With a voice of their own, the character is filmed without speech and the voice is laid on top.
+    const mouthed = Boolean(spokenLine(story, index, mine)?.voice);
+    const motionPrompt = (paired: boolean, silent = mouthed) =>
       [
         'Animate from the supplied keyframe. Keep face landmarks, hair silhouette, costume details, props, light and screen direction fixed across the cut. No morphing or camera-axis reversal.',
         look
@@ -112,9 +115,10 @@ export function productionShots(story: Story, mine: Character[]) {
         'Sound: sync natural movement, footsteps and contact sounds precisely to the action. Keep ambient sound consistent. No music.',
         shot.line?.text
           ? story.cast.find((c) => c.id === shot.line?.speaker)?.name +
-            ' says: “' +
+            (silent ? ' mouths the words: “' : ' says: “') +
             shot.line.text +
-            '”'
+            '”' +
+            (silent ? '. Lips move with the words, but no voice, speech or vocal sound is heard.' : '')
           : '',
         shot.words ? 'Keep the message steady for two seconds. No generated text.' : 'No captions.',
         paired
@@ -124,11 +128,13 @@ export function productionShots(story: Story, mine: Character[]) {
           : 'Complete action by ' + seconds + ' seconds, then hold.',
       ].join('\n');
     const motion = motionPrompt(false);
+    // Choosing a voice must not strand paid takes either, so the key never mentions it.
+    const spoken = motionPrompt(false, false);
     return {
       key: JSON.stringify([
         shot.id,
         legacyPrompt,
-        motion,
+        spoken,
         versions,
         ...(shot.openingPose || shot.closingPose ? [shot.openingPose, shot.closingPose] : []),
       ]),
@@ -136,6 +142,7 @@ export function productionShots(story: Story, mine: Character[]) {
       pairedMotion: motionPrompt(true),
       prompt,
       motion,
+      mouthed,
       refs,
       blocked,
       seconds,
@@ -154,6 +161,9 @@ export const takeSchema = z.object({
   clip: media.optional(),
   resolution: z.enum(['480p', '1080p']).optional(),
   approved: z.boolean().optional(),
+  /** The clip was filmed without speech. */
+  mouthed: z.boolean().optional(),
+  voice: lineVoiceSchema.optional().catch(undefined),
   job: z
     .discriminatedUnion('kind', [
       z.object({
@@ -166,6 +176,7 @@ export const takeSchema = z.object({
       z.object({
         kind: z.literal('clip'),
         resolution: z.enum(['480p', '1080p']).optional(),
+        mouthed: z.boolean().optional(),
         taskId: z.string(),
       }),
     ])
@@ -177,18 +188,24 @@ export function finish(t: Take, kind: 'still' | 'end' | 'clip', url: string): Ta
   const anchors =
     kind === 'still' ? (t.job?.kind === 'still' ? t.job.anchors : undefined) : t.anchors;
   const refs = anchors?.length ? { anchors } : {};
-  if (kind === 'still') return { ...refs, still: url };
-  const base = { ...refs, still: t.still, stillApproved: true, linkedFrom: t.linkedFrom };
+  // The line is the same whatever is drawn, so its voice stays.
+  const voice = t.voice ? { voice: t.voice } : {};
+  if (kind === 'still') return { ...refs, ...voice, still: url };
+  const base = { ...refs, ...voice, still: t.still, stillApproved: true, linkedFrom: t.linkedFrom };
   if (kind === 'end') return { ...base, end: url, endApproved: false };
+  const mouthed = t.job?.kind === 'clip' && t.job.mouthed === true;
   return {
     ...base,
+    ...(mouthed ? { mouthed } : {}),
+    // A clip that speaks by itself is silenced under the voice; one filmed without speech keeps its sounds.
+    ...(t.voice ? { voice: { ...t.voice, own: mouthed } } : {}),
     end: t.end,
     endApproved: t.endApproved,
     clip: url,
     resolution: t.job?.kind === 'clip' ? t.job.resolution : undefined,
   };
 }
-export function exportProps(story: Story, takes: Take[]) {
+export function exportProps(story: Story, takes: Take[], mine: Character[] = []) {
   if (
     takes.some(
       (t, i) =>
@@ -205,7 +222,13 @@ export function exportProps(story: Story, takes: Take[]) {
     frames += s.frames;
     return Math.round((frames * 1000) / FPS) - start;
   });
+  const voices = takes.flatMap((t, shot) => {
+    const line = spokenLine(story, shot, mine);
+    const v = currentVoice(line, t.voice);
+    return v ? [{ shot, name: line!.name, path: v.path, seconds: v.seconds, start: v.start, own: v.own }] : [];
+  });
   return {
+    ...(voices.length ? { voices } : {}),
     aspectRatio: story.aspectRatio ?? '9:16',
     title: story.title,
     urls: takes.map((t) => t.clip!),
@@ -324,7 +347,7 @@ export type Mode = (typeof modes)[number];
 export const imageCost = 18;
 // Kling 4.5 Preview bills the five generated seconds, even for a shorter edit.
 export const clipCost = { '480p': 59, '1080p': 221 };
-export function resolutionFor(mode: Mode, high: boolean) {
+export function resolutionFor(mode: Mode, high: boolean): keyof typeof clipCost {
   return mode === 'Cinematic' || (mode === 'Balanced' && high) ? '1080p' : '480p';
 }
 export function initialHighlights(story: Story) {

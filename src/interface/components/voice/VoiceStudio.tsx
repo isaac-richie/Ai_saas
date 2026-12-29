@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { STUDIO_VOICES } from '@/core/config/voices';
 import ScenesPanel, { type CastApi } from './ScenesPanel';
+import { SavedTakes } from './SavedTakes';
+import { useTakes, type TakeApi } from './take-store';
 import { MyVoiceTools, VoiceMaker } from './VoiceMaker';
 import { useMyVoices, type VoiceId } from './use-my-voices';
 import { previewLine } from '@/core/services/speech/voice-studio';
@@ -15,16 +17,20 @@ export function Audition({
   text,
   speed = 1,
   allowFull = false,
+  onFull,
 }: {
   voice: VoiceId;
   label: string;
   text: string;
   speed?: number;
   allowFull?: boolean;
+  /** Keeps a finished take. Answers with what went wrong, or null. */
+  onFull?: (take: { key: string; label: string; text: string; bytes: ArrayBuffer }) => Promise<string | null>;
 }) {
   const [takes, setTakes] = useState<Take[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const request = useRef<AbortController | null>(null);
   const urls = useRef(new Set<string>());
   const player = useRef<HTMLAudioElement>(null);
@@ -80,6 +86,12 @@ export function Audition({
         urls.current.delete(item.url);
       }
       setTakes(next.slice(0, 4));
+      if (mode === 'full' && onFull) {
+        setSaved((all) => ({ ...all, [key]: 'Saving to your account…' }));
+        void onFull({ key: JSON.stringify([voice, speed, '', script]), label: name, text: script, bytes: await blob.arrayBuffer() }).then((problem) =>
+          setSaved((all) => ({ ...all, [key]: problem ?? 'Saved to your account.' }))
+        );
+      }
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : 'Could not connect to the voice service.');
@@ -151,22 +163,28 @@ export function Audition({
           >
             Download selected take
           </a>
+          {saved[takes[0].key] && (
+            <p role="status" className="text-sm text-white/65">
+              {saved[takes[0].key]}
+            </p>
+          )}
         </div>
       )}
     </div>
   );
 }
 const tab =
-  'min-h-11 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-[#e9c682] aria-selected:text-white motion-safe:transition-colors sm:text-base';
+  'min-h-11 shrink-0 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-[#e9c682] aria-selected:text-white motion-safe:transition-colors sm:text-base';
 
 const TABS = [
   { id: 'choose', label: 'One voice' },
   { id: 'scenes', label: 'Scenes' },
+  { id: 'saved', label: 'Saved' },
   { id: 'create', label: 'Create a voice' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
-export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string; start?: Tab; cast?: CastApi }) {
+export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: string; start?: Tab; cast?: CastApi; takes?: TakeApi }) {
   const [voice, setVoice] = useState<VoiceId>('stefanie');
   const [text, setText] = useState(
     'The last train had gone. Then the station clock began to run backwards.'
@@ -186,6 +204,7 @@ export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string;
   }, [start]);
   const [notice, setNotice] = useState('');
   const mine = useMyVoices();
+  const account = useTakes(takes);
   const wanted = query.trim().toLowerCase();
   const own = mine.voices.filter((v) => `${v.name} ${v.description}`.toLowerCase().includes(wanted));
   const ready = STUDIO_VOICES.filter((v) => `${v.label} ${v.hint}`.toLowerCase().includes(wanted));
@@ -212,9 +231,10 @@ export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string;
       <p className="text-xs tracking-[.26em] text-[#e9c682] uppercase">Visiowave · Narration</p>
       <h1 className="my-2 font-serif text-3xl sm:my-4 sm:text-5xl">Voice Studio</h1>
       <p className="mb-4 text-sm text-white/65 sm:text-base">
-        Read a script in one voice, give every scene its own, or create a voice. Download takes before leaving.
+        Read a script in one voice, give every scene its own, or create a voice.
+        {account.on === false && ' Download takes before leaving.'}
       </p>
-      <div role="tablist" aria-label="Voice Studio" className="mb-5 flex gap-6 border-b border-white/10 sm:mb-8">
+      <div role="tablist" aria-label="Voice Studio" className="mb-5 flex gap-5 overflow-x-auto border-b sm:gap-6 border-white/10 sm:mb-8">
         {TABS.map((t, i) => (
           <button
             key={t.id}
@@ -301,7 +321,7 @@ export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string;
             {speed < 0.97 ? 'Slower' : speed > 1.03 ? 'Faster' : 'Normal'}
           </label>
           <p className="mt-3 text-sm break-words text-white/65">Preview · {previewLine(text)}</p>
-          <Audition voice={voice} label={label} text={text} speed={speed} allowFull />
+          <Audition voice={voice} label={label} text={text} speed={speed} allowFull onFull={account.on ? (t) => account.keep(t.key, t.label, t.text, t.bytes) : undefined} />
           {chosen && (
             <MyVoiceTools
               key={chosen.id}
@@ -317,7 +337,10 @@ export function VoiceStudio({ owner, start = 'choose', cast }: { owner?: string;
         </section>
       </div>
       <div role="tabpanel" id="panel-scenes" aria-labelledby="tab-scenes" hidden={open !== 'scenes'}>
-        {scenes && <ScenesPanel mine={mine.voices} loaded={mine.canCreate !== null} owner={owner} cast={cast} />}
+        {scenes && <ScenesPanel mine={mine.voices} loaded={mine.canCreate !== null} owner={owner} cast={cast} store={account} />}
+      </div>
+      <div role="tabpanel" id="panel-saved" aria-labelledby="tab-saved" hidden={open !== 'saved'}>
+        <SavedTakes store={account} />
       </div>
       <div role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden={open !== 'create'}>
         <VoiceMaker

@@ -14,6 +14,7 @@ import { canCreateProject } from "@/core/services/billing"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 import { getOrCreateTimeline } from "@/core/actions/timeline"
 import { wordsToCaptionSegments, type CaptionWord } from "@/core/services/captions"
+import { openPicture, privatePictureUrl } from "@/core/services/private-pictures"
 import { directReel, type ReelBrief, type ReelPlan } from "@/core/services/reels/director"
 import { openAiDirectorModel } from "@/core/services/reels/openai-model"
 import { referenceNotesSchema } from "@/core/services/reels/reference-video"
@@ -112,8 +113,14 @@ export async function planReel(input: unknown): Promise<Result<PlannedReel>> {
       reference: b.reference ?? null,
       remembered: b.remembered,
     }
-    const imageUrls = b.imagePaths.map(publicElementsUrl)
-    const result = await directReel(openAiDirectorModel(), brief, imageUrls)
+    // Pictures are private. Ones added before that change are still at their old public links.
+    const pictures = await Promise.all(b.imagePaths.map(async (path) => {
+      const link = privatePictureUrl(path)
+      const opened = await openPicture(g.db, g.user.id, link).catch(() => null)
+      return opened ? { keep: link, open: opened } : { keep: publicElementsUrl(path), open: publicElementsUrl(path) }
+    }))
+    const imageUrls = pictures.map((p) => p.keep)
+    const result = await directReel(openAiDirectorModel(), brief, pictures.map((p) => p.open))
     if (!result.ok) return { error: "The Director couldn't plan this reel. Add a little more detail to your brief and try again. Nothing was charged." }
     return { data: { plan: result.plan, voice, imageUrls } }
   } catch (error) {
