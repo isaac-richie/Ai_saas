@@ -1118,3 +1118,14 @@ test("a line nobody sings turns an unfilmed shot into a scene; undo never brings
   const busy = await studio(); const b = await busy.board(); await busy.engine.makePictures(owner, busy.id); await refused(busy.engine.fixWords(owner, busy.id, b.lines.map((l) => l.text)), /Wait/)
   const early = await studio(); await early.go(); await refused(early.engine.fixWords(owner, early.id, []), /Plan the shots/)
 })
+
+test("Advanced can be chosen before there is a song, and a failed clip keeps its reason on screen", async () => {
+  const { readFileSync } = await import("node:fs")
+  const read = (p) => readFileSync(new URL(`../src/interface/components/${p}`, import.meta.url), "utf8")
+  const studio = read("music/MusicStudio.tsx")
+  assert.match(studio, /\{!opening && \(/, "the switch shows on the first screen")
+  assert.match(studio, /\n\s+<ModeSwitch advanced=\{advanced\} set=\{setAdvanced\} \/>/)
+  assert.match(studio, /<Start api=\{api\} advanced=\{advanced\}/)
+  assert.match(studio, /const more = opened \?\? advanced/)
+  assert.match(read("fast-video/FastVideoStudio.tsx"), /status === "failed" \? \([\s\S]{0,700}statusMessage/)
+})

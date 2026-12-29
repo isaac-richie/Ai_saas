@@ -103,21 +103,21 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   function close() { remember(null); setView(null); setChosen(null); setTwo(null); setError(null); refreshPast() }
 
   const steps = ["Song", "Words", "Pictures", "Film"]
-  const choice = Boolean(view && view.stage !== "listening")
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
 
   const board = view?.stage === "storyboard", step: MusicStep = !board ? (chosen === "cast" && view?.stage === "lyrics" ? "cast" : "song") : chosen ?? (at === 3 ? "make" : "scenes")
 
   return (
     <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
-      {view && (
+      {/* Shown from the first screen, so Advanced is never something to stumble on later. */}
+      {!opening && (
         <div className="mb-5 lg:mb-8">
           <div className="flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50">
-            {choice && <ModeSwitch advanced={advanced} set={setAdvanced} />}
-            {!(choice && advanced) && <span aria-live="polite" className={choice ? "mr-auto" : ""}><span className={choice ? "max-sm:sr-only" : ""}>Step </span>{at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>}
-            <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11 shrink-0`}>All <span className={choice ? "max-sm:sr-only" : ""}>music </span>videos</button>
+            <ModeSwitch advanced={advanced} set={setAdvanced} />
+            {!advanced && view && <span aria-live="polite" className="mr-auto"><span className="max-sm:sr-only">Step </span>{at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>}
+            {view && <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11 shrink-0`}>All <span className="max-sm:sr-only">music </span>videos</button>}
           </div>
-          {choice && advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : view?.stage === "lyrics" ? ["song", "cast"] : ["song"]} onPick={setChosen} />}
+          {advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : view?.stage === "lyrics" ? ["song", "cast"] : ["song"]} onPick={setChosen} />}
         </div>
       )}
 
@@ -131,7 +131,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
       )}
 
       {opening ? <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Opening…</p>
-        : !view ? <Start api={api} busy={busy === "create"} onCreate={(input) => ask("create", () => api.create(input))} onError={setError} past={past} keepDays={keepDays} onOpen={openVideo}
+        : !view ? <Start api={api} advanced={advanced} busy={busy === "create"} onCreate={(input) => ask("create", () => api.create(input))} onError={setError} past={past} keepDays={keepDays} onOpen={openVideo}
             onDelete={async (v) => { const r = await api.remove(v).catch(() => ({ error: "It couldn't be deleted. Try again." })); if (r.error) setError(r.error); refreshPast() }} />
         : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
         : view.stage === "lyrics" ? (
@@ -169,8 +169,8 @@ type CreateInput = { songPath: string; singer: string | null; scenes: string[]; 
 const BARS = 110
 const FACE_WAIT_MS = 12_000
 
-function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
-  api: MusicApi; busy: boolean; onCreate(input: CreateInput): Promise<boolean>; onError(m: string | null): void
+function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
+  api: MusicApi; /** Every choice is open from the start. */ advanced: boolean; busy: boolean; onCreate(input: CreateInput): Promise<boolean>; onError(m: string | null): void
   past: MusicVideoCard[]; keepDays: number | null; onOpen(id: string): void; onDelete(id: string): Promise<void>
 }) {
   const [song, setSong] = useState<{ name: string; buffer: AudioBuffer; peaks: number[] } | null>(null)
@@ -188,7 +188,9 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
   const [idea, setIdea] = useState("")
   /** What they agreed to. Adding a picture later asks again, because the words change. */
   const [agreed, setAgreed] = useState<"song" | "all" | null>(null)
-  const [more, setMore] = useState(false)
+  /** Opened or closed by hand; until then Advanced shows it and Quick doesn't. */
+  const [opened, setMore] = useState<boolean | null>(null)
+  const more = opened ?? advanced
   const [work, setWork] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [face, setFace] = useState<{ photo: Picture; problem: FaceProblem } | null>(null)
@@ -284,7 +286,7 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
     <div className={`${styles.enter} ${music.start}`}>
       <div className={music.columns}>
         <div className={music.first}>
-          <Title gold="on film." sub="Add a song and a face. You approve every picture, and see the price, before anything is filmed.">Your song,</Title>
+          <Title gold="on film." sub={advanced ? "Add a song and a face. Once your song is read, you choose who sings each line, build a cast, move the cuts and watch a rough cut before anything is filmed." : "Add a song and a face. You approve every picture, and see the price, before anything is filmed."}>Your song,</Title>
 
           <section aria-label="Your song" className={`${music.row} mt-8 sm:mt-10`}>
             <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
@@ -347,8 +349,8 @@ function Start({ api, busy, onCreate, onError, past, keepDays, onOpen, onDelete 
           {singer && <Choice<MusicMode> title="The singer" options={MUSIC_MODES} value={mode} onPick={setMode} name="mode" />}
 
           <section className={music.row}>
-            <button type="button" data-music-more aria-expanded={more} onClick={() => setMore((m) => !m)} className="flex min-h-[60px] w-full items-center justify-between gap-4 text-left text-[15px] text-white/75 transition-colors hover:text-white">
-              {!more && extras ? `Added: ${extras}` : "Add an idea or your own scenes"}<ChevronDown className={`size-4 shrink-0 text-white/50 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />
+            <button type="button" data-music-more aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-[60px] w-full items-center justify-between gap-4 text-left text-[15px] text-white/75 transition-colors hover:text-white">
+              {!more && extras ? `Added: ${extras}` : advanced ? "Your idea, scenes and AI model" : "Add an idea or your own scenes"}<ChevronDown className={`size-4 shrink-0 text-white/50 transition-transform duration-200 ${more ? "rotate-180" : ""}`} aria-hidden />
             </button>
             {more && (
               <div className={`${styles.enter} pb-6`}>

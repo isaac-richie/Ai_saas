@@ -428,9 +428,11 @@
 }
 .step {
   min-height: 48px;
+  /* Sits on the row's own line. A shadow outside the button leaves a faint edge down its side. */
+  margin-bottom: -1px;
   color: rgba(255, 255, 255, 0.58);
   font-size: clamp(14px, 4vw, 16px);
-  box-shadow: 0 1px 0 transparent;
+  box-shadow: inset 0 -1px 0 transparent;
   transition: color 200ms ease, box-shadow 200ms ease;
 }
 .step:hover:not(:disabled) {
@@ -442,7 +444,7 @@
 }
 .step[aria-current] {
   color: #f3e5c0;
-  box-shadow: 0 1px 0 var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 @media (min-width: 640px) {
   .steps {

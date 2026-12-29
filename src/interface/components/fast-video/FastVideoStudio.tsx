@@ -2985,6 +2985,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         </div>
                         <div className="lux-shimmer h-1.5 w-full rounded-full border border-line" />
                       </div>
+                    ) : status === "failed" ? (
+                      // The pop-up is gone in seconds, so the reason stays here until the next try.
+                      <div role="status" data-testid="video-failed" className="lux-fade max-w-md">
+                        <p className="text-lg font-light tracking-tight text-[#eeeae1]">Your video wasn&apos;t made</p>
+                        <p className="mt-2 text-[13px] leading-relaxed text-[#B0B8C4]">{statusMessage || "Something went wrong. Try again."}</p>
+                      </div>
                     ) : (
                       <div className="lux-fade relative flex h-full w-full items-center justify-center">
                         <span className="pointer-events-none absolute left-5 top-5 h-7 w-7 border-l border-t border-gold-400/30" />
