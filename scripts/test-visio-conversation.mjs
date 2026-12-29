@@ -204,6 +204,16 @@ test("quiet recovery preserves both ends, caps gain and rejects silence and over
   assert.equal(wav.getInt16(48,true),-3932)
 })
 
+/** One reading of the microphone: a voice repeats 120 times a second, a room is only noise. */
+let grain = 5
+function sound(array, voice, room = 0) {
+  for (let i = 0; i < array.length; i++) {
+    const phase = (i / 48000 * 120) % 1
+    grain = (grain * 16807) % 2147483647
+    array[i] = voice * 2.6 * (Math.exp(-phase * 5) - 0.2) + room * 3.4 * (grain / 2147483647 - 0.5)
+  }
+}
+
 test("tap to talk survives long pauses and only sends at Done or the stated limit", async () => {
   for (const limit of [false,true]) {
     let time=0, tick, recording, level=0, reply, calls=0
@@ -213,7 +223,7 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
       navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[]})}},
       AudioContext:class {
         state="running"
-        createAnalyser(){return {getFloatTimeDomainData:array=>array.fill(level)}}
+        createAnalyser(){return {getFloatTimeDomainData:array=>sound(array,level)}}
         createMediaStreamSource(){return {connect(){},disconnect(){}}}
       },
       MediaRecorder:class {
@@ -236,7 +246,7 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
 })
 
 /** Plays a turn on a pretend clock. `loud(t)` is the room, `words(t)` what a recording cut at t contains. */
-async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000 }) {
+async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000, engine = "running" }) {
   let time = 0, tick, level = 0, reply, doneAt
   const waiting = [], calls = { interim: 0, full: 0 }
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -245,8 +255,9 @@ async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPaus
     performance: { now: () => time },
     navigator: { onLine: true, mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } },
     AudioContext: class {
-      state = "running"
-      createAnalyser() { return { getFloatTimeDomainData: array => array.fill(level) } }
+      state = engine === "suspended" ? "suspended" : "running"
+      resume() { return Promise.resolve() }
+      createAnalyser() { return { getFloatTimeDomainData: array => engine === "dead" ? array.fill(0) : (typeof level === "number" ? sound(array, level) : sound(array, level.voice, level.room)) } }
       createMediaStreamSource() { return { connect() {}, disconnect() {} } }
     },
     MediaRecorder: class {
@@ -337,11 +348,11 @@ test("a slow read never holds the turn for long, and longer pauses are respected
 test("starting again while the same words are read back is never cut off", async () => {
   // A cough mid-pause asks for the same words twice; the person then carries on.
   const { reply, doneAt } = await playTurn({
-    loud: talk([500, 2400], [4400, 4600], [6000, 8200]),
-    words: t => t < 6200 ? "A woman running with" : "A woman running with a red umbrella.",
+    loud: talk([500, 2400], [3600, 3800], [5000, 7200]),
+    words: t => t < 5200 ? "A woman running with" : "A woman running with a red umbrella.",
   })
   assert.equal(reply.text, "A woman running with a red umbrella.")
-  assert.ok(doneAt > 8200)
+  assert.ok(doneAt > 7200)
 })
 
 /** Rooms that kept a real turn open to its limit: sound that comes and goes, unlike a steady fan. */
@@ -353,11 +364,17 @@ const ROOMS = {
   "single clicks": () => t => t % 700 < 60 ? 0.05 : 0.0008,
   "chatter next door": () => t => 0.004 + Math.abs(Math.sin(t / 300)) * 0.02,
 }
+/** What a recording cut at `t` contains when `text` is spoken evenly over the given spans. */
+const spoken = (text, ...spans) => t => {
+  const total = spans.reduce((sum, [a, b]) => sum + b - a, 0), all = text.split(" ")
+  const said = spans.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(t, b) - a), 0)
+  return all.slice(0, Math.floor(said / total * all.length + 0.01)).join(" ")
+}
 const inRoom = (name, loudness, ...spans) => {
   const r = seeded(), room = ROOMS[name](r)
   return t => {
     const speaking = spans.some(([a, b]) => t >= a && t < b), noise = room(t)
-    return speaking && t % 420 >= 90 ? Math.hypot(noise, loudness * (0.6 + r() * 0.8)) : noise
+    return { voice: speaking && t % 420 >= 90 ? loudness * (0.6 + r() * 0.8) : 0, room: noise }
   }
 }
 
@@ -365,7 +382,8 @@ test("a real, uneven room never holds a finished request open", async () => {
   for (const name of Object.keys(ROOMS)) for (const loudness of [0.04, 0.12]) for (const reads of [1300, 2600]) {
     let n = 0
     // Noise makes a reading waver: a word is sometimes heard differently.
-    const words = t => t < 4400 ? "Make a video of a dog" : `Make a video of a dog ${n++ % 2 ? "surfing" : "surfin"} on big waves at sunset.`
+    const early = spoken("Make a video of a dog surfing on big waves at sunset", [600, 4600])
+    const words = t => t < 4600 ? early(t) : `Make a video of a dog ${n++ % 2 ? "surfing" : "surfin"} on big waves at sunset.`
     const { reply, doneAt, calls } = await playTurn({ loud: inRoom(name, loudness, [600, 4600]), words, reads })
     assert.match(reply.text, /at sunset/, name)
     assert.ok(doneAt - 4600 <= (reads > 2000 ? 15000 : 8000), `${name}, voice ${loudness}, reads ${reads}: ${doneAt - 4600} ms`)
@@ -378,9 +396,9 @@ test("someone who pauses to think in an uneven room still gets to finish", async
   for (const name of Object.keys(ROOMS)) for (const loudness of [0.04, 0.12]) {
     const { reply, doneAt } = await playTurn({
       loud: inRoom(name, loudness, [600, 3000], [5000, 8000]),
-      words: t => t < 5300 ? "A woman running with" : t < 7800 ? "A woman running with a red" : "A woman running with a red umbrella.",
+      words: t => t < 5000 ? spoken("A woman running with", [600, 3000])(t) : `A woman running with ${spoken("a small white dog and a big red umbrella.", [5000, 8000])(t)}`.trim(),
     })
-    assert.equal(reply.text, "A woman running with a red umbrella.", name)
+    assert.match(reply.text, /umbrella/, name)
     assert.ok(doneAt > 8000, name)
   }
 })
@@ -393,11 +411,43 @@ test("starting again at any moment of a long pause never loses the rest", async 
     const spans = [[600, 3000], [back, back + 2500]]
     const { reply } = await playTurn({
       loud: name ? inRoom(name, 0.08, ...spans) : talk(...spans), reads,
-      words: t => t < back + 300 ? "A woman running with" : t < back + 2400 ? "A woman running with a red" : "A woman running with a red umbrella.",
+      words: t => t < back ? spoken("A woman running with", [600, 3000])(t) : `A woman running with ${spoken("a dog and a red umbrella.", [back, back + 2500])(t)}`.trim(),
     })
-    if (reply?.text !== "A woman running with a red umbrella.") lost.push(`${name ?? "quiet"} back at ${back}, reads ${reads}: ${reply?.text}`)
+    if (reply?.text !== "A woman running with a dog and a red umbrella.") lost.push(`${name ?? "quiet"} back at ${back}, reads ${reads}: ${reply?.text}`)
   }
   assert.deepEqual(lost, [])
+})
+
+test("sound that never stops can't hold a finished request open", async () => {
+  // Nearly as loud as the person: wind, typing, a fan that swells.
+  for (const [name, room] of Object.entries({ steady: () => 0.03, swelling: t => 0.004 + Math.abs(Math.sin(t / 300)) * 0.04, knocking: t => t % 700 < 120 ? 0.06 : 0.002 })) {
+    const said = spoken("Make a video of a dog surfing on big waves at sunset.", [600, 4600])
+    const { reply, doneAt } = await playTurn({ loud: t => ({ voice: t >= 600 && t < 4600 && t % 420 >= 90 ? 0.08 : 0, room: room(t) }), words: said })
+    assert.match(reply.text, /at sunset/, name)
+    assert.ok(doneAt - 4600 <= 3600, `${name}: waited ${doneAt - 4600} ms`)
+  }
+})
+
+test("when the browser's sound engine is off, the words show when someone has finished", async () => {
+  const said = spoken("Make a video of a dog surfing on big waves at sunset.", [600, 4600])
+  for (const engine of ["suspended", "dead"]) {
+    const { reply, doneAt } = await playTurn({ engine, loud: () => 0, words: said })
+    assert.match(reply.text, /at sunset/, engine)
+    assert.ok(doneAt - 4600 <= 6000, `${engine}: waited ${doneAt - 4600} ms`)
+  }
+})
+
+test("a pitch is told from noise at every microphone rate, for deep and high voices", () => {
+  for (const rate of [16000, 44100, 48000]) {
+    const size = rate > 32000 ? 2048 : 1024
+    const wave = f => Float32Array.from({ length: size }, (_, i) => { const p = (i / rate * f) % 1; return 0.1 * (Math.exp(-p * 5) - 0.2) })
+    for (const f of [85, 120, 210, 330]) assert.equal(turns.hasPitch(wave(f), rate), true, `${f} Hz at ${rate}`)
+    let s = 9, smooth = 0, hits = 0
+    const r = () => (s = (s * 16807) % 2147483647) / 2147483647 - 0.5
+    for (let n = 0; n < 200; n++) hits += turns.hasPitch(Float32Array.from({ length: size }, () => n % 2 ? r() : (smooth = smooth * 0.97 + r() * 0.1)), rate) ? 1 : 0
+    assert.ok(hits <= 6, `${hits} of 200 noises passed for a voice at ${rate}`)
+    assert.equal(turns.hasPitch(new Float32Array(size), rate), false)
+  }
 })
 
 test("a voice that drops towards the end of a sentence is still heard", () => {

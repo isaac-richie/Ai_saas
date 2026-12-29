@@ -1,5 +1,5 @@
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
+import { bargeInDetector, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -204,9 +204,15 @@ const MAX_LISTEN_MS = longestTurn("request")
 const NO_SPEECH_MS = 7_000
 const MIN_SPEECH_MS = 180
 /** How often a request's words so far are shown while someone is still talking. */
-const PEEK_EVERY_MS = 2_000
+const PEEK_EVERY_MS = 1_500
 /** A pause this long may be the end, so its words are read now instead of after the turn ends. */
 const READ_AHEAD_MS = 450
+/** In a noisy room, the words are read this long after the person's own voice was last heard. */
+const READ_OWN_MS = 800
+/** A voice barely above the room is easily missed, so a silence there must last longer to be believed. */
+const UNSURE_VOICE_MS = 3_500
+/** Without a level meter the words themselves show when someone has finished, so they are read often. */
+const PEEK_UNMETERED_MS = 1_300
 /** Small noises make many short pauses. This many reads may overlap, and none is thrown away for a newer one. */
 const MAX_READS = 2
 
@@ -309,11 +315,12 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       unlockSound()
       const analyser = context?.createAnalyser()
       if (context && analyser) {
-        analyser.fftSize = 1024
+        // About 40 ms, enough for two waves of a deep voice.
+        analyser.fftSize = (context.sampleRate || 48_000) > 32_000 ? 2048 : 1024
         meter = context.createMediaStreamSource(stream)
         meter.connect(analyser)
       }
-      const samples = new Float32Array(1024)
+      const samples = new Float32Array(analyser?.fftSize ?? 1024)
       const started = performance.now()
       const longest = longestTurn(kind)
       // The words so far: shown while someone talks, and a hint that they're mid-sentence.
@@ -326,11 +333,15 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       let asked = -1, settled = -1
       // Something soft was said after the early read, so its words may be missing the last one.
       let trailed = false
+      // The same for the person's own voice, which other sounds in the room can't keep going.
+      let personAt = started, askedOwn = -1, settledOwn = -1, ownWords = "", ownUnsure = false
+      /** The browser can switch its sound engine off (a call, a headset connecting); then nothing hears the silence. */
+      let hearing = false, nudged = started
       const finished = wordsStopped()
       const soundSince = (at: number) => resumed > at && performance.now() - quietSince < 150
       const peek = async (silence = -1) => {
         reading++
-        const at = lastPeek = performance.now()
+        const at = lastPeek = performance.now(), voiceAt = personAt
         try {
           const flushed = upToNow()
           if (flushed) await flushed
@@ -343,13 +354,13 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           soFar = body.text
           onInterim(body.text)
           if (silence === quietSince) { settled = silence; readyUnsure = body.unsure === true }
-          // Where pauses can be heard they decide, so this waits longer there. Someone may have just started
-          // again, so the whole recording is read once more rather than trusting these words.
-          const patience = turnDelay(kind, voice.speechMs, body.text, extraPause) + (asked < 0 ? 0 : 2_300)
+          if (at - voiceAt >= READ_AHEAD_MS - 60 && voiceAt === personAt) { settledOwn = voiceAt; ownWords = body.text; ownUnsure = body.unsure === true }
+          // Someone talking adds a few words a second, so the same words twice over means they have stopped.
+          const patience = turnDelay(kind, voice.speechMs, body.text, extraPause)
           if (!finished(body.text, at, patience) || manual) return
           // They may have started again since this was recorded. A bump is over in a moment, a voice isn't.
           if (soundSince(at)) ending = { at: performance.now() + 300, since: at }
-          else stop(true)
+          else { readyUnsure = body.unsure === true; stop(true, trailed ? "" : body.text) }
         } catch { /* the final transcript still comes */ } finally { reading-- }
       }
       startedAt = started
@@ -363,11 +374,18 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         if (remaining !== left) { remaining = left; onRemaining?.(left) }
         const step = now - last
         last = now
-        if (analyser && context?.state === "running") {
-          analyser.getFloatTimeDomainData(samples)
+        const running = Boolean(analyser) && context?.state === "running"
+        if (running) analyser!.getFloatTimeDomainData(samples)
+        // A dead engine gives perfect zeros; even a silent room never does for long.
+        if (running && samples.some((v) => v !== 0)) hearing = true
+        else if (!running) hearing = false
+        if (context && !running && now - nudged >= 1_000) { nudged = now; void context.resume?.()?.catch?.(() => {}) }
+        if (running && (hearing || now - started < 2_500)) {
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
           metered = true
-          if (voice.add(loud, step)) {
+          const talking = voice.add(loud, step, loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000))
+          if (voice.person) personAt = now
+          if (talking) {
             if (now - quietSince >= READ_AHEAD_MS) resumed = now
             quietSince = now
           }
@@ -382,20 +400,34 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           const known = settled === quietSince ? soFar : ""
           if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
-          const wait = turnDelay(kind, speechMs, known, extraPause)
+          const natural = turnDelay(kind, speechMs, known, extraPause), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_400) : natural
           const waiting = !known && reading > 0
-          if (!manual && speechMs >= MIN_SPEECH_MS && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait)) return stop(true, trailed ? "" : known)
+          if (!manual && speechMs >= MIN_SPEECH_MS && (voice.known || silence >= UNSURE_VOICE_MS) && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait) && now - personAt >= Math.min(wait, 1_000)) return stop(true, trailed ? "" : known)
+          // Noise, music or a TV carries on, but the person has stopped.
+          const alone = now - personAt, own = settledOwn === personAt ? ownWords : quietSince - personAt < 200 ? known : ""
+          // Its words are on their way: a moment more saves reading everything again.
+          const due = !own && kind === "request" && askedOwn === personAt && reading > 0
+          if (!manual && voice.known && alone >= ownVoiceDelay(kind, own || soFar, extraPause, voice.noisy) + (due ? 500 : 0)) {
+            if (own && settledOwn === personAt) readyUnsure = ownUnsure
+            return stop(true, trailed && settledOwn !== personAt ? "" : own)
+          }
+          if (kind === "request" && speechMs >= MIN_SPEECH_MS && voice.known && !manual && alone >= READ_OWN_MS && askedOwn !== personAt && !(asked === quietSince && quietSince - personAt < 200) && reading <= MAX_READS) { askedOwn = personAt; void peek() }
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
             if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
-            } else if (speechMs >= 800 && !reading && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            } else if (speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
         }
-        // Without a level meter the person ends it by tapping, or the limit does.
+        else if (kind === "request" && !manual && reading < MAX_READS && now - lastPeek >= PEEK_UNMETERED_MS) {
+          // Can't hear the silence, so watch the words: nothing new means they have finished.
+          if (!soFar && now - started >= NO_SPEECH_MS + 3_000) return stop(true)
+          void peek()
+        }
+        // An answer without a level meter ends at its limit, or on a tap.
         if (now - started >= longest) {
           atLimit = true
-          stop(manual || !analyser || context?.state !== "running" || voice.speechMs >= MIN_SPEECH_MS)
+          stop(manual || !hearing || voice.speechMs >= MIN_SPEECH_MS)
         }
       }, 60)
     } catch { done({ error: "unavailable" }) }
