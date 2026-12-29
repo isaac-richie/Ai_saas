@@ -32,11 +32,29 @@ export function useStepBack(step: BackStep | null) {
 }
 
 /** Kept here, not in the header: the editor has no header, and coming back from it must not forget the way. */
-let pages: string[] = []
-export const seePage = (page: string) => { pages = visit(pages, page) }
-export const cameFrom = () => pages.length > 1
+let pages: string[] | null = null
+/** Pages at or below this many were opened before the studio last loaded in full, so the browser's own way back may leave it. */
+let before = 0
+const TRAIL = "visiowave.trail"
+export function seePage(page: string) {
+  if (!pages) { pages = visit(saved(), page); before = pages.length } else pages = visit(pages, page)
+  before = Math.min(before, pages.length)
+  try { sessionStorage.setItem(TRAIL, JSON.stringify(pages)) } catch { /* Private windows can refuse; Back still works until a reload. */ }
+}
+/** A refresh or a new version reloads everything; the way back is kept with the tab. */
+function saved(): string[] {
+  try {
+    const list: unknown = JSON.parse(sessionStorage.getItem(TRAIL) ?? "[]")
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === "string" && /^\/(dashboard|dev)(\/|$)/.test(p)) : []
+  } catch { return [] }
+}
+/** "history" for a page opened since the studio loaded; otherwise the page to open. */
+export function wayBack(): "history" | string {
+  if (!pages || pages.length < 2) return "/dashboard"
+  return pages.length > before ? "history" : pages[pages.length - 2]
+}
 
-/** The pages opened since the studio was loaded. Going to the one before counts as going back, not as a new page. */
+/** The pages opened in this tab. Going to the one before counts as going back, not as a new page. */
 export function visit(pages: readonly string[], page: string): string[] {
   if (pages.at(-1) === page) return [...pages]
   return pages.at(-2) === page ? pages.slice(0, -1) : [...pages, page].slice(-50)

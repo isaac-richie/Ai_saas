@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
 import { CommandPalette } from "./CommandPalette"
-import { cameFrom, seePage, useBackStep } from "./step-back"
+import { wayBack, seePage, useBackStep } from "./step-back"
 
 interface HeaderProps {
     toggleSidebar: () => void
@@ -26,8 +26,11 @@ export function Header({ toggleSidebar }: HeaderProps) {
             step.go()
             // The earlier step begins at its top, wherever the creator had scrolled to.
             window.scrollTo({ top: 0 })
-        } else if (cameFrom()) router.back()
-        else router.push("/dashboard")
+            return
+        }
+        const way = wayBack()
+        if (way === "history") router.back()
+        else router.push(way)
     }
 
     const title = useMemo(() => {
