@@ -13,6 +13,7 @@ import { musicApi, type MusicApi } from "./music-api"
 import { onVisioListening, shareMusicForm, shareMusicState } from "../visio/music-hooks"
 import { TOO_SHORT, firstSection, lengthOf, sectionLabel, withLength, type Section } from "@/core/services/music/section"
 import { MusicBoard } from "./MusicBoard"
+import { CastPanel } from "./MusicCast"
 import { MusicTrimmer } from "./MusicTrimmer"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
@@ -74,7 +75,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   }, [openVideo, refreshPast])
 
   // While anything is being made, ask how it's going. One question at a time.
-  const waiting = Boolean(view && ((view.stage === "listening" && !view.problem) || view.busy || view.shots.some((s) => s.still.state === "working" || s.clip.state === "working")))
+  const waiting = Boolean(view && ((view.stage === "listening" && !view.problem) || view.busy || view.shots.some((s) => s.still.state === "working" || s.clip.state === "working") || view.cast.some((p) => p.looks.some((l) => l.state === "working"))))
   const id = view?.id
   useEffect(() => {
     if (!waiting || !id) return
@@ -102,7 +103,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const choice = Boolean(view && view.stage !== "listening")
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
 
-  const board = view?.stage === "storyboard", step: MusicStep = !board ? "song" : chosen ?? (at === 3 ? "make" : "scenes")
+  const board = view?.stage === "storyboard", step: MusicStep = !board ? (chosen === "cast" && view?.stage === "lyrics" ? "cast" : "song") : chosen ?? (at === 3 ? "make" : "scenes")
 
   return (
     <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
@@ -113,7 +114,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
             {!(choice && advanced) && <span aria-live="polite" className={choice ? "mr-auto" : ""}><span className={choice ? "max-sm:sr-only" : ""}>Step </span>{at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>}
             <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11 shrink-0`}>All <span className={choice ? "max-sm:sr-only" : ""}>music </span>videos</button>
           </div>
-          {choice && advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : ["song"]} onPick={setChosen} />}
+          {choice && advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : view?.stage === "lyrics" ? ["song", "cast"] : ["song"]} onPick={setChosen} />}
         </div>
       )}
 
@@ -130,7 +131,19 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
         : !view ? <Start api={api} busy={busy === "create"} onCreate={(input) => ask("create", () => api.create(input))} onError={setError} past={past} keepDays={keepDays} onOpen={openVideo}
             onDelete={async (v) => { const r = await api.remove(v).catch(() => ({ error: "It couldn't be deleted. Try again." })); if (r.error) setError(r.error); refreshPast() }} />
         : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
-        : view.stage === "lyrics" ? <Lyrics key={view.id} view={view} busy={busy === "plan" || view.busy} onPlan={(lines) => ask("plan", () => api.plan(view.id, lines))} />
+        : view.stage === "lyrics" ? (
+          <>
+            {/* Kept while the cast is open, so corrected words aren't lost. */}
+            <div hidden={advanced && step === "cast"}><Lyrics key={view.id} view={view} away={advanced && step === "cast"} busy={busy === "plan" || view.busy} onPlan={async (lines) => { if (await ask("plan", () => api.plan(view.id, lines))) setChosen(null) }} /></div>
+            {advanced && step === "cast" && (
+              <div className={`${styles.enter} mx-auto max-w-[760px]`}>
+                <Title sub="Add everyone you want to see. The shots are then written around them." gold="in it">Who’s</Title>
+                <CastPanel view={view} api={api} busy={busy} ask={ask} onError={setError} />
+                <button type="button" onClick={() => setChosen("song")} className={`${styles.link} mt-6 inline-flex min-h-11 items-center gap-2 text-[15px]`}>Next: check the words<ArrowRight className="size-4" aria-hidden /></button>
+              </div>
+            )}
+          </>
+        )
         : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} step={advanced ? step : null} onStep={setChosen} />}
     </div>
   )
@@ -462,13 +475,14 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
   )
 }
 
-function Lyrics({ view, busy, onPlan }: { view: MusicView; busy: boolean; onPlan(lines: string[] | null): void }) {
+function Lyrics({ view, away, busy, onPlan }: { view: MusicView; /** Another step is open. */ away: boolean; busy: boolean; onPlan(lines: string[] | null): void }) {
   const [lines, setLines] = useState(() => view.lines.map((l) => l.text))
   const [line, setLine] = useState<number | null>(null)
   const audio = useRef<HTMLAudioElement>(null)
   const [voice, setVoice] = useState(false)
   const sound = voice && view.vocalsUrl ? view.vocalsUrl : view.songUrl
   useEffect(() => onVisioListening(() => audio.current?.pause()), [])
+  useEffect(() => { if (away) audio.current?.pause() }, [away])
   function play(i: number) {
     const a = audio.current
     if (!a) return

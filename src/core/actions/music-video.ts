@@ -5,11 +5,12 @@ import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createClient } from "@/infrastructure/supabase/server"
 import { getOrCreateTimeline } from "@/core/actions/timeline"
-import { DAY_MS, MAX_IDEA_CHARS, MAX_MUSIC_SHOTS, MAX_SCENE_PICTURES, MUSIC_MODE_IDS, MUSIC_SHAPE_IDS, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicShape, musicVideoOn } from "@/core/config/music"
+import { DAY_MS, MAX_CAST_PEOPLE, MAX_IDEA_CHARS, MAX_MUSIC_SHOTS, MAX_SCENE_PICTURES, MUSIC_MODE_IDS, MUSIC_ROLE_IDS, MUSIC_SHAPE_IDS, MUSIC_SIZE_IDS, MUSIC_STYLES, MUSIC_STYLE_IDS, isOwnMusicFile, musicKeepDays, musicShape, musicVideoOn, type MusicStyle } from "@/core/config/music"
 import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { buildMusicTimeline } from "@/core/services/music/assemble"
+import type { SceneCommand } from "@/core/services/music/cast"
 import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
 import { FACE_INSTRUCTIONS, FACE_PHOTO, MAX_FACE_PHOTO_CHARS, faceProblem, faceSchema, type FaceProblem } from "@/core/services/music/face"
@@ -133,11 +134,50 @@ const editSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("split"), at: z.number().finite() }),
   z.object({ do: z.literal("join") }),
   z.object({ do: z.literal("move"), by: z.union([z.literal(-1), z.literal(1)]) }),
+  z.object({ do: z.literal("swap"), with: shotNumber }),
+  z.object({ do: z.literal("remove") }),
 ])
 export async function editMusicShot(id: string, shot: number, edit: ShotEdit) {
   return change(id, ["edit", 40], (c, v) => c.engine.editShot(c.userId, v, shotNumber.parse(shot), editSchema.parse(edit)))
 }
 export async function undoMusicEdit(id: string) { return change(id, ["edit", 40], (c, v) => c.engine.undoEdit(c.userId, v)) }
+
+const number = z.number().int().min(1).max(500), name = z.string().max(100)
+const castSchema = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("add"), name, role: z.enum(MUSIC_ROLE_IDS), photo: z.string(), rights: z.literal(true) }),
+  z.object({ do: z.literal("change"), person: number, name: name.optional(), role: z.enum(MUSIC_ROLE_IDS).optional() }),
+  z.object({ do: z.literal("remove"), person: number }),
+  z.object({ do: z.literal("outfit"), person: number, words: z.string().max(500) }),
+  z.object({ do: z.literal("drop"), look: number }),
+])
+/** Adding, changing and removing people and outfits. Free. `rights` is their word that they may use the photo. */
+export async function changeMusicCast(id: string, command: z.input<typeof castSchema>) {
+  return change(id, ["edit", 40], async (c, v) => {
+    const parsed = castSchema.safeParse(command)
+    if (!parsed.success) throw new MusicError(command?.do === "add" && command.rights !== true ? "Confirm you may use this photo first." : "That couldn't be changed. Check it and try again.")
+    if (parsed.data.do !== "add") return c.engine.changeCast(c.userId, v, parsed.data)
+    const { rights, ...person } = parsed.data
+    if (!rights || !isOwnMusicFile(person.photo, c.userId, "jpg")) throw new MusicError("That photo couldn't be verified. Add it again.")
+    await c.engine.changeCast(c.userId, v, { ...person, at: new Date().toISOString() })
+  })
+}
+/** A full-length picture of somebody in an outfit: one picture generation. */
+export async function makeMusicLook(id: string, look: number) { return change(id, ["pictures", 20], (c, v) => c.engine.makeLook(c.userId, v, number.parse(look))) }
+export async function replanMusicShots(id: string) { return change(id, ["plan", 6], (c, v) => c.engine.replan(c.userId, v)) }
+
+const styleId = z.enum(MUSIC_STYLES.map((s) => s.id) as [MusicStyle, ...MusicStyle[]])
+const sceneSchema = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("who"), who: z.array(number).max(MAX_CAST_PEOPLE) }),
+  z.object({ do: z.literal("size"), size: z.enum(MUSIC_SIZE_IDS).nullable() }),
+  z.object({ do: z.literal("place"), place: z.string().max(1000) }),
+  z.object({ do: z.literal("look"), look: styleId.nullable() }),
+  z.object({ do: z.literal("same") }),
+])
+export async function changeMusicScene(id: string, shot: number, command: SceneCommand) {
+  return change(id, ["edit", 40], (c, v) => c.engine.changeScene(c.userId, v, shotNumber.parse(shot), sceneSchema.parse(command)))
+}
+export async function setMusicStyle(id: string, style: MusicStyle) { return change(id, ["edit", 40], (c, v) => c.engine.setStyle(c.userId, v, styleId.parse(style))) }
+export async function freshMusicPicture(id: string, shot: number) { return change(id, ["edit", 40], (c, v) => c.engine.freshPicture(c.userId, v, shotNumber.parse(shot))) }
 export async function approveMusicPictures(id: string, stills: string[]) {
   return change(id, ["edit", 40], (c, v) => c.engine.approve(c.userId, v, z.array(z.string().uuid()).max(MAX_MUSIC_SHOTS).parse(stills)))
 }

@@ -1,6 +1,6 @@
 import {
-  approveMusicPictures, assembleMusicVideo, changeMusicPicture, checkMusicVideo, checkSingerPhoto, createMusicVideo, deleteMusicVideo, editMusicShot, listMusicVideos, makeMusicClips, makeMusicPictures,
-  musicScenesOnly, planMusicVideo, redoMusicClip, replaceMusicPicture, retryMusicSong, switchMusicShot, undoMusicEdit,
+  approveMusicPictures, assembleMusicVideo, changeMusicCast, changeMusicPicture, changeMusicScene, checkMusicVideo, checkSingerPhoto, createMusicVideo, deleteMusicVideo, editMusicShot, freshMusicPicture, listMusicVideos, makeMusicClips, makeMusicLook, makeMusicPictures,
+  musicScenesOnly, planMusicVideo, redoMusicClip, replaceMusicPicture, replanMusicShots, retryMusicSong, setMusicStyle, switchMusicShot, undoMusicEdit,
 } from "@/core/actions/music-video"
 import { getExportDownloadLink, getLatestRenderJob } from "@/core/actions/timeline"
 import { uploadMusicFile } from "./music-files"
@@ -8,7 +8,8 @@ import { uploadMusicFile } from "./music-files"
 /** Everything the page asks the server for, in one place, so the local preview can stand in for it. */
 export const musicApi = {
   list: listMusicVideos, create: createMusicVideo, check: checkMusicVideo, retrySong: retryMusicSong, scenesOnly: musicScenesOnly, plan: planMusicVideo,
-  pictures: makeMusicPictures, change: changeMusicPicture, replace: replaceMusicPicture, switchShot: switchMusicShot, edit: editMusicShot, undo: undoMusicEdit, approve: approveMusicPictures,
+  pictures: makeMusicPictures, change: changeMusicPicture, replace: replaceMusicPicture, switchShot: switchMusicShot, edit: editMusicShot, undo: undoMusicEdit,
+  cast: changeMusicCast, outfit: makeMusicLook, replan: replanMusicShots, scene: changeMusicScene, style: setMusicStyle, fresh: freshMusicPicture, approve: approveMusicPictures,
   clips: makeMusicClips, redo: redoMusicClip, assemble: assembleMusicVideo, remove: deleteMusicVideo, upload: uploadMusicFile, face: checkSingerPhoto,
   download: getExportDownloadLink,
   exportState: async (timeline: string) => (await getLatestRenderJob(timeline)).job as { status: string; progress: number | null; stage: string | null; output_url: string | null; error_message: string | null } | null,

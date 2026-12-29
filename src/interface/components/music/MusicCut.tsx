@@ -76,7 +76,6 @@ export function CutTools({ shot, view, off, at, onEdit, onPlay }: { shot: Shot; 
         {n < view.shots.length
           ? <button type="button" data-music-action="join" data-with={n + 1} disabled={off || !can.join} title={can.join ? undefined : "Together they would be longer than 10 seconds"} onClick={() => onEdit({ do: "join" }, n)} className={`${reels.link} min-h-11`}>Join with shot {n + 1}</button>
           : last && <button type="button" data-music-action="join" data-with={n - 1} disabled={off || !last.can.join} title={last.can.join ? undefined : "Together they would be longer than 10 seconds"} onClick={() => onEdit({ do: "join" }, n - 1)} className={`${reels.link} min-h-11`}>Join with shot {n - 1}</button>}
-        {!shot.sing && (["earlier", "later"] as const).map((way) => can.move[way] && <button key={way} type="button" disabled={off} onClick={() => onEdit({ do: "move", by: way === "earlier" ? -1 : 1 }, can.move[way]!)} className={`${reels.link} min-h-11`}>Swap with shot {can.move[way]}</button>)}
       </div>
       <p className="text-[13px] leading-relaxed text-white/50">{shot.clip.url ? (shot.sing ? "Already filmed. Ending it sooner is free; any other change to its length means filming it again." : "Already filmed. Making it shorter is free; making it longer means filming it again.") : "Cuts land between words. Changing them is free."}</p>
     </div>
@@ -98,31 +97,6 @@ export function SongStep({ view, at, onSeek }: { view: MusicView; at: number; on
         )
       })}
     </ol>
-  )
-}
-
-export function CastStep({ view, off, onSwitch }: { view: MusicView; off: boolean; onSwitch(shot: Shot): void }) {
-  const sung = view.shots.filter((s) => s.lyric)
-  if (!view.hasSinger) return <p className="mt-6 max-w-[48ch] text-[15px] leading-relaxed text-white/60">This video has no singer, so every shot is a scene. To add one, start a new video with their photo.</p>
-  return (
-    <section className="mt-6 max-w-[560px]" aria-label="Cast">
-      <div className="flex items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {view.singerUrl && <img src={view.singerUrl} alt="Your singer" className="size-16 shrink-0 rounded-full object-cover object-[50%_25%]" />}
-        <p className="text-[17px] text-white">Your singer<span className="mt-0.5 block text-[13px] text-white/55">Sings in {view.shots.filter((s) => s.sing).length} of {count(view.shots.length, "shot")}</span></p>
-      </div>
-      <ul className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
-        {sung.map((s) => (
-          <li key={s.key} className="flex min-h-14 items-center gap-4">
-            <p className="min-w-0 flex-1 py-2 text-[14px] leading-snug text-white/75"><span className="block truncate">{s.lyric}</span><span className="text-[12px] text-white/45">Shot {s.n} · {clock(s.start)}</span></p>
-            <div className={`${styles.tabs} ${styles.small} shrink-0`} role="radiogroup" aria-label={`Shot ${s.n}`}>
-              {[true, false].map((sing) => <button key={String(sing)} type="button" role="radio" aria-checked={s.sing === sing} disabled={off || working(s)} onClick={() => { if (s.sing !== sing) onSwitch(s) }} className={styles.tab}>{sing ? "Sings" : "Scene"}</button>)}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-[13px] leading-relaxed text-white/50">Changing this is free, but the shot needs a new picture.</p>
-    </section>
   )
 }
 

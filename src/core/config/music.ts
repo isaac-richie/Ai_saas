@@ -20,6 +20,30 @@ export const MAX_SONG_WAV_BYTES = 45 * 1024 * 1024
 export const MAX_PICTURE_BYTES = 12 * 1024 * 1024
 export const MAX_SCENE_PICTURES = 5
 export const MAX_IDEA_CHARS = 600
+export const MAX_CAST_PEOPLE = 8
+/** Picture models lose count of more people than this. */
+export const MAX_IN_SCENE = 4
+/** The clothes in the photo, and three more. */
+export const MAX_OUTFITS = 4
+export const MAX_NAME_CHARS = 24
+export const MAX_OUTFIT_CHARS = 120
+export const MAX_PLACE_CHARS = 160
+/** After this many changes to one picture, starting fresh usually looks better. */
+export const MANY_CHANGES = 5
+export const MUSIC_ROLES = [
+  { id: "lead", label: "Lead singer" }, { id: "second", label: "Second singer" }, { id: "dancer", label: "Dancer" }, { id: "extra", label: "Extra" }, { id: "group", label: "Group" },
+] as const
+export type MusicRole = (typeof MUSIC_ROLES)[number]["id"]
+export const MUSIC_ROLE_IDS = MUSIC_ROLES.map((r) => r.id) as [MusicRole, ...MusicRole[]]
+/** How close the camera is. `sings`: the mouth is still easy to see. */
+export const MUSIC_SIZES = [
+  { id: "close", label: "Close-up", sings: true, scene: "Close-up.", sing: "Tight close-up" },
+  { id: "medium", label: "Medium", sings: true, scene: "Medium shot, from the waist up.", sing: "Medium shot from the waist up" },
+  { id: "wide", label: "Wide", sings: false, scene: "Wide shot: whole bodies and the place around them.", sing: "" },
+  { id: "push", label: "Push in", sings: false, scene: "Medium-wide shot with room for the camera to move closer.", sing: "" },
+] as const
+export type MusicSize = (typeof MUSIC_SIZES)[number]["id"]
+export const MUSIC_SIZE_IDS = MUSIC_SIZES.map((s) => s.id) as [MusicSize, ...MusicSize[]]
 
 /** Shots start and end on tenths of a second, so every cut is a whole frame at 30 fps. */
 export const MIN_SHOT_S = 4

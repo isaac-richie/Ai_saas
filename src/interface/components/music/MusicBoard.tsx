@@ -12,7 +12,9 @@ import styles from "./music.module.css"
 import type { MusicApi } from "./music-api"
 import { preparePicture } from "./music-files"
 import { clock, clockT, count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
-import { CastStep, CutTools, label, MakeStep, ShotFace, SongStep, TimeLine, working, type Shot } from "./MusicCut"
+import { MANY_CHANGES } from "@/core/config/music"
+import { CastPanel, SceneTools, SingersPanel } from "./MusicCast"
+import { CutTools, label, MakeStep, ShotFace, SongStep, TimeLine, working, type Shot } from "./MusicCut"
 import type { MusicStep } from "./MusicSteps"
 import type { ShotEdit } from "@/core/services/music/edit"
 
@@ -138,11 +140,12 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
   const unapproved = shots.filter((s) => s.still.id && !s.still.approved && s.still.state !== "working")
   const approved = shots.every((s) => s.still.approved && s.still.state !== "working"), filmed = shots.every((s) => s.clip.url) && !filming && !drawing
   const failed = shots.filter((s) => !working(s) && (s.clip.state === "failed" || (s.still.state === "failed" && !s.still.id))).length
+  const old = shots.filter((s) => s.still.old && !s.clip.url).length
   const next = view.price.pictures > 0
     ? { name: "pictures", label: `Make ${count(view.price.pictures, "picture")}`, count: view.price.pictures, units: 0, note: `Uses ${count(view.price.pictures, "picture generation")}. Nothing is filmed yet.`, run: () => ask("pictures", () => api.pictures(id)) }
     : drawing || filming ? null
     : unapproved.length ? { name: "approve", label: unapproved.length === 1 ? "Approve this picture" : `Approve all ${unapproved.length}`, count: unapproved.length, units: 0, note: "Play it through first. Change any picture you don’t like.", run: () => ask("approve", () => api.approve(id, unapproved.map((s) => s.still.id!))) }
-    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, count: view.price.clips, units: view.price.units, note: "If a shot fails, we try it again free, or give its units back.", run: () => ask("clips", () => api.clips(id, view.price.units)) }
+    : approved && view.price.clips > 0 ? { name: "clips", label: `Film ${count(view.price.clips, "shot")} · ${count(view.price.units, "unit")}`, count: view.price.clips, units: view.price.units, note: `${old ? `${old === 1 ? "1 shot was" : `${old} shots were`} changed after ${old === 1 ? "its picture was" : "their pictures were"} made, and will be filmed as pictured. ` : ""}If a shot fails, we try it again free, or give its units back.`, run: () => ask("clips", () => api.clips(id, view.price.units)) }
     : filmed && (exported.state === "none" || exported.state === "failed") ? { name: "finish", label: exported.state === "failed" ? "Try again" : "Finish my video", count: shots.length, units: 0, note: "Joins every shot under your original song. Free.", run: finish }
     : null
   const status = drawing ? `Making ${count(drawing, "picture")}` : filming ? `Filming. ${shots.filter((s) => s.clip.url && s.clip.state !== "working").length} of ${shots.length} shots ready` : exported.state === "working" ? `Finishing your video · ${Math.round(exported.progress)}%` : null
@@ -204,11 +207,12 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
           {filmed && exported.state !== "working" && shots.some((s) => s.lyric) && <Tick marked on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}
 
           {step === "song" && <SongStep view={view} at={at} onSeek={(to) => { show(shots.findIndex((s) => to < s.end) + 1 || 1); void play(to, null) }} />}
-          {step === "cast" && <CastStep view={view} off={off} onSwitch={(s) => { pause(); void ask("switch", () => api.switchShot(id, s.key, !s.sing)) }} />}
+          {step === "cast" && <><CastPanel view={view} api={api} busy={busy} ask={ask} onError={onError} /><SingersPanel view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause} /></>}
           {step === "make" && !watching && <MakeStep view={view} onPick={(s) => { pick(s.n); onStep("scenes") }} />}
           {!watching && (!advanced || step === "scenes") && (
             <ShotTools key={shot.key} shot={shot} view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause}>
               {advanced && <CutTools shot={shot} view={view} off={off || working(shot)} at={at} onPlay={() => void play(shot.start, shot.end)} onEdit={(change, then) => void edit(change.do === "join" ? shots[then - 1] : shot, change, then)} />}
+              {advanced && <SceneTools key={`${shot.key} ${shot.place}`} shot={shot} view={view} api={api} busy={busy} ask={ask} onError={onError} off={off || working(shot)} onTouch={pause} onEdit={(change, then) => void edit(shot, change, then)} />}
             </ShotTools>
           )}
         </div>
@@ -256,7 +260,7 @@ function Stage({ look, shots, shot, at, playing, songAt, onToggle }: { look: str
 
 function ShotTools({ shot, view, api, busy, ask, onError, onTouch, children }: { children?: React.ReactNode; shot: Shot; view: MusicView; api: MusicApi; busy: string | null; ask: Ask; onError(m: string | null): void; onTouch(): void }) {
   const [note, setNote] = useState("")
-  const [sending, setSending] = useState(false)
+  const [sending, setSending] = useState(false), [sure, setSure] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const { id } = view, { n, key } = shot, off = Boolean(busy) || working(shot) || sending
   const redo = shot.clip.freeRedo ? 0 : shot.units
@@ -277,6 +281,8 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch, children }: {
 
       {children}
 
+      {shot.still.id && shot.still.old && !working(shot) && <p role="status" className="mt-4 text-[13px] leading-relaxed text-gold-200">You changed this shot after its picture was made. Make a new picture to see it.</p>}
+      {shot.still.changes >= MANY_CHANGES && !working(shot) && <p className="mt-4 text-[13px] leading-relaxed text-white/60">{shot.still.changes} changes to one picture. If it’s drifting, <button type="button" data-music-action="fresh" disabled={off} onClick={() => { onTouch(); void ask("fresh", () => api.fresh(id, key)) }} className="min-h-11 text-white underline underline-offset-4">go back to the first one</button>. Free.</p>}
       {shot.still.id && (
         <form className={`${reels.composer} mt-4 flex items-center pr-2`} onSubmit={async (e) => { e.preventDefault(); if (note.trim().length >= 3 && !off && (await ask("change", () => api.change(id, key, note)))) setNote("") }}>
           <input data-music-note value={note} onFocus={onTouch} onChange={(e) => setNote(e.target.value.slice(0, 300))} disabled={off} aria-label="Change this picture" placeholder="Change this picture: make it rain" className="min-w-0 flex-1 !border-0 !bg-transparent px-4 py-3.5 text-[16px] text-white shadow-none placeholder:text-white/40 focus:outline-none sm:text-[15px]" />
@@ -286,6 +292,9 @@ function ShotTools({ shot, view, api, busy, ask, onError, onTouch, children }: {
       <div className="mt-2 flex flex-wrap items-center gap-x-6 text-[14px]">
         {shot.clip.url && shot.still.approved && <button type="button" data-music-action="refilm" data-units={redo} disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, key, redo)) }} className={`${reels.link} min-h-11`}>{redo ? `Film again · ${count(redo, "unit")}` : "Film again · free"}</button>}
         {!shot.clip.url && shot.still.approved && view.price.clips > 1 && !working(shot) && <button type="button" data-music-action="filmone" data-units={shot.units} disabled={off} onClick={() => { onTouch(); void ask("redo", () => api.redo(id, key, shot.units)) }} className={`${reels.link} min-h-11`}>Film only this one · {count(shot.units, "unit")}</button>}
+        {shot.still.id && !working(shot) && (sure
+          ? <span className="inline-flex flex-wrap items-center gap-x-4"><span className="text-white/70">Replace the picture you approved?</span><button type="button" disabled={off} onClick={() => { setSure(false); void ask("pictures", () => api.pictures(id, key)) }} className="min-h-11 text-gold-200 hover:text-gold-100">Yes · 1 picture</button><button type="button" onClick={() => setSure(false)} className={`${reels.link} min-h-11`}>Keep it</button></span>
+          : <button type="button" data-music-action="newpicture" disabled={off} onClick={() => { onTouch(); if (shot.still.approved) setSure(true); else void ask("pictures", () => api.pictures(id, key)) }} className={`${reels.link} min-h-11 ${shot.still.old ? "!text-gold-200" : ""}`}>New picture · 1 picture</button>)}
         <button type="button" disabled={off} onClick={() => { onTouch(); file.current?.click() }} className={`${reels.link} min-h-11`}>{sending ? "Sending" : "Use my own picture"}</button>
         {view.hasSinger && shot.lyric && <button type="button" data-music-action="switch" disabled={off} onClick={() => { onTouch(); void ask("switch", () => api.switchShot(id, key, !shot.sing)) }} className={`${reels.link} min-h-11`}>{shot.sing ? "Make it a scene" : "Make it singing"}</button>}
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label={`Replace the picture for shot ${n}`} onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = "" }} />

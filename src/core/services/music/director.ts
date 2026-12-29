@@ -3,7 +3,7 @@
  * The model is injected, its reply is checked, and it gets one chance to fix its mistakes.
  */
 import { z } from "zod"
-import { MAX_MUSIC_SHOTS, musicLook, musicShape, musicWorld, type MusicMode } from "@/core/config/music"
+import { MAX_IN_SCENE, MAX_MUSIC_SHOTS, MUSIC_SIZES, musicLook, musicShape, musicWorld, type MusicMode, type MusicSize } from "@/core/config/music"
 import { realPersonProblem, type DirectorModel } from "@/core/services/reels/director"
 
 export const musicPlanSchema = z.object({
@@ -14,6 +14,8 @@ export const musicPlanSchema = z.object({
     motion: z.string().trim().min(3).max(160),
     /** Which of the creator's scene pictures this shot uses as it is, from 1, or null to make a picture. */
     picture: z.number().int().min(1).max(5).nullable(),
+    /** Who is seen, by their number in the cast. */
+    people: z.array(z.number().int()).max(8),
   })).min(1).max(MAX_MUSIC_SHOTS),
 })
 export type MusicPlan = z.infer<typeof musicPlanSchema>
@@ -24,6 +26,8 @@ export type MusicBrief = {
   mode?: MusicMode
   shape?: string
   scenePictures: number
+  /** Given once the creator has added people. */
+  cast?: { name: string; role: string; group: boolean }[]
   shots: { start: number; end: number; lyric: string; sing: boolean }[]
 }
 
@@ -39,6 +43,7 @@ export const MUSIC_DIRECTOR_INSTRUCTIONS = [
   "style is the light, colour and camera of every picture. world, when given, is where this kind of video is filmed and who is there: choose its places, people and movement from it. If the idea names its own place, time, colour or people, the idea wins over both. In a 'sing' shot the other people stay out of the picture or far behind, out of focus.",
   "Change the place, framing or scale from shot to shot, but keep one consistent world, time of day and story.",
   "scene_pictures is how many pictures of their own the creator gave, numbered from 1. Use each of them once, in 'scene' shots that suit them, by setting picture to its number. Everywhere else picture is null. Never set picture on a 'sing' shot.",
+  `cast, when it isn't empty, is everyone in the video, numbered from 1. people lists the numbers of the cast members seen in a shot, ${MAX_IN_SCENE} at most. Write them into visual by name; never describe their face, hair or clothes, because pictures of them are attached. A 'sing' shot has exactly one person, who isn't a group: usually the lead singer. In 'scene' shots use the whole cast in a way that suits their roles: dancers dance, extras are part of the place, singers live the story. Unless mode is 'story', leave some scenes without any of them. Never put a cast member in visual without their number in people. When cast is empty, people is [].`,
   "Never put words, letters, logos or captions in a picture. Never copy the lyrics into a visual. Never name or depict real or famous people, bands, films or brands.",
 ].join(" ")
 
@@ -51,6 +56,7 @@ export function musicDirectorInput(b: MusicBrief) {
     mode: b.hasSinger ? b.mode ?? "mix" : "scenes",
     has_singer: b.hasSinger,
     scene_pictures: b.scenePictures,
+    cast: (b.cast ?? []).map((p, i) => ({ number: i + 1, name: p.name, role: p.role, group: p.group })),
     shots: b.shots.map((s, i) => ({ idx: i + 1, kind: s.sing ? "sing" : "scene", seconds: Math.round((s.end - s.start) * 10) / 10, lyric: s.lyric.slice(0, 300) || null })),
   })
 }
@@ -84,12 +90,35 @@ export async function directMusic(model: DirectorModel, brief: MusicBrief): Prom
 
 const NO_TEXT = "No text, letters, captions, logos or watermarks."
 
-export function musicStillPrompt(shot: { sing: boolean; visual: string }, style: string, hasSinger: boolean, as: { shape?: string; mode?: MusicMode } = {}) {
+/** What was chosen for a picture beyond its description. Reference numbers follow the order the pictures are sent in. */
+export type StillPeople = { name: string; group: boolean; words: string; face: number; body: number | null }
+type Chosen = { shape?: string; mode?: MusicMode; size?: MusicSize; place?: string; /** Undefined when nobody chose: the description decides. */ people?: StillPeople[]; /** The picture of the shot before. */ like?: number }
+
+const clothes = (p: StillPeople) => (p.words ? `wearing ${p.words}` : p.body ? `wearing the clothes in reference image ${p.body}` : "wearing the clothes in their picture")
+function seen(p: StillPeople) {
+  const from = `reference image ${p.face}${p.body ? ` (whole body in reference image ${p.body})` : ""}`
+  return p.group ? `${p.name} are the group in ${from}: the same people, ${clothes(p)}.` : `${p.name} is the person in ${from}: match their face, hair, skin and body exactly, ${clothes(p)}.`
+}
+
+export function musicStillPrompt(shot: { sing: boolean; visual: string }, style: string, hasSinger: boolean, as: Chosen = {}) {
+  const size = MUSIC_SIZES.find((s) => s.id === as.size), one = shot.sing ? as.people?.[0] : undefined
   const who = shot.sing
-    ? " The singer is the person in the reference image: match their face, hair, skin and clothes exactly. Medium close-up, facing the camera, head and shoulders fully in frame, mouth clearly visible and slightly open, nothing in front of the face, one person only."
+    ? ` The singer is the person in ${one ? `reference image ${one.face}${one.body ? `, with their whole body in reference image ${one.body}` : ""}` : "the reference image"}: match their face, hair, skin${one?.words ? ` exactly, ${clothes(one)}` : " and clothes exactly"}. ${size?.sing || "Medium close-up"}, facing the camera, head and shoulders fully in frame, mouth clearly visible and slightly open, nothing in front of the face, one person only.`
+    : as.people?.length ? ` ${as.people.map(seen).join(" ")} Show ${as.people.some((p) => p.group) ? "each of them" : as.people.length === 1 ? "this person" : `exactly these ${as.people.length} people`} once, and never mix up their faces or clothes. Nobody sings or looks into the camera; mouths are closed.`
+    : as.people ? " None of the video's main characters are in this picture."
     : hasSinger && as.mode === "story" ? " If a lead character appears, they are the person in the reference image: match their face, hair, skin and clothes exactly. Their mouth is closed; they never sing or look into the camera."
     : hasSinger ? " If the singer appears, they are the person in the reference image, seen from behind, in profile or far away." : ""
-  return `${shot.visual}${who} ${musicLook(style)} ${musicShape(as.shape).words} ${NO_TEXT}`
+  const framing = !shot.sing && size ? ` Framing, whatever is said above: ${size.scene}` : ""
+  const place = as.place ? ` Place and mood, which win over any place named above: ${as.place.replace(/[.!]+$/, "")}.` : ""
+  const like = as.like ? ` Reference image ${as.like} is the moment just before this one. Keep the same place, light, time of day and clothes, seen from a new angle.` : ""
+  return `${shot.visual}${who}${framing}${place}${like} ${musicLook(style)} ${musicShape(as.shape).words} ${NO_TEXT}`
+}
+
+/** One full-length picture of somebody in an outfit, so every shot dresses them the same. */
+export function musicOutfitPrompt(p: { group: boolean; words: string }) {
+  return p.group
+    ? `Full-length picture of the same group of people as in the reference image: the same number of people, with the same faces, hair, skin and builds. ${p.words ? `They all wear ${p.words}.` : "They wear the same clothes as in the reference; finish naturally what it doesn't show."} Standing side by side, facing the camera, everyone in frame from head to shoes. Plain light grey background, soft even light. Keep the art style of the reference. ${NO_TEXT}`
+    : `Full-length picture of the person in the reference image: the same face, hair, skin, age and build. ${p.words ? `They wear ${p.words}.` : "They wear the same clothes as in the reference; finish naturally what it doesn't show."} Standing relaxed, facing the camera, in frame from head to shoes. Plain light grey background, soft even light. Keep the art style of the reference. One person only. ${NO_TEXT}`
 }
 
 export function musicChangePrompt(note: string, sing: boolean, shape?: string) {
@@ -97,8 +126,9 @@ export function musicChangePrompt(note: string, sing: boolean, shape?: string) {
 }
 
 /** What the clip model is told. The singing model takes its timing from the audio, never from the words. */
-export function musicClipPrompt(shot: { sing: boolean; visual: string; motion: string }) {
-  return shot.sing
-    ? "The person sings to camera with real feeling: natural breathing, blinking, small head and shoulder movement in time with the music, clear mouth shapes. The face stays towards the camera. Same face, hair, clothes and background throughout."
-    : `${shot.motion}. Nobody speaks or sings. Keep the same people, clothes, setting and art style as the first frame. Scene: ${shot.visual}`.slice(0, 1200)
+export function musicClipPrompt(shot: { sing: boolean; visual: string; motion: string; size?: MusicSize; place?: string }, /** False when the picture was made before the shot was changed, so its description no longer fits. */ fits = true) {
+  if (shot.sing) return "The person sings to camera with real feeling: natural breathing, blinking, small head and shoulder movement in time with the music, clear mouth shapes. The face stays towards the camera. Same face, hair, clothes and background throughout."
+  const motion = shot.size === "push" ? "Slow push in towards the subject" : shot.motion
+  const scene = !fits ? "" : ` Scene: ${shot.visual}${shot.place ? ` ${shot.place}` : ""}`
+  return `${motion}. Nobody speaks or sings. Keep the same people, clothes, setting and art style as the first frame.${scene}`.slice(0, 1200)
 }
