@@ -127,7 +127,7 @@ test("each style has a picture, a look and a world, and older videos keep the lo
   assert.match(still, /morning light/); assert.doesNotMatch(still, /congregation/)
 })
 const brief = { idea: "", style: "club", hasSinger: true, scenePictures: 1, shots: [{ start: 0, end: 5, lyric: "hey", sing: true }, { start: 5, end: 10, lyric: "", sing: false }] }
-const shot = (idx, extra = {}) => ({ idx, visual: "A rooftop above a rainy city at night", motion: "slow push in", picture: null, ...extra })
+const shot = (idx, extra = {}) => ({ idx, visual: "A rooftop above a rainy city at night", motion: "slow push in", picture: null, people: [], ...extra })
 test("the director's mistakes are caught, sent back once, and never charged", async () => {
   const ok = { title: "Rain", shots: [shot(1), shot(2, { picture: 1 })] }
   assert.ok("plan" in D.musicPlanProblems(ok, brief))
@@ -194,6 +194,7 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$; grant usage on schema auth to authenticated;`)
   await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql")); await pg.exec(read("infrastructure/supabase/migrations/0069_music_videos.sql"))
   for (let i = 0; i < 2; i++) await pg.exec(read("infrastructure/supabase/migrations/0070_music_full_songs.sql"))
+  for (let i = 0; i < 2; i++) await pg.exec(read("infrastructure/supabase/migrations/0073_music_cast.sql"))
   await pg.query("insert into auth.users values ($1),($2)", [owner, other])
 })
 /** Just enough of Supabase's client, speaking SQL to the real tables. */
@@ -244,7 +245,7 @@ async function studio({ brief = {}, seconds = 30, singer = true, scenes = 0, wor
     },
     download: async (url) => { if (w.broken) throw new Error("network"); return url.endsWith("still") ? png : url.endsWith("clip") ? mp4 : Buffer.from("mp3") },
     toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async () => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return words },
-    direct: async (b) => { w.plans++; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null })) } },
+    direct: async (b) => { w.plans++; w.asked = b; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null, people: w.people?.(s, i) ?? [] })) } },
   })
   w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "club", ...brief, idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
   w.path = path
@@ -540,9 +541,9 @@ test("one approved shot can be filmed on its own, before paying for the rest", a
 test("a fresh private link never restarts the song or reloads a picture; a new picture shows at once", async () => {
   const { steadyLinks } = await loadTs("interface/components/music/steady.ts")
   let clock = 0; const steady = steadyLinks(() => clock)
-  const view = (sig, still = "s1") => ({ id: "v", songUrl: `song?${sig}`, shots: [{ still: { id: still, url: `${still}?${sig}` } }, { still: { id: null, url: null } }] })
+  const view = (sig, still = "s1") => ({ id: "v", songUrl: `song?${sig}`, cast: [{ id: 1, photoUrl: `ben?${sig}`, looks: [{ picture: `l${still}`, url: `coat?${sig}` }] }], shots: [{ still: { id: still, url: `${still}?${sig}` } }, { still: { id: null, url: null } }] })
   steady(view("a"))
-  const later = steady(view("b")); assert.equal(later.songUrl, "song?a"); assert.equal(later.shots[0].still.url, "s1?a")
+  const later = steady(view("b")); assert.equal(later.songUrl, "song?a"); assert.equal(later.shots[0].still.url, "s1?a"); assert.equal(later.cast[0].photoUrl, "ben?a"); assert.equal(later.cast[0].looks[0].url, "coat?a")
   assert.equal(steady(view("c", "s2")).shots[0].still.url, "s2?c")
   clock = 91 * 60_000; assert.equal(steady(view("d")).songUrl, "song?d", "renewed before it runs out")
 })
@@ -769,4 +770,193 @@ test("1:10 to 1:30 of a song is exactly that sound, and that is what is planned 
   const w = await studio({ seconds: 20, brief: { section: { start: 70, end: 90 } } }); const v = await w.board()
   assert.equal(v.seconds, 20); assert.deepEqual(v.section, { start: 70, end: 90 }); assert.equal(v.shots.at(-1).end, 20)
   const wrong = await studio({ seconds: 20, brief: { section: { start: 0, end: 60 } } }); assert.equal((await wrong.look()).section, null, "times that don't match the sound aren't kept")
+})
+
+// ── Cast and scene controls ──
+const G = await loadTs("core/services/music/cast.ts")
+const M = await loadTs("core/services/music/edit.ts")
+const add = (w, name, role = "dancer") => w.engine.changeCast(owner, w.id, { do: "add", name, role, photo: w.path("jpg"), at: "now" })
+const person = async (w, name) => (await w.look()).cast.find((p) => p.name === name)
+const stills = (w) => w.sent.filter((s) => s.kind === "still")
+
+test("a video with only its singer is drawn exactly as before there was a cast", async () => {
+  const w = await studio(); await w.board(); await w.engine.makePictures(owner, w.id)
+  const v = await w.look()
+  assert.equal(w.asked.cast, undefined); assert.deepEqual(v.cast.map((p) => [p.name, p.role, p.looks.length]), [["Your singer", "lead", 1]])
+  for (const s of stills(w)) { assert.equal(s.input.references.length, 1); assert.doesNotMatch(s.input.prompt, /reference image \d/) }
+  assert.ok(stills(w).some((s) => /match their face, hair, skin and clothes exactly\. Medium close-up, facing the camera/.test(s.input.prompt)))
+  assert.ok(stills(w).some((s) => /seen from behind, in profile or far away/.test(s.input.prompt)))
+  await w.go(); assert.ok((await w.look()).shots.every((s) => !s.still.old && !s.still.changes))
+})
+test("people added before planning are written into the shots, and each picture gets the right faces in order", async () => {
+  const w = await studio(); await w.go(); await add(w, "Ben", "second"); await add(w, "The Crew", "group")
+  w.people = (s) => (s.sing ? [3, 2] : [1, 2, 3, 3, 9]) // a group can't sing; repeats and strangers are dropped
+  await w.engine.plan(owner, w.id, null)
+  assert.deepEqual(w.asked.cast, [{ name: "Your singer", role: "Lead singer", group: false }, { name: "Ben", role: "Second singer", group: false }, { name: "The Crew", role: "Group", group: true }])
+  const v = await w.look(), [singer, ben, crew] = v.cast
+  for (const s of v.shots) assert.deepEqual(s.who, s.sing ? [ben.looks[0].id] : [singer, ben, crew].map((p) => p.looks[0].id))
+  await w.engine.makePictures(owner, w.id)
+  const { video } = await w.engine.load(owner, w.id), at = (p) => `https://signed/${video.brief.cast.find((c) => c.name === p.name).photo}`
+  for (const s of stills(w)) {
+    const sing = /The singer is the person/.test(s.input.prompt)
+    assert.deepEqual(s.input.references, (sing ? [ben] : [singer, ben, crew]).map(at))
+    if (!sing) { assert.match(s.input.prompt, /Ben is the person in reference image 2/); assert.match(s.input.prompt, /The Crew are the group in reference image 3/) }
+  }
+  assert.ok(!JSON.stringify(v).includes(owner + "/") || !JSON.stringify(v.cast).includes("rights"), "paths and permissions stay on the server")
+})
+test("an outfit picture costs one, is refunded when it fails, and is then used wherever the outfit is worn", async () => {
+  const w = await studio(); await w.board(); await add(w, "Ben")
+  let ben = await person(w, "Ben")
+  await w.engine.changeCast(owner, w.id, { do: "outfit", person: ben.id, words: "long red coat" }); ben = await person(w, "Ben")
+  const coat = ben.looks[1].id, scene = (await w.look()).shots.find((s) => !s.sing).key
+  w.outcome.still = { state: "failed", error: "No face" }; const units = w.units
+  await w.engine.makeLook(owner, w.id, coat); assert.equal((await person(w, "Ben")).looks[1].state, "working"); await w.go()
+  assert.equal((await person(w, "Ben")).looks[1].error, "No face"); assert.equal(w.units, units); w.outcome.still = undefined
+  await Promise.allSettled([w.engine.makeLook(owner, w.id, coat), w.engine.makeLook(owner, w.id, coat)]); await w.go()
+  assert.equal(w.spent("studio"), 1, "clicked twice, paid once"); assert.match(w.sent.at(-1).input.prompt, /long red coat/)
+  await w.engine.changeScene(owner, w.id, scene, { do: "who", who: [coat] }); await w.engine.makePictures(owner, w.id, scene)
+  const { prompt, references } = w.sent.at(-1).input
+  assert.equal(references.length, 2); assert.match(prompt, /whole body in reference image 2.*wearing long red coat/)
+  await w.go(); await w.engine.changeCast(owner, w.id, { do: "drop", look: coat })
+  const v = await w.look(), s = v.shots.find((x) => x.key === scene)
+  assert.deepEqual(s.who, [ben.looks[0].id], "still in the shot, in their own clothes"); assert.equal(s.still.old, true)
+})
+test("four people with full-length pictures and the shot before: eight pictures at most, every face among them, numbers right", async () => {
+  const w = await studio(); await w.board(); for (const n of ["Ann", "Ben", "Cy"]) await add(w, n)
+  let v = await w.look(); const looks = v.cast.map((p) => p.looks[0].id)
+  for (const l of looks) await w.engine.makeLook(owner, w.id, l)
+  await w.engine.makePictures(owner, w.id); await w.go(); v = await w.look()
+  const s = v.shots.find((x) => !x.sing && x.n > 1)
+  await w.engine.changeScene(owner, w.id, s.key, { do: "same" }); await w.engine.changeScene(owner, w.id, s.key, { do: "who", who: looks })
+  await w.engine.makePictures(owner, w.id, s.key)
+  const { prompt, references } = w.sent.at(-1).input, { video, tasks } = await w.engine.load(owner, w.id)
+  assert.equal(references.length, 8); assert.deepEqual(references.slice(0, 4), video.brief.cast.map((p) => `https://signed/${p.photo}`))
+  assert.equal(references[7], `https://signed/${E.currentStill(video.shots, tasks, s.n - 2).result}`); assert.match(prompt, /Reference image 8 is the moment just before/)
+  assert.equal((prompt.match(/whole body in reference image/g) ?? []).length, 3); assert.doesNotMatch(prompt, /whole body in reference image 8/)
+})
+test("choices are free, mark the picture as out of date, and never throw it away or charge by themselves", async () => {
+  const w = await studio(); const v = await w.pictures(), units = w.units, s = v.shots.find((x) => !x.sing), sent = w.sent.length
+  const now = async () => (await w.look()).shots.find((x) => x.key === s.key)
+  for (const c of [{ do: "size", size: "wide" }, { do: "place", place: "  Empty beach   at dawn. " }, { do: "look", look: "anime" }]) {
+    await w.engine.changeScene(owner, w.id, s.key, c); assert.ok((await now()).still.old, c.do)
+  }
+  let n = await now(); assert.equal(n.still.id, s.still.id); assert.ok(n.still.approved); assert.equal(n.place, "Empty beach at dawn."); assert.equal(w.units, units); assert.equal(w.sent.length, sent); assert.equal((await w.look()).price.pictures, 0)
+  // Filmed as it is: the words no longer describe the picture, so they aren't sent.
+  await w.engine.redoClip(owner, w.id, s.key, s.units); assert.doesNotMatch(w.sent.at(-1).input.prompt, /Scene:|beach/); await w.go()
+  await w.engine.makePictures(owner, w.id, s.key); const p = w.sent.at(-1).input.prompt
+  assert.match(p, /Wide shot/); assert.match(p, /Empty beach at dawn\./); assert.ok(p.includes(C.musicLook("anime"))); assert.doesNotMatch(p, /Seen|undefined|null/)
+  await w.go(); n = await now(); assert.equal(n.still.old, false); assert.equal(n.still.approved, false); assert.equal(w.units, units - s.units - 1)
+  await w.engine.undoEdit(owner, w.id); assert.equal((await now()).look, null); assert.ok((await now()).still.old)
+})
+test("a new look for the whole video marks every picture but the creator's own, and going back clears it", async () => {
+  const w = await studio({ scenes: 1 }); await w.pictures()
+  await w.engine.setStyle(owner, w.id, "choir"); let v = await w.look()
+  assert.equal(v.shots.filter((s) => !s.still.old).length, 1); await w.engine.setStyle(owner, w.id, "club"); assert.ok((await w.look()).shots.every((s) => !s.still.old))
+  // Pictures from before settings were saved.
+  await pg.query("update music_tasks set made_from = made_from - 'as' where video_id = $1", [w.id]); assert.ok((await w.look()).shots.every((s) => !s.still.old))
+  await w.engine.setStyle(owner, w.id, "choir"); assert.equal((await w.look()).shots.filter((s) => !s.still.old).length, 1)
+})
+test("after many changes the first picture comes back free, and still knows what it was made for", async () => {
+  const w = await studio(); const v = await w.pictures(), key = v.shots[0].key, one = async () => (await w.look()).shots[0]
+  await refused(w.engine.freshPicture(owner, w.id, key), /hasn't been changed/)
+  for (let i = 0; i < 5; i++) { await w.engine.changePicture(owner, w.id, key, `change ${i} please`); await w.go() }
+  assert.equal((await one()).still.changes, 5); const units = w.units
+  await w.engine.freshPicture(owner, w.id, key); const s = await one()
+  assert.equal(s.still.changes, 0); assert.equal(s.still.url, v.shots[0].still.url); assert.equal(s.still.old, false); assert.equal(s.still.approved, false); assert.equal(w.units, units)
+  await w.engine.setStyle(owner, w.id, "choir"); assert.equal((await one()).still.old, true)
+})
+test("singing: another singer can take a shot, wide framing is refused, and switching keeps only what fits", async () => {
+  const w = await studio(); await w.board(); await add(w, "Ben", "second"); await add(w, "Crew", "group")
+  const ben = (await person(w, "Ben")).looks[0].id, crew = (await person(w, "Crew")).looks[0].id, v = await w.look(), sing = v.shots.find((s) => s.sing), scene = v.shots.find((s) => !s.sing && s.lyric)
+  for (const who of [[], [crew], [ben, 2]]) await refused(w.engine.changeScene(owner, w.id, sing.key, { do: "who", who }), /one singer/)
+  await refused(w.engine.changeScene(owner, w.id, sing.key, { do: "size", size: "wide" }), /mouth/)
+  await w.engine.changeScene(owner, w.id, sing.key, { do: "who", who: [ben] }); await w.engine.makePictures(owner, w.id, sing.key)
+  assert.deepEqual(w.sent.at(-1).input.references, [`https://signed/${(await w.engine.load(owner, w.id)).video.brief.cast[1].photo}`])
+  if (scene) {
+    await w.engine.changeScene(owner, w.id, scene.key, { do: "who", who: [crew, ben] }); await w.engine.changeScene(owner, w.id, scene.key, { do: "size", size: "wide" })
+    await w.engine.switchShot(owner, w.id, scene.key, true); const s = (await w.look()).shots.find((x) => x.key === scene.key)
+    assert.deepEqual(s.who, [ben]); assert.equal(s.size, null)
+  }
+})
+test("the cast's rules: names, places, limits, and there is always somebody to sing", async () => {
+  const w = await studio(); await w.board(); await add(w, "Ben", "second")
+  for (const [name, why] of [["ben", /already has that name/], ["", /name/], ["x".repeat(25), /name/], ["<b>", /name/], ["Rihanna", /famous/]]) {
+    const photo = w.path("jpg"); await refused(w.engine.changeCast(owner, w.id, { do: "add", name, role: "extra", photo, at: "now" }), why); assert.ok(!w.files.has(`media-references/${photo}`), "a refused photo isn't kept")
+  }
+  await add(w, "Zoë O’Neil Jr.", "lead"); let v = await w.look(); assert.deepEqual(v.cast.map((p) => p.role), ["second", "second", "lead"], "one lead at a time")
+  const [first, ben, zoe] = v.cast
+  assert.deepEqual(v.shots.find((s) => s.sing).who, [zoe.looks[0].id]); const { video } = await w.engine.load(owner, w.id); assert.equal(video.brief.singer, video.brief.cast[2].photo)
+  const gone = video.brief.cast[0].photo
+  await w.engine.changeCast(owner, w.id, { do: "remove", person: first.id }); assert.ok(!w.files.has(`media-references/${gone}`))
+  await w.engine.changeCast(owner, w.id, { do: "remove", person: zoe.id }); await refused(w.engine.changeCast(owner, w.id, { do: "remove", person: ben.id }), /someone to sing/)
+  await refused(w.engine.changeCast(owner, w.id, { do: "change", person: ben.id, role: "group" }), /needs one person/)
+  for (let i = 0; i < 7; i++) await add(w, `Extra ${i}`, "extra"); await refused(add(w, "One More"), /8 people/)
+  v = await w.look(); assert.equal(new Set(v.cast.flatMap((p) => [p.id, ...p.looks.map((l) => l.id)])).size, 16, "a number is never used twice")
+  const scene = v.shots.find((s) => !s.sing).key, all = v.cast.map((p) => p.looks[0].id)
+  await refused(w.engine.changeScene(owner, w.id, scene, { do: "who", who: all.slice(0, 5) }), /More than 4/); await refused(w.engine.changeScene(owner, w.id, scene, { do: "who", who: [zoe.looks[0].id] }), /isn't in this video/)
+  await refused(w.engine.changeScene(owner, w.id, scene, { do: "place", place: "Rihanna at the beach" }), /famous/); await refused(w.engine.changeScene(owner, w.id, 1, { do: "same" }), /no shot before/)
+  for (const words of ["one coat", "two coats", "three coats"]) await w.engine.changeCast(owner, w.id, { do: "outfit", person: ben.id, words }); await refused(w.engine.changeCast(owner, w.id, { do: "outfit", person: ben.id, words: "four coats" }), /4 outfits/)
+  const looks = (await person(w, "Ben")).looks.map((l) => l.id); await refused(w.engine.changeScene(owner, w.id, scene, { do: "who", who: looks.slice(0, 2) }), /one outfit/)
+  await assert.rejects(w.engine.changeCast(other, w.id, { do: "remove", person: ben.id })); await assert.rejects(w.engine.changeScene(other, w.id, scene, { do: "size", size: "wide" })); await assert.rejects(w.engine.makeLook(other, w.id, looks[0]))
+})
+test("nobody is removed from a picture being made, and a dropped job is sent again unchanged", async () => {
+  const w = await studio(); await w.board(); await add(w, "Ben"); const ben = await person(w, "Ben"), scene = (await w.look()).shots.find((s) => !s.sing).key
+  await w.engine.changeScene(owner, w.id, scene, { do: "who", who: [ben.looks[0].id] }); await w.engine.makePictures(owner, w.id, scene)
+  await refused(w.engine.changeCast(owner, w.id, { do: "remove", person: ben.id }), /Wait/); await refused(w.engine.changeScene(owner, w.id, scene, { do: "size", size: "wide" }), /Wait/); await refused(w.engine.setStyle(owner, w.id, "choir"), /Wait/)
+  await w.engine.makeLook(owner, w.id, ben.looks[0].id); const first = w.sent.slice(-2); for (const s of first) w.outcome[s.task] = dropped
+  await w.go(); assert.deepEqual(w.sent.slice(-2).map((s) => s.input.prompt).sort(), first.map((s) => s.input.prompt).sort()); await w.go()
+  assert.ok((await person(w, "Ben")).looks[0].url); assert.equal(w.spent("studio"), 2)
+  await w.engine.changeCast(owner, w.id, { do: "remove", person: ben.id }); assert.deepEqual((await w.look()).shots.find((s) => s.key === scene).who, [])
+  await w.engine.undoEdit(owner, w.id).catch(() => {}); assert.ok((await w.look()).shots.every((s) => !s.who?.includes(ben.looks[0].id)), "undo doesn't bring them back")
+})
+test("writing people into the shots changes only shots without a picture, is free, and can be undone", async () => {
+  const w = await studio(); await w.board(); await refused(w.engine.replan(owner, w.id), /Add someone/); await add(w, "Ben"); await w.engine.makePictures(owner, w.id, 1); await w.go()
+  const before = await w.look(), units = w.units; assert.ok(before.canReplan); w.people = () => [2]
+  await Promise.allSettled([w.engine.replan(owner, w.id), w.engine.replan(owner, w.id)])
+  const v = await w.look(), ben = v.cast[1].looks[0].id
+  assert.deepEqual(v.shots[0].who, before.shots[0].who); assert.ok(v.shots.slice(1).every((s) => s.who[0] === ben)); assert.deepEqual(v.shots.map((s) => [s.start, s.end, s.lyric, s.sing]), before.shots.map((s) => [s.start, s.end, s.lyric, s.sing])); assert.equal(w.units, units)
+  w.noPlan = true; await refused(w.engine.replan(owner, w.id), /Nothing was charged/); assert.equal((await w.look()).busy, false); w.noPlan = false
+  await w.engine.undoEdit(owner, w.id); assert.deepEqual((await w.look()).shots.map((s) => s.who), before.shots.map((s) => s.who))
+  await w.engine.makePictures(owner, w.id); await w.go(); assert.equal((await w.look()).canReplan, false); await refused(w.engine.replan(owner, w.id), /has a picture already/)
+})
+test("same as the shot before: its place, look and people, seen differently, and its picture sent along", async () => {
+  const w = await studio({ words: [], singer: false }); await w.board(); await add(w, "Ben"); const ben = (await person(w, "Ben")).looks[0].id
+  await w.engine.changeScene(owner, w.id, 1, { do: "who", who: [ben] }); await w.engine.changeScene(owner, w.id, 1, { do: "place", place: "Empty beach" }); await w.engine.makePictures(owner, w.id, 1); await w.go()
+  await w.engine.changeScene(owner, w.id, 2, { do: "same" }); const { video, tasks } = await w.engine.load(owner, w.id), [a, b] = video.shots
+  assert.deepEqual([b.who, b.place, b.like], [[ben], "Empty beach", 1]); assert.ok(b.visual.startsWith(a.visual) && b.visual !== a.visual)
+  await w.engine.makePictures(owner, w.id, 2); assert.equal(w.sent.at(-1).input.references.at(-1), `https://signed/${E.currentStill(video.shots, tasks, 0).result}`)
+  await w.go(); await w.engine.editShot(owner, w.id, 1, { do: "remove" }).catch(() => {}); await w.engine.makePictures(owner, w.id, 2); assert.match(w.sent.at(-1).input.prompt, /Empty beach/, "it still works when that shot is gone")
+})
+test("deleting the video removes every photo and outfit picture; the database keeps the numbers it allows", async () => {
+  const w = await studio(); await w.board(); await add(w, "Ben"); await add(w, "Cy"); const ben = await person(w, "Ben"), cy = await person(w, "Cy")
+  await w.engine.makeLook(owner, w.id, ben.looks[0].id); await w.go(); await w.engine.changeCast(owner, w.id, { do: "remove", person: cy.id })
+  await w.engine.remove(owner, w.id); assert.deepEqual([...w.files.keys()].filter((k) => k.startsWith("media-references/")), [])
+  const w2 = await studio(); const row = (kind, shot) => pg.query("insert into music_tasks(video_id,user_id,kind,shot,attempt,status,task) values ($1,$2,$3,$4,9,'running',$5)", [w2.id, owner, kind, shot, randomUUID()])
+  await row("look", 500); await assert.rejects(row("look", 501)); await row("still", 60); await assert.rejects(row("still", 61)); await assert.rejects(row("other", 1))
+})
+test("without the database update, an outfit picture says so and charges nothing", async () => {
+  const w = await studio(); await w.board(); const units = w.units
+  await pg.exec("alter table music_tasks drop constraint music_tasks_kind_check; alter table music_tasks add constraint music_tasks_kind_check check (kind in ('vocals','still','clip')) not valid")
+  try { await refused(w.engine.makeLook(owner, w.id, 2), /aren't switched on yet/); assert.equal(w.units, units) } finally { await pg.exec(read("infrastructure/supabase/migrations/0073_music_cast.sql")) }
+})
+test("random choices never leave a shot that can't be drawn", async () => {
+  const names = ["Ann", "Ben", "Cy", "Di"], roles = ["lead", "second", "dancer", "extra", "group"], pick = (l) => l[Math.floor(rand() * l.length)]
+  for (let round = 0; round < 60; round++) {
+    let v = { brief: { style: "club", idea: "", singer: round % 3 ? "u/s.jpg" : null, scenes: [] }, shots: Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, lyric: "la", sing: Boolean(round % 3) && i % 2 === 0, visual: "A rooftop at night", motion: "push", key: i + 1 })) }
+    for (let i = 0; i < 60; i++) {
+      const cast = G.castOf(v.brief), looks = cast.flatMap((p) => p.outfits.map((o) => o.id)), who = pick([...cast, { id: 99 }]).id
+      const c = pick([{ do: "add", name: `${pick(names)} ${i}`, role: pick(roles), photo: `u/${round}-${i}.jpg`, at: "" }, { do: "change", person: who, role: pick(roles) }, { do: "remove", person: who }, { do: "outfit", person: who, words: "red coat" }, { do: "drop", look: pick([...looks, 99]) }])
+      const done = G.castCommand(v, c); if (!("error" in done)) v = done
+      const key = 1 + Math.floor(rand() * 6), s = pick([{ do: "who", who: looks.filter(() => rand() < 0.3) }, { do: "size", size: pick(["close", "medium", "wide", "push", null]) }, { do: "same" }, { do: "place", place: pick(["", "beach"]) }])
+      const changed = G.sceneCommand(v, key, s); if (!("error" in changed)) v = { ...v, shots: changed.shots }
+      if (v.brief.singer && rand() < 0.2) v = { ...v, shots: v.shots.map((x, k) => (k === key - 1 ? G.switched(x, !x.sing, G.castOf(v.brief)) : x)) }
+      const after = G.castOf(v.brief)
+      assert.ok(after.length <= 8 && after.filter((p) => p.role === "lead").length <= 1); if (v.brief.singer) assert.equal(v.brief.singer, G.leadOf(after).photo)
+      for (const x of v.shots) {
+        const seen = G.whoOf(x, after)
+        if (x.sing) { assert.equal(seen.length, 1); assert.notEqual(G.wearing(after, seen[0]).person.role, "group"); assert.ok(!["wide", "push"].includes(x.size)) }
+        else if (seen) { assert.ok(seen.length <= 4); assert.equal(new Set(seen.map((l) => G.wearing(after, l).person.id)).size, seen.length) }
+      }
+    }
+  }
 })

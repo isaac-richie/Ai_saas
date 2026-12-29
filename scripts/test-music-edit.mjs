@@ -43,6 +43,9 @@ test("everything the page offers works, over thousands of random changes, and th
       if (c.join) edits.push({ do: "join" })
       if (c.move.earlier) edits.push({ do: "move", by: -1 })
       if (c.move.later) edits.push({ do: "move", by: 1 })
+      if (c.remove && shots.length > 3) edits.push({ do: "remove" })
+      const twin = shots.findIndex((x, i) => i !== n - 1 && x.sing === shots[n - 1].sing)
+      if (twin >= 0) edits.push({ do: "swap", with: X.keyOf(shots, twin) })
       if (!edits.length) continue
       const edit = edits[Math.floor(rand() * edits.length)], before = JSON.stringify(shots)
       const done = X.editShots(shots, s, n, edit, key++)
@@ -115,4 +118,20 @@ test("moving a scene takes its picture and clip along, past any singing", () => 
   const moved = go(shots, 1, { do: "move", by: 1 })
   assert.deepEqual(moved.map((c) => [c.key, c.start, c.lyric]), [[3, 0, ""], [2, 8, "la"], [1, 16, ""]])
   assert.deepEqual(ids(moved, tasks), ["c3", "c2", "c1"]); assert.equal(E.musicPrice(moved, tasks).units, 0)
+})
+
+test("removing a shot gives its time to the shots beside it, a scene before singing, and is refused when they can't fill it", () => {
+  const at = (...ends) => ends.map((end, i) => ({ start: i ? ends[i - 1] : 0, end, lyric: "", sing: false, visual: `v${i}`, motion: "m" })), long = (seconds) => ({ words: [], seconds })
+  const keys = (shots) => shots.map((c) => [c.key, c.start, c.end])
+  assert.deepEqual(keys(go(at(5, 9, 14), 2, { do: "remove" }, long(14))), [[1, 0, 9], [3, 9, 14]])
+  const sung = at(5, 9, 14); sung[0].sing = true; assert.deepEqual(keys(go(sung, 2, { do: "remove" }, long(14))), [[1, 0, 5], [3, 5, 14]])
+  assert.deepEqual(keys(go(at(5, 9, 14), 1, { do: "remove" }, long(14))), [[2, 0, 9], [3, 9, 14]]); assert.deepEqual(keys(go(at(5, 9, 14), 3, { do: "remove" }, long(14))), [[1, 0, 5], [2, 5, 14]])
+  const shared = go(at(7, 12, 19), 2, { do: "remove" }, long(19)); assert.equal(shared.length, 2); assert.ok(shared[0].end > 7 && shared[0].end < 12)
+  for (const [shots, n, s] of [[at(8, 14, 20), 1, 20], [at(9, 18, 27), 2, 27], [at(8), 1, 8]]) { assert.ok(X.editShots(shots, long(s), n, { do: "remove" }, 9).error); assert.equal(X.shotEdits(shots, long(s))[n - 1].remove, false) }
+  const { touched } = X.editShots(at(5, 9, 14), long(14), 2, { do: "remove" }, 9); assert.deepEqual(touched, [1, 2])
+})
+test("trading places works between any two of a kind, takes pictures along, and leaves the words", () => {
+  const shots = [three()[0], { ...three()[1], sing: true, lyric: "la" }, three()[2]], tasks = ready(true).map((t) => (t.id === "s2" ? { ...t, made_from: { sing: true } } : t))
+  const out = go(shots, 1, { do: "swap", with: 3 }); assert.deepEqual(out.map((c) => [c.key, c.start, c.lyric]), [[3, 0, ""], [2, 8, "la"], [1, 16, ""]]); assert.deepEqual(ids(out, tasks), ["c3", "c2", "c1"])
+  assert.match(X.editShots(shots, plain, 1, { do: "swap", with: 2 }, 9).error, /Singing trades/); for (const k of [1, 77]) assert.match(X.editShots(shots, plain, 1, { do: "swap", with: k }, 9).error, /any more/)
 })

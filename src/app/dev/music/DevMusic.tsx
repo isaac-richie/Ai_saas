@@ -7,7 +7,8 @@ import { studioShow } from "@/interface/components/visio/studio-show"
 import type { MusicApi } from "@/interface/components/music/music-api"
 import type { MusicMode, MusicShape } from "@/core/config/music"
 import { cutSong, lyricLines, correctLyrics, type SungWord } from "@/core/services/music/phrases"
-import { currentClip, currentStill, musicView, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
+import { castCommand, castOf, plannedWho, sceneCommand, settingsOf, switched } from "@/core/services/music/cast"
+import { changesOf, currentClip, currentStill, musicView, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
 import { cutsOf, editShots, keyOf, settled } from "@/core/services/music/edit"
 
 /** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=old a video about to be deleted. */
@@ -41,7 +42,7 @@ function pretend(fail: string | null): MusicApi {
       if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: sung(video.song.seconds), song: { ...video.song, vocals: video.brief.singer ? "v" : null } } }
       if (fail === "again" && tasks.some((t) => t.kind === "clip" && t.status === "running")) { fail = null; let first = true; tasks = tasks.map((t) => (t.kind === "clip" && t.status === "running" ? (first ? ((first = false), { ...t, made_from: { ...t.made_from, again: new Date().toISOString() } }) : { ...t, status: "ready", result: "/home/film.mp4" }) : t)); return answer() }
       let broke = false
-      tasks = tasks.map((t) => t.status !== "running" ? t : t.kind === "clip" && fail === "clip" && !broke ? ((broke = true), (fail = null), { ...t, status: "failed", error: "The model couldn't find a face in this picture." }) : { ...t, status: "ready", result: t.kind === "still" ? (() => { const p = crypto.randomUUID(); files.set(p, picture(t.shot + t.attempt * 3, Boolean(t.made_from.sing))); return p })() : t.kind === "clip" ? "/home/film.mp4" : "v" })
+      tasks = tasks.map((t) => t.status !== "running" ? t : t.kind === "clip" && fail === "clip" && !broke ? ((broke = true), (fail = null), { ...t, status: "failed", error: "The model couldn't find a face in this picture." }) : { ...t, status: "ready", result: t.kind === "still" || t.kind === "look" ? (() => { const p = crypto.randomUUID(); files.set(p, picture(t.shot + t.attempt * 3, Boolean(t.made_from.sing))); return p })() : t.kind === "clip" ? "/home/film.mp4" : "v" })
       return answer()
     },
     retrySong: async () => { video = { ...video!, problem: null }; return answer() },
@@ -56,10 +57,22 @@ function pretend(fail: string | null): MusicApi {
       video.brief.scenes.forEach((p, i) => { if (scenes[i]) add("still", scenes[i], { sing: false }, { status: "ready", result: p }) })
       return answer()
     },
-    pictures: async (_, only) => { video!.shots.forEach((s, i) => { const key = keyOf(video!.shots, i); if (only ? only === key : !currentStill(video!.shots, tasks, i)) add("still", key, { sing: s.sing }) }); return answer() },
-    change: async (_, key) => { add("still", key, { sing: at(key).sing }); return answer() },
-    replace: async (_, key, path) => { add("still", key, { sing: at(key).sing }, { status: "ready", result: path }); return answer() },
-    switchShot: async (_, key, sing) => { recut(video!.shots.map((s) => (s === at(key) ? { ...s, sing } : s))); return answer() },
+    pictures: async (_, only) => { video!.shots.forEach((s, i) => { const key = keyOf(video!.shots, i); if (only ? only === key : !currentStill(video!.shots, tasks, i)) add("still", key, { sing: s.sing, as: settingsOf(s, video!.brief) }) }); return answer() },
+    change: async (_, key, note) => { const of = currentStill(video!.shots, tasks, place(key))!; add("still", key, { sing: at(key).sing, as: of.made_from.as, change: { note, of: of.id } }); return answer() },
+    replace: async (_, key, path) => { add("still", key, { sing: at(key).sing }, { status: "ready", result: path, task: null }); return answer() },
+    switchShot: async (_, key, sing) => { recut(video!.shots.map((s) => (s === at(key) ? switched(s, sing, castOf(video!.brief)) : s))); return answer() },
+    cast: async (_, c) => {
+      await wait(200)
+      const done = castCommand(video!, c.do === "add" ? { ...c, at: "now" } : c)
+      if ("error" in done) return answer(done.error)
+      video = { ...video!, ...done }
+      return answer()
+    },
+    outfit: async (_, look) => { add("look", look, {}); return answer() },
+    replan: async () => { await wait(900); const cast = castOf(video!.brief); recut(video!.shots.map((s, i) => (currentStill(video!.shots, tasks, i) ? s : { ...s, visual: `Written again: ${cast.map((p) => p.name).join(" and ")} on the rooftop`, who: plannedWho([(i % cast.length) + 1, ((i + 1) % cast.length) + 1], s.sing, cast) }))); return answer() },
+    scene: async (_, key, c) => { await wait(150); const done = sceneCommand(video!, key, c); if ("error" in done) return answer(done.error); recut(done.shots); return answer() },
+    style: async (_, style) => { video = { ...video!, brief: { ...video!.brief, style, began: video!.brief.began ?? video!.brief.style } }; return answer() },
+    fresh: async (_, key) => { const { first } = changesOf(tasks, currentStill(video!.shots, tasks, place(key))); add("still", key, { sing: at(key).sing, as: first!.made_from.as }, { status: "ready", result: first!.result, task: null }); return answer() },
     edit: async (_, key, edit) => {
       await wait(150)
       const done = editShots(video!.shots, { ...video!.song, words: video!.words }, place(key) + 1, edit, Math.max(...settled(video!.shots).map((s) => s.key!), ...tasks.map((t) => t.shot)) + 1)

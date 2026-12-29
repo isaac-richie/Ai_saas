@@ -13,6 +13,10 @@ export type ShotEdit =
   | { do: "join" }
   /** Trades places with the nearest shot nobody sings in. Singing stays with its own words. */
   | { do: "move"; by: -1 | 1 }
+  /** Trades what is seen with any shot of the same kind, named by its key. The words stay where they are. */
+  | { do: "swap"; with: number }
+  /** Its time goes to the shots beside it. */
+  | { do: "remove" }
 
 type Song = { words: SungWord[]; seconds: number; beats?: number[] }
 type Point = { at: number; cost: number }
@@ -42,6 +46,17 @@ const partner = (shots: MusicShot[], i: number, by: -1 | 1) => {
   return -1
 }
 
+/** Where the time of a removed shot goes: to one side, or shared at a good place to cut. A scene takes it before singing does. */
+function given(shots: MusicShot[], points: Point[], i: number): number | null {
+  const shot = shots[i], left = shots[i - 1], right = shots[i + 1]
+  const sides = [left && lasts(shot.end - left.start) ? { at: shot.end, sing: left.sing } : null, right && lasts(right.end - shot.start) ? { at: shot.start, sing: right.sing } : null].filter((s) => s !== null)
+  if (sides.length) return (sides.find((s) => !s.sing) ?? sides[0]).at
+  if (!left || !right) return null
+  const middle = (shot.start + shot.end) / 2, score = (p: Point) => Math.abs(p.at - middle) + p.cost * 0.3
+  const open = points.filter((p) => p.at > shot.start && p.at < shot.end && lasts(p.at - left.start) && lasts(right.end - p.at))
+  return open.length ? open.reduce((best, p) => (score(p) < score(best) ? p : best)).at : null
+}
+
 /** Everything that can be done to each shot right now. The page offers exactly these. */
 export function shotEdits(shots: MusicShot[], song: Song) {
   const points = cutPoints(song.words, song.seconds, song.beats ?? [])
@@ -50,6 +65,7 @@ export function shotEdits(shots: MusicShot[], song: Song) {
     end: { earlier: nudge(shots, points, i, -1), later: nudge(shots, points, i, 1) },
     splits: shots.length < MAX_MUSIC_SHOTS ? points.filter((p) => lasts(p.at - s.start) && lasts(s.end - p.at)).map((p) => p.at) : [],
     join: Boolean(shots[i + 1]) && lasts(shots[i + 1].end - s.start),
+    remove: given(shots, points, i) !== null,
     /** The shot number it would trade places with. */
     move: { earlier: partner(shots, i, -1) + 1 || null, later: partner(shots, i, 1) + 1 || null },
   }))
@@ -57,7 +73,7 @@ export function shotEdits(shots: MusicShot[], song: Song) {
 
 /** The second half of a split is the same moment seen differently, so the cut doesn't look like a mistake. */
 const ANGLES = ["Seen closer, from a new angle.", "Seen from further back.", "Seen from the side."]
-function anotherAngle(visual: string) {
+export function anotherAngle(visual: string) {
   const now = ANGLES.findIndex((a) => visual.endsWith(a))
   return `${(now < 0 ? visual : visual.slice(0, -ANGLES[now].length)).trim()} ${ANGLES[(now + 1) % ANGLES.length]}`
 }
@@ -93,7 +109,16 @@ export function editShots(input: MusicShot[], song: Song, n: number, edit: ShotE
     if (!lasts(next.end - shot.start)) return { error: `Together they'd be longer than ${MAX_SHOT_S} seconds.` }
     return { shots: shots.flatMap((s, k) => (k === i ? [spanned(shot, shot.start, next.end)] : k === i + 1 ? [] : [s])), touched: [n, n + 1] }
   }
-  const j = partner(shots, i, edit.by)
+  if (edit.do === "remove") {
+    const at = given(shots, cutPoints(song.words, song.seconds, song.beats ?? []), i)
+    if (at === null) return { error: shots.length < 2 ? "A video needs at least one shot." : "The shots beside it can't fill its time. Make them shorter first." }
+    const left = shots[i - 1], right = shots[i + 1]
+    const kept = shots.flatMap((s, k) => (k === i ? [] : s === left && at > shot.start ? [spanned(left, left.start, at)] : s === right && at < shot.end ? [spanned(right, at, right.end)] : [s]))
+    return { shots: kept, touched: [...(left && at > shot.start ? [n - 1] : []), n, ...(right && at < shot.end ? [n + 1] : [])] }
+  }
+  const j = edit.do === "swap" ? shots.findIndex((s) => s.key === edit.with) : partner(shots, i, edit.by)
+  if (edit.do === "swap" && (j < 0 || j === i)) return { error: "That shot isn't there any more. Look again and retry." }
+  if (edit.do === "swap" && shots[j].sing !== shot.sing) return { error: "Singing trades places with singing, and scenes with scenes." }
   if (j < 0) return { error: shot.sing ? "A singing shot stays with its words." : "There's no scene to trade places with." }
   /** The place in the song stays; what is seen there changes. */
   const seen = (place: MusicShot, from: MusicShot): MusicShot => ({ ...from, start: place.start, end: place.end, lyric: place.lyric, sing: place.sing })

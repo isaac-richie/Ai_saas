@@ -17,6 +17,7 @@ export function steadyLinks(now: () => number = Date.now) {
   }
   return (view: MusicView): MusicView => ({
     ...view, songUrl: keep(`song ${view.id}`, view.songUrl), vocalsUrl: keep(`vocals ${view.id}`, view.vocalsUrl), singerUrl: keep(`singer ${view.id}`, view.singerUrl),
+    cast: view.cast.map((p) => ({ ...p, photoUrl: keep(`person ${view.id} ${p.id}`, p.photoUrl), looks: p.looks.map((l) => (l.picture ? { ...l, url: keep(l.picture, l.url) } : l)) })),
     shots: view.shots.map((s) => (s.still.id ? { ...s, still: { ...s.still, url: keep(s.still.id, s.still.url) } } : s)),
   })
 }
