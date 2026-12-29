@@ -8,6 +8,7 @@ import { animeExportTiming, animeResolutions } from '@/core/services/anime/expor
 type Props = {
   direction?: { paired: boolean; cue?: import('@/core/services/anime/direction').Cue }[];
   words: string[];
+  voices?: { shot: number; name: string; path: string; seconds: number; start: number; own: boolean }[];
   urls: string[];
   durationsMs: number[];
   title: string;

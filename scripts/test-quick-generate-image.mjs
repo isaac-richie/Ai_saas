@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs"
 import vm from "node:vm"
 import crypto from "node:crypto"
 import ts from "typescript"
+import { loadTs } from "./load-ts.mjs"
+const pictures = await loadTs("core/services/private-pictures.ts")
 
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b))
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
@@ -25,14 +27,14 @@ function loadActions({ user = { id: "u1" }, generate, checkStatus, quota = { all
   const stubs = {
     crypto,
     zod: require_zod(),
-    "@/infrastructure/supabase/server": { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
+    "@/infrastructure/supabase/server": { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) }, storage: { from: () => ({ createSignedUrl: async (path) => (path.includes("gone") || path.includes("00000000-0000") ? { data: null, error: "missing" } : { data: { signedUrl: `https://signed.example/${path}` }, error: null }) }) } }) },
     "@/core/services/visio/budget": { spendFromBudget: async () => ({ ok: true }), returnToBudget: async () => {} },
     "@/infrastructure/ai/factory": { ProviderFactory: { create: () => ({
       generate: async (request) => { calls.generate.push(request); return generate ? generate(request) : { status: "processing", provider_check_id: "task123" } },
       checkStatus: async (taskId) => checkStatus ? checkStatus(taskId) : { status: "processing" },
     }) } },
     "@/core/services/billing": {
-      reserveUsageQuota: async () => quota,
+      reserveUsageQuota: async () => { calls.reserved = (calls.reserved ?? 0) + 1; return quota },
       attachReservationToTask: async (u, r, t) => { calls.attach.push([u, r, t]); return attach },
       settleUsageQuota: async (u, r, commit) => { calls.settleQuota.push([r, commit]); return true },
       settleReservationForTask: async (u, t, commit) => { calls.settleTask.push([t, commit]) },
@@ -42,6 +44,7 @@ function loadActions({ user = { id: "u1" }, generate, checkStatus, quota = { all
     "@/core/config/prompt-limits": { promptBudgetFor: () => 3000 },
     "@/core/services/prompt-condenser": { condensePrompt: async (p) => ({ prompt: p }) },
     "@/core/config/quick-image": config,
+    "@/core/services/private-pictures": pictures,
   }
   vm.runInNewContext(transpile(read("../src/core/actions/quick-image.ts")), {
     module, exports: module.exports, Buffer, JSON, Math, String, Number, Promise, Error, Object, Array, RegExp,
@@ -164,4 +167,17 @@ test("the studio: the still shows in the canvas and animates as the Start Frame"
   assert.match(card, /Try again/)
   assert.match(card, /abandonQuickImage\(job\)/, "the time limit stops the wait and settles the hold")
   assert.match(card, /filename=visiowave-image\.jpg/)
+})
+
+test("a private picture reaches Kie as a signed link; a missing or borrowed one costs nothing", async () => {
+  const me = "11111111-2222-3333-4444-555555555555"
+  const mine = pictures.privatePictureUrl(`${me}/reels/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`)
+  const ok = loadActions({ user: { id: me } })
+  assert.ok((await ok.actions.startQuickImage({ prompt: "A calm street", references: [mine, "https://pics.example/b.jpg"] })).data)
+  same(ok.calls.generate[0].reference_image_urls, [`https://signed.example/${me}/reels/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`, "https://pics.example/b.jpg"])
+  for (const [user, picture] of [["99999999-2222-3333-4444-555555555555", mine], [me, pictures.privatePictureUrl(`${me}/reels/00000000-0000-cccc-dddd-eeeeeeeeeeee.jpg`)]]) {
+    const no = loadActions({ user: { id: user } })
+    assert.match((await no.actions.startQuickImage({ prompt: "A calm street", references: [picture] })).error, /Nothing was charged/)
+    same([no.calls.generate.length, no.calls.reserved ?? 0], [0, 0])
+  }
 })

@@ -11,7 +11,12 @@ export const MAX_PART = 1500;
 export const MAX_DIRECTION = 120;
 export const DIRECTIONS = ['whispering', 'excited', 'tired and slow', 'angry', 'sad', 'cheerful', 'out of breath'] as const;
 
-const sceneSchema = z.object({
+/** Turns in one conversation. */
+export const MAX_LINES = 12;
+/** Seconds between two people talking. */
+export const TALK_GAP = 0.25;
+
+const lineSchema = z.object({
   id: z.string().min(1).max(64),
   text: z.string().max(MAX_SCRIPT),
   voice: z.string().min(1).max(64),
@@ -20,12 +25,40 @@ const sceneSchema = z.object({
   /** Who speaks, for someone who isn't saved in My cast. */
   speaker: z.string().max(32).default(''),
   direction: z.string().max(MAX_DIRECTION),
+});
+export type Line = z.infer<typeof lineSchema>;
+const sceneSchema = lineSchema.extend({
   speed: z.number().min(0.7).max(1.2),
+  /** Turns of a conversation, two or more. When there are any, they are the scene and its own words are unused. */
+  talk: z.array(lineSchema).max(MAX_LINES).default([]),
 });
 export type Scene = z.infer<typeof sceneSchema>;
-export const newScene = (from: Partial<Scene> = {}): Scene => ({
-  id: crypto.randomUUID(), text: '', voice: STUDIO_VOICE_IDS[0], character: null, speaker: '', direction: '', speed: 1, ...from,
+export const newLine = (from: Partial<Line> = {}): Line => ({
+  id: crypto.randomUUID(), text: '', voice: STUDIO_VOICE_IDS[0], character: null, speaker: '', direction: '', ...from,
 });
+export const newScene = (from: Partial<Scene> = {}): Scene => ({
+  ...newLine(), speed: 1, talk: [], ...from,
+});
+
+/** Everyone who speaks in a scene, in order. */
+export const linesOf = (s: Scene): Line[] => (s.talk.length ? s.talk : [s]);
+const spokenLines = (s: Scene) => linesOf(s).filter((l) => l.text.trim());
+export const sceneText = (s: Scene) => spokenLines(s).map((l) => l.text.trim()).join(' / ');
+export const sceneLength = (s: Scene) => linesOf(s).reduce((n, l) => n + l.text.length, 0);
+/** Whether a scene has something too short to be spoken. */
+export const tooShort = (s: Scene) =>
+  s.talk.length ? !spokenLines(s).length || spokenLines(s).some((l) => l.text.trim().length < 2) : s.text.trim().length < 3;
+
+/** The scene becomes a conversation: its words are the first turn, and somebody else answers. */
+export function startTalk(s: Scene, answer: Partial<Line>): Scene {
+  const { text, voice, character, speaker, direction } = s;
+  return { ...s, text: '', talk: [newLine({ text, voice, character, speaker, direction }), newLine(answer)] };
+}
+/** Takes a turn out. One voice left is an ordinary scene again. */
+export function dropLine(s: Scene, line: string): Scene {
+  const talk = s.talk.filter((l) => l.id !== line);
+  return talk.length > 1 ? { ...s, talk } : { ...s, ...talk[0], id: s.id, talk: [] };
+}
 /** What this browser remembered. Anything unreadable is dropped, never the whole script. */
 export function restoreScenes(raw: string | null): Scene[] {
   try {
@@ -64,7 +97,22 @@ export function splitScript(text: string, max = MAX_PART): string[] {
 }
 
 /** Same key, same sound: used to skip scenes that haven't changed. */
-export const sceneKey = (s: Scene) => JSON.stringify([s.voice, s.speed, cleanDirection(s.direction), s.text.trim()]);
+export const sceneKey = (s: Scene) => {
+  const lines = spokenLines(s).map((l) => [l.voice, s.speed, cleanDirection(l.direction), l.text.trim()]);
+  return JSON.stringify(s.talk.length ? lines : [s.voice, s.speed, cleanDirection(s.direction), s.text.trim()]);
+};
+
+export type Part = { key: string; line: string; voice: string; direction: string; text: string };
+/** What is read, one list per turn, each piece short enough for one request. */
+export const sceneTurns = (s: Scene): Part[][] =>
+  spokenLines(s).map((l) => {
+    const direction = cleanDirection(l.direction);
+    // The voice service wants three characters, and "No" or "Hi" is a fair answer.
+    const words = l.text.trim().length < 3 ? l.text.trim() + '.' : l.text;
+    return splitScript(words).map((text, i) => ({
+      key: JSON.stringify([s.id, l.id, i, l.voice, s.speed, direction, text]), line: l.id, voice: l.voice, direction, text,
+    }));
+  });
 
 const RATES = [44100, 48000, 32000];
 const KBPS = [
@@ -117,6 +165,17 @@ export function joinMp3(list: ArrayBuffer[], gap = 0): Blob | null {
     read.flatMap((f, i) => (i && count ? [pause, new Uint8Array(f!.sound)] : [new Uint8Array(f!.sound)])),
     { type: 'audio/mpeg' }
   );
+}
+
+/** Joins every piece of every turn, with a breath between speakers. Null when they don't match. */
+export async function joinTurns(turns: ArrayBuffer[][]): Promise<ArrayBuffer | null> {
+  const said: ArrayBuffer[] = [];
+  for (const turn of turns) {
+    const whole = turn.length === 1 ? turn[0] : await joinMp3(turn)?.arrayBuffer();
+    if (!whole) return null;
+    said.push(whole);
+  }
+  return said.length === 1 ? said[0] : ((await joinMp3(said, TALK_GAP)?.arrayBuffer()) ?? null);
 }
 
 export type Speaker = { id: string; name: string; voice: string | null };

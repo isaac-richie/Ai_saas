@@ -2,6 +2,8 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import type { CastApi } from '@/interface/components/voice/ScenesPanel';
+import type { TakeApi } from '@/interface/components/voice/take-store';
+import type { SavedTake } from '@/core/services/speech/takes';
 import { VoiceStudio } from '@/interface/components/voice/VoiceStudio';
 import { namesSomeone, sampleText, VOICE_SAYS, voiceCommand, type MyVoice } from '@/core/services/speech/voice-design';
 
@@ -37,6 +39,38 @@ const people = {
     return { characters: cast };
   },
 } as unknown as CastApi;
+
+/** Saved takes live in this tab, or in sessionStorage with ?keep=1 so a reload finds them. ?nosave=1 not switched on; ?takesfull=1 no room. */
+const files = new Map<string, ArrayBuffer>();
+let kept: SavedTake[] = [];
+const takes: TakeApi = {
+  list: async () => {
+    if (location.search.includes('nosave')) return { error: 'Not on', off: true };
+    if (location.search.includes('keep')) {
+      kept = JSON.parse(sessionStorage.getItem('dev.takes') ?? '[]');
+      kept.forEach((t) => files.set(t.path, silence().buffer));
+    }
+    return { takes: kept };
+  },
+  upload: async (bytes) => {
+    const path = `dev/voice/${crypto.randomUUID()}.mp3`;
+    files.set(path, bytes);
+    return path;
+  },
+  keep: async (t) => {
+    if (location.search.includes('takesfull')) return { error: 'You have 100 saved takes, the most we keep. Delete some in Saved, or download this one.' };
+    const take = { ...(t as SavedTake), id: crypto.randomUUID(), created_at: new Date().toISOString() };
+    kept = [take, ...kept];
+    sessionStorage.setItem('dev.takes', JSON.stringify(kept));
+    return { take };
+  },
+  remove: async (id) => {
+    kept = kept.filter((t) => t.id !== id);
+    sessionStorage.setItem('dev.takes', JSON.stringify(kept));
+    return { ok: true };
+  },
+  open: async (path) => files.get(path)!.slice(0),
+};
 
 /**
  * Voice Studio with a stand-in voice service: free, and nothing leaves the page.
@@ -90,7 +124,7 @@ function StandIn() {
     };
     return true;
   });
-  return <VoiceStudio start={location.search.includes('scenes') ? 'scenes' : 'choose'} cast={people} />;
+  return <VoiceStudio start={location.search.includes('scenes') ? 'scenes' : 'choose'} cast={people} takes={takes} />;
 }
 
 export const DevVoice = dynamic(() => Promise.resolve(StandIn), { ssr: false });

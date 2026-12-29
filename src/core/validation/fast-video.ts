@@ -1,3 +1,4 @@
+import { pictureLink } from "@/core/services/private-pictures"
 import { z } from "zod"
 import { FAST_VIDEO_ASPECT_RATIOS, FAST_VIDEO_VARIATIONS } from "@/core/config/fast-video-presets"
 import { MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS } from "@/core/config/kie-video-models"
@@ -18,7 +19,8 @@ export const fastVideoRequestSchema = z.object({
     /** A setup from the lighting library; unknown ids are ignored, never sent as words. */
     lighting_preset_id: z.string().max(64).optional().nullable(),
     aspect_ratio: z.enum(FAST_VIDEO_ASPECT_RATIOS),
-    reference_image: z.string().url().optional().nullable(),
+    /** A web link, or the address of one of the creator's own private pictures. */
+    reference_image: z.union([z.string().url(), pictureLink]).optional().nullable(),
     /** The frame a shot should end on; only sent beside an opening frame. */
     end_reference_image: z.string().url().optional().nullable(),
     reference_elements: z.array(z.object({

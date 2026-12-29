@@ -64,7 +64,7 @@ test("UGC and film wiring: budgets reach every ad, are cleared after, and fixes 
 test("the still check only ever asks; any failure lets the change go ahead", () => {
   const look = src("core/actions/visio-look.ts")
   assert.match(look, /catch \{\n\s+return go/)
-  assert.match(look, /assertPublicHttpsUrl\(parsed\.data\.stillUrl\)/)
+  assert.match(look, /assertPublicHttpsUrl\(still\)/)
   const steps = src("interface/components/visio/reel-steps.ts")
   assert.match(steps, /Date\.now\(\) - asked\.at < 120_000/)
 })

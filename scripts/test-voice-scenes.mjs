@@ -91,3 +91,49 @@ test('anime lines arrive in order, in each character’s own voice', () => {
   assert.deepEqual(S.scenesFromStory(raw, []).map((s) => [s.voice, s.character, s.speaker]), [['stefanie', null, 'Maya'], ['stefanie', null, 'Maya']]);
   for (const bad of [null, '{}', 'x', '{"story":null}']) assert.deepEqual(S.scenesFromStory(bad, []), []);
 });
+test('a scene becomes a conversation and goes back without losing words', () => {
+  const s = S.newScene({ text: 'Who is there?', voice: 'kevin', direction: 'scared', speed: 0.8 });
+  const t = S.startTalk(s, { voice: 'luana' });
+  assert.deepEqual(t.talk.map((l) => [l.text, l.voice, l.direction]), [['Who is there?', 'kevin', 'scared'], ['', 'luana', '']]);
+  assert.deepEqual([t.text, t.id, t.speed], ['', s.id, 0.8]);
+  assert.equal(new Set(t.talk.map((l) => l.id)).size, 2);
+  const back = S.dropLine(t, t.talk[1].id);
+  assert.deepEqual(back, s);
+  const three = { ...t, talk: [...t.talk, S.newLine({ text: 'Me.' })] };
+  assert.equal(S.dropLine(three, three.talk[0].id).talk.length, 2);
+  assert.deepEqual(S.restoreScenes(JSON.stringify([t])), [t], 'survives a reload');
+  const { talk, ...old } = s;
+  assert.deepEqual(talk, []);
+  assert.deepEqual(S.restoreScenes(JSON.stringify([old])), [s], 'scripts saved before conversations still open');
+});
+test('every turn is read in its own voice, in order, and short answers are allowed', () => {
+  const scene = S.newScene({ speed: 0.9, talk: [
+    S.newLine({ text: 'He waited there for a long time. '.repeat(60), voice: 'kevin', direction: '[sad]' }),
+    S.newLine({ text: '  ', voice: 'olivia' }),
+    S.newLine({ text: 'No', voice: 'luana' }),
+    S.newLine({ text: 'Hi', voice: 'kevin' }),
+  ] });
+  const turns = S.sceneTurns(scene);
+  assert.equal(turns.length, 3, 'an empty line is skipped');
+  assert.ok(turns[0].length > 1 && turns[0].every((p) => p.voice === 'kevin' && p.direction === 'sad'));
+  assert.deepEqual(turns.slice(1).flat().map((p) => [p.text, p.voice]), [['No.', 'luana'], ['Hi.', 'kevin']]);
+  for (const p of turns.flat()) assert.ok(voiceTake.safeParse({ voice: 'kevin', text: p.text, direction: p.direction, speed: 0.9, mode: 'full' }).success);
+  assert.equal(new Set(turns.flat().map((p) => p.key)).size, turns.flat().length);
+  assert.equal(S.tooShort(scene), false);
+  assert.ok(S.tooShort(S.startTalk(S.newScene(), {})) && S.tooShort(S.newScene({ text: 'Hi' })) && S.tooShort(S.newScene({ talk: [S.newLine({ text: 'I' }), S.newLine({ text: 'Yes' })] })));
+  assert.equal(S.sceneLength(scene), scene.talk.reduce((n, l) => n + l.text.length, 0));
+  // Changing one line leaves the others' sound reusable, and is noticed by the scene.
+  const next = { ...scene, talk: scene.talk.map((l, i) => (i === 2 ? { ...l, text: 'Never' } : l)) };
+  const same = S.sceneTurns(next).flat().filter((p) => turns.flat().some((q) => q.key === p.key));
+  assert.equal(same.length, turns.flat().length - 1);
+  assert.notEqual(S.sceneKey(next), S.sceneKey(scene));
+  assert.notEqual(S.sceneKey(scene), S.sceneKey({ ...scene, talk: scene.talk.toReversed() }));
+});
+test('turns join with a breath between speakers and none inside a turn', async () => {
+  const mp3 = (n) => { const b = new Uint8Array(n * 417); for (let i = 0; i < n; i++) b.set([0xff, 0xfb, 0x90, 0xc4], i * 417); return b.buffer; };
+  const frames = (b) => Math.round(b.byteLength / 417.9);
+  const gap = Math.round((S.TALK_GAP * 44100) / 1152);
+  assert.equal(frames(await S.joinTurns([[mp3(20), mp3(20)]])), 40);
+  assert.equal(frames(await S.joinTurns([[mp3(20), mp3(20)], [mp3(10)], [mp3(10)]])), 60 + 2 * gap);
+  assert.equal(await S.joinTurns([[mp3(20)], [new ArrayBuffer(9)]]), null);
+});

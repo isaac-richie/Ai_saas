@@ -9,6 +9,7 @@ import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization"
 import { promptBudgetFor } from "@/core/config/prompt-limits"
 import { condensePrompt } from "@/core/services/prompt-condenser"
+import { PICTURE_GONE, openPicture, pictureLink } from "@/core/services/private-pictures"
 import { quickImageModel } from "@/core/config/quick-image"
 import { returnToBudget, spendFromBudget } from "@/core/services/visio/budget"
 
@@ -26,7 +27,7 @@ const startSchema = z.object({
   /** The Assistant Director's target: OpenAI means GPT Image; anything else uses the default model. */
   provider: z.enum(["openai", "runway", "kie"]).optional(),
   /** Images the still must match (Reels' cast portraits): the same faces, hair and clothes. */
-  references: z.array(z.string().url().startsWith("https://").max(2000)).max(MAX_QUICK_IMAGE_REFERENCES).optional(),
+  references: z.array(pictureLink).max(MAX_QUICK_IMAGE_REFERENCES).optional(),
   /** A Visio job's budget: the image counts against it before anything is reserved. */
   budget: z.string().uuid().optional(),
 })
@@ -73,6 +74,14 @@ export async function startQuickImage(input: unknown): Promise<{ error: string }
   if (compliance.blocked) return { error: compliance.reason || "This idea can't be generated. Change it and try again." }
   const prompt = await fitPrompt(compliance.prompt, model)
 
+  // Opened before anything is counted, so a missing picture costs nothing.
+  const references: string[] = []
+  for (const url of parsed.data.references ?? []) {
+    const picture = await openPicture(supabase, user.id, url)
+    if (!picture) return { error: PICTURE_GONE }
+    references.push(picture)
+  }
+
   const budget = parsed.data.budget
   const allowed = await spendFromBudget(supabase, budget, 1)
   if ("error" in allowed) return { error: allowed.error }
@@ -90,7 +99,7 @@ export async function startQuickImage(input: unknown): Promise<{ error: string }
       model,
       output_type: "image",
       aspect_ratio: parsed.data.aspectRatio || "16:9",
-      reference_image_urls: parsed.data.references?.length ? parsed.data.references : undefined,
+      reference_image_urls: references.length ? references : undefined,
     })
     const taskId = result.provider_check_id || null
     if (result.status === "failed" || !taskId) {

@@ -21,6 +21,7 @@ import { LOST_TASK_MESSAGE, isLostTask } from "@/core/services/lost-task"
 import { findBackgroundTake, finishBackgroundTake } from "@/core/services/background-takes"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance"
+import { PICTURE_GONE, openPicture } from "@/core/services/private-pictures"
 import { REFERENCE_BUCKET, referencePromptBudget, referenceRoles as referenceRolesOf, planReferenceDelivery, bindReferenceTags, type ReferenceDelivery, fitReferencePrompt, referenceCompatibility, referenceIsInContext, referencePrompt, unseenVideoReferences, validateOwnedReferences, type MediaReference } from "@/core/validation/media-reference"
 import { KIE_VIDEO_MODEL_FAMILIES, LIP_SYNC_MODEL, MAX_FAST_TRACK_SECONDS, MIN_FAST_TRACK_SECONDS, clampDurationForFamily, fastTrackUnitsForDuration, getKieVideoModelFamilyByModel, videoModelOffMessage } from "@/core/config/kie-video-models"
 import { promptBudgetFor } from "@/core/config/prompt-limits"
@@ -440,6 +441,11 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
     return { error: "Unauthorized" }
   }
   debug.push("session.resolved", { userId: user.id })
+  if (payload.prompt_inputs.reference_image) {
+    const picture = await openPicture(supabase, user.id, payload.prompt_inputs.reference_image)
+    if (!picture) return { error: PICTURE_GONE }
+    payload.prompt_inputs.reference_image = picture
+  }
 
   // Long Form locks: owned images only, and never mixed with Quick Shot's own reference features.
   const locked = payload.prompt_inputs.locked_inputs ?? null

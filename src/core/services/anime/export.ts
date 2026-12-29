@@ -2,6 +2,7 @@ import { cueSchema, validCue } from './direction';
 import { z } from 'zod';
 import { ownsReelClipUrl } from '@/core/services/reels/assemble';
 
+import { isOwnVoiceFile } from '@/core/services/speech/takes';
 import { STORY_LENGTHS } from './preflight';
 import { MAX_STORY_SHOTS, MAX_WORDS, shotLimits, STORY_ASPECT } from './story';
 
@@ -46,6 +47,19 @@ const request = z.strictObject({
     .array(z.strictObject({ paired: z.boolean(), cue: cueSchema.optional() }))
     .max(MAX_STORY_SHOTS)
     .optional(),
+  voices: z
+    .array(
+      z.strictObject({
+        shot: z.int().min(0),
+        name: z.string().trim().min(1).max(80),
+        path: z.string().max(200),
+        seconds: z.number().positive().max(60),
+        start: z.number().min(0).max(5),
+        own: z.boolean(),
+      })
+    )
+    .max(MAX_STORY_SHOTS)
+    .optional(),
   aspectRatio: z.enum(['9:16', '16:9']).default(STORY_ASPECT),
   resolution: z.enum([...animeResolutions['9:16'], ...animeResolutions['16:9']]),
 });
@@ -84,7 +98,22 @@ export function animeExportPlan(
       ))
   )
     return null;
+  const asked = [...(parsed.data.voices ?? [])].sort((a, b) => a.shot - b.shot);
+  if (
+    asked.some(
+      (v, i) => v.shot >= urls.length || v.shot === asked[i - 1]?.shot || !isOwnVoiceFile(v.path, userId) || v.start * 1000 >= timing.lengths[v.shot]
+    )
+  )
+    return null;
+  const at = asked.map((v) => timing.lengths.slice(0, v.shot).reduce((sum, ms) => sum + ms, Math.round(v.start * 1000)));
+  // A line may carry into the next shot, but never over the next person speaking.
+  const voices = asked.map((v, i) => ({
+    ...v,
+    startMs: at[i],
+    endMs: Math.min(at[i] + Math.round(v.seconds * 1000), at[i + 1] ?? Infinity, timing.seconds * 1000),
+  }));
   return {
+    ...(voices.length ? { voices } : {}),
     ...(direction ? { direction } : {}),
     aspectRatio,
     durationMs: timing.seconds * 1000,

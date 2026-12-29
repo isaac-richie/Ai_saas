@@ -30,6 +30,8 @@ import {
 } from './production';
 import StoryPreview from './StoryPreview';
 import { AnimeExport } from './AnimeExport';
+import ShotVoice from './ShotVoice';
+import { currentVoice, spokenLine } from '@/core/services/anime/line-voice';
 
 type Props = { rhythm?: Rhythm; story: Story; mine: Character[] };
 export default function AnimeProduction(props: Props) {
@@ -68,6 +70,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
   );
   const [jump, setJump] = useState<{ index: number }>();
   const preview = useRef<HTMLDivElement>(null);
+  const clips = useRef<(HTMLVideoElement | null)[]>([]);
   const [warning, setWarning] = useState(false);
   const [starting, setStarting] = useState<number | null>(null);
   const lock = useRef(false);
@@ -229,9 +232,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         });
         if (!r.data) return save(i, { ...t, error: r.error || 'Could not start animation.' });
         const d = r.data as { url?: string; taskId?: string };
-        if (d.url) save(i, { ...finish(t, kind, d.url), resolution });
+        const job: Take['job'] = { kind, taskId: d.taskId ?? '', resolution, mouthed: s.mouthed };
+        if (d.url) save(i, finish({ ...t, job }, kind, d.url));
         else if (d.taskId)
-          save(i, { ...t, error: undefined, job: { kind, taskId: d.taskId, resolution } });
+          save(i, { ...t, error: undefined, job });
         else save(i, { ...t, error: 'No video task returned. Check My videos before retrying.' });
       }
     } catch {
@@ -256,7 +260,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         ),
     };
   });
-  const output = refs.some((r) => r.blocked || r.changed) ? null : exportProps(story, takes);
+  const output = refs.some((r) => r.blocked || r.changed) ? null : exportProps(story, takes, mine);
+  const unvoiced = shots.flatMap((_, i) => (takes[i].mouthed && !currentVoice(spokenLine(story, i, mine), takes[i].voice) ? [i + 1] : []));
   return (
     <div className="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
       <div ref={preview} className="min-w-0 scroll-mt-24 @3xl:sticky @3xl:top-20">
@@ -372,6 +377,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           const t = takes[i];
           const resolution = resolutionFor(mode, high.includes(i));
           const { blocked, changed, urls } = refs[i];
+          const line = spokenLine(story, i, mine);
           return (
             <article
               key={s.key}
@@ -401,7 +407,15 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                 </span>
               </button>
               {t.clip && (
-                <video className="max-h-52 w-full rounded-xl" src={t.clip} playsInline controls />
+                <video
+                  ref={(el) => {
+                    clips.current[i] = el;
+                  }}
+                  className="max-h-52 w-full rounded-xl"
+                  src={t.clip}
+                  playsInline
+                  controls
+                />
               )}
               <div className="w-full min-w-0 space-y-3 text-sm leading-relaxed text-white/80">
                 <p>{story.shots[i].action}</p>
@@ -480,6 +494,18 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                     </p>
                   </details>
                 )}
+                {line && (
+                  <ShotVoice
+                    line={line}
+                    shot={i}
+                    seconds={s.seconds}
+                    paired={!!t.end}
+                    mouthed={t.clip ? !!t.mouthed : s.mouthed}
+                    value={t.voice}
+                    video={() => clips.current[i]}
+                    onChange={(voice) => save(i, { ...takes[i], voice })}
+                  />
+                )}
                 {t.error && (
                   <p role="alert" className="rounded-lg bg-rose-400/10 p-3 text-rose-200">
                     {/credits insufficient|insufficient credits|out of credits/i.test(t.error)
@@ -541,6 +567,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                           disabled={pending}
                           onClick={() =>
                             save(i, {
+                              ...(t.voice ? { voice: t.voice } : {}),
                               still: takes[i - 1].end,
                               linkedFrom: takes[i - 1].end,
                               anchors: urls,
@@ -596,7 +623,13 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         })}
       </div>
       {output && starting === null && (
-        <div className="@3xl:col-span-2">
+        <div className="space-y-3 @3xl:col-span-2">
+          {unvoiced.length > 0 && (
+            <p role="status" className="text-sm text-amber-200">
+              {unvoiced.length > 1 ? `Shots ${unvoiced.join(', ')} were` : `Shot ${unvoiced[0]} was`} filmed without speech and{' '}
+              {unvoiced.length > 1 ? 'have' : 'has'} no voice yet. Add {unvoiced.length > 1 ? 'the voices' : 'the voice'} above, or export without.
+            </p>
+          )}
           <AnimeExport {...output} words={story.shots.map((shot) => shot.words)} />
         </div>
       )}
