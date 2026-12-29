@@ -5,16 +5,12 @@ import { loadTs } from "./load-ts.mjs"
 const { pauseEndsTurn, longestTurn, bargeInDetector } = await loadTs("interface/components/visio/turn-taking.ts")
 const { parseVisioTweak, parseVisioAnswer } = await loadTs("core/services/visio/command.ts")
 
-test("a creative brief gets time to think; an answer ends quickly", () => {
-  assert.equal(pauseEndsTurn("answer", 400), 1000)
-  assert.equal(pauseEndsTurn("request", 1200), 1300)
-  assert.equal(pauseEndsTurn("request", 4000), 1800)
+test("everyone gets two full seconds to add something, and longer mid-sentence", () => {
+  assert.equal(pauseEndsTurn("answer"), 2000)
+  // However finished it sounds: "make a UGC ad for Coca-Cola, just 20 seconds" … "and make it vertical".
+  for (const soFar of ["", "Make a UGC ad for Coca-Cola, just 20 seconds.", "A woman running on a beach."]) assert.equal(pauseEndsTurn("request", soFar), 2500, soFar)
   // Stopping mid-sentence means more is coming, whatever punctuation the transcript added.
-  for (const soFar of ["A woman running with", "a dog and", "make it, um…", "a red car in the.", "a sunset over"]) {
-    assert.equal(pauseEndsTurn("request", 4000, soFar), 2800, soFar)
-  }
-  assert.equal(pauseEndsTurn("request", 4000, "A woman running on a beach."), 1200)
-  assert.equal(pauseEndsTurn("answer", 400, "and"), 1000)
+  for (const soFar of ["A woman running with", "a dog and", "make it, um…", "a red car in the.", "a sunset over"]) assert.equal(pauseEndsTurn("request", soFar), 3200, soFar)
   assert.equal(longestTurn("request"), 45000)
   assert.equal(longestTurn("answer"), 10000)
 })

@@ -86,8 +86,8 @@ test("listening preferences affect briefs without stretching confirmations", () 
   assert.equal(turns.readSensitivity("unknown"), null)
   assert.ok(turns.voiceThreshold(.01, "quiet") < turns.voiceThreshold(.01))
   assert.ok(turns.voiceThreshold(.01) < turns.voiceThreshold(.01, "noisy"))
-  assert.equal(turns.turnDelay("answer", 400, "and", true), 1000)
-  assert.equal(turns.turnDelay("request", 400, "and", true), 4000)
+  assert.equal(turns.turnDelay("answer", "and", true), 2000)
+  assert.equal(turns.turnDelay("request", "and", true), 4400)
 })
 
 test("repeating a question never implies approval and a recent brief expires", () => {
@@ -291,7 +291,7 @@ const talk = (...spans) => t => spans.some(([a, b]) => t >= a && t < b) ? (t % 4
 test("a tapped request ends by itself and is read during the pause, not after it", async () => {
   const { reply, doneAt, calls } = await playTurn({ loud: talk([500, 3000]), words: () => "A dog surfing at sunset." })
   assert.equal(reply.text, "A dog surfing at sunset.")
-  assert.ok(doneAt - 3000 <= 2300, `waited ${doneAt - 3000} ms`)
+  assert.ok(doneAt - 3000 >= 2000 && doneAt - 3000 <= 2700, `waited ${doneAt - 3000} ms`)
   assert.equal(calls.full, 0, "the same recording is never sent twice")
 })
 
@@ -416,6 +416,19 @@ test("starting again at any moment of a long pause never loses the rest", async 
     if (reply?.text !== "A woman running with a dog and a red umbrella.") lost.push(`${name ?? "quiet"} back at ${back}, reads ${reads}: ${reply?.text}`)
   }
   assert.deepEqual(lost, [])
+})
+
+test("a finished sentence still leaves two seconds to add something", async () => {
+  const first = "Make a UGC ad for Coca-Cola, just 20 seconds.", more = "And make it vertical."
+  for (const name of [null, ...Object.keys(ROOMS)]) for (const gap of [1000, 1500, 2000]) for (const reads of [500, 1300]) {
+    const back = 3600 + gap, spans = [[600, 3600], [back, back + 1500]]
+    const { reply, doneAt } = await playTurn({
+      loud: name ? inRoom(name, 0.08, ...spans) : talk(...spans), reads,
+      words: t => t < back ? spoken(first, [600, 3600])(t) : `${first} ${spoken(more, [back, back + 1500])(t)}`.trim(),
+    })
+    assert.equal(reply?.text, `${first} ${more}`, `${name ?? "quiet"}, ${gap} ms, reads ${reads}`)
+    assert.ok(doneAt - back - 1500 >= 1900, `${name ?? "quiet"}: went ahead after ${doneAt - back - 1500} ms`)
+  }
 })
 
 test("sound that never stops can't hold a finished request open", async () => {
