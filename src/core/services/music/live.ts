@@ -77,7 +77,7 @@ export function liveMusicEngine(session?: { db: SupabaseClient; userId: string }
       return readFile(out)
     }),
     beats: (bytes) => withFile(bytes, async (ffmpeg, path) => detectBeats(await decodeMono(ffmpeg, path, MAX_SONG_SECONDS + 1)).beats),
-    transcribe: async (bytes) => (await transcribeWords({ bytes: new Uint8Array(bytes), filename: "singing.wav", tidy: false })).words,
+    transcribe: async (bytes, voices) => (await transcribeWords({ bytes: new Uint8Array(bytes), filename: "singing.wav", tidy: false, ...(voices ? { voices: 2 } : {}) })).words,
     direct: (brief) => {
       const model = openAiDirectorModel(undefined, { role: "music-director", schema: musicPlanSchema, name: "music_plan" })
       return directMusic(model, brief).catch((e) => {

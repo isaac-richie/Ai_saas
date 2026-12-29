@@ -163,6 +163,17 @@ describe('full timeline render', () => {
     assert.ok(worst < 4, `the most different frame differs by ${worst.toFixed(1)} of 255`);
   });
 
+  it('a muted vocals track is left out of the export, and is used once it is turned on', async () => {
+    // Its file isn't there, so the export only works while nobody asks for it.
+    const edit = (muted) => scenario({
+      timeline_tracks: [track('v', 'video', 0, { muted: true }), track('a', 'audio', 1), track('a2', 'audio', 2, { muted, name: 'Vocals' })],
+      timeline_clips: [clip('s0', 'v', 0, 3000, { asset_url: 'https://x/silent.mp4' }), clip('m1', 'a', 0, 3000, { clip_type: 'audio', metadata: { storage_path: `${USER}/music/song.mp3` } }),
+        clip('m2', 'a2', 0, 3000, { clip_type: 'audio', metadata: { storage_path: `${USER}/music/vocals-that-are-missing.wav` } })],
+    });
+    const quiet = edit(true); await renderTimeline(quiet.ctx); assert.equal(Object.keys(quiet.uploads).length, 1);
+    await assert.rejects(renderTimeline(edit(false).ctx), /music file could not be loaded/);
+  });
+
   it('a part that fails stops the export with its reason and leaves no parts behind', async () => {
     const clips = Array.from({ length: 10 }, (_, i) => clip(`s${i}`, 'v', i * 5000, (i + 1) * 5000, { asset_url: 'https://x/silent.mp4' }));
     const { ctx, uploads } = scenario({ timeline_tracks: [track('v', 'video', 0, { muted: true })], timeline_clips: clips });

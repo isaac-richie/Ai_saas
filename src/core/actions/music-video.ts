@@ -10,6 +10,7 @@ import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { buildMusicTimeline } from "@/core/services/music/assemble"
+import type { Voice } from "@/core/services/music/phrases"
 import type { SceneCommand } from "@/core/services/music/cast"
 import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
@@ -99,18 +100,27 @@ export async function checkMusicVideo(id: string) { return change(id, null, (c, 
 export async function retryMusicSong(id: string) { return change(id, ["song", 4], (c, v) => c.engine.retrySong(c.userId, v)) }
 export async function musicScenesOnly(id: string) { return change(id, ["song", 4], (c, v) => c.engine.scenesOnly(c.userId, v)) }
 
-export async function planMusicVideo(id: string, lines: string[] | null) {
-  const parsed = z.array(z.string().max(300)).max(200).nullable().safeParse(lines)
+export async function planMusicVideo(id: string, lines: string[] | null, voices?: Voice[] | null) {
+  const parsed = z.array(z.string().max(300)).max(200).nullable().safeParse(lines), sings = z.array(z.union([z.literal(1), z.literal(2)])).max(200).nullish().safeParse(voices)
   return change(id, ["plan", 6], async (c, v) => {
+    if (!parsed.success || !sings.success) throw new MusicError("Those lyrics are too long.")
+    await c.engine.plan(c.userId, v, parsed.data, sings.data)
+  })
+}
+
+/** Corrected words once the shots are planned. Free, and nothing is filmed again. */
+export async function fixMusicWords(id: string, lines: string[]) {
+  return change(id, ["edit", 40], async (c, v) => {
+    const parsed = z.array(z.string().max(300)).max(200).safeParse(lines)
     if (!parsed.success) throw new MusicError("Those lyrics are too long.")
-    await c.engine.plan(c.userId, v, parsed.data)
+    await c.engine.fixWords(c.userId, v, parsed.data)
   })
 }
 
 /** A shot's key, which is not always its place in the video. */
 const shotNumber = z.number().int().min(1).max(MAX_MUSIC_SHOTS)
-export async function makeMusicPictures(id: string, only?: number) {
-  return change(id, ["pictures", 20], (c, v) => c.engine.makePictures(c.userId, v, only === undefined ? undefined : shotNumber.parse(only)))
+export async function makeMusicPictures(id: string, only?: number | null, opening?: boolean) {
+  return change(id, ["pictures", 20], (c, v) => c.engine.makePictures(c.userId, v, only == null ? undefined : shotNumber.parse(only), opening === true))
 }
 export async function changeMusicPicture(id: string, shot: number, note: string) {
   return change(id, ["pictures", 20], async (c, v) => {
@@ -149,6 +159,7 @@ const castSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("remove"), person: number }),
   z.object({ do: z.literal("outfit"), person: number, words: z.string().max(500) }),
   z.object({ do: z.literal("drop"), look: number }),
+  z.object({ do: z.literal("voice"), voice: z.union([z.literal(1), z.literal(2)]), person: number }),
 ])
 /** Adding, changing and removing people and outfits. Free. `rights` is their word that they may use the photo. */
 export async function changeMusicCast(id: string, command: z.input<typeof castSchema>) {
@@ -181,8 +192,8 @@ export async function freshMusicPicture(id: string, shot: number) { return chang
 export async function approveMusicPictures(id: string, stills: string[]) {
   return change(id, ["edit", 40], (c, v) => c.engine.approve(c.userId, v, z.array(z.string().uuid()).max(MAX_MUSIC_SHOTS).parse(stills)))
 }
-export async function makeMusicClips(id: string, expectedUnits: number) {
-  return change(id, ["clips", 6], (c, v) => c.engine.makeClips(c.userId, v, z.number().int().min(0).parse(expectedUnits)))
+export async function makeMusicClips(id: string, expectedUnits: number, opening?: boolean) {
+  return change(id, ["clips", 6], (c, v) => c.engine.makeClips(c.userId, v, z.number().int().min(0).parse(expectedUnits), opening === true))
 }
 export async function redoMusicClip(id: string, shot: number, expectedUnits: number) {
   return change(id, ["clips", 12], (c, v) => c.engine.redoClip(c.userId, v, shotNumber.parse(shot), z.number().int().min(0).parse(expectedUnits)))
@@ -209,20 +220,29 @@ export async function assembleMusicVideo(id: string, captions: boolean) {
         const timeline = opened.timeline.id
         // The Editor plays songs from its own storage, so the edit gets a copy there.
         const songPath = `${userId}/music/${randomUUID()}.wav`
-        const { error: copied } = await db.storage.from("elements").upload(songPath, await engine.read(video.song.path), { contentType: "audio/wav", upsert: false })
-        if (copied) throw new Error(copied.message)
+        const keep = async (path: string, from: string) => {
+          const { error: copied } = await db.storage.from("elements").upload(path, await engine.read(from), { contentType: "audio/wav", upsert: false })
+          if (copied) throw new Error(copied.message)
+          return { path, url: db.storage.from("elements").getPublicUrl(path).data.publicUrl }
+        }
+        const song = await keep(songPath, video.song.path)
         const { data: tracks } = await db.from("timeline_tracks").select("id, track_type").eq("timeline_id", timeline).order("order_index")
         const picture = tracks?.find((t) => t.track_type === "video"), sound = tracks?.find((t) => t.track_type === "audio")
         if (!picture || !sound) throw new Error("No tracks")
+        // The singing alone is there to use, but silent. Without it the video is still complete.
+        const vocals = video.song.vocals ? await keep(`${userId}/music/${randomUUID()}.wav`, video.song.vocals).catch((e) => { console.error("[music] vocals not added to the edit", e instanceof Error ? e.message : e); return null }) : null
+        const { data: alone } = vocals
+          ? await db.from("timeline_tracks").insert({ timeline_id: timeline, name: "Vocals", track_type: "audio", order_index: tracks!.length, muted: true }).select("id").single()
+          : { data: null }
         const wantCaptions = captions && video.words.length > 0
         const { data: caption } = wantCaptions
-          ? await db.from("timeline_tracks").insert({ timeline_id: timeline, name: "Lyrics", track_type: "caption", order_index: tracks!.length }).select("id").single()
+          ? await db.from("timeline_tracks").insert({ timeline_id: timeline, name: "Lyrics", track_type: "caption", order_index: tracks!.length + (alone ? 1 : 0) }).select("id").single()
           : { data: null }
         if (wantCaptions && !caption) throw new Error("No caption track")
         const built = buildMusicTimeline({
           shots: video.shots, clipUrls: clips.map((c) => c!.result!), seconds: video.song.seconds, words: video.words, captions: wantCaptions, shape: video.brief.shape,
-          song: { url: db.storage.from("elements").getPublicUrl(songPath).data.publicUrl, path: songPath, beats: video.song.beats, name: video.title },
-        }, { video: picture.id, audio: sound.id, caption: caption?.id ?? null })
+          vocals, song: { ...song, beats: video.song.beats, name: video.title },
+        }, { video: picture.id, audio: sound.id, caption: caption?.id ?? null, vocals: alone?.id ?? null })
         const { error: placed } = await db.from("timeline_clips").insert([...built.video, ...built.audio, ...built.captions], { defaultToNull: false })
         if (placed) throw new Error(placed.message)
         // Clips stay silent: the only sound is the song itself.

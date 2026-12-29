@@ -1,4 +1,5 @@
 import { musicStyle } from "@/core/config/music"
+import type { Voice } from "@/core/services/music/phrases"
 import music from "./music.module.css"
 
 /** Small pieces every Music Video screen shares. */
@@ -26,3 +27,6 @@ export function Hear({ vocals, set }: { vocals: boolean; set(vocals: boolean): v
     </div>
   )
 }
+
+/** Marks a singer by colour wherever their lines are. */
+export function VoiceDot({ voice }: { voice: Voice }) { return <span data-voice={voice} className={music.voiceDot} aria-hidden /> }

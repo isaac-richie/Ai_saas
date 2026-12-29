@@ -52,6 +52,8 @@ export const MAX_SHOT_S = 10
 export const MIN_CUT_S = 3
 /** Extra singing filmed past the cut, so a clip is never a frame short of its place. */
 export const SING_TAIL_S = 0.4
+/** A cheap first look: whole shots, until about ten seconds are covered. */
+export const OPENING_S = 8.5
 
 /**
  * Where the video is filmed and who is there, which is how artists choose one. `look` is the camera, light and

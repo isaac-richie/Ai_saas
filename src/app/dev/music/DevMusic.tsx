@@ -6,15 +6,15 @@ import { VisioAgent, VisioProblem, type VisioHandle } from "@/interface/componen
 import { studioShow } from "@/interface/components/visio/studio-show"
 import type { MusicApi } from "@/interface/components/music/music-api"
 import type { MusicMode, MusicShape } from "@/core/config/music"
-import { cutSong, lyricLines, correctLyrics, type SungWord } from "@/core/services/music/phrases"
-import { castCommand, castOf, plannedWho, sceneCommand, settingsOf, switched } from "@/core/services/music/cast"
-import { changesOf, currentClip, currentStill, musicView, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
+import { cutSong, labelVoices, lyricLines, correctLyrics, worded, type SungWord } from "@/core/services/music/phrases"
+import { castCommand, castOf, plannedWho, sceneCommand, settingsOf, switched, withVoices } from "@/core/services/music/cast"
+import { changesOf, currentClip, currentStill, musicView, openingShots, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
 import { cutsOf, editShots, keyOf, settled } from "@/core/services/music/edit"
 
-/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=old a video about to be deleted. */
+/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=old a video about to be deleted, ?fail=duet a song with two singers. */
 function pretend(fail: string | null): MusicApi {
   let video: MusicVideo | null = null, tasks: MusicTask[] = [], songUrl = "", exportAt = 0
-  const files = new Map<string, string>()
+  const files = new Map<string, string>(), duet = fail === "duet"
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const picture = (n: number, sing: boolean) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice"><rect x="-300" width="900" height="160" fill="hsl(${n * 47} 30% 22%)"/><circle cx="45" cy="${sing ? 70 : 110}" r="${sing ? 26 : 10}" fill="hsl(${n * 47} 35% 62%)"/></svg>`)}`
   const answer = async (error?: string) => ({ view: await musicView({ video: video!, tasks }, async (p) => files.get(p) ?? songUrl), ...(error ? { error } : {}) })
@@ -24,7 +24,7 @@ function pretend(fail: string | null): MusicApi {
   const place = (key: number) => video!.shots.findIndex((_, i) => keyOf(video!.shots, i) === key)
   const at = (key: number) => video!.shots[place(key)]
   const film = (i: number, free = false) => { const s = video!.shots[i]; add("clip", keyOf(video!.shots, i), { still: currentStill(video!.shots, tasks, i)!.id, cut: [s.start, s.end] }, { free }) }
-  const recut = (shots: MusicShot[], undo = [...(video!.brief.undo ?? []), settled(video!.shots)].slice(-5)) => { video = { ...video!, shots, brief: { ...video!.brief, undo } } }
+  const recut = (shots: MusicShot[], undo = [...(video!.brief.undo ?? []), settled(video!.shots)].slice(-5)) => { video = { ...video!, shots: withVoices(shots, video!.words), brief: { ...video!.brief, undo } } }
   const sung = (seconds: number): SungWord[] => { const text = "city lights are calling me home running through the neon rain we never look back hold on to the night".split(" "); const out: SungWord[] = []; for (let t = 2, i = 0; t < seconds - 3; i++) { out.push({ word: text[i % text.length], start: t, end: t + 0.4 }); t += i % 6 === 5 ? 1.4 : 0.5 } return out }
   return {
     list: async () => ({ keepDays: 30, videos: video ? [{ id: video.id, title: video.title, stage: video.stage, createdAt: "", done: Boolean(video.finished), daysLeft: fail === "old" ? 5 : 30 }] : [] }),
@@ -39,7 +39,7 @@ function pretend(fail: string | null): MusicApi {
     },
     check: async () => {
       if (!video) return { error: "That music video wasn't found." }
-      if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: sung(video.song.seconds), song: { ...video.song, vocals: video.brief.singer ? "v" : null } } }
+      if (video.stage === "listening" && !video.problem) { if (fail === "song") { fail = null; video = { ...video, problem: "The singing couldn't be separated from the music." } } else video = { ...video, stage: "lyrics", words: labelVoices(sung(video.song.seconds).map((w, i) => ({ ...w, speaker: duet && Math.floor(i / 12) % 2 ? "b" : "a" }))), song: { ...video.song, vocals: video.brief.singer ? "v" : null } } }
       if (fail === "again" && tasks.some((t) => t.kind === "clip" && t.status === "running")) { fail = null; let first = true; tasks = tasks.map((t) => (t.kind === "clip" && t.status === "running" ? (first ? ((first = false), { ...t, made_from: { ...t.made_from, again: new Date().toISOString() } }) : { ...t, status: "ready", result: "/home/film.mp4" }) : t)); return answer() }
       let broke = false
       tasks = tasks.map((t) => t.status !== "running" ? t : t.kind === "clip" && fail === "clip" && !broke ? ((broke = true), (fail = null), { ...t, status: "failed", error: "The model couldn't find a face in this picture." }) : { ...t, status: "ready", result: t.kind === "still" || t.kind === "look" ? (() => { const p = crypto.randomUUID(); files.set(p, picture(t.shot + t.attempt * 3, Boolean(t.made_from.sing))); return p })() : t.kind === "clip" ? "/home/film.mp4" : "v" })
@@ -47,17 +47,17 @@ function pretend(fail: string | null): MusicApi {
     },
     retrySong: async () => { video = { ...video!, problem: null }; return answer() },
     scenesOnly: async () => { video = { ...video!, problem: null, stage: "lyrics", brief: { ...video!.brief, singer: null } }; return answer() },
-    plan: async (_, lines) => {
+    plan: async (_, lines, voices) => {
       await wait(900)
-      const words = lines ? correctLyrics(video!.words, lines)! : video!.words
+      const words = lines ? correctLyrics(video!.words, lines, voices)! : video!.words
       if (lines && lyricLines(video!.words).length !== lines.length) return answer("The lyrics changed. Reload the page and try again.")
-      const shots = cutSong({ words, seconds: video!.song.seconds, hasSinger: Boolean(video!.brief.singer), mode: video!.brief.mode }).map((s) => ({ ...s, visual: "A rooftop above the city at night, rain on the ledge, neon signs far below", motion: "slow push in" })).map((s, i) => ({ ...s, key: i + 1 }))
+      const shots = withVoices(cutSong({ words, seconds: video!.song.seconds, hasSinger: Boolean(video!.brief.singer), mode: video!.brief.mode }).map((s) => ({ ...s, visual: "A rooftop above the city at night, rain on the ledge, neon signs far below", motion: "slow push in" })).map((s, i) => ({ ...s, key: i + 1 })), words)
       video = { ...video!, stage: "storyboard", title: "City Lights Are Calling", words, shots }
       const scenes = shots.flatMap((s, i) => (s.sing ? [] : [i + 1]))
       video.brief.scenes.forEach((p, i) => { if (scenes[i]) add("still", scenes[i], { sing: false }, { status: "ready", result: p }) })
       return answer()
     },
-    pictures: async (_, only) => { video!.shots.forEach((s, i) => { const key = keyOf(video!.shots, i); if (only ? only === key : !currentStill(video!.shots, tasks, i)) add("still", key, { sing: s.sing, as: settingsOf(s, video!.brief) }) }); return answer() },
+    pictures: async (_, only, opening) => { (opening ? openingShots(video!.shots) : video!.shots).forEach((s, i) => { const key = keyOf(video!.shots, i); if (only ? only === key : !currentStill(video!.shots, tasks, i)) add("still", key, { sing: s.sing, as: settingsOf(s, video!.brief) }) }); return answer() },
     change: async (_, key, note) => { const of = currentStill(video!.shots, tasks, place(key))!; add("still", key, { sing: at(key).sing, as: of.made_from.as, change: { note, of: of.id } }); return answer() },
     replace: async (_, key, path) => { add("still", key, { sing: at(key).sing }, { status: "ready", result: path, task: null }); return answer() },
     switchShot: async (_, key, sing) => { recut(video!.shots.map((s) => (s === at(key) ? switched(s, sing, castOf(video!.brief)) : s))); return answer() },
@@ -81,8 +81,15 @@ function pretend(fail: string | null): MusicApi {
       return answer()
     },
     undo: async () => { const undo = video!.brief.undo ?? []; if (!undo.length) return answer("There's nothing to undo."); recut(undo.at(-1)!, undo.slice(0, -1)); return answer() },
+    words: async (_, lines) => {
+      await wait(200)
+      const words = correctLyrics(video!.words, lines); if (!words) return answer("The lyrics changed. Reload the page and try again.")
+      const shots = worded(settled(video!.shots), words).map((s, i) => (s.sing && !s.lyric && !currentClip(video!.shots, tasks, i) ? switched(s, false, castOf(video!.brief)) : s))
+      video = { ...video!, words, shots: withVoices(shots, words), finished: video!.finished && { ...video!.finished, cuts: "" } }
+      return answer()
+    },
     approve: async (_, ids) => { tasks = tasks.map((t) => (ids.includes(t.id) ? { ...t, approved: true } : t)); return answer() },
-    clips: async (_, expected) => { const v = (await answer()).view; if (v.price.units !== expected) return answer("The price changed. Check it and try again."); v.shots.forEach((s, i) => { if (!s.clip.url) film(i) }); return answer() },
+    clips: async (_, expected, opening) => { const v = (await answer()).view, price = opening ? v.opening! : v.price; if (price.units !== expected) return answer("The price changed. Check it and try again."); v.shots.slice(0, opening ? v.opening!.shots : undefined).forEach((s, i) => { if (!s.clip.url) film(i) }); return answer() },
     redo: async (_, key, expected) => { film(place(key), expected === 0); return answer() },
     assemble: async (_, captions) => { await wait(400); video = { ...video!, finished: { project: "p", timeline: `t-${Date.now()}`, captions, cuts: cutsOf(video!.shots), clips: video!.shots.map((_, i) => currentClip(video!.shots, tasks, i)!.id) } }; return answer() },
     remove: async () => { video = null; tasks = []; return {} },

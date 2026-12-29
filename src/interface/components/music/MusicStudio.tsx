@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
 import type { MusicReply, MusicVideoCard } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
+import type { Voice } from "@/core/services/music/phrases"
 import { FACE_PROBLEMS, type FaceProblem } from "@/core/services/music/face"
 import { ArrowRight, ChevronDown, ImagePlus, Loader2, Music2, Pause, Play, Trash2, UserRound, X } from "@/interface/components/ui/icons"
 import styles from "../reels/reels.module.css"
@@ -17,7 +18,7 @@ import { CastPanel } from "./MusicCast"
 import { MusicTrimmer } from "./MusicTrimmer"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
-import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words } from "./music-ui"
+import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words, VoiceDot } from "./music-ui"
 import { steadyLinks } from "./steady"
 import { VideoModelPicker } from "../video-model/VideoModelPicker"
 import { useVideoModel } from "../video-model/use-video-model"
@@ -60,6 +61,8 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     } finally { if (name) setBusy(null) }
   }, [steady])
 
+  /** Whether two people sing, as chosen on this page before the shots are planned. */
+  const [two, setTwo] = useState<boolean | null>(null)
   const refreshPast = useCallback(() => { void api.list().then((r) => { setPast(r.videos); setKeepDays(r.keepDays); if (r.error && !r.videos.length) setError(r.error) }).catch(() => {}) }, [api])
   const openVideo = useCallback(async (id: string) => {
     remember(id); setOpening(true)
@@ -97,7 +100,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     })),
   })), [view, opening, waiting])
 
-  function close() { remember(null); setView(null); setChosen(null); setError(null); refreshPast() }
+  function close() { remember(null); setView(null); setChosen(null); setTwo(null); setError(null); refreshPast() }
 
   const steps = ["Song", "Words", "Pictures", "Film"]
   const choice = Boolean(view && view.stage !== "listening")
@@ -134,11 +137,11 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
         : view.stage === "lyrics" ? (
           <>
             {/* Kept while the cast is open, so corrected words aren't lost. */}
-            <div hidden={advanced && step === "cast"}><Lyrics key={view.id} view={view} away={advanced && step === "cast"} busy={busy === "plan" || view.busy} onPlan={async (lines) => { if (await ask("plan", () => api.plan(view.id, lines))) setChosen(null) }} /></div>
+            <div hidden={advanced && step === "cast"}><Lyrics key={view.id} view={view} away={advanced && step === "cast"} label={advanced} onTwo={setTwo} busy={busy === "plan" || view.busy} onPlan={async (lines, voices) => { if (await ask("plan", () => api.plan(view.id, lines, voices))) { setChosen(null); setTwo(null) } }} /></div>
             {advanced && step === "cast" && (
               <div className={`${styles.enter} mx-auto max-w-[760px]`}>
                 <Title sub="Add everyone you want to see. The shots are then written around them." gold="in it">Who’s</Title>
-                <CastPanel view={view} api={api} busy={busy} ask={ask} onError={setError} />
+                <CastPanel two={view.hasSinger && (two ?? view.voices.two)} view={view} api={api} busy={busy} ask={ask} onError={setError} />
                 <button type="button" onClick={() => setChosen("song")} className={`${styles.link} mt-6 inline-flex min-h-11 items-center gap-2 text-[15px]`}>Next: check the words<ArrowRight className="size-4" aria-hidden /></button>
               </div>
             )}
@@ -475,7 +478,10 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
   )
 }
 
-function Lyrics({ view, away, busy, onPlan }: { view: MusicView; /** Another step is open. */ away: boolean; busy: boolean; onPlan(lines: string[] | null): void }) {
+function Lyrics({ view, away, label, busy, onTwo, onPlan }: { view: MusicView; /** Another step is open. */ away: boolean; /** Show who sings each line. */ label: boolean; busy: boolean; onTwo(two: boolean): void; onPlan(lines: string[] | null, voices: Voice[] | null): void }) {
+  const [voices, setVoices] = useState<Voice[] | null>(() => (view.voices.two ? view.lines.map((l) => l.by ?? 1) : null))
+  const called = (v: Voice) => { const [a, b] = view.voices.singers; return (a !== b && view.cast.find((p) => p.id === view.voices.singers[v - 1])?.name) || `Singer ${v}` }
+  const split = (next: Voice[] | null) => { setVoices(next); onTwo(Boolean(next)) }
   const [lines, setLines] = useState(() => view.lines.map((l) => l.text))
   const [line, setLine] = useState<number | null>(null)
   const audio = useRef<HTMLAudioElement>(null)
@@ -495,18 +501,25 @@ function Lyrics({ view, away, busy, onPlan }: { view: MusicView; /** Another ste
       <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."} gold={lines.length ? "the words" : "to plan"}>{lines.length ? "Check" : "Ready"}</Title>
       {lines.length > 0 && view.vocalsUrl && <div className="mt-5"><Hear vocals={voice} set={(v) => { audio.current?.pause(); setLine(null); setVoice(v) }} /></div>}
       {sound && <audio ref={audio} src={sound} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
+      {label && view.hasSinger && lines.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 text-[14px] text-white/60" data-testid="music-two">
+          <span>{voices ? "Two singers. Tap a name to change who sings a line." : "One singer."}</span>
+          <button type="button" disabled={busy} data-music-action={voices ? "one-singer" : "two-singers"} onClick={() => split(voices ? null : view.lines.map((l) => l.by ?? 1))} className={`${styles.link} min-h-11`}>{voices ? "It’s one singer" : "Two people sing this"}</button>
+        </div>
+      )}
       {lines.length > 0 && (
         <ol className="mt-7">
           {lines.map((text, i) => (
             <li key={i} className={`flex items-start gap-2 rounded-xl transition-colors focus-within:bg-white/[0.04] ${line === i ? "bg-white/[0.04]" : ""}`}>
               <button type="button" onClick={() => play(i)} aria-label={line === i ? "Stop" : `Play line ${i + 1}`} className="mt-1 grid size-11 shrink-0 place-items-center text-gold-200 transition-colors hover:text-gold-100">{line === i ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}</button>
               <textarea value={text} rows={1} maxLength={300} disabled={busy} aria-label={`Line ${i + 1}`} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault() }} onChange={(e) => setLines((p) => p.map((x, k) => (k === i ? e.target.value.replace(/\n/g, " ") : x)))} className={`${styles.display} min-w-0 flex-1 resize-none !border-0 !bg-transparent py-3 pr-3 text-[19px] leading-snug text-white shadow-none [field-sizing:content] focus:outline-none sm:text-[22px]`} />
+              {label && voices && <button type="button" data-music-voice={i + 1} disabled={busy} onClick={() => split(voices.map((v, k) => (k === i ? (v === 1 ? 2 : 1) : v)))} aria-label={`Line ${i + 1} is sung by ${called(voices[i])}. Change it`} className="mt-1 inline-flex min-h-11 max-w-[42%] shrink-0 items-center gap-2 pr-2 text-[13px] text-white/70 transition-colors hover:text-white"><VoiceDot voice={voices[i]} /><span className="truncate">{called(voices[i])}</span></button>}
             </li>
           ))}
         </ol>
       )}
       <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <button type="button" data-music-action="plan" onClick={() => { audio.current?.pause(); onPlan(lines) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning your shots" : lines.length ? "The words are right" : "Plan my video"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>
+        <button type="button" data-music-action="plan" onClick={() => { audio.current?.pause(); onPlan(lines, voices) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning your shots" : lines.length ? "The words are right" : "Plan my video"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>
         <span className="text-[13px] text-white/55">Free. Next, you’ll see the shots</span>
       </div>
     </div>

@@ -23,6 +23,8 @@ const ROW: Record<string, number> = { video: 60, audio: 44, caption: 36, sfx: 36
 const ROOMY_ROW: Record<string, number> = { video: 76, audio: 52, caption: 42, sfx: 42 };
 const TRACK_ICON = { video: AdjustGlyph, audio: MusicGlyph, caption: TextGlyph, sfx: MusicGlyph } as const;
 const TRACK_LABEL: Record<string, string> = { video: 'Shots', audio: 'Audio', caption: 'Text', sfx: 'Sound' };
+/** A music video's singing on its own sits under the song, so the two need different names. */
+const trackLabel = (track: { track_type: string; name: string }) => (track.track_type === 'audio' && track.name === 'Vocals' ? 'Vocals' : TRACK_LABEL[track.track_type]);
 // Each row has its own colour, used by its icon chip and its clips.
 const TRACK_TINT: Record<string, string> = {
   video: 'bg-gold-400/15 text-gold-200 ring-gold-300/25',
@@ -281,12 +283,12 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
               <span className={`grid size-7 shrink-0 place-items-center rounded-lg ring-1 ring-inset ${track.muted ? 'bg-white/[0.04] text-white/30 ring-white/10' : TRACK_TINT[track.track_type]}`} aria-hidden>
                 <Icon size={16} strokeWidth={1.7} />
               </span>
-              <span className={`${centered ? 'hidden' : 'hidden md:block'} flex-1 truncate text-[12.5px] font-medium text-[#d6d0c0]`}>{TRACK_LABEL[track.track_type]}</span>
+              <span className={`${centered ? 'hidden' : 'hidden md:block'} flex-1 truncate text-[12.5px] font-medium text-[#d6d0c0]`}>{trackLabel(track)}</span>
               <div className={`${centered || !pro ? 'hidden' : 'hidden md:flex'} items-center`}>
                 {track.track_type !== 'caption' && (
                   <button
                     onClick={() => toggleTrackMute(track.id)}
-                    aria-label={track.muted ? `Turn ${TRACK_LABEL[track.track_type]} sound on` : `Mute ${TRACK_LABEL[track.track_type]}`}
+                    aria-label={track.muted ? `Turn ${trackLabel(track)} sound on` : `Mute ${trackLabel(track)}`}
                     aria-pressed={track.muted}
                     title={track.muted ? 'Sound off' : 'Sound on'}
                     className={`grid size-7 place-items-center rounded-md hover:bg-white/5 ${track.muted ? 'text-red-300/80' : 'text-white/45 hover:text-white/80'}`}
@@ -296,7 +298,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
                 )}
                 <button
                   onClick={() => toggleTrackLock(track.id)}
-                  aria-label={track.locked ? `Unlock ${TRACK_LABEL[track.track_type]}` : `Lock ${TRACK_LABEL[track.track_type]}`}
+                  aria-label={track.locked ? `Unlock ${trackLabel(track)}` : `Lock ${trackLabel(track)}`}
                   aria-pressed={track.locked}
                   title={track.locked ? 'Locked' : 'Lock so nothing moves'}
                   className={`grid size-7 place-items-center rounded-md hover:bg-white/5 ${track.locked ? 'text-gold-300' : 'text-white/45 hover:text-white/80'}`}

@@ -10,7 +10,7 @@ import styles from "./music.module.css"
 import type { MusicApi } from "./music-api"
 import type { Ask } from "./MusicBoard"
 import { preparePicture, smallPhoto } from "./music-files"
-import { clock, count, Tick, words } from "./music-ui"
+import { clock, count, Tick, VoiceDot, words } from "./music-ui"
 import { working, type Shot } from "./MusicCut"
 
 /** Who is in the video, what they wear, and who is seen in each shot. */
@@ -34,7 +34,27 @@ function Pick({ label, value, onChange, disabled, children, hidden }: { label: s
   )
 }
 
-export function CastPanel(p: Tools) {
+/** Who the song's two singers are. */
+function VoicesPanel({ view, api, busy, ask }: Tools) {
+  const singers = view.cast.filter((p) => p.role !== "group")
+  if (!singers.length) return null
+  return (
+    <section className="mt-8" aria-label="Voices" data-testid="music-voices">
+      <h3 className="text-[15px] text-white/85">Voices</h3>
+      <div className="mt-2 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+        {([1, 2] as const).map((v) => (
+          <div key={v} className="flex min-h-14 items-center justify-between gap-4">
+            <span className="flex items-center gap-3 text-[15px] text-white/80"><VoiceDot voice={v} />Singer {v}</span>
+            <Pick hidden label={`Who is singer ${v}`} disabled={Boolean(busy)} value={String(view.voices.singers[v - 1] ?? "")} onChange={(id) => void ask("cast", () => api.cast(view.id, { do: "voice", voice: v, person: Number(id) }))}>{singers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Pick>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[13px] leading-relaxed text-white/50">{singers.length < 2 ? "Two people sing in this song. Add the second singer to give them their own lines." : "Each singing shot shows whoever sings that line. Someone you choose for a shot yourself stays."}</p>
+    </section>
+  )
+}
+
+export function CastPanel(p: Tools & { /** Two people sing in this song. */ two: boolean }) {
   const { view, api, busy, ask } = p
   const [open, setOpen] = useState<number | null>(null), [adding, setAdding] = useState(false)
   const off = Boolean(busy)
@@ -58,6 +78,7 @@ export function CastPanel(p: Tools) {
       {adding ? <AddPerson {...p} onDone={() => setAdding(false)} />
         : view.cast.length < MAX_CAST_PEOPLE ? <button type="button" disabled={off} onClick={() => { setAdding(true); setOpen(null) }} className={`${reels.link} mt-2 inline-flex min-h-11 items-center gap-2 text-[15px]`}><Plus className="size-4" aria-hidden />Add a person or a group</button>
         : <p className="mt-3 text-[13px] text-white/50">A video can have {MAX_CAST_PEOPLE} people at most.</p>}
+      {p.two && !adding && <VoicesPanel {...p} />}
       {view.canReplan && !adding && (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <button type="button" disabled={off || view.busy} onClick={() => void ask("replan", () => api.replan(view.id))} className={reels.primary}>{busy === "replan" && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy === "replan" ? "Writing the shots" : "Write them into the shots"}</button>
@@ -178,7 +199,7 @@ export function SingersPanel({ view, api, busy, ask, onTouch }: Tools & { onTouc
           const off = Boolean(busy) || working(s), now = singers.find((p) => p.looks.some((l) => l.id === s.who?.[0]))
           return (
             <li key={s.key} className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-4">
-              <p className="min-w-0 py-2 text-[14px] leading-snug text-white/75"><span className="block truncate">{s.lyric}</span><span className="text-[12px] text-white/45">Shot {s.n} · {clock(s.start)}</span></p>
+              <p className="min-w-0 py-2 text-[14px] leading-snug text-white/75"><span className="block truncate">{s.lyric}</span><span className="flex items-center gap-2 text-[12px] text-white/45">{s.voice && <VoiceDot voice={s.voice} />}<span>Shot {s.n} · {clock(s.start)}{s.both ? " · both voices" : ""}</span></span></p>
               <Pick hidden label={`Who sings in shot ${s.n}`} disabled={off} value={s.sing ? String(now?.id ?? "") : ""} onChange={async (v) => {
                 onTouch()
                 const person = singers.find((p) => String(p.id) === v)
@@ -193,7 +214,7 @@ export function SingersPanel({ view, api, busy, ask, onTouch }: Tools & { onTouc
           )
         })}
       </ul>
-      <p className="mt-3 text-[13px] leading-relaxed text-white/50">Changing this is free, but the shot needs a new picture.</p>
+      <p className="mt-3 text-[13px] leading-relaxed text-white/50">Changing this is free, but the shot needs a new picture.{sung.some((s) => s.sing && s.both) ? " Where both voices are heard, the lips follow the one you see. To show each of them, split the shot between their lines." : ""}</p>
     </section>
   )
 }

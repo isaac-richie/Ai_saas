@@ -6,9 +6,10 @@ import { MAX_CAST_PEOPLE, MAX_IN_SCENE, MAX_NAME_CHARS, MAX_OUTFITS, MAX_OUTFIT_
 import { realPersonProblem } from "@/core/services/reels/director"
 import type { MusicShot, MusicTask, MusicVideo } from "./engine"
 import { anotherAngle, keyOf, settled } from "./edit"
+import { othersIn, voicesIn, type SungWord, type Voice } from "./phrases"
 
 export type Outfit = { id: number; /** Empty: the clothes in their photo. */ words: string }
-export type Person = { id: number; name: string; role: MusicRole; photo: string; /** When the creator confirmed they may use this photo. */ rights?: string; outfits: Outfit[] }
+export type Person = { id: number; name: string; role: MusicRole; photo: string; /** When the creator confirmed they may use this photo. */ rights?: string; outfits: Outfit[]; /** Which of the two singers in the song they are, once somebody chose. */ voices?: Voice[] }
 type Brief = MusicVideo["brief"]
 type Cast = { brief: Brief; shots: MusicShot[] }
 
@@ -21,6 +22,19 @@ export function castOf(brief: Brief): Person[] {
 }
 /** Who sings when a shot doesn't say. A group shares one picture, so it can't. */
 export const leadOf = (cast: Person[]) => cast.find((p) => p.role === "lead") ?? cast.find((p) => p.role !== "group")
+/** Who sings as singer 1 or 2. Until somebody chooses, the lead is the first and the second singer the second. */
+export function singerOf(cast: Person[], voice?: Voice) {
+  const able = cast.filter((p) => p.role !== "group")
+  return (voice && (able.find((p) => p.voices?.includes(voice)) ?? (voice === 2 ? able.find((p) => p.role === "second") : undefined))) || leadOf(cast)
+}
+/** Notes who is heard in each singing shot, wherever its cut is now. */
+export const withVoices = (shots: MusicShot[], words: SungWord[]): MusicShot[] => shots.map((s) => { const { voice } = voicesIn(words, s.start, s.end); return s.voice === voice ? s : { ...s, voice } })
+/** What to silence in a shot's singing, so the lips only follow the one who is seen. Nothing when they sing both parts, or were chosen for the other's line. */
+export function quietIn(words: SungWord[], cast: Person[], shot: MusicShot, until: number): [number, number][] {
+  if (!shot.sing || !shot.voice) return []
+  const person = wearing(cast, whoOf(shot, cast)?.[0] ?? -1)?.person, mine = ([1, 2] as const).filter((v) => singerOf(cast, v) === person)
+  return mine.length === 1 ? othersIn(words, mine[0], shot.start, until) : []
+}
 export function wearing(cast: Person[], look: number) {
   for (const person of cast) { const outfit = person.outfits.find((o) => o.id === look); if (outfit) return { person, outfit } }
   return null
@@ -29,7 +43,7 @@ export function wearing(cast: Person[], look: number) {
 export function whoOf(shot: MusicShot, cast: Person[]): number[] | null {
   const known = shot.who?.filter((id) => wearing(cast, id))
   if (!shot.sing) return known ?? null
-  const singer = known?.find((id) => wearing(cast, id)!.person.role !== "group") ?? leadOf(cast)?.outfits[0].id
+  const singer = known?.find((id) => wearing(cast, id)!.person.role !== "group") ?? singerOf(cast, shot.voice)?.outfits[0].id
   return singer === undefined ? [] : [singer]
 }
 
@@ -52,6 +66,8 @@ export type CastCommand =
   | { do: "remove"; person: number }
   | { do: "outfit"; person: number; words: string }
   | { do: "drop"; look: number }
+  /** Who one of the song's two singers is. */
+  | { do: "voice"; voice: Voice; person: number }
 
 const FAMOUS = "Music videos can't show real or famous people. Use an original name."
 function nameProblem(name: string, others: Person[]) {
@@ -74,6 +90,14 @@ export function castCommand({ brief, shots }: Cast, c: CastCommand): Cast | { er
     const person: Person = { id: next, name, role: c.role, photo: c.photo, rights: c.at, outfits: [{ id: next + 1, words: "" }] }
     const people = [...cast, person]
     return done(c.role === "lead" ? oneLead(people, person.id) : people, { next: next + 2 })
+  }
+  if (c.do === "voice") {
+    const chosen = cast.find((p) => p.id === c.person)
+    if (!chosen) return { error: "They aren't in this video any more." }
+    if (chosen.role === "group") return { error: "A group can't sing to the camera. Choose one person." }
+    // Both are written down, so choosing one never moves the other.
+    const now = { 1: singerOf(cast, 1), 2: singerOf(cast, 2), [c.voice]: chosen }
+    return done(cast.map((p) => ({ ...p, voices: ([1, 2] as const).filter((v) => now[v]?.id === p.id) })))
   }
   if (c.do === "drop") {
     const worn = wearing(cast, c.look)

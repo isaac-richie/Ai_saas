@@ -159,7 +159,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const endMs = shots.length ? shots[shots.length - 1].end_ms : 0;
   const selected = clips.find((c) => c.id === selected_clip_id);
   const selectedTrack = tracks.find((t) => t.id === selected?.track_id);
-  const song = clips.find((c) => tracks.find((t) => t.id === c.track_id)?.track_type === 'audio');
+  const song = clips.find((c) => c.track_id === tracks.find((t) => t.track_type === 'audio')?.id);
   // A shot can't be changed when its row is locked or it was approved and locked itself.
   const selectedLocked = Boolean(selectedTrack?.locked || isClipLocked(selected));
   const canSplit = Boolean(
