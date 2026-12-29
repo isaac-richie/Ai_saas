@@ -14,6 +14,22 @@ import { CAPTION_PREVIEW_CLASS, GRADE_PREVIEW_FILTER } from './labels';
 import { FILMSTRIP_FRAMES, useFilmstrip } from '@/interface/lib/media-thumbs';
 import { LockedAudioBadge, LockedAudioLayer, useEditorLockedAudio } from './LockedAudioLayer';
 
+/** An audio track's clip, kept in step with the playhead. A muted one isn't even downloaded. */
+function TrackSound({ clip, muted, outputMs, playing }: { clip: TimelineClip; muted: boolean; outputMs: number; playing: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    const on = playing && !muted && outputMs >= clip.start_ms && outputMs < clip.end_ms;
+    const target = (outputMs - clip.start_ms + clip.trim_start_ms) / 1000;
+    if (on && Math.abs(audio.currentTime - target) > 0.3) audio.currentTime = target;
+    audio.volume = Math.max(0, Math.min(1, clip.volume));
+    if (on && audio.paused) audio.play().catch(() => {});
+    if (!on && !audio.paused) audio.pause();
+  }, [outputMs, clip, playing, muted]);
+  return <audio ref={ref} src={clip.asset_url!} preload={muted ? 'none' : 'auto'} className="hidden" />;
+}
+
 /**
  * The stage. It fills its box at the timeline's aspect ratio, plays shots, music and text in
  * step with the playhead, and approximates the chosen look so edits are visible right away.
@@ -22,11 +38,9 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
   const { clips, playhead_ms, tracks, is_playing, timeline, setPlayhead, setPlaying, togglePlay } = useTimelineStore();
   const videoRef = useRef<HTMLVideoElement>(null);
   const backRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
 
   const videoTrack = tracks.find((t) => t.track_type === 'video');
-  const musicTrack = tracks.find((t) => t.track_type === 'audio');
   const captionTrack = tracks.find((t) => t.track_type === 'caption');
   const videoClips = useMemo(
     () => clips.filter((c) => c.track_id === videoTrack?.id).sort((a, b) => a.start_ms - b.start_ms),
@@ -41,7 +55,8 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
   const lockedPlan = useEditorLockedAudio(timeline?.id, videoClips, lockedAudioLoader);
   const mutedByLock = useMemo(() => new Set(lockedPlan?.mutedClipIds ?? []), [lockedPlan]);
 
-  const song = clips.find((c) => c.track_id === musicTrack?.id);
+  /** One sound per audio track, all playing together as they do in the export. */
+  const sounds = tracks.filter((t) => t.track_type === 'audio').flatMap((t) => { const clip = clips.find((c) => c.track_id === t.id); return clip?.asset_url ? [{ clip, muted: t.muted }] : []; });
   const caption = captionTrack?.visible
     ? clips.find((c) => c.track_id === captionTrack.id && c.start_ms <= outputMs && c.end_ms > outputMs)
     : undefined;
@@ -96,18 +111,6 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
       if (!is_playing && !back.paused) back.pause();
     }
   }, [playhead_ms, current, is_playing, videoTrack?.muted, mutedByLock]);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !song) return;
-    const inside = outputMs >= song.start_ms && outputMs < song.end_ms;
-    const target = (outputMs - song.start_ms + song.trim_start_ms) / 1000;
-    if (inside && Math.abs(audio.currentTime - target) > 0.3) audio.currentTime = target;
-    audio.volume = Math.max(0, Math.min(1, song.volume));
-    audio.muted = Boolean(musicTrack?.muted);
-    if (is_playing && inside && audio.paused) audio.play().catch(() => {});
-    if ((!is_playing || !inside) && !audio.paused) audio.pause();
-  }, [outputMs, song, is_playing, musicTrack?.muted]);
 
   const fullscreen = () => {
     const el = frameRef.current;
@@ -203,7 +206,7 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
         {next?.asset_url && next.id !== current?.id && (
           <video key={`pre-${next.id}`} src={next.asset_url} preload="auto" muted className="hidden" aria-hidden />
         )}
-        {song?.asset_url && <audio ref={audioRef} src={song.asset_url} preload="auto" className="hidden" />}
+        {sounds.map(({ clip, muted }) => <TrackSound key={clip.track_id} clip={clip} muted={muted} outputMs={outputMs} playing={is_playing} />)}
         {lockedPlan && <LockedAudioLayer plan={lockedPlan} videoClips={videoClips} outputMs={outputMs} playing={is_playing} />}
         {lockedPlan && <LockedAudioBadge plan={lockedPlan} />}
       </div>

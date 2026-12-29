@@ -336,10 +336,11 @@ test("a dropped job is sent once more, exactly the same, for no extra units", as
   await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.url)); assert.equal(w.spent("fast_video"), v.price.units)
   assert.ok([...w.ledger.values()].every((r) => r.state === "spent"))
 })
-test("it is only tried again once, then everything is given back", async () => {
+test("it is tried again twice, never more, then everything is given back", async () => {
   const w = await studio(); const v = await w.pictures(), start = w.units; w.outcome.clip = dropped
-  await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); await w.go(); await w.go()
-  assert.equal(w.sent.filter((s) => s.kind === "clip").length, v.shots.length * 2)
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); await w.go()
+  assert.ok((await w.look()).shots.every((s) => s.clip.again)); for (let i = 0; i < 3; i++) await w.go()
+  assert.equal(w.sent.filter((s) => s.kind === "clip").length, v.shots.length * 3)
   const n = await w.look(); assert.ok(n.shots.every((s) => s.clip.state === "failed" && !s.clip.again)); assert.equal(w.units, start)
 })
 test("two pages and the callback seeing the same failure send it once", async () => {
@@ -388,7 +389,7 @@ test("one free redo for a singing shot, then it is charged; scenes always are; a
   await w.engine.redoClip(owner, w.id, sing, 0)
   assert.equal((await w.look()).shots[sing - 1].clip.url !== null, true, "the earlier clip stays until the new one is ready")
   await refused(w.engine.redoClip(owner, w.id, sing, 0), /already being made/)
-  w.outcome.clip = { state: "failed", error: "x" }; await w.go(); await w.go(); w.outcome.clip = undefined
+  w.outcome.clip = { state: "failed", error: "x" }; await w.go(); await w.go(); await w.go(); w.outcome.clip = undefined
   assert.ok((await w.look()).shots[sing - 1].clip.freeRedo)
   await Promise.allSettled([w.engine.redoClip(owner, w.id, sing, 0), w.engine.redoClip(owner, w.id, sing, 0)]); await w.go()
   assert.equal(w.units, left); assert.equal((await w.look()).shots[sing - 1].clip.freeRedo, false)
@@ -408,7 +409,7 @@ test("a new picture needs approving again, and its old clip no longer counts", a
 })
 test("a change that fails leaves the approved picture and its clip alone", async () => {
   const w = await studio(); const v = await w.pictures(); w.outcome.still = { state: "failed", error: "x" }
-  const units = w.units; await w.engine.changePicture(owner, w.id, 1, "make it rain"); await w.go(); await w.go()
+  const units = w.units; await w.engine.changePicture(owner, w.id, 1, "make it rain"); await w.go(); await w.go(); await w.go()
   const n = await w.look(); assert.equal(n.shots[0].still.id, v.shots[0].still.id); assert.ok(n.shots[0].still.approved); assert.equal(w.units, units)
 })
 test("switching a shot asks for a new picture; singing needs words and a singer", async () => {
@@ -422,9 +423,9 @@ test("switching a shot asks for a new picture; singing needs words and a singer"
   await refused(none.engine.switchShot(owner, none.id, 1, true), /Add a singer/)
 })
 test("a song that can't be separated or heard says so, and can be retried or made with scenes only", async () => {
-  const w = await studio(); w.outcome.vocals = { state: "failed", error: "x" }; await w.go(); await w.go()
+  const w = await studio(); w.outcome.vocals = { state: "failed", error: "x" }; await w.go(); await w.go(); await w.go()
   assert.match((await w.look()).problem, /couldn't be separated/)
-  for (let i = 0; i < 2; i++) { await w.engine.retrySong(owner, w.id); await w.go(); await w.go() }
+  for (let i = 0; i < 2; i++) { await w.engine.retrySong(owner, w.id); await w.go(); await w.go(); await w.go() }
   await refused(w.engine.retrySong(owner, w.id), /scenes only/)
   await w.engine.scenesOnly(owner, w.id); await w.engine.plan(owner, w.id, []); assert.equal((await w.look()).stage, "storyboard")
   const d = await studio(); d.deaf = true; await d.go(); assert.match((await d.look()).problem, /couldn't be heard/); await d.go(); assert.equal(d.transcripts, 1, "it doesn't loop")
@@ -557,6 +558,9 @@ test("the edit runs shot to shot under one song from 0, captions inside it", () 
   t.video.forEach((c, i) => i && assert.equal(c.start_ms, t.video[i - 1].end_ms))
   assert.equal(t.audio.length, 1); assert.deepEqual([t.audio[0].start_ms, t.audio[0].end_ms, t.audio[0].volume], [0, 30000, 1])
   assert.ok(t.captions.length > 3 && t.captions.every((c) => c.end_ms <= 30000 && c.end_ms > c.start_ms))
+  const both = A.buildMusicTimeline({ ...input, vocals: { url: "v2", path: "p2" } }, { video: "v", audio: "a", caption: "c", vocals: "a2" })
+  assert.deepEqual(both.audio.map((c) => [c.track_id, c.asset_url, c.start_ms, c.end_ms, c.metadata.storage_path]), [["a", "s", 0, 30000, "p"], ["a2", "v2", 0, 30000, "p2"]])
+  for (const [vocals, id] of [[null, "a2"], [{ url: "v2", path: "p2" }, null]]) assert.equal(A.buildMusicTimeline({ ...input, vocals }, { video: "v", audio: "a", caption: "c", vocals: id }).audio.length, 1, "no singing, no second track")
   assert.equal(A.buildMusicTimeline({ ...input, captions: false }, { video: "v", audio: "a", caption: null }).captions.length, 0)
 })
 test("every action checks the switch, the sign-in and beta access before anything else", () => {
@@ -984,13 +988,13 @@ test("a line belongs to one singer; corrected words keep theirs; labels can be c
   assert.equal(P.correctLyrics(words, texts, [1]), null)
 })
 test("cuts prefer to land where the other singer takes over, and stay legal over random duets", () => {
-  let changes = 0, met = 0
+  let changes = 0, met = 0, luck = 0
   for (let n = 0; n < 120; n++) {
-    const seconds = 25 + Math.floor(rand() * 60), words = P.cleanWords(P.labelVoices(duet(seconds, 6 * (1 + Math.floor(rand() * 4)))), seconds), shots = P.cutSong({ words, seconds, hasSinger: true, mode: "performance" })
+    const seconds = 25 + Math.floor(rand() * 60), words = P.cleanWords(P.labelVoices(duet(seconds, 6 * (1 + Math.floor(rand() * 4)))), seconds), shots = P.cutSong({ words, seconds, hasSinger: true, mode: "performance" }), plain = P.cutSong({ words: words.map(({ by, ...w }) => w), seconds, hasSinger: true, mode: "performance" })
     assert.equal(shots.at(-1).end, seconds); shots.forEach((s, i) => { if (i) assert.equal(s.start, shots[i - 1].end); assert.ok(s.end - s.start >= 3 - 1e-6 && s.end - s.start <= 10 + 1e-6); assert.ok(!words.some((w) => w.start < s.start - 0.051 && w.end > s.start + 0.051)) })
-    words.forEach((w, i) => { if (i && w.by !== words[i - 1].by) { changes++; if (shots.some((s) => s.start >= words[i - 1].end - 0.06 && s.start <= w.start + 0.06)) met++ } })
+    words.forEach((w, i) => { if (i && w.by !== words[i - 1].by) { changes++; if (shots.some((s) => s.start >= words[i - 1].end - 0.06 && s.start <= w.start + 0.06)) met++; if (plain.some((s) => s.start >= words[i - 1].end - 0.06 && s.start <= w.start + 0.06)) luck++ } })
   }
-  assert.ok(met / changes > 0.7, `${met} of ${changes}`)
+  assert.ok(met > luck * 1.15 && met / changes > 0.6, `${met} of ${changes}, ${luck} without labels`)
 })
 test("the other singer's part is silent, and what the one on screen sings is untouched", () => {
   for (let n = 0; n < 200; n++) {
@@ -1058,4 +1062,59 @@ test("one singer after all, or no second person: nothing is silenced and nobody 
     assert.ok((await w.engine.load(owner, w.id)).tasks.every((t) => !t.made_from.quiet))
   }
   const w = await studio({ words: duet(40), seconds: 40, singer: false }); await w.board(); const v = await w.look(); assert.equal(v.voices.two, false); assert.deepEqual(v.voices.singers, [null, null])
+})
+
+// ── The last touches: the first seconds, dragging cuts, correcting words ──
+
+test("the first seconds: only those shots are made and charged, and never paid for twice", async () => {
+  const w = await studio(); let v = await w.board(); const { opening } = v, k = opening.shots
+  assert.ok(k > 0 && k < v.shots.length); assert.ok(opening.end >= 8.5 && opening.end <= 18.5 && v.shots[k - 1].start < 8.5); assert.equal(opening.pictures, k); assert.ok(opening.units < v.price.units)
+  await w.engine.makePictures(owner, w.id, undefined, true); assert.equal(stills(w).length, k); await w.go()
+  await refused(w.engine.makeClips(owner, w.id, opening.units, true), /Approve the picture for shot 1/)
+  await w.engine.approve(owner, w.id, (await w.look()).shots.flatMap((s) => (s.still.id ? [s.still.id] : [])))
+  await refused(w.engine.makeClips(owner, w.id, v.price.units), /Approve the picture/); await refused(w.engine.makeClips(owner, w.id, v.price.units, true), /price changed/)
+  await w.engine.makeClips(owner, w.id, opening.units, true); await w.go(); v = await w.look()
+  assert.deepEqual(v.shots.map((s) => Boolean(s.clip.url)), v.shots.map((_, i) => i < k)); assert.equal(w.spent("fast_video"), opening.units); assert.deepEqual([v.opening.pictures, v.opening.clips, v.opening.units], [0, 0, 0])
+  const sent = w.sent.length; await w.engine.makePictures(owner, w.id, undefined, true); await w.engine.makeClips(owner, w.id, 0, true); assert.equal(w.sent.length, sent, "nothing left to make")
+  const rest = v.price.units; await w.engine.makePictures(owner, w.id); await w.go(); await w.engine.approve(owner, w.id, (await w.look()).shots.map((s) => s.still.id)); await w.engine.makeClips(owner, w.id, rest); await w.go()
+  v = await w.look(); assert.ok(v.shots.every((s) => s.clip.url)); assert.equal(w.spent("fast_video"), opening.units + rest); assert.equal(w.spent("studio"), v.shots.length)
+})
+test("a job already sent again before this update still gets its second try, and no third", async () => {
+  const w = await studio(); const v = await w.pictures(), units = w.units; w.outcome.clip = dropped; await w.engine.redoClip(owner, w.id, 1, v.shots[0].units); await w.go()
+  const t = (await w.engine.load(owner, w.id)).tasks.find((x) => x.kind === "clip"); assert.equal(t.made_from.tries, 1)
+  await pg.query("update music_tasks set made_from = made_from - 'tries' where id = $1", [t.id]); const sent = w.sent.length
+  await w.go(); assert.equal(w.sent.length, sent + 1); await w.go(); await w.go(); assert.equal(w.sent.length, sent + 1); assert.equal(w.units, units)
+})
+test("every place a cut can be dragged to is one the server accepts, and nothing else is offered", async () => {
+  const w = await studio({ seconds: 40 }); const v = await w.board(), start = JSON.stringify(v.shots.map((s) => s.end)); let moved = 0
+  assert.deepEqual(v.shots.at(-1).can.ends, [])
+  for (const [i, s] of v.shots.slice(0, -1).entries()) {
+    const { ends } = s.can; assert.ok(ends.includes(s.end)); assert.deepEqual(ends, [...new Set(ends)].sort((a, b) => a - b))
+    for (const way of ["earlier", "later"]) if (s.can.end[way] !== null) assert.ok(ends.includes(s.can.end[way]))
+    for (const to of [ends[0], ends.at(-1)]) {
+      if (to === s.end) continue
+      await w.engine.editShot(owner, w.id, s.key, { do: "trim", edge: "end", to }); const n = await w.look(); moved++
+      assert.equal(n.shots[i].end, to); assert.equal(n.shots[i + 1].start, to); assert.ok([n.shots[i], n.shots[i + 1]].every((x) => x.end - x.start >= 3 - 1e-6 && x.end - x.start <= 10 + 1e-6))
+      await w.engine.undoEdit(owner, w.id); assert.equal(JSON.stringify((await w.look()).shots.map((x) => x.end)), start)
+    }
+  }
+  assert.ok(moved > 3)
+})
+test("correcting words after planning is free, keeps every clip, and the finished video is put together again", async () => {
+  const w = await studio({ words: duet(30), brief: { mode: "performance" } }); const v = await w.pictures(); await w.engine.makeClips(owner, w.id, v.price.units); await w.go()
+  let { video } = await w.engine.load(owner, w.id); await w.engine.save(video, { finished: { project: "p", timeline: "t", captions: true, clips: (await w.engine.load(owner, w.id)).tasks.filter((t) => t.kind === "clip").sort((a, b) => a.shot - b.shot).map((t) => t.id), cuts: v.shots.map((s) => s.end).join() } })
+  const before = await w.look(); assert.equal(before.finished.current, true); const sent = w.sent.length, units = w.units, texts = before.lines.map((l) => l.text)
+  await w.engine.fixWords(owner, w.id, texts.map((t, i) => (i === 1 ? "completely different words were really sung here" : t)))
+  const n = await w.look(); assert.ok(n.shots.some((s) => /different/.test(s.lyric))); assert.deepEqual(n.shots.map((s) => [s.key, s.start, s.end, s.sing, s.voice, s.clip.url, s.still.id]), before.shots.map((s) => [s.key, s.start, s.end, s.sing, s.voice, s.clip.url, s.still.id]))
+  assert.equal(n.finished.current, false); assert.equal(n.price.units, 0); assert.equal(w.sent.length, sent); assert.equal(w.units, units)
+  await refused(w.engine.fixWords(owner, w.id, ["one"]), /lyrics changed/); await assert.rejects(w.engine.fixWords(other, w.id, texts))
+  await w.engine.fixWords(owner, w.id, n.lines.map(() => "")); const none = await w.look(); assert.ok(none.shots.every((s) => s.clip.url && s.lyric === ""), "filmed shots stay as they are")
+})
+test("a line nobody sings turns an unfilmed shot into a scene; undo never brings the old words back", async () => {
+  const w = await studio({ brief: { mode: "performance" } }); let v = await w.board(); const n = v.shots.findIndex((s) => s.sing && s.can.splits.length), key = v.shots[n].key
+  await w.engine.editShot(owner, w.id, key, { do: "split", at: v.shots[n].can.splits[0] }); v = await w.look()
+  await w.engine.fixWords(owner, w.id, v.lines.map(() => "")); v = await w.look(); assert.ok(v.shots.every((s) => !s.sing && !s.lyric))
+  await w.engine.undoEdit(owner, w.id); v = await w.look(); assert.ok(v.shots.every((s) => !s.lyric), "the corrected words stay")
+  const busy = await studio(); const b = await busy.board(); await busy.engine.makePictures(owner, busy.id); await refused(busy.engine.fixWords(owner, busy.id, b.lines.map((l) => l.text)), /Wait/)
+  const early = await studio(); await early.go(); await refused(early.engine.fixWords(owner, early.id, []), /Plan the shots/)
 })

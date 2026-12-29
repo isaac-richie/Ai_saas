@@ -63,6 +63,8 @@ export function shotEdits(shots: MusicShot[], song: Song) {
   return shots.map((s, i) => ({
     start: { earlier: nudge(shots, points, i - 1, -1), later: nudge(shots, points, i - 1, 1) },
     end: { earlier: nudge(shots, points, i, -1), later: nudge(shots, points, i, 1) },
+    /** Every place its end can be dragged to, where it is now included. */
+    ends: shots[i + 1] ? [...new Set([s.end, ...points.map((p) => p.at).filter((at) => lasts(at - s.start) && lasts(shots[i + 1].end - at))])].sort((a, b) => a - b) : [],
     splits: shots.length < MAX_MUSIC_SHOTS ? points.filter((p) => lasts(p.at - s.start) && lasts(s.end - p.at)).map((p) => p.at) : [],
     join: Boolean(shots[i + 1]) && lasts(shots[i + 1].end - s.start),
     remove: given(shots, points, i) !== null,

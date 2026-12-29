@@ -1,11 +1,14 @@
 "use client"
 
 import Image from "next/image"
+import { useRef, useState } from "react"
+import type { MusicReply } from "@/core/actions/music-video"
 import type { MusicView } from "@/core/services/music/engine"
 import type { ShotEdit } from "@/core/services/music/edit"
 import { ArrowLeft, ArrowRight, Check, Loader2, Mic, Scissors } from "@/interface/components/ui/icons"
 import reels from "../reels/reels.module.css"
 import styles from "./music.module.css"
+import type { MusicApi } from "./music-api"
 import { clock, clockT, count, VoiceDot } from "./music-ui"
 
 /** The Advanced parts of the board: the cut on a time line, and what each step shows. */
@@ -31,7 +34,7 @@ export function ShotFace({ shot: s, look }: { shot: Shot; look: string }) {
 }
 
 /** The whole song from left to right: every shot as long as it lasts, the singing under it, and where the song is. */
-export function TimeLine({ view, look, on, at, head, onPick }: { view: MusicView; look: string; on: number | null; at: number; head: React.Ref<HTMLDivElement>; onPick(n: number, at: number): void }) {
+export function TimeLine({ view, look, on, at, head, off, onPick, onTrim }: { /** Nothing can be changed right now. */ off: boolean; /** Dragged the end of a shot. */ onTrim(shot: Shot, to: number): void; view: MusicView; look: string; on: number | null; at: number; head: React.Ref<HTMLDivElement>; onPick(n: number, at: number): void }) {
   const pct = (s: number) => `${(s / view.seconds) * 100}%`
   return (
     <div className={styles.track} style={{ width: `${view.seconds * 17}px` }}>
@@ -43,8 +46,36 @@ export function TimeLine({ view, look, on, at, head, onPick }: { view: MusicView
           <span className={styles.blockFace}><ShotFace shot={s} look={look} /></span>
         </button>
       ))}
+      {!off && view.shots.slice(0, -1).map((s, i) => s.can.ends.length > 1 && !working(s) && !working(view.shots[i + 1]) && <CutHandle key={`${s.key} ${s.end}`} shot={s} next={view.shots[i + 1]} seconds={view.seconds} onTrim={onTrim} />)}
       <div className={styles.voice} aria-hidden>{view.lines.map((l) => <span key={l.start} data-voice={l.by ?? undefined} style={{ left: pct(l.start), width: pct(l.end - l.start) }} />)}</div>
       <div ref={head} className={styles.playhead} style={{ left: pct(at) }} />
+    </div>
+  )
+}
+
+/** Drags the cut between two shots, from one good place to the next. The arrows in the shot's tools do the same without a pointer. */
+function CutHandle({ shot, next, seconds, onTrim }: { shot: Shot; next: Shot; seconds: number; onTrim(shot: Shot, to: number): void }) {
+  const [to, setTo] = useState<number | null>(null)
+  const from = useRef<number | null>(null)
+  /** The time is written where there is room for it. */
+  const [left, setLeft] = useState(false)
+  const place = to ?? shot.end
+  // A scene that gets shorter keeps its clip. Singing keeps it only when it starts on the same word.
+  const again = place !== shot.end && ((shot.clip.url && place > shot.end) || (next.clip.url && (next.sing || place < shot.end)))
+  const drop = () => { from.current = null; setTo(null) }
+  return (
+    <div className={styles.cut} data-music-cut={shot.n} data-dragging={to !== null || undefined} data-left={left || undefined} style={{ left: `${(place / seconds) * 100}%` }} aria-hidden
+      onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; setTo(shot.end) }}
+      onPointerMove={(e) => {
+        if (from.current === null) return
+        const row = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect()
+        setLeft(e.clientX > row.left + row.width / 2)
+        const wanted = shot.end + ((e.clientX - from.current) / e.currentTarget.parentElement!.clientWidth) * seconds
+        setTo(shot.can.ends.reduce((best, p) => (Math.abs(p - wanted) < Math.abs(best - wanted) ? p : best)))
+      }}
+      onPointerUp={() => { const moved = from.current !== null && to !== null && to !== shot.end; if (moved) onTrim(shot, to); drop() }} onPointerCancel={drop}>
+      <span />
+      {to !== null && <em>{clockT(place)}{again ? " · films again" : ""}</em>}
     </div>
   )
 }
@@ -82,10 +113,33 @@ export function CutTools({ shot, view, off, at, onEdit, onPlay }: { shot: Shot; 
   )
 }
 
-export function SongStep({ view, at, onSeek }: { view: MusicView; at: number; onSeek(at: number): void }) {
+export function SongStep({ view, at, api, busy, ask, onTouch, onSeek }: { view: MusicView; at: number; api: MusicApi; busy: string | null; ask(name: string, work: () => Promise<MusicReply>): Promise<boolean>; onTouch(): void; onSeek(at: number): void }) {
+  /** The lines being corrected. */
+  const [texts, setTexts] = useState<string[] | null>(null)
+  const making = view.shots.some(working)
   if (!view.lines.length) return <p className="mt-6 max-w-[48ch] text-[15px] leading-relaxed text-white/60">No words were heard in this part of the song.</p>
+  // Lines that changed somewhere else are read again, not saved over.
+  if (texts && texts.length === view.lines.length) return (
+    <form className="mt-6 max-w-[560px]" data-testid="music-fix-words" onSubmit={async (e) => { e.preventDefault(); if (await ask("words", () => api.words(view.id, texts))) setTexts(null) }}>
+      <p className="text-[14px] leading-relaxed text-white/60">Free. Nothing is filmed again, because the lips follow the recording. Clear a line nobody sings.</p>
+      <ol className="mt-3">
+        {view.lines.map((l, i) => (
+          <li key={l.start} className="flex items-center gap-4 border-b border-white/[0.07]">
+            <span className="w-9 shrink-0 text-[13px] tabular-nums text-white/45">{clock(l.start)}</span>{l.by && <VoiceDot voice={l.by} />}
+            <input data-music-line={i} value={texts[i]} onChange={(e) => setTexts(texts.map((t, k) => (k === i ? e.target.value.slice(0, 300) : t)))} aria-label={`Line at ${clock(l.start)}`} className={`${reels.display} min-h-11 min-w-0 flex-1 !border-0 !bg-transparent !px-0 text-[18px] text-white shadow-none focus:outline-none`} />
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4 flex flex-wrap items-center gap-x-6">
+        <button type="submit" data-music-action="savewords" disabled={Boolean(busy) || making || texts.every((t, i) => t === view.lines[i].text)} className={reels.primary}>{busy === "words" && <Loader2 className="size-4 animate-spin" aria-hidden />}Save the words</button>
+        <button type="button" onClick={() => setTexts(null)} className={`${reels.link} min-h-11 text-[14px]`}>Cancel</button>
+      </div>
+    </form>
+  )
   return (
-    <ol className="mt-6 max-w-[560px]">
+    <>
+    <button type="button" data-music-action="fixwords" disabled={Boolean(busy) || making} title={making ? "Wait for what's being made to finish" : undefined} onClick={() => { onTouch(); setTexts(view.lines.map((l) => l.text)) }} className={`${reels.link} mt-4 min-h-11 text-[14px]`}>Fix the words</button>
+    <ol className="mt-1 max-w-[560px]">
       {view.lines.map((l) => {
         const now = at >= l.start - 0.2 && at < l.end + 0.2
         return (
@@ -97,6 +151,7 @@ export function SongStep({ view, at, onSeek }: { view: MusicView; at: number; on
         )
       })}
     </ol>
+    </>
   )
 }
 

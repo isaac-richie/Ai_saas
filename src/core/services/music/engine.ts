@@ -5,12 +5,12 @@
 import type { VideoModelChoice } from "@/core/config/kie-video-models"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { SECTION_NOTES, TOO_SHORT, lengthOf, type Section } from "@/core/services/music/section"
-import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape, type MusicSize, type MusicStyle } from "@/core/config/music"
+import { clipUnits, DAY_MS, MAX_MUSIC_SHOTS, MAX_SONG_SECONDS, MAX_SONG_WAV_BYTES, MIN_SONG_SECONDS, OPENING_S, SING_TAIL_S, musicMode, musicShape, type MusicMode, type MusicShape, type MusicSize, type MusicStyle } from "@/core/config/music"
 import { castCommand, castOf, hasCast, outdated, plannedWho, quietIn, roleLabel, sceneCommand, settingsOf, singerOf, switched, wearing, whoOf, withVoices, type CastCommand, type Person, type SceneCommand } from "./cast"
 import type { MusicBrief, MusicPlan, StillPeople } from "./director"
 import { musicChangePrompt, musicClipPrompt, musicOutfitPrompt, musicStillPrompt } from "./director"
 import { cutsOf, editShots, keyOf, settled, shotEdits, type ShotEdit } from "./edit"
-import { cleanWords, correctLyrics, cutSong, labelVoices, lyricLines, twoVoices, voicesIn, type SungWord, type Voice } from "./phrases"
+import { cleanWords, correctLyrics, cutSong, labelVoices, lyricLines, twoVoices, voicesIn, worded, type SungWord, type Voice } from "./phrases"
 import { vocalsUrl, type KieTask } from "./kie-tasks"
 import { readWav, sliceWav } from "./wav"
 
@@ -52,8 +52,8 @@ export type MusicTask = {
     change?: { note: string; of: string }
     /** What was chosen for the shot when its picture was made. */
     as?: string
-    /** When it failed and was sent once more, still paid for by the same units. */
-    again?: string
+    /** When it last failed and was sent once more, still paid for by the same units. */
+    again?: string; /** How many times that was. Missing: once. */ tries?: number
   }; task: string | null; result: string | null; error: string | null
   created_at: string; updated_at: string
 }
@@ -95,6 +95,8 @@ const AGAIN_LIMIT_MS = 25 * 60_000
 /** Failures that would only happen again: no credit, a blocked picture, no face, or a file the model can't take. */
 const POINTLESS = /insufficient|credit|balance|nsfw|sensitive|safety|policy|prohibit|moderat|copyright|block|violat|inappropriate|flagged|\bfaces?\b|invalid|unsupported|not support|must be|too (large|long|short|small)/i
 const BUSY_MS = 5 * 60_000
+/** Times a dropped job is sent again, free, before its units are given back. */
+const MAX_AGAIN = 2
 const MAX_SEPARATIONS = 3
 const MAX_UNDO = 5
 /** What the picture model takes at once. */
@@ -141,6 +143,9 @@ export function musicPrice(shots: MusicShot[], tasks: MusicTask[]) {
   const clips = all.filter((i) => !currentClip(shots, tasks, i) && !isOpen(forShot(tasks, "clip", keyOf(shots, i))[0])).map((i) => i + 1)
   return { pictures, clips, units: clips.reduce((sum, n) => sum + clipUnits(shots[n - 1].end - shots[n - 1].start), 0) }
 }
+
+/** The shots a cheap first look needs. They come first, so their numbers are the same as in the whole video. */
+export const openingShots = (shots: MusicShot[]) => shots.filter((s) => s.start < OPENING_S)
 
 /** The bit of singing sent for a clip. Named after its task, so it can be found again to delete it. */
 const voicePath = (t: MusicTask) => `${t.user_id}/${t.id}.wav`
@@ -302,14 +307,15 @@ export function musicEngine(deps: MusicDeps) {
   }
 
   /**
-   * A job the provider dropped is sent once more before its units are given back. It stays the same job under the
+   * A job the provider dropped is sent again, twice at most, before its units are given back. It stays the same job under the
    * same units, so nothing new is charged. False when it shouldn't be, or somebody else already did.
    */
   async function tryAgain(t: MusicTask, reason: string): Promise<boolean> {
-    if (t.made_from.again || now() - Date.parse(t.created_at) > AGAIN_LIMIT_MS || POINTLESS.test(reason)) return false
+    const tries = t.made_from.again ? (t.made_from.tries ?? 1) : 0
+    if (tries >= MAX_AGAIN || now() - Date.parse(t.created_at) > AGAIN_LIMIT_MS || POINTLESS.test(reason)) return false
     const { video, tasks } = await load(t.user_id, t.video_id)
     if (await units.paused(t.user_id)) return false
-    const made_from = { ...t.made_from, again: iso() }
+    const made_from = { ...t.made_from, again: iso(), tries: tries + 1 }
     const { data, error } = await db.from("music_tasks").update({ status: "held", task: null, made_from, updated_at: iso() })
       .eq("id", t.id).eq("status", "running").eq("task", t.task).select("id")
     if (error) throw new Error(error.message)
@@ -598,11 +604,11 @@ export function musicEngine(deps: MusicDeps) {
     await setPicture(video, tasks, key, path, shot.sing)
   }
 
-  /** Makes every picture that is missing. */
-  async function makePictures(userId: string, id: string, only?: number) {
+  /** Makes every picture that is missing, or only those of the first seconds. */
+  async function makePictures(userId: string, id: string, only?: number, opening = false) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "storyboard") stop("Plan the shots first.")
-    const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [shotOf(video, only).n]) : musicPrice(video.shots, tasks).pictures
+    const wanted = only ? (shotBusy(tasks, only) ? stop("That's already being made.") : [shotOf(video, only).n]) : musicPrice(opening ? openingShots(video.shots) : video.shots, tasks).pictures
     await order(video, tasks, wanted.map((n) => ({ kind: "still" as const, shot: keyOf(video.shots, n - 1), units: 1, made_from: { sing: video.shots[n - 1].sing, as: settingsOf(video.shots[n - 1], video.brief) } })))
   }
 
@@ -633,7 +639,7 @@ export function musicEngine(deps: MusicDeps) {
     const finished = video.finished && { ...video.finished, cuts: video.finished.cuts ?? cutsOf(video.shots) }
     await rewrite(video, { shots: withVoices(settled(shots), video.words), brief: { ...video.brief, undo }, finished })
   }
-  async function rewrite(video: MusicVideo, change: Partial<Pick<MusicVideo, "shots" | "brief" | "finished">>) {
+  async function rewrite(video: MusicVideo, change: Partial<Pick<MusicVideo, "shots" | "brief" | "finished" | "words">>) {
     const { data, error } = await db.from("music_videos").update({ ...change, updated_at: iso() })
       .eq("id", video.id).eq("updated_at", video.updated_at).select("id")
     if (error) throw new Error(error.message)
@@ -658,7 +664,23 @@ export function musicEngine(deps: MusicDeps) {
     if (video.stage !== "storyboard" || !undo.length) return stop("There's nothing to undo.")
     // A shot being made may not be in the older version, and it is being paid for.
     if (tasks.some((t) => (t.kind === "still" || t.kind === "clip") && isOpen(t))) stop("Wait for what's being made to finish, then undo.")
-    await recut(video, undo.at(-1)!, undo.slice(0, -1))
+    // The words may have been corrected since.
+    await recut(video, worded(undo.at(-1)!, video.words), undo.slice(0, -1))
+  }
+
+  /**
+   * Corrects the words after the shots are planned. Free: the lips follow the recording, so nothing is filmed
+   * again. A shot whose words turn out not to be sung becomes a scene, unless it was already filmed.
+   */
+  async function fixWords(userId: string, id: string, lines: string[]) {
+    const { video, tasks } = await load(userId, id)
+    if (video.stage !== "storyboard") return stop("Plan the shots first.")
+    if (tasks.some((t) => (t.kind === "still" || t.kind === "clip") && isOpen(t))) stop("Wait for what's being made to finish, then fix the words.")
+    const words = correctLyrics(video.words, lines)
+    if (!words) return stop("The lyrics changed. Reload the page and try again.")
+    const shots = worded(settled(video.shots), words).map((s, i) => (s.sing && !s.lyric && !currentClip(video.shots, tasks, i) ? switched(s, false, castOf(video.brief)) : s))
+    // Its captions show the old words, so a finished video has to be put together again.
+    await rewrite(video, { words, shots: withVoices(shots, words), ...(video.finished ? { finished: { ...video.finished, cuts: "" } } : {}) })
   }
 
   async function approve(userId: string, id: string, stills: string[]) {
@@ -681,13 +703,14 @@ export function musicEngine(deps: MusicDeps) {
   const filming = async (video: MusicVideo, tasks: MusicTask[], shots: number[]) =>
     sender(video, tasks, { vocals: shots.some((n) => video.shots[n - 1].sing) ? await vocalsFor(video) : null })
 
-  /** Films every shot that still needs it. `expected` is the price the creator saw and agreed to. */
-  async function makeClips(userId: string, id: string, expected: number) {
+  /** Films every shot that still needs it, or only those of the first seconds. `expected` is the price the creator saw and agreed to. */
+  async function makeClips(userId: string, id: string, expected: number, opening = false) {
     const { video, tasks } = await load(userId, id)
     if (video.stage !== "storyboard") stop("Plan the shots first.")
-    const waiting = video.shots.findIndex((_, i) => !currentStill(video.shots, tasks, i)?.approved || isOpen(forShot(tasks, "still", keyOf(video.shots, i))[0]))
+    const wanted = opening ? openingShots(video.shots) : video.shots
+    const waiting = wanted.findIndex((_, i) => !currentStill(video.shots, tasks, i)?.approved || isOpen(forShot(tasks, "still", keyOf(video.shots, i))[0]))
     if (waiting >= 0) stop(`Approve the picture for shot ${waiting + 1} first.`)
-    const price = musicPrice(video.shots, tasks)
+    const price = musicPrice(wanted, tasks)
     if (price.units !== expected) stop("The price changed. Check it and try again.")
     await order(video, tasks, price.clips.map((n) => clipOrder(video, tasks, n)), await filming(video, tasks, price.clips))
   }
@@ -791,7 +814,7 @@ export function musicEngine(deps: MusicDeps) {
     return { checked: data?.length ?? 0, deleted }
   }
 
-  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, editShot, undoEdit, replan, changeCast, makeLook, changeScene, setStyle, freshPicture, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
+  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, editShot, undoEdit, fixWords, replan, changeCast, makeLook, changeScene, setStyle, freshPicture, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
 }
 export type MusicEngine = ReturnType<typeof musicEngine>
 
@@ -803,6 +826,7 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
   /** It didn't come through the first time and is being made again, free. */
   const again = (t?: MusicTask) => Boolean(isOpen(t) && t!.made_from.again)
   const job = (t?: MusicTask) => (isOpen(t) ? ("working" as const) : t?.status === "failed" ? ("failed" as const) : ("idle" as const))
+  const first = openingShots(video.shots), firstPrice = musicPrice(first, tasks)
   const cast = castOf(video.brief), people = video.stage === "listening" ? [] : cast
   return {
     /** Everyone in it. Empty until the song has been listened to. */
@@ -833,6 +857,8 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
       }
     })),
     price: { pictures: price.pictures.length, units: price.units, clips: price.clips.length },
+    /** The first seconds on their own, when that is less than the whole video. */
+    opening: board && first.length < video.shots.length ? { shots: first.length, end: first.at(-1)!.end, pictures: firstPrice.pictures.length, units: firstPrice.units, clips: firstPrice.clips.length } : null,
     finished: video.finished ? { ...video.finished, current: clips.every((c, i) => c?.id === video.finished!.clips[i]) && (video.finished.cuts ?? cutsOf(video.shots)) === cutsOf(video.shots) } : null,
   }
 }

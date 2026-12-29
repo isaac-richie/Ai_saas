@@ -36,6 +36,9 @@ export const lyricIn = (words: SungWord[], start: number, end: number) => wordsI
 
 const tenth = (n: number) => Math.round(n * 10) / 10
 
+/** Shots with the words that are sung in them now. */
+export const worded = <S extends Span>(shots: S[], words: SungWord[]): S[] => shots.map((s) => ({ ...s, lyric: lyricIn(words, s.start, s.end) }))
+
 /** Every tenth of a second where a cut is allowed, and how good a place it is (0 is best). */
 export function cutPoints(words: SungWord[], seconds: number, beats: number[]) {
   const beatTenths = new Set(beats.map((b) => Math.round(b * 10)))
