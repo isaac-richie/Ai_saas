@@ -38,6 +38,17 @@ describe('rebuilding the generator request for a new take', () => {
     assert.equal(build(shot({ model_family_id: 'seedance' }), { durationSec: 22.4 }).request.settings.duration_seconds, 22);
     assert.equal(build(shot({ duration_seconds: null }), { durationSec: NaN }).request.settings.duration_seconds, 5);
   });
+  it('makes the take with another model when one is picked, inside that model\'s length', () => {
+    const fid = '22222222-2222-4222-8222-222222222222';
+    for (const [model, sent, longest] of [['kling', 'kling-3.0/video', 15], ['seedance', 'bytedance/seedance-2-5', 30], ['happywan', 'happywan/video', 45], ['muse', 'muse/video-2-0', 30], ['magi', 'magi-2/video', 30]]) {
+      const { request } = build(shot({ start_frame: frame(fid) }), { durationSec: 45, model });
+      assert.equal(request.settings.model, sent);
+      assert.equal(request.settings.duration_seconds, longest);
+      assert.equal(request.prompt_inputs.shot_frames.start.id, fid);
+      assert.ok(fastVideoRequestSchema.safeParse(request).success, model);
+    }
+    assert.equal(build(shot({ model_family_id: 'muse' })).request.settings.model, 'muse/video-2-0', 'left alone, a shot keeps its own model');
+  });
   it('keeps the start frame so the shot still continues from the one before', () => {
     const fid = '22222222-2222-4222-8222-222222222222';
     const { request } = build(shot({ start_frame: frame(fid) }));

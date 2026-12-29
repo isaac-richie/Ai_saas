@@ -701,7 +701,7 @@ export async function generateFastVideo(input: unknown, previewOnly = false) {
   const folded = avoid ? { ...checked, prompt: `${checked.prompt.replace(/[\s,.]+$/, "")}. ${avoid}` } : checked
   // These two find each file by its place in the request, so the creator's own tags are turned into places.
   const sentAs = (as: string) => delivery.filter((item) => item.as === as).map((item) => item.label)
-  const compliance = pickedFamily && ["happywan", "muse"].includes(pickedFamily.id) && !lipSyncAudioUrl
+  const compliance = pickedFamily && ["happywan", "muse", "magi"].includes(pickedFamily.id) && !lipSyncAudioUrl
     ? { ...folded, prompt: bindReferenceTags(folded.prompt, { images: sentAs("image"), videos: sentAs("video") }) } : folded
   if (avoid) debug.push("prompt.avoid_folded", { length: avoid.length })
   if (compliance.blocked) {

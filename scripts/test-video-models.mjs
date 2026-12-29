@@ -25,7 +25,7 @@ test("the live site keeps to the two proven models until told otherwise, and Kli
   const ids = (...a) => K.enabledVideoModels(...a).map((f) => f.id).join()
   assert.equal(ids("", true), "kling,seedance")
   assert.equal(ids(undefined, true), "kling,seedance")
-  assert.equal(ids("", false), "kling,seedance,happywan,muse")
+  assert.equal(ids("", false), "kling,seedance,happywan,muse,magi")
   assert.equal(ids(" Kling, muse ,nonsense", true), "kling,muse")
   assert.equal(ids("nonsense", true), "kling")
   assert.match(K.videoModelOffMessage("muse/video-2-0", live), /Muse 2\.0 isn't available.*nothing was charged/)
@@ -51,7 +51,7 @@ test("Auto picks by the job, the same way every time", () => {
 })
 
 test("whatever is on, Auto never gives a model that is off, can't take the frame, or can make the length worse than another", () => {
-  for (let mask = 0; mask < 8; mask++) {
+  for (let mask = 0; mask < 16; mask++) {
     const on = all.filter((f, i) => i === 0 || mask & (1 << (i - 1)))
     for (let seconds = 1; seconds <= 50; seconds++) for (const exactFrame of [true, false]) for (const referenceImages of [0, 1, 9, 10, 20]) for (const referenceVideos of [0, 1]) {
       const { family } = K.chooseVideoModel({ seconds, exactFrame, referenceImages, referenceVideos }, on)
@@ -65,14 +65,20 @@ test("whatever is on, Auto never gives a model that is off, can't take the frame
   }
 })
 
-test("a chosen model is kept unless it is off or can't start from the picture", () => {
+test("a chosen model is kept unless it is off, and one that can't promise the exact picture says so", () => {
   assert.equal(K.modelForChoice("seedance", { seconds: 5 }, all).id, "seedance")
-  assert.equal(K.modelForChoice("muse", { seconds: 5, exactFrame: true }, all).id, "kling")
+  assert.equal(K.modelForChoice("muse", { seconds: 5, exactFrame: true }, all).id, "muse")
+  assert.equal(K.modelForChoice("auto", { seconds: 5, exactFrame: true }, all).id, "kling")
   assert.equal(K.modelForChoice("muse", { seconds: 5 }, live).id, "kling")
   for (const junk of ["auto", "", null, undefined, "gone"]) assert.equal(K.modelForChoice(junk, { seconds: 5 }, all).id, "kling")
-  assert.match(K.whyNotModel(K.getKieVideoModelFamily("muse"), { exactFrame: true }), /exact picture/)
+  assert.match(K.modelNote(K.getKieVideoModelFamily("muse"), { exactFrame: true }), /Opens on your picture/)
+  for (const family of all) {
+    assert.equal(K.modelNote(family, {}), null)
+    if (family.id !== "muse") assert.equal(K.modelNote(family, { exactFrame: true }), null)
+    for (const exactFrame of [true, false]) assert.equal(K.modelForChoice(family.id, { seconds: 5, exactFrame }, all).id, family.id, "every model can be picked for every shot")
+  }
   assert.equal(K.isVideoModelChoice("auto") && K.isVideoModelChoice("muse"), true)
-  assert.equal(K.isVideoModelChoice("magi") || K.isVideoModelChoice(null), false)
+  assert.equal(K.isVideoModelChoice("magi-9") || K.isVideoModelChoice(null), false)
 })
 
 const HAPPY = ["prompt", "first_frame_url", "last_frame_url", "reference_image_urls", "reference_video_urls", "aspect_ratio", "resolution", "duration", "audio"]
@@ -115,8 +121,39 @@ test("Muse: an opening picture is a reference the prompt starts on, after the pl
   assert.equal(build({ prompt: "See reference image 9", reference_image_urls: [url(1)] }, "muse").prompt, "See reference image 9", "a picture that wasn't sent is never tagged")
 })
 
+test("Muse never loses the opening picture to a full set of references", () => {
+  const full = Array.from({ length: 25 }, (_, i) => url(i))
+  const input = build({ prompt: "x", image_prompt: url("a"), end_image_prompt: url("b"), reference_image_urls: full }, "muse")
+  assert.equal(input.reference_images.length, 20)
+  assert.deepEqual([...input.reference_images].slice(-2), [url("a"), url("b")])
+  assert.match(input.prompt, /^Use @Image19 as the first frame\. End on the composition of @Image20\./)
+})
+
+test("MAGI-2: the right one of its three models, each with only the fields its page documents", () => {
+  const sent = (request) => { const r = { output_type: "video", model: "magi-2/video", ...request }; const model = provider.resolveModel(r); return { model, input: provider.buildMarketInput(r, model) } }
+  const rest = { resolution: "1080p", duration: 5, generate_audio: true }
+  const text = sent({ prompt: "Waves @image1", duration_seconds: 5, aspect_ratio: "9:16", negative_prompt: "blur", seed: 3 })
+  assert.equal(text.model, "magi-2/text-to-video")
+  assert.deepEqual({ ...text.input }, { prompt: "Waves image1", aspect_ratio: "9:16", ...rest })
+  const framed = sent({ ...everything, duration_seconds: 5 })
+  assert.equal(framed.model, "magi-2/image-to-video")
+  assert.deepEqual({ ...framed.input }, { prompt: "Go", first_frame_url: url("a"), last_frame_url: url("b"), ...rest })
+  const refs = sent({ ...everything, image_prompt: undefined, end_image_prompt: undefined, duration_seconds: 99, is_generate_audio: false })
+  assert.equal(refs.model, "magi-2/reference-to-video")
+  assert.deepEqual([...refs.input.reference_image_urls], [url(1), url(2), url(3)])
+  assert.deepEqual([...refs.input.reference_video_urls], ["https://files.test/v.mp4"])
+  assert.deepEqual([refs.input.aspect_ratio, refs.input.duration, refs.input.generate_audio], ["3:4", 30, false])
+  assert.deepEqual(Object.keys(refs.input).sort(), ["aspect_ratio", "duration", "generate_audio", "prompt", "reference_image_urls", "reference_video_urls", "resolution"])
+  assert.equal(sent({ prompt: "x", reference_image_urls: Array.from({ length: 30 }, (_, i) => url(i)) }).input.reference_image_urls.length, 10)
+  assert.equal(sent({ prompt: "x", duration_seconds: 1 }).input.duration, 4)
+  assert.equal(sent({ prompt: "x", reference_image_urls: [], reference_elements: [] }).model, "magi-2/text-to-video")
+  assert.equal(sent({ prompt: "x", end_image_prompt: url("b") }).model, "magi-2/text-to-video", "a last frame alone is refused earlier, never sent to a model that needs a first one")
+  for (const kind of ["text", "image", "reference"]) assert.equal(K.getKieVideoModelFamilyByModel(`magi-2/${kind}-to-video`).id, "magi")
+  assert.match(K.videoModelOffMessage("magi-2/image-to-video", live), /MAGI-2 isn't available/)
+})
+
 test("both are known as videos, have no avoid field, and keep long prompts whole", () => {
-  for (const id of ["happywan", "muse"]) {
+  for (const id of ["happywan", "muse", "magi"]) {
     const model = K.getKieVideoModelFamily(id).i2vModel
     assert.equal(inferKieOutputType(model), "video")
     assert.equal(supportsNegativePrompt(model), false)
@@ -156,16 +193,18 @@ test("frames and campaign references follow the model", () => {
   const frame = { id: "x" }
   assert.deepEqual([...F.frameIssues({ end: frame }, "happywan")], [])
   assert.equal(F.frameIssues({ end: frame }, "seedance").length, 1)
-  assert.equal(F.frameIssues({ start: frame }, "muse").length, 1)
-  for (const id of ["happywan", "muse"]) assert.equal(C.referenceCapability(id).supported, true)
+  assert.deepEqual([...F.frameIssues({ start: frame, end: { id: "y" } }, "muse")], [])
+  assert.deepEqual([...F.frameIssues({ start: frame }, "magi")], [])
+  assert.equal(F.frameIssues({ end: frame }, "magi").length, 1)
+  for (const id of ["happywan", "muse", "magi"]) assert.equal(C.referenceCapability(id).supported, true)
   assert.equal(C.recommendedCampaignModel(null, "muse"), "muse")
   assert.equal(C.recommendedCampaignModel(null, "gone"), null)
 })
 
 const binding = (n, role) => ({ key: `k${n}`, role, assetUrl: url(n), sha256: `${n}`, contentType: "image/jpeg", byteSize: 1000, width: 1000, height: 1000, entityLabel: "Ada", viewLabel: "", assetName: `${n}.jpg`, assetId: `${n}`, scopes: ["scene"] })
 const video = { key: "v", clipUrl: "https://files.test/v.mp4", sha256: "v", assetId: "v", assetName: "v.mp4", trimStartMs: 0, trimEndMs: 5000, clipDurationMs: 5000, guidance: [{ purpose: "camera_movement", text: "" }] }
-test("every locked picture and video lands in the request, on both models", () => {
-  for (const id of ["happywan", "muse", "seedance"]) {
+test("every locked picture and video lands in the request, on every model that takes them", () => {
+  for (const id of ["happywan", "muse", "magi", "seedance"]) {
     const model = K.getKieVideoModelFamily(id).i2vModel
     const bindings = [binding(1, "character"), binding(2, "character")]
     const made = L.planLockedRequest({ bindings, bindingCount: 2, requiredImageCount: 2 }, model, { continuityStartUrl: url("last"), videos: [video] })

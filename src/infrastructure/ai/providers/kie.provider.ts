@@ -71,6 +71,7 @@ export class KieProvider extends BaseProvider {
 
     private resolveModel(request: GenerationRequest): string {
         const explicitModel = request.model?.trim();
+        if (explicitModel && /^magi-2\//i.test(explicitModel)) return KieProvider.magiModel(request);
         if (explicitModel) return this.resolveImageVariant(currentKieModel(explicitModel), request);
 
         const requestedType =
@@ -131,7 +132,7 @@ export class KieProvider extends BaseProvider {
     }
 
     /** Kie's hard prompt caps (measured 2026-10-15). Budgets upstream stay below these; this is the last guard. */
-    static readonly HARD_PROMPT_LIMITS: [RegExp, number][] = [[/ai-avatar/i, 1000], [/kling/i, 2500], [/gpt-image/i, 3000], [/seedance|nano-banana|happywan/i, 20000], [/muse/i, 32000]];
+    static readonly HARD_PROMPT_LIMITS: [RegExp, number][] = [[/ai-avatar/i, 1000], [/kling/i, 2500], [/gpt-image/i, 3000], [/seedance|nano-banana|happywan/i, 20000], [/muse/i, 32000], [/magi-2/i, 15000]];
 
     /** Never send a prompt the provider would reject for length: trim at the last sentence that fits. */
     static clampPrompt(input: Record<string, unknown>, model: string): Record<string, unknown> {
@@ -199,7 +200,10 @@ export class KieProvider extends BaseProvider {
      */
     private static museInput(request: GenerationRequest): Record<string, unknown> {
         const family = getKieVideoModelFamily("muse");
-        const pictures = KieProvider.referencePictures(request, family.maxReferenceImages);
+        // Room is kept for the opening and closing pictures: losing one of those would change the shot itself.
+        const frames = new Set([request.image_prompt, request.end_image_prompt].filter((url) => url && !request.reference_image_urls?.includes(url))).size;
+        const planned = { ...request, reference_image_urls: request.reference_image_urls?.slice(0, family.maxReferenceImages - frames) };
+        const pictures = KieProvider.referencePictures(planned, family.maxReferenceImages);
         const opening = request.image_prompt ? pictures.place(request.image_prompt) : 0;
         const ending = request.end_image_prompt ? pictures.place(request.end_image_prompt) : 0;
         const notes = pictures.notes();
@@ -212,6 +216,40 @@ export class KieProvider extends BaseProvider {
             ratio: KieProvider.nearestAspect(request.aspect_ratio ?? "", KieProvider.WIDE_ASPECTS) ?? "auto",
             resolution: "720p",
             duration: clampDurationForFamily(request.duration_seconds, family),
+        };
+    }
+
+    /** MAGI-2 is three Kie models: which one depends on what the shot has. A frame wins, because it can't travel with references. */
+    static magiModel(request: GenerationRequest): string {
+        if (request.image_prompt) return "magi-2/image-to-video";
+        const references = request.reference_image_urls?.length || request.reference_video_urls?.length || request.reference_elements?.some((element) => element.image_urls.length);
+        return references ? "magi-2/reference-to-video" : "magi-2/text-to-video";
+    }
+
+    /** docs.kie.ai/market/magi-2 (read 2026-12-29): each of the three takes only its own fields. */
+    private static magiInput(request: GenerationRequest): Record<string, unknown> {
+        const family = getKieVideoModelFamily("magi");
+        const kind = KieProvider.magiModel(request);
+        const rest = { resolution: "1080p", duration: clampDurationForFamily(request.duration_seconds, family), generate_audio: request.is_generate_audio ?? true };
+        const plain = (prompt: string) => prompt.replace(/@+([\w-]+)/g, "$1");
+        // The output follows the opening picture, so this one has no shape of its own.
+        if (kind === "magi-2/image-to-video") return {
+            prompt: plain(request.prompt),
+            first_frame_url: request.image_prompt,
+            ...(request.end_image_prompt ? { last_frame_url: request.end_image_prompt } : {}),
+            ...rest,
+        };
+        const aspect_ratio = KieProvider.nearestAspect(request.aspect_ratio ?? "", KieProvider.WIDE_ASPECTS) ?? "16:9";
+        if (kind === "magi-2/text-to-video") return { prompt: plain(request.prompt), aspect_ratio, ...rest };
+        const pictures = KieProvider.referencePictures(request, family.maxReferenceImages);
+        const notes = pictures.notes();
+        const videos = (request.reference_video_urls ?? []).slice(0, family.referenceVideos!.max);
+        return {
+            prompt: plain([...notes, request.prompt].join(" ")),
+            ...(pictures.urls.length ? { reference_image_urls: pictures.urls } : {}),
+            ...(videos.length ? { reference_video_urls: videos } : {}),
+            aspect_ratio,
+            ...rest,
         };
     }
 
@@ -236,6 +274,7 @@ export class KieProvider extends BaseProvider {
 
         if (normalizedModel === "happywan/video") return KieProvider.happyWanInput(request);
         if (normalizedModel === "muse/video-2-0") return KieProvider.museInput(request);
+        if (normalizedModel.startsWith("magi-2/")) return KieProvider.magiInput(request);
 
         // GPT Image 1.5 has a small schema: unknown fields (seed, negative prompt…) are not sent.
         if (normalizedModel.startsWith("gpt-image/")) {

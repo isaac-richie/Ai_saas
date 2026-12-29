@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getKieVideoModelFamily, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { findLightingPreset } from '@/core/config/lighting-presets';
 import {
   applyTake,
@@ -49,7 +50,7 @@ async function loadClip(supabase: SupabaseClient, clipId: string) {
 export async function startTake(
   supabase: SupabaseClient,
   gen: TakeGenerator,
-  input: { clip_id: string; duration_sec?: number; note?: string; lighting?: string },
+  input: { clip_id: string; duration_sec?: number; note?: string; lighting?: string; model?: KieVideoModelFamilyId },
 ): Promise<TakeResult> {
   const found = await loadClip(supabase, input.clip_id);
   if (!found) return { status: 404, body: { error: 'Shot not found.' } };
@@ -81,7 +82,7 @@ export async function startTake(
   const built = buildRegenerateRequest(
     shot,
     { projectId: timeline.project_id, sceneId: shot.scene_id, aspectRatio: project?.aspect_ratio ?? null },
-    { durationSec: input.duration_sec, note: input.note, lighting: input.lighting },
+    { durationSec: input.duration_sec, note: input.note, lighting: input.lighting, model: input.model },
   );
   if ('error' in built) return { status: 422, body: { error: built.error } };
 
@@ -93,7 +94,7 @@ export async function startTake(
   const keepLength = !input.duration_sec;
   // Earlier takes say what was asked, including a relight ("Relit: Neon").
   const relit = findLightingPreset(input.lighting);
-  const takeNote = [input.note, relit ? `Relit: ${relit.name}` : ''].filter(Boolean).join(' · ') || undefined;
+  const takeNote = [input.note, relit ? `Relit: ${relit.name}` : '', input.model ? `Made with ${getKieVideoModelFamily(input.model).label}` : ''].filter(Boolean).join(' · ') || undefined;
 
   if (data.url && data.status === 'completed') {
     const placed = await placeTake(supabase, clip, { url: data.url, durationSec, note: takeNote, keepLength });

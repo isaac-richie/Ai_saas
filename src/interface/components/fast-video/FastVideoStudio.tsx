@@ -1574,7 +1574,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
     let attempts = 0
     let inFlight = false
-    const maxAttempts = 150
+    // Fifteen minutes: Kie asks for at least 13 before giving up on a MAGI-2 clip.
+    const maxAttempts = 225
     let interval = 0
     const pollGeneration = async () => {
       if (inFlight) return

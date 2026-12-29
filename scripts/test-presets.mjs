@@ -160,10 +160,14 @@ test('homepage uses the approved copy and plain-language actions', () => {
   assert.equal((landing.match(/Enter the studio/g) || []).length, 3, 'nav, mobile nav and closing CTA')
   assert.doesNotMatch(landing, /Enter studio\b/)
   assert.doesNotMatch(landing, /Sign in/)
-  for (const line of ['Direct every detail.', 'Shape every detail.', 'Room to find the right cut.', 'Try Quick video', 'A cinematic AI studio for stories only you can tell.', 'Video generation']) {
+  for (const line of ['Direct every detail.', 'Shape every detail.', 'Room to find the right cut.', 'Try Quick video', 'A cinematic AI studio for stories only you can tell.']) {
     assert.ok(landing.includes(line), line)
   }
   assert.match(landing, /aria-label="Visiowave on Instagram"/)
+  // Tapping a model used to throw visitors to another page.
+  const models = landing.slice(landing.indexOf('cinema-model-list')).split('</section>')[0]
+  assert.match(models, /enabledVideoModels\(\)/, 'the list is whatever creators can really pick')
+  assert.doesNotMatch(models, /<Link|<a |<button/)
 })
 
 test('image generation prefers Kie, fails fast on OpenAI and never spins forever', () => {
@@ -194,5 +198,6 @@ test("film shots and editor retakes use each model's own length range, not a fix
   assert.match(production, /clampDurationForFamily\(shot\.duration_target \|\| 10, getKieVideoModelFamily\(family\)\)/)
   const clipPanel = read('../src/interface/components/editor/ClipPanel.tsx')
   assert.doesNotMatch(clipPanel, /max=\{15\}/, 'the retake slider stopped at 15 s')
-  assert.match(clipPanel, /max=\{maxVideoSeconds\(\)\}/)
+  assert.match(clipPanel, /max: picked\?\.maxSeconds \?\? maxVideoSeconds\(\)/)
+  assert.match(read('../src/app/api/timeline/regenerate/route.ts'), /\.max\(MAX_FAST_TRACK_SECONDS\)/, 'the server takes every length the slider offers')
 })

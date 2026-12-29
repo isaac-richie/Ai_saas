@@ -1,8 +1,8 @@
 /**
  * The one list of video models every section picks from, with what each can take. Limits are from
- * docs.kie.ai/market (HappyWan and Muse read 2026-12-28, not yet proven with a paid render).
+ * docs.kie.ai/market (HappyWan, Muse and MAGI-2 read 2026-12-28/29, not yet proven with a paid render).
  */
-export type KieVideoModelFamilyId = "kling" | "seedance" | "happywan" | "muse";
+export type KieVideoModelFamilyId = "kling" | "seedance" | "happywan" | "muse" | "magi";
 /** What a creator picks: a model, or "auto" to let the app choose for each shot. */
 export type VideoModelChoice = "auto" | KieVideoModelFamilyId;
 
@@ -18,7 +18,7 @@ export type KieVideoModelFamily = {
   /** Clip length range Kie accepts for this model, in whole seconds. */
   minSeconds: number;
   maxSeconds: number;
-  /** Whether a picture can be the exact first frame. Without it a picture only guides the look. */
+  /** Whether a picture is guaranteed to be the first frame. Without it the prompt asks for it, and it can drift a little. */
   exactFrame: boolean;
   /** Reference pictures sent as pictures. 0: the model only reads their description. */
   maxReferenceImages: number;
@@ -84,6 +84,21 @@ export const KIE_VIDEO_MODEL_FAMILIES: KieVideoModelFamily[] = [
     maxReferenceImages: 20,
     referenceVideos: { max: 5, minSeconds: 2, maxSeconds: 30, totalSeconds: 30 },
   },
+  {
+    id: "magi",
+    label: "MAGI-2",
+    bestFor: "Cinematic scenes with matching sound",
+    // One name here; the provider sends it to magi-2/text-, image- or reference-to-video by what the shot has.
+    t2vModel: "magi-2/video",
+    i2vModel: "magi-2/video",
+    resolution: "1080p",
+    // docs.kie.ai/market/magi-2: 4 to 30, 1080p only.
+    minSeconds: 4,
+    maxSeconds: 30,
+    exactFrame: true,
+    maxReferenceImages: 10,
+    referenceVideos: { max: 5, minSeconds: 2, maxSeconds: 30, totalSeconds: 30 },
+  },
 ];
 
 /**
@@ -119,13 +134,16 @@ export type ShotNeeds = {
   referenceVideos?: number;
 };
 
-/** Why a model can't make this shot at all, or null. Length never blocks: it is moved into range instead. */
-export function whyNotModel(family: KieVideoModelFamily, needs: Pick<ShotNeeds, "exactFrame">): string | null {
-  return needs.exactFrame && !family.exactFrame ? "Can't start from your exact picture" : null;
+/** What a creator should know before picking a model for this shot, or null. Every model can be picked for every shot. */
+export function modelNote(family: KieVideoModelFamily, needs: Pick<ShotNeeds, "exactFrame">): string | null {
+  return needs.exactFrame && !family.exactFrame ? "Opens on your picture, but small details can shift" : null;
 }
 
+/** Auto never risks an exact picture on a model that can't promise it; a creator may. */
+const keepsFrame = (family: KieVideoModelFamily, needs: Pick<ShotNeeds, "exactFrame">) => !needs.exactFrame || family.exactFrame;
+
 const suits = (family: KieVideoModelFamily, needs: ShotNeeds) =>
-  !whyNotModel(family, needs)
+  keepsFrame(family, needs)
   && needs.seconds >= family.minSeconds && needs.seconds <= family.maxSeconds
   && (needs.exactFrame || ((needs.referenceImages ?? 0) <= family.maxReferenceImages
     && (needs.referenceVideos ?? 0) <= (family.referenceVideos?.max ?? 0)));
@@ -133,21 +151,21 @@ const suits = (family: KieVideoModelFamily, needs: ShotNeeds) =>
 /** Auto: the first model in a fixed order that can do the whole job, so the same shot always gets the same one. */
 export function chooseVideoModel(needs: ShotNeeds, enabled = enabledVideoModels()): { family: KieVideoModelFamily; why: string } {
   const matching = !needs.exactFrame && Boolean(needs.referenceImages || needs.referenceVideos);
-  const order: KieVideoModelFamilyId[] = matching ? ["muse", "seedance", "happywan"] : ["kling", "happywan", "seedance", "muse"];
+  const order: KieVideoModelFamilyId[] = matching ? ["muse", "seedance", "happywan", "magi"] : ["kling", "happywan", "seedance", "magi", "muse"];
   const able = order.flatMap((id) => enabled.filter((family) => family.id === id));
   const family = able.find((item) => suits(item, needs))
     // Nothing fits exactly (too short or too long): the closest length among those that can do the job.
-    ?? able.filter((item) => !whyNotModel(item, needs)).sort((a, b) =>
+    ?? able.filter((item) => keepsFrame(item, needs)).sort((a, b) =>
       Math.abs(clampDurationForFamily(needs.seconds, a) - needs.seconds) - Math.abs(clampDurationForFamily(needs.seconds, b) - needs.seconds))[0]
     ?? KIE_VIDEO_MODEL_FAMILIES[0];
   const why = matching && family.maxReferenceImages ? "it can match your references" : needs.seconds > 15 ? "it can hold a long take" : "steady and realistic for short shots";
   return { family, why };
 }
 
-/** The model a choice comes to for one shot. A model that is off, or can't do the shot, becomes Auto's pick. */
+/** The model a choice comes to for one shot. A model that is off becomes Auto's pick. */
 export function modelForChoice(choice: VideoModelChoice | string | null | undefined, needs: ShotNeeds, enabled = enabledVideoModels()): KieVideoModelFamily {
   const picked = enabled.find((family) => family.id === choice);
-  return picked && !whyNotModel(picked, needs) ? picked : chooseVideoModel(needs, enabled).family;
+  return picked ?? chooseVideoModel(needs, enabled).family;
 }
 
 /** Lip-sync route: a face image plus the real audio drive the mouth (verified on Kie: image_url + audio_url + prompt). */
@@ -178,6 +196,7 @@ export const maxVideoSeconds = (enabled = enabledVideoModels()) => Math.max(...e
 export function getKieVideoModelFamilyByModel(model?: string | null): KieVideoModelFamily | null {
   const normalized = model?.trim().toLowerCase();
   if (!normalized) return null;
+  if (/^magi-2\/(text|image|reference)-to-video$/.test(normalized)) return getKieVideoModelFamily("magi");
   return KIE_VIDEO_MODEL_FAMILIES.find((family) => family.t2vModel === normalized || family.i2vModel === normalized) ?? null;
 }
 

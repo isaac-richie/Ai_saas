@@ -16,6 +16,7 @@ import {
   Layers,
   WandSparkles,
 } from '@/interface/components/ui/icons';
+import { enabledVideoModels } from '@/core/config/kie-video-models';
 import { AnimatedBrandMark } from '@/interface/components/branding/AnimatedBrandMark';
 
 export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean }) {
@@ -337,23 +338,24 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
             <div className="cinema-section-heading">
               <span className="cinema-eyebrow">02 / YOUR CREATIVE TOOLKIT</span>
               <h2>
-                Two models.
+                The right model.
                 <br />
                 <em>Your signature.</em>
               </h2>
               <p>
-                Explore Kling and Seedance video models in the same workspace. Choose your model
-                and direct the result.
+                Leave it on Auto and we pick the right one for each shot, or choose the model yourself.
               </p>
             </div>
             <div className="cinema-model-list">
-              {['Kling', 'Seedance'].map((model, i) => (
-                <Link href={destination} key={model}>
+              {enabledVideoModels().map((model, i) => (
+                <div className="cinema-model-row" key={model.id}>
                   <span className="cinema-model-index">0{i + 1}</span>
-                  <h3>{model}</h3>
-                  <span className="cinema-model-type">Video generation</span>
-                  <ArrowUpRight strokeWidth={1} />
-                </Link>
+                  <div>
+                    <h3>{model.label}</h3>
+                    <p className="cinema-model-type">{model.bestFor}</p>
+                  </div>
+                  <span className="cinema-model-type">Up to {model.maxSeconds} seconds</span>
+                </div>
               ))}
             </div>
           </section>
