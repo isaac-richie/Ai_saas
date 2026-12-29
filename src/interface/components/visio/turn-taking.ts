@@ -20,6 +20,43 @@ export function pauseEndsTurn(kind: TurnKind, speechMs: number, wordsSoFar = "")
   return speechMs < 2_500 ? 1_300 : 1_800
 }
 
+/**
+ * However noisy the room, this long without the person's own voice ends the turn: the two to three
+ * seconds people expect. The longer end when they stopped mid-sentence or softer words could be hidden.
+ */
+export function ownVoiceDelay(kind: TurnKind, words: string, extraPause: boolean, noisy = false): number {
+  if (kind === "answer") return 1_500
+  return (noisy || pauseEndsTurn(kind, 0, words) > 2_000 ? 3_000 : 2_400) + (extraPause ? 1_200 : 0)
+}
+
+/**
+ * Whether a moment of sound has a voice's pitch in it. A hum of the vocal cords repeats 75 to 400 times
+ * a second; a fan, wind, typing and knocks don't repeat at all, however loud they are.
+ */
+export function hasPitch(samples: Float32Array, rate: number): boolean {
+  const every = Math.max(1, Math.floor(rate / 8_000)), hz = rate / every
+  const x = new Float32Array(Math.floor(samples.length / every))
+  let mean = 0
+  for (let i = 0; i < x.length; i++) {
+    let sum = 0
+    for (let j = 0; j < every; j++) sum += samples[i * every + j]
+    x[i] = sum / every
+    mean += x[i] / x.length
+  }
+  for (let i = 0; i < x.length; i++) x[i] -= mean
+  const longest = Math.min(Math.floor(hz / 75), Math.floor(x.length * 0.6))
+  let low = 1
+  for (let lag = 2; lag <= longest; lag++) {
+    let both = 0, energy = 1e-12
+    for (let i = 0; i + lag < x.length; i++) { both += x[i] * x[i + lag]; energy += (x[i] * x[i] + x[i + lag] * x[i + lag]) / 2 }
+    const alike = both / energy
+    // A rumble is alike only while the lag is tiny; a pitch falls apart, then comes back together.
+    if (lag >= hz / 400 && alike > 0.55 && alike - low > 0.5) return true
+    low = Math.min(low, alike)
+  }
+  return false
+}
+
 /** The longest turn: a brief can take a while to say, an answer can't. */
 export function longestTurn(kind: TurnKind) {
   return kind === "answer" ? 10_000 : 45_000
@@ -70,6 +107,8 @@ export function voiceThreshold(floor: number, sensitivity: MicSensitivity = "aut
 /** Below this the microphone is as good as silent: muted, the wrong one, or far away. */
 const BARELY_THERE = 0.003
 
+const median = (levels: number[]) => (levels.length ? [...levels].sort((a, b) => a - b)[levels.length >> 1] : 0)
+
 /**
  * Tells talking from the room, reading by reading. The room is the quietest moment of the last second
  * and a half: speech always dips between words, a fan never does. So a soft voice is never mistaken for
@@ -79,11 +118,16 @@ const BARELY_THERE = 0.003
  */
 export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1_500, tailMs = 400 } = {}) {
   const recent: { at: number; level: number }[] = []
-  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity, wasLoud = false, softMs = 0
+  let now = 0, speechMs = 0, peak = 0, lastTalk = -Infinity, wasLoud = false, wasVoice = false, softMs = 0
   // How loud this person has been lately. The middle reading, so a clap can't pass for their voice.
   const voiced: number[] = []
+  // The same, but only sounds with a pitch: this person's own voice rather than the room's noise.
+  const own: number[] = []
+  let loudCount = 0, pitchedCount = 0, person = false, noisy = false
   return {
-    add(level: number, stepMs: number): boolean {
+    /** `pitch`: the sound has a voice's pitch. Left out when that can't be told. */
+    add(level: number, stepMs: number, pitch?: boolean): boolean {
+      const pitched = pitch ?? true
       now += stepMs
       peak = Math.max(peak, level)
       recent.push({ at: now, level })
@@ -92,15 +136,32 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
       const bar = voiceThreshold(floor, sensitivity)
       const usual = voiced.length < 10 ? 0 : [...voiced].sort((a, b) => a - b)[voiced.length >> 1]
       const midSpeech = now - lastTalk <= tailMs
-      const loud = level > Math.max(midSpeech ? Math.max(bar * 0.6, floor * 1.4) : bar, Math.min(0.02, usual * 0.2))
+      // Over a steady loud noise a voice adds little loudness; its pitch gives it away, twice running.
+      const voice = pitch === true && level > Math.max(0.005, floor * (sensitivity === "noisy" ? 1.8 : 1.3))
+      const loud = (voice && (wasVoice || midSpeech) && level > usual * 0.2) || level > Math.max(midSpeech ? Math.max(bar * 0.6, floor * 1.4) : bar, Math.min(0.02, usual * 0.2))
       const talking = loud && (midSpeech || wasLoud)
       wasLoud = loud
-      softMs = level > Math.max(bar * 0.6, floor * 1.6) ? softMs + stepMs : 0
+      wasVoice = voice
+      softMs = pitched && level > Math.max(bar * 0.6, floor * 1.6, median(own) * 0.13) ? softMs + stepMs : 0
       if (loud) { speechMs += stepMs; voiced.push(level); if (voiced.length > 50) voiced.shift() }
       if (talking) lastTalk = now
+      if (loud) { loudCount++; if (pitched) pitchedCount++ }
+      // Someone whispering has no pitch; then loudness has to do.
+      const whispering = loudCount >= 12 && pitchedCount < loudCount * 0.12
+      const mine = own.length < 6 ? 0 : median(own)
+      noisy = mine > 0 && floor > mine * 0.25
+      // Over a loud room the pitch tells a voice even where the loudness no longer does.
+      person = whispering ? talking && level > mine * 0.4 : pitched && (talking || (mine > 0 && level > floor * 1.15)) && level > mine * 0.4
+      if (person) { own.push(level); if (own.length > 40) own.shift() }
       return talking
     },
     get speechMs() { return speechMs },
+    /** The room is nearly as loud as the person, so softer words can hide in it. */
+    get noisy() { return noisy },
+    /** Enough of this person has been heard to tell when they stop. */
+    get known() { return own.length >= 6 },
+    /** The last reading was this person talking, not the room. */
+    get person() { return person },
     get peak() { return peak },
     /** Something a little quieter than talking has been going on: perhaps the last, trailing word. */
     get trailing() { return softMs >= 180 },
@@ -144,7 +205,7 @@ export function wordsStopped() {
     const same = next.length > 0 && next.length <= words.length && next.at(-1) === words.at(-1) &&
       wordsApart(words, next) <= Math.floor(words.length / 5)
     if (!same) { words = next; since = at; return false }
-    return at - since >= Math.max(2_000, delayMs)
+    return at - since >= Math.max(1_400, delayMs)
   }
 }
 

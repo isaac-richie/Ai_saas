@@ -652,6 +652,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const open = phase !== "closed"
   const example = `Hey ${name}, ${idea}`
   const canSet = phase === "ask" || phase === "done" || phase === "review"
+  // Only for people who asked to end their own turns, or as a way out when a turn runs long.
+  const tapsDone = tapToFinish && !handsFree
   const recording = micStatus === "live" || micStatus === "opening"
   const micLabel = micStatus === "opening" ? "Connecting microphone…" : micStatus === "reading" ? "Transcribing…" : micStatus === "retry" ? "Reconnecting…" : following ? "Listening for a follow-up…" : "Listening…"
   const iconButton = "grid size-10 shrink-0 place-items-center rounded-full text-[#cfc9b8] transition-colors hover:bg-white/[0.07] hover:text-white"
@@ -683,11 +685,11 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             <div className={styles.meter}>
               <div className={styles.wave} ref={wave} aria-hidden="true">{Array.from({ length: 32 }, (_, i) => <i key={i} />)}</div>
               <p role="status">{micLabel}</p>
-              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{tapToFinish && !handsFree ? "Tap Done talking when finished" : "Pause when you’re done"} · {secondsLeft}s left</p>}
+              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{tapsDone ? "Tap Done talking when finished" : secondsLeft <= 10 ? "Nearly out of room, wrap up when you can" : "Stop talking and I’ll carry on"}</p>}
               {heard && <p ref={transcript} className={styles.heard}>“{heard}”</p>}
               <div className="mt-2 flex gap-2">
                 <button type="button" className={styles.secondary} onClick={stopConversation}>Cancel</button>
-                {micStatus === "live" ? <button type="button" className={styles.primary} style={{ marginTop: 0 }} onClick={() => ears.current?.finish()}>Done talking</button> : null}
+                {micStatus === "live" && (tapsDone || secondsLeft <= 30) ? <button type="button" className={tapsDone ? styles.primary : styles.secondary} style={{ marginTop: 0 }} onClick={() => ears.current?.finish()}>Done talking</button> : null}
               </div>
             </div>
           ) : null}
