@@ -37,7 +37,7 @@ test("Visio reads pronunciation requests", () => {
 
 test("UGC requests can carry a unit limit; without one nothing changes", () => {
   assert.deepEqual(read("make three UGC ads for my ceramic mug for up to 10 units"), { kind: "ugc", prompt: "my ceramic mug", count: 3, limit: 10 })
-  assert.deepEqual(read("make a ugc ad for my ceramic mug spending at most 4 units"), { kind: "ugc", prompt: "my ceramic mug", limit: 4 })
+  assert.deepEqual(read("make a ugc ad for my ceramic mug spending at most 4 units"), { kind: "ugc", prompt: "my ceramic mug", count: 1, limit: 4 })
   assert.deepEqual(read("make three ugc ads for my ceramic mug"), { kind: "ugc", prompt: "my ceramic mug", count: 3 })
   assert.equal(read("make a UGC ad for my mug that keeps coffee hot").limit, undefined)
 })

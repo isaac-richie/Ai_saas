@@ -11,18 +11,20 @@ const changed = "The draft or settings changed. Please ask again."
 
 export async function prepareProduction(
   stage: Stage,
-  command: { kind: "ugc" | "motion_ad" | "film"; prompt: string; count?: number; limit?: number },
+  command: { kind: "ugc" | "motion_ad" | "film"; prompt: string; count?: number; limit?: number; seconds?: number; ratio?: string; model?: string },
   openCreate: () => void,
 ): Promise<{ question: string; submit: () => Promise<{ line: string }> }> {
   const { kind } = command
-  if (command.count !== undefined && (!Number.isInteger(command.count) || command.count < 2 || command.count > 5)) {
-    throw new VisioProblem("Choose between two and five ads for a campaign.")
+  if (command.count !== undefined && (!Number.isInteger(command.count) || command.count < 1 || command.count > 5)) {
+    throw new VisioProblem("I can make one to five ads at a time.")
   }
   const { limit } = command
   if (limit !== undefined && (kind !== "ugc" || !Number.isInteger(limit) || limit < 1 || limit > MAX_JOB_UNITS)) {
     throw new VisioProblem(kind !== "ugc" ? "I can keep to a unit limit for reels and UGC ads." : `Give me a limit between 1 and ${MAX_JOB_UNITS} units.`)
   }
-  const prompt = command.prompt.trim()
+  const spoken = command.prompt.trim()
+  // "Nike" says enough for an ad; the form only wants a slightly longer brief.
+  const prompt = kind !== "film" && spoken.length >= 2 && spoken.length < 8 ? `An ad for ${spoken}` : spoken
   const max = kind === "motion_ad" ? 2000 : 50000
   if (prompt.length < 8) {
     const what = kind === "film" ? "film" : kind === "motion_ad" ? "motion ad" : "ad"
@@ -53,7 +55,23 @@ export async function prepareProduction(
   const field = await stage.find(fields[kind]) as HTMLTextAreaElement
   const selector = `button[data-plan="${kind}"]`
   const button = await stage.find(selector) as HTMLButtonElement
-  const draft = productionForms.get(button)
+  let draft = productionForms.get(button)
+  // Finished ads that are saved don't stand in the way of the next one.
+  let submitted = false
+  let startedFresh = false
+  if (draft && !draft.available && draft.fresh) {
+    await stage.moveTo(button)
+    const bringBack = draft.fresh()
+    startedFresh = true
+    // First in line, so a no or a stop at any point brings the last ads back, unless the form was used since.
+    stage.onCancel(() => {
+      const now = productionForms.get(button)
+      if (!submitted && now?.available && (now.brief === "" || now.brief === prompt)) bringBack()
+    })
+    await stage.wait(60)
+    draft = productionForms.get(button)
+    if (!draft?.available) throw new VisioProblem(changed)
+  }
   const form = kind === "ugc" ? "UGC form" : kind === "motion_ad" ? "motion ad form" : "film brief"
   if (!draft?.available) {
     throw new VisioProblem(kind === "film"
@@ -64,6 +82,12 @@ export async function prepareProduction(
   const old = draft.brief
   if (field.value !== old) throw new VisioProblem(changed)
   const originalCount = draft.count
+  const write = draft.write, setCount = draft.setCount, setSettings = draft.setSettings
+  const originalSettings = draft.settings
+  const wanted = { seconds: command.seconds, ratio: command.ratio, model: command.model }
+  const asked = wanted.seconds || wanted.ratio || wanted.model ? draft.fit?.(wanted) : undefined
+  const settings = asked ? asked.settings : originalSettings
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const count = command.count ?? originalCount
   const context = JSON.stringify(draft.context)
   const url = location.href
@@ -71,20 +95,22 @@ export async function prepareProduction(
     const current = productionForms.get(button)
     return current?.available && current.count === (original ? originalCount : count) && current.brief === value && field.value === value && !field.disabled && !field.readOnly
       && location.href === url && stage.look(fields[kind]) === field && stage.look(selector) === button
-      && JSON.stringify(current.context) === context
+      && JSON.stringify(current.context) === context && same(current.settings, original ? originalSettings : settings)
   }
 
-  let submitted = false
   // Check again after cursor movement, then update the controlled field in one step.
   await stage.press(field, () => {
     if (!matches(old, true)) throw new VisioProblem(changed)
     stage.onCancel(() => {
       if (submitted || !matches(prompt)) return
-      draft.write(old)
-      if (originalCount !== undefined && count !== originalCount) draft.setCount?.(originalCount)
+      if (startedFresh) return
+      write(old)
+      if (originalCount !== undefined && count !== originalCount) setCount?.(originalCount)
+      if (!same(settings, originalSettings)) setSettings?.(originalSettings)
     })
-    if (count !== undefined && count !== originalCount) draft.setCount?.(count)
-    draft.write(prompt)
+    if (count !== undefined && count !== originalCount) setCount?.(count)
+    if (!same(settings, originalSettings)) setSettings?.(settings)
+    write(prompt)
   })
   if (!matches(prompt) || button.disabled) throw new VisioProblem(changed)
 
@@ -92,7 +118,8 @@ export async function prepareProduction(
   const replaced = old.trim() && old.trim() !== prompt
     ? `I replaced the old brief, “${old.trim().length > 60 ? old.trim().slice(0, 57).trimEnd() + "…" : old.trim()}”. Say no and I’ll put it back. `
     : ""
-  const planQuestion = `${replaced}${productionForms.get(button)!.action}?`
+  const saved = startedFresh ? "Your last ads are saved under Recent ad sets. " : ""
+  const planQuestion = `${saved}${replaced}${asked?.note ? `${asked.note} ` : ""}${productionForms.get(button)!.action}?`
   return {
     question: limit
       ? `${planQuestion} Once it’s planned, I’ll generate the ads straight away if they cost ${limit} ${limit === 1 ? "unit" : "units"} or less, and stop before generating if they cost more.`
@@ -148,7 +175,7 @@ async function followAds(stage: Stage, kind: "ugc" | "motion_ad", before: Set<st
   const generate = outcome.ok === true ? ready() : null
   if (!generate) return { line: limit ? "The plan isn’t ready yet, so I haven’t generated anything. When it is, say “generate ads”." : "Still planning. Review it here when it’s ready." }
   if (kind === "motion_ad") return { line: "Your motion ad is planned. Review it, then say “preview motion ad”." }
-  if (!limit) return { line: `Your ads are planned. They cost ${generate.dataset.units} units. Review them, then say “generate ads”.` }
+  if (!limit) return { line: `Your plan is ready. Making it uses ${generate.dataset.units} ${generate.dataset.units === "1" ? "unit" : "units"}. Check it, then say “generate ads”.` }
   return generateWithin(stage, limit, generate)
 }
 

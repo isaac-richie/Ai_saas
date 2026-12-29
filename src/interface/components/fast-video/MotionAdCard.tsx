@@ -1,5 +1,6 @@
 "use client"
 
+import { fitMotionSettings, type MotionSettings } from "./ad-form"
 import { voiceAction } from "../visio/continuation"
 import { productionForm } from "./production-form"
 
@@ -187,7 +188,9 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
           <button type="button" data-plan="motion_ad"
             ref={productionForm({
               brief, write: setBrief, available: restored && !ad && !busy,
-              context: [lengthS, aspect, resolution],
+              context: [resolution],
+              settings: { lengthS, aspect }, setSettings: (value) => { const next = value as MotionSettings; setLengthS(next.lengthS); setAspect(next.aspect) },
+              fit: (wanted) => fitMotionSettings({ lengthS, aspect }, wanted),
               action: `Plan a ${lengthS}-second ${aspect} motion ad storyboard`,
             })}
             onClick={() => void plan()} disabled={Boolean(busy) || !editable || brief.trim().length < 8}

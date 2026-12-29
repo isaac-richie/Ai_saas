@@ -238,7 +238,7 @@ test("Campaign References sits between the brief and the asset controls; actions
   const studio = read("../src/interface/components/fast-video/FastVideoStudio.tsx")
   const brief = studio.indexOf('placeholder="Create 3 ads for...')
   const panel = studio.indexOf("<CampaignReferencesPanel")
-  const assets = studio.indexOf("[2, 3, 4, 5].map((count)")
+  const assets = studio.indexOf("[1, 2, 3, 4, 5].map((count)")
   assert.ok(brief > 0 && brief < panel && panel < assets)
   assert.match(studio, /\.\.\.\(activeReferences \? \{ campaign_references: activeReferences \} : \{\}\)/, "Generate and Retry send the references")
   assert.match(studio, /\.\.\.\(activeReferences \? \{ references: activeReferences \} : \{\}\)/, "Plan sends the references")

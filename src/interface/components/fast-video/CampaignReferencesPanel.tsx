@@ -13,6 +13,7 @@ import {
 import { listSavedCampaignReferences } from "@/core/actions/studio-ad-campaigns"
 import { uploadFrameImage, fetchImageBlob } from "./frame-capture"
 import { GalleryPicker } from "./GalleryPicker"
+import { adLengths, longestAd } from "./ad-form"
 import { enabledVideoModels, type KieVideoModelFamilyId } from "@/core/config/kie-video-models"
 
 export type CampaignOutputSettings = {
@@ -384,8 +385,12 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
           <legend className="mb-1 text-[11px] font-medium text-[#e8e2d2]">Output</legend>
           <div className="grid grid-cols-2 gap-1.5">
             <label><span className={labelClass}>Aspect</span><select aria-label="Campaign aspect ratio" value={settings.aspectRatio} onChange={(event) => onSettingsChange({ ...settings, aspectRatio: event.target.value })} className={inputClass}>{["9:16", "1:1", "4:5", "16:9"].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}</select></label>
-            <label><span className={labelClass}>Duration</span><select aria-label="Campaign duration" value={settings.durationSeconds} onChange={(event) => onSettingsChange({ ...settings, durationSeconds: Number(event.target.value) })} className={inputClass}>{[5, 8, 10, 15].map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}</select></label>
-            <label className="col-span-2"><span className={labelClass}>Model</span><select aria-label="Campaign model" value={settings.modelOverride ?? "auto"} onChange={(event) => onSettingsChange({ ...settings, modelOverride: event.target.value === "auto" ? null : event.target.value as KieVideoModelFamilyId })} className={inputClass}>
+            <label><span className={labelClass}>Duration</span><select aria-label="Campaign duration" value={settings.durationSeconds} onChange={(event) => onSettingsChange({ ...settings, durationSeconds: Number(event.target.value) })} className={inputClass}>{adLengths(settings.modelOverride ?? (campaignMode(value) === "generic" ? null : "seedance"), settings.durationSeconds).map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}</select></label>
+            <label className="col-span-2"><span className={labelClass}>Model</span><select aria-label="Campaign model" value={settings.modelOverride ?? "auto"} onChange={(event) => {
+              const modelOverride = event.target.value === "auto" ? null : event.target.value as KieVideoModelFamilyId
+              // A model that can't hold the length gets the longest it can.
+              onSettingsChange({ ...settings, modelOverride, durationSeconds: Math.min(settings.durationSeconds, longestAd(modelOverride)) })
+            }} className={inputClass}>
               <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option>{enabledVideoModels().map((family) => <option key={family.id} value={family.id}>{family.label}</option>)}
             </select></label>
           </div>

@@ -51,7 +51,18 @@ export async function pickModel(stage: Stage, model: VideoModelChoice, { undo = 
   return label
 }
 
-export async function prepareImage(stage: Stage, text: string, openCreate: () => void) {
+/** Picks the shape on Create, putting the old one back if the person says no. */
+async function pickShape(stage: Stage, ratio: string) {
+  if (!stage.look('[role="radiogroup"][aria-label="Video shape"]')) {
+    await stage.press(await stage.find('button[data-control="more-options"]'))
+  }
+  const previous = stage.look('[aria-label="Video shape"] [aria-checked=true]')
+  const shape = await stage.find('[role="radiogroup"][aria-label="Video shape"] button', ratio)
+  stage.onCancel(() => { if (previous?.isConnected && shape.getAttribute("aria-checked") === "true") previous.click() })
+  await stage.press(shape)
+}
+
+export async function prepareImage(stage: Stage, text: string, openCreate: () => void, ratio?: string) {
   if (!stage.look("#fast-video-prompt") && !stage.look('[aria-controls="create-panel-quick"]')) openCreate()
   const prompt = await openQuickForm(stage)
   if (prompt.value) throw new VisioProblem("Clear the current Create draft before making another image.")
@@ -63,6 +74,7 @@ export async function prepareImage(stage: Stage, text: string, openCreate: () =>
   const button = stage.look(".workspace-generate-bar button", "Generate still")
   if (!button) throw new VisioProblem("Finish or dismiss the current still first.")
   await stage.type(prompt, text)
+  if (ratio) await pickShape(stage, ratio)
   const bar = await stage.find(".workspace-generate-bar")
   const check = guard(stage, prompt, text, bar)
   await stage.moveTo(button)
@@ -120,13 +132,7 @@ export function createVideoShow({ openCreate, submit }: {
 
       const ratio = command.ratio ?? "16:9"
       narrate(`Choosing the ${ratio} shape…`)
-      if (!stage.look('[role="radiogroup"][aria-label="Video shape"]')) {
-        await stage.press(await stage.find('button[data-control="more-options"]'))
-      }
-      const previous = stage.look('[aria-label="Video shape"] [aria-checked=true]')
-      const shape = await stage.find('[role="radiogroup"][aria-label="Video shape"] button', ratio)
-      stage.onCancel(() => { if (previous?.isConnected && shape.getAttribute("aria-checked") === "true") previous.click() })
-      await stage.press(shape)
+      await pickShape(stage, ratio)
 
       const skip = stage.look(".workspace-generate-bar button", "Skip to video")
       if (skip) {

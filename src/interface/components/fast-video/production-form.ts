@@ -1,10 +1,18 @@
 // Keep the current React draft and settings off the DOM, including private reference URLs.
+export type FormSettings = unknown
 type Draft = {
   brief: string
   count?: number
   setCount?: (value: number) => void
   write: (value: string) => void
   available: boolean
+  /** Length, shape and model on the form. */
+  settings?: FormSettings
+  setSettings?: (value: FormSettings) => void
+  /** What the form can really do with what was asked, and a plain note where that differs. */
+  fit?: (wanted: { seconds?: number; ratio?: string; model?: string }) => { settings: FormSettings; note: string }
+  /** Set when only a finished, saved piece of work is in the way: starts a blank one, and returns how to bring it back. */
+  fresh?: () => () => void
   context: unknown[]
   action: string
 }

@@ -112,7 +112,7 @@ test('unavailable films and impossible ad counts explain how to recover', async 
   const find = stage.find
   stage.find = key => { if (key.includes('data-film-brief')) throw Error('offline'); return find(key) }
   await assert.rejects(prepare(), /saved films/)
-  for (const count of [0,1,6,2.5]) await assert.rejects(prepareProduction(stage, {kind:'ugc', prompt, count}, assert.fail), /two and five/)
+  for (const count of [0,6,2.5]) await assert.rejects(prepareProduction(stage, {kind:'ugc', prompt, count}, assert.fail), /one to five/)
 })
 
 test('Quick image rechecks actual references, even when their IDs and count are identical', async () => {
