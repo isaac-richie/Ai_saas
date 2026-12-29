@@ -244,7 +244,7 @@ async function studio({ brief = {}, seconds = 30, singer = true, scenes = 0, wor
       settle: async (_, id, spent) => { const r = ledger.get(id); if (r?.state !== "held") return; r.state = spent ? "spent" : "returned"; if (!spent) w.units += r.n },
     },
     download: async (url) => { if (w.broken) throw new Error("network"); return url.endsWith("still") ? png : url.endsWith("clip") ? mp4 : Buffer.from("mp3") },
-    toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async () => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return words },
+    toWav: async () => wav(seconds), beats: async () => [1, 2, 3], transcribe: async (_, voices) => { w.transcripts++; await new Promise((r) => setTimeout(r, 5)); if (w.deaf) throw new Error("deaf"); return voices ? words : words.map(({ speaker, ...x }) => x) },
     direct: async (b) => { w.plans++; w.asked = b; await new Promise((r) => setTimeout(r, 5)); if (w.noPlan) return null; let p = 0; return { title: "Rain", shots: b.shots.map((s, i) => shot(i + 1, { picture: !s.sing && p < b.scenePictures ? ++p : null, people: w.people?.(s, i) ?? [] })) } },
   })
   w.id = await w.engine.create(owner, { songPath: path("wav"), brief: { style: "club", ...brief, idea: "", singer: singer ? path("jpg") : null, scenes: Array.from({ length: scenes }, () => path("jpg")) } })
@@ -959,4 +959,103 @@ test("random choices never leave a shot that can't be drawn", async () => {
       }
     }
   }
+})
+
+// ── Two singers ──
+/** A song where two people take turns, as the transcriber returns it. */
+const duet = (seconds = 40, turn = 12) => song(seconds).map((w, i) => ({ ...w, speaker: Math.floor(i / turn) % 2 ? "speaker_0" : "speaker_7" }))
+
+test("voices become singer 1 and 2 in the order they come in; stray words and thin second voices are ignored", () => {
+  const words = duet(), by = P.labelVoices(words)
+  assert.deepEqual(by.map((w) => w.by), words.map((_, i) => (Math.floor(i / 12) % 2 ? 2 : 1))); assert.ok(by.every((w) => !("speaker" in w)))
+  const stray = duet().map((w, i) => (i === 5 ? { ...w, speaker: "speaker_0" } : i === 8 ? { ...w, speaker: undefined } : w))
+  assert.deepEqual(P.labelVoices(stray).slice(0, 12).map((w) => w.by), Array(12).fill(1))
+  for (const one of [song(40), song(40).map((w) => ({ ...w, speaker: "a" })), song(40).map((w, i) => ({ ...w, speaker: i > 20 && i < 24 ? "b" : "a" }))]) assert.ok(P.labelVoices(one).every((w) => !("by" in w)), "one singer")
+  assert.ok(P.labelVoices(duet().map((w, i) => (i === 30 ? { ...w, speaker: "third" } : w))).every((w) => w.by === 1 || w.by === 2))
+  assert.deepEqual(P.labelVoices([]), [])
+})
+test("a line belongs to one singer; corrected words keep theirs; labels can be changed or dropped", () => {
+  const words = P.labelVoices(duet()), lines = P.lyricLines(words), texts = lines.map((l) => l.text)
+  assert.ok(lines.every((l) => l.words.every((w) => w.by === l.by))); assert.equal(lines.flatMap((l) => l.words).length, words.length)
+  assert.deepEqual(P.correctLyrics(words, texts), words)
+  const more = P.correctLyrics(words, texts.map((t, i) => (i ? t : `${t} oh yeah`))); assert.ok(more.slice(0, 5).every((w) => w.by === 1))
+  const flipped = P.correctLyrics(words, texts, lines.map((l) => 3 - l.by)); assert.deepEqual(flipped.map((w) => w.by), words.map((w) => 3 - w.by))
+  for (const none of [null, lines.map(() => 1), lines.map(() => 2)]) assert.ok(P.correctLyrics(words, texts, none).every((w) => !("by" in w)))
+  assert.equal(P.correctLyrics(words, texts, [1]), null)
+})
+test("cuts prefer to land where the other singer takes over, and stay legal over random duets", () => {
+  let changes = 0, met = 0
+  for (let n = 0; n < 120; n++) {
+    const seconds = 25 + Math.floor(rand() * 60), words = P.cleanWords(P.labelVoices(duet(seconds, 6 * (1 + Math.floor(rand() * 4)))), seconds), shots = P.cutSong({ words, seconds, hasSinger: true, mode: "performance" })
+    assert.equal(shots.at(-1).end, seconds); shots.forEach((s, i) => { if (i) assert.equal(s.start, shots[i - 1].end); assert.ok(s.end - s.start >= 3 - 1e-6 && s.end - s.start <= 10 + 1e-6); assert.ok(!words.some((w) => w.start < s.start - 0.051 && w.end > s.start + 0.051)) })
+    words.forEach((w, i) => { if (i && w.by !== words[i - 1].by) { changes++; if (shots.some((s) => s.start >= words[i - 1].end - 0.06 && s.start <= w.start + 0.06)) met++ } })
+  }
+  assert.ok(met / changes > 0.7, `${met} of ${changes}`)
+})
+test("the other singer's part is silent, and what the one on screen sings is untouched", () => {
+  for (let n = 0; n < 200; n++) {
+    const words = P.cleanWords(P.labelVoices(duet(30, 1 + Math.floor(rand() * 9))), 30); if (!P.twoVoices(words)) continue
+    const start = Math.floor(rand() * 200) / 10, end = start + 3 + Math.floor(rand() * 70) / 10, mine = 1 + Math.floor(rand() * 2), quiet = P.othersIn(words, mine, start, end)
+    quiet.forEach(([a, b], i) => { assert.ok(a >= start - 1e-6 && b <= end + 1e-6 && b > a); if (i) assert.ok(a >= quiet[i - 1][1]) })
+    const heard = words.filter((w) => w.end > start && w.start < end)
+    if (!heard.some((w) => w.by === mine)) { assert.deepEqual(quiet, []); continue }
+    for (const w of heard) {
+      const a = Math.max(w.start, start), b = Math.min(w.end, end), covered = quiet.some(([x, y]) => x <= a + 0.002 && y >= b - 0.002), touched = quiet.some(([x, y]) => x < b - 0.002 && y > a + 0.002)
+      if (w.by === mine) assert.ok(!touched); else assert.ok(covered)
+    }
+  }
+  const w = W.readWav(wav(10)), s = W.readWav(W.sliceWav(w, 2, 4, [[3, 4], [5.5, 9]])), at = (t) => s.data.readInt16LE(Math.round((t - 2) * 8000) * 2), was = (t) => w.data.readInt16LE(Math.round(t * 8000) * 2)
+  assert.equal(s.seconds, 4); for (const t of [3.02, 3.5, 3.98, 5.6, 5.9]) assert.equal(at(t), 0, String(t)); for (const t of [2.5, 2.99, 4.01, 5, 5.49]) assert.equal(at(t), was(t), String(t))
+})
+test("two singers: each singing shot shows whoever sings it, the right voice is sent, and it costs the same", async () => {
+  const w = await studio({ words: duet(40), seconds: 40, brief: { mode: "performance" } }); await w.go()
+  let v = await w.look(); assert.equal(v.voices.two, true); assert.deepEqual(v.voices.singers, [1, 1]); assert.ok(v.lines.some((l) => l.by === 1) && v.lines.some((l) => l.by === 2))
+  await add(w, "Ben", "second"); v = await w.look(); const [lead, ben] = v.cast; assert.deepEqual(v.voices.singers, [lead.id, ben.id])
+  w.people = () => [1] // the planner is overruled by the song
+  await w.engine.plan(owner, w.id, null); v = await w.look()
+  const { video } = await w.engine.load(owner, w.id), face = (id) => `https://signed/${video.brief.cast.find((p) => p.id === id).photo}`
+  const sings = v.shots.filter((s) => s.sing); assert.ok(sings.some((s) => s.voice === 1) && sings.some((s) => s.voice === 2))
+  for (const s of sings) assert.deepEqual(s.who, [(s.voice === 2 ? ben : lead).looks[0].id])
+  assert.ok(w.asked.shots.every((s, i) => s.singer === (v.shots[i].sing ? (v.shots[i].voice === 2 ? "Ben" : "Your singer") : undefined)))
+  await w.engine.makePictures(owner, w.id); assert.ok(stills(w).filter((s) => /The singer is/.test(s.input.prompt)).some((s) => s.input.references[0] === face(ben.id))); await w.go()
+  await w.engine.approve(owner, w.id, (await w.look()).shots.map((s) => s.still.id)); v = await w.look(); const units = w.units
+  await w.engine.makeClips(owner, w.id, v.price.units); await w.go(); assert.equal(w.units, units - v.price.units)
+  const { tasks } = await w.engine.load(owner, w.id), voices = W.readWav(wav(40))
+  for (const s of v.shots.filter((x) => x.sing)) {
+    const clip = tasks.find((t) => t.kind === "clip" && t.shot === s.key), quiet = P.othersIn(video.words, s.voice, s.start, s.end + 0.4)
+    assert.deepEqual(clip.made_from.quiet ?? [], quiet); assert.deepEqual(w.files.get(`media-references/${owner}/${clip.id}.wav`), W.sliceWav(voices, s.start, Math.round((s.end - s.start) * 10) / 10 + 0.4, quiet))
+  }
+})
+test("choosing who a voice is: moves only that voice, marks pictures, and never overrules a choice made for one shot", async () => {
+  const w = await studio({ words: duet(40), seconds: 40, brief: { mode: "performance" } }); await w.go(); await add(w, "Ben", "second"); await add(w, "Cy"); await add(w, "Crew", "group"); await w.engine.plan(owner, w.id, null)
+  await w.engine.makePictures(owner, w.id)
+  const v0 = await w.look(), [lead, ben, cy, crew] = v0.cast, voice = (n, person) => w.engine.changeCast(owner, w.id, { do: "voice", voice: n, person })
+  await refused(voice(2, cy.id), /Wait for the singing/); await w.go(); await refused(voice(2, crew.id), /group/); await refused(voice(2, 499), /aren't in/)
+  const own = v0.shots.find((s) => s.sing && s.voice === 2); await w.engine.changeScene(owner, w.id, own.key, { do: "who", who: [ben.looks[0].id] })
+  await voice(2, cy.id); let v = await w.look(); assert.deepEqual(v.voices.singers, [lead.id, cy.id])
+  for (const s of v.shots.filter((x) => x.sing)) { assert.deepEqual(s.who, [(s.key === own.key ? ben : s.voice === 2 ? cy : lead).looks[0].id]); assert.equal(s.still.old, s.voice === 2 && s.key !== own.key) }
+  await voice(1, cy.id); assert.deepEqual((await w.look()).voices.singers, [cy.id, cy.id], "one person may sing both")
+  await voice(1, lead.id); assert.deepEqual((await w.look()).voices.singers, [lead.id, cy.id])
+  await w.engine.changeCast(owner, w.id, { do: "remove", person: cy.id }); v = await w.look(); assert.deepEqual(v.voices.singers, [lead.id, ben.id], "somebody always sings"); assert.ok(v.shots.filter((s) => s.sing).every((s) => s.who.length === 1))
+  await assert.rejects(w.engine.changeCast(other, w.id, { do: "voice", voice: 1, person: lead.id }))
+})
+test("labels follow the words when shots are cut, traded and undone", async () => {
+  const w = await studio({ words: duet(40), seconds: 40, brief: { mode: "performance" } }); await w.go(); await add(w, "Ben", "second"); await w.engine.plan(owner, w.id, null)
+  const right = async () => { const { video } = await w.engine.load(owner, w.id); for (const s of video.shots) assert.equal(s.voice, P.voicesIn(video.words, s.start, s.end).voice) }
+  await right(); let v = await w.look()
+  const s = v.shots.find((x) => x.can.splits.length); await w.engine.editShot(owner, w.id, s.key, { do: "split", at: s.can.splits[0] }); await right()
+  v = await w.look(); const a = v.shots.find((x) => x.sing && x.voice === 1), b = v.shots.find((x) => x.sing && x.voice === 2)
+  await w.engine.editShot(owner, w.id, a.key, { do: "swap", with: b.key }); await right(); v = await w.look()
+  assert.deepEqual(v.shots.find((x) => x.start === a.start).who, a.who, "the voice stays with its words")
+  await w.engine.undoEdit(owner, w.id); await right(); await w.engine.undoEdit(owner, w.id); await right()
+})
+test("one singer after all, or no second person: nothing is silenced and nobody else is shown", async () => {
+  for (const voices of [undefined, null]) {
+    const w = await studio({ words: duet(40), seconds: 40, brief: { mode: "performance" } }); await w.go()
+    await w.engine.plan(owner, w.id, (await w.look()).lines.map((l) => l.text), voices); const v = await w.look(); assert.equal(v.voices.two, voices === undefined); assert.ok(v.shots.filter((s) => s.sing).every((s) => s.who[0] === 2))
+    await w.engine.makePictures(owner, w.id); assert.ok(stills(w).every((s) => s.input.references.length === 1 && !/reference image \d/.test(s.input.prompt))); await w.go()
+    await w.engine.approve(owner, w.id, (await w.look()).shots.map((s) => s.still.id)); await w.engine.makeClips(owner, w.id, v.price.units)
+    assert.ok((await w.engine.load(owner, w.id)).tasks.every((t) => !t.made_from.quiet))
+  }
+  const w = await studio({ words: duet(40), seconds: 40, singer: false }); await w.board(); const v = await w.look(); assert.equal(v.voices.two, false); assert.deepEqual(v.voices.singers, [null, null])
 })

@@ -6,7 +6,7 @@ import type { ShotEdit } from "@/core/services/music/edit"
 import { ArrowLeft, ArrowRight, Check, Loader2, Mic, Scissors } from "@/interface/components/ui/icons"
 import reels from "../reels/reels.module.css"
 import styles from "./music.module.css"
-import { clock, clockT, count } from "./music-ui"
+import { clock, clockT, count, VoiceDot } from "./music-ui"
 
 /** The Advanced parts of the board: the cut on a time line, and what each step shows. */
 
@@ -43,7 +43,7 @@ export function TimeLine({ view, look, on, at, head, onPick }: { view: MusicView
           <span className={styles.blockFace}><ShotFace shot={s} look={look} /></span>
         </button>
       ))}
-      <div className={styles.voice} aria-hidden>{view.lines.map((l) => <span key={l.start} style={{ left: pct(l.start), width: pct(l.end - l.start) }} />)}</div>
+      <div className={styles.voice} aria-hidden>{view.lines.map((l) => <span key={l.start} data-voice={l.by ?? undefined} style={{ left: pct(l.start), width: pct(l.end - l.start) }} />)}</div>
       <div ref={head} className={styles.playhead} style={{ left: pct(at) }} />
     </div>
   )
@@ -91,7 +91,7 @@ export function SongStep({ view, at, onSeek }: { view: MusicView; at: number; on
         return (
           <li key={l.start}>
             <button type="button" onClick={() => onSeek(Math.max(0, l.start - 0.1))} aria-current={now || undefined} className={`flex min-h-11 w-full items-baseline gap-4 py-2 text-left transition-colors hover:text-white ${now ? "text-gold-100" : "text-white/65"}`}>
-              <span className="w-9 shrink-0 text-[13px] tabular-nums text-white/45">{clock(l.start)}</span><span className={`${reels.display} text-[18px] leading-snug [overflow-wrap:anywhere]`}>{l.text}</span>
+              <span className="w-9 shrink-0 text-[13px] tabular-nums text-white/45">{clock(l.start)}</span>{l.by && <span className="shrink-0"><VoiceDot voice={l.by} /><span className="sr-only">Singer {l.by}: </span></span>}<span className={`${reels.display} text-[18px] leading-snug [overflow-wrap:anywhere]`}>{l.text}</span>
             </button>
           </li>
         )

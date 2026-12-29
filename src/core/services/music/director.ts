@@ -28,7 +28,7 @@ export type MusicBrief = {
   scenePictures: number
   /** Given once the creator has added people. */
   cast?: { name: string; role: string; group: boolean }[]
-  shots: { start: number; end: number; lyric: string; sing: boolean }[]
+  shots: { start: number; end: number; lyric: string; sing: boolean; /** Whose line it is, when two people sing. */ singer?: string }[]
 }
 
 export const MUSIC_DIRECTOR_INSTRUCTIONS = [
@@ -43,7 +43,7 @@ export const MUSIC_DIRECTOR_INSTRUCTIONS = [
   "style is the light, colour and camera of every picture. world, when given, is where this kind of video is filmed and who is there: choose its places, people and movement from it. If the idea names its own place, time, colour or people, the idea wins over both. In a 'sing' shot the other people stay out of the picture or far behind, out of focus.",
   "Change the place, framing or scale from shot to shot, but keep one consistent world, time of day and story.",
   "scene_pictures is how many pictures of their own the creator gave, numbered from 1. Use each of them once, in 'scene' shots that suit them, by setting picture to its number. Everywhere else picture is null. Never set picture on a 'sing' shot.",
-  `cast, when it isn't empty, is everyone in the video, numbered from 1. people lists the numbers of the cast members seen in a shot, ${MAX_IN_SCENE} at most. Write them into visual by name; never describe their face, hair or clothes, because pictures of them are attached. A 'sing' shot has exactly one person, who isn't a group: usually the lead singer. In 'scene' shots use the whole cast in a way that suits their roles: dancers dance, extras are part of the place, singers live the story. Unless mode is 'story', leave some scenes without any of them. Never put a cast member in visual without their number in people. When cast is empty, people is [].`,
+  `cast, when it isn't empty, is everyone in the video, numbered from 1. people lists the numbers of the cast members seen in a shot, ${MAX_IN_SCENE} at most. Write them into visual by name; never describe their face, hair or clothes, because pictures of them are attached. A 'sing' shot has exactly one person, who isn't a group: the one named in its singer, or else usually the lead singer. In 'scene' shots use the whole cast in a way that suits their roles: dancers dance, extras are part of the place, singers live the story. Unless mode is 'story', leave some scenes without any of them. Never put a cast member in visual without their number in people. When cast is empty, people is [].`,
   "Never put words, letters, logos or captions in a picture. Never copy the lyrics into a visual. Never name or depict real or famous people, bands, films or brands.",
 ].join(" ")
 
@@ -57,7 +57,7 @@ export function musicDirectorInput(b: MusicBrief) {
     has_singer: b.hasSinger,
     scene_pictures: b.scenePictures,
     cast: (b.cast ?? []).map((p, i) => ({ number: i + 1, name: p.name, role: p.role, group: p.group })),
-    shots: b.shots.map((s, i) => ({ idx: i + 1, kind: s.sing ? "sing" : "scene", seconds: Math.round((s.end - s.start) * 10) / 10, lyric: s.lyric.slice(0, 300) || null })),
+    shots: b.shots.map((s, i) => ({ idx: i + 1, kind: s.sing ? "sing" : "scene", seconds: Math.round((s.end - s.start) * 10) / 10, lyric: s.lyric.slice(0, 300) || null, ...(s.singer ? { singer: s.singer } : {}) })),
   })
 }
 

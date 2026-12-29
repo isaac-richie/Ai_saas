@@ -505,6 +505,19 @@
   border-radius: 4px;
   background: rgba(217, 192, 138, 0.5);
 }
+.voice span[data-voice="1"], .voiceDot[data-voice="1"] {
+  background: #d9c08a;
+}
+.voice span[data-voice="2"], .voiceDot[data-voice="2"] {
+  background: #8db4cf;
+}
+.voiceDot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 99px;
+}
 .nudge {
   display: grid;
   width: 44px;

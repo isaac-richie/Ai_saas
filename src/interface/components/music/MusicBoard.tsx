@@ -207,7 +207,7 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
           {filmed && exported.state !== "working" && shots.some((s) => s.lyric) && <Tick marked on={captions} set={setCaptions}>Show the lyrics on screen</Tick>}
 
           {step === "song" && <SongStep view={view} at={at} onSeek={(to) => { show(shots.findIndex((s) => to < s.end) + 1 || 1); void play(to, null) }} />}
-          {step === "cast" && <><CastPanel view={view} api={api} busy={busy} ask={ask} onError={onError} /><SingersPanel view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause} /></>}
+          {step === "cast" && <><CastPanel two={view.hasSinger && view.voices.two} view={view} api={api} busy={busy} ask={ask} onError={onError} /><SingersPanel view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause} /></>}
           {step === "make" && !watching && <MakeStep view={view} onPick={(s) => { pick(s.n); onStep("scenes") }} />}
           {!watching && (!advanced || step === "scenes") && (
             <ShotTools key={shot.key} shot={shot} view={view} api={api} busy={busy} ask={ask} onError={onError} onTouch={pause}>

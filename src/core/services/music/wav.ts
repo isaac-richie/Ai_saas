@@ -34,13 +34,20 @@ function writeWav(data: Buffer, rate: number, channels: number) {
   return Buffer.concat([head, data])
 }
 
-/** Exactly `seconds` of sound from `start`, silent past the end of the file, with 10 ms edges so it never clicks. */
-export function sliceWav(wav: Wav, start: number, seconds: number): Buffer {
+/** Exactly `seconds` of sound from `start`, silent past the end of the file, with 10 ms edges so it never clicks. `quiet` are parts of the file to leave silent. */
+export function sliceWav(wav: Wav, start: number, seconds: number, quiet: [number, number][] = []): Buffer {
   const frame = wav.channels * 2
   const from = Math.round(start * wav.rate) * frame
   const out = Buffer.alloc(Math.round(seconds * wav.rate) * frame)
   if (from < wav.data.length) wav.data.copy(out, 0, from, Math.min(wav.data.length, from + out.length))
   const frames = out.length / frame, fade = Math.min(Math.floor(wav.rate * 0.01), Math.floor(frames / 2))
+  for (const part of quiet) {
+    const [a, b] = part.map((t) => Math.round((t - start) * wav.rate)), soft = Math.max(1, Math.round(wav.rate * 0.01))
+    for (let f = Math.max(0, a); f < Math.min(frames, b); f++) {
+      const left = Math.max(0, 1 - (f - a) / soft, 1 - (b - 1 - f) / soft)
+      for (let c = 0; c < wav.channels; c++) { const at = f * frame + c * 2; out.writeInt16LE(Math.round(out.readInt16LE(at) * left), at) }
+    }
+  }
   for (let i = 0; i < fade; i++) {
     for (let c = 0; c < wav.channels; c++) {
       for (const f of [i, frames - 1 - i]) {

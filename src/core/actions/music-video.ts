@@ -10,6 +10,7 @@ import { BETA_LOCKED_MESSAGE, hasBetaAccess } from "@/core/services/beta-access"
 import { canCreateProject } from "@/core/services/billing"
 import { kieCallbackUrl } from "@/core/services/kie-callback"
 import { buildMusicTimeline } from "@/core/services/music/assemble"
+import type { Voice } from "@/core/services/music/phrases"
 import type { SceneCommand } from "@/core/services/music/cast"
 import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
@@ -99,11 +100,11 @@ export async function checkMusicVideo(id: string) { return change(id, null, (c, 
 export async function retryMusicSong(id: string) { return change(id, ["song", 4], (c, v) => c.engine.retrySong(c.userId, v)) }
 export async function musicScenesOnly(id: string) { return change(id, ["song", 4], (c, v) => c.engine.scenesOnly(c.userId, v)) }
 
-export async function planMusicVideo(id: string, lines: string[] | null) {
-  const parsed = z.array(z.string().max(300)).max(200).nullable().safeParse(lines)
+export async function planMusicVideo(id: string, lines: string[] | null, voices?: Voice[] | null) {
+  const parsed = z.array(z.string().max(300)).max(200).nullable().safeParse(lines), sings = z.array(z.union([z.literal(1), z.literal(2)])).max(200).nullish().safeParse(voices)
   return change(id, ["plan", 6], async (c, v) => {
-    if (!parsed.success) throw new MusicError("Those lyrics are too long.")
-    await c.engine.plan(c.userId, v, parsed.data)
+    if (!parsed.success || !sings.success) throw new MusicError("Those lyrics are too long.")
+    await c.engine.plan(c.userId, v, parsed.data, sings.data)
   })
 }
 
@@ -149,6 +150,7 @@ const castSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("remove"), person: number }),
   z.object({ do: z.literal("outfit"), person: number, words: z.string().max(500) }),
   z.object({ do: z.literal("drop"), look: number }),
+  z.object({ do: z.literal("voice"), voice: z.union([z.literal(1), z.literal(2)]), person: number }),
 ])
 /** Adding, changing and removing people and outfits. Free. `rights` is their word that they may use the photo. */
 export async function changeMusicCast(id: string, command: z.input<typeof castSchema>) {

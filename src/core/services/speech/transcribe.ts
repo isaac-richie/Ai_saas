@@ -3,9 +3,9 @@ import { elevenLabs } from "./elevenlabs"
 import { speechKeys, type SpeechKeys } from "./speak"
 
 /** Times are in seconds. `low` marks a word the service wasn't sure it heard right. */
-export type HeardWord = { word: string; start: number; end: number; low?: boolean }
+export type HeardWord = { word: string; start: number; end: number; low?: boolean; /** Whose voice it is, when that was asked for. */ speaker?: string }
 export type HeardSpeech = { text: string; durationS: number; /** In English, for example "yoruba". */ language: string | null; words: HeardWord[]; engine: string }
-type Audio = { bytes: Uint8Array; filename: string; /** Leave out "um", false starts and noises. */ tidy: boolean; timeoutMs?: number }
+type Audio = { bytes: Uint8Array; filename: string; /** Leave out "um", false starts and noises. */ tidy: boolean; /** Tell this many voices apart, at most. The backup service can't. */ voices?: number; timeoutMs?: number }
 
 const MODEL = "scribe_v3"
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
@@ -21,10 +21,10 @@ function languageName(code: unknown): string | null {
 export function readScribe(reply: unknown): HeardSpeech {
   const r = (reply ?? {}) as { text?: unknown; language_code?: unknown; audio_duration_secs?: unknown; words?: unknown }
   const words = (Array.isArray(r.words) ? r.words : []).flatMap((item): HeardWord[] => {
-    const w = (item ?? {}) as { type?: unknown; text?: unknown; start?: unknown; end?: unknown; logprob?: unknown }
+    const w = (item ?? {}) as { type?: unknown; text?: unknown; start?: unknown; end?: unknown; logprob?: unknown; speaker_id?: unknown }
     const start = num(w.start), end = num(w.end)
     if (w.type !== "word" || typeof w.text !== "string" || !w.text.trim() || start === null || end === null) return []
-    return [{ word: w.text.trim(), start, end, ...((num(w.logprob) ?? 0) < UNSURE ? { low: true } : {}) }]
+    return [{ word: w.text.trim(), start, end, ...((num(w.logprob) ?? 0) < UNSURE ? { low: true } : {}), ...(typeof w.speaker_id === "string" && w.speaker_id ? { speaker: w.speaker_id } : {}) }]
   })
   const lastEnd = words.reduce((latest, w) => Math.max(latest, w.end), 0)
   return { text: typeof r.text === "string" ? r.text.trim() : "", durationS: num(r.audio_duration_secs) ?? lastEnd, language: languageName(r.language_code), words, engine: MODEL }
@@ -61,6 +61,7 @@ export async function transcribeWords(
       form.set("timestamps_granularity", "word")
       form.set("tag_audio_events", "false")
       if (audio.tidy) form.set("no_verbatim", "true")
+      if (audio.voices) { form.set("diarize", "true"); form.set("num_speakers", String(audio.voices)) }
       const response = await elevenLabs("speech-to-text", elevenKey, { body: form, timeoutMs: audio.timeoutMs ?? 120_000 }, fetcher)
       return readScribe(await response.json())
     } catch (error) {
