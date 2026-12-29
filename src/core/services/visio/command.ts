@@ -70,7 +70,8 @@ export function takeDetails(text: string): { seconds: number | null; ratio: Shap
 
 /** "Make a Coca-Cola ad" is one ad; "some ads" and "UGC for my perfume" leave the number open. */
 export function oneAd(said: string): boolean {
-  return !/\b(?:ads|adverts|advertisements|commercials|promos|videos|clips|versions|campaign|set|some|few|several|couple|multiple|bunch|two|three|four|five|[2-9])\b(?! ?(?:sec|min|unit|credit|[a-z]* ?(?:sec|min|unit|credit)))/i.test(said)
+  // A number only counts next to what it counts: "9 PM" and "7 Up" are names, "20 seconds" a length.
+  return !/\b(?:ads|adverts|advertisements|commercials|promos|videos|clips|versions|campaign|some|few|several|multiple)\b|\b(?:set|couple|bunch) of\b|\b(?:two|three|four|five|[2-5]) (?:different )?(?:u ?g ?c|ucg)\b/i.test(said)
     && /\b(?:ad|advert|advertisement|commercial|promo|video|clip)\b|\b(?:an?|one) (?:u ?g ?c|ucg)\b/i.test(said)
 }
 
