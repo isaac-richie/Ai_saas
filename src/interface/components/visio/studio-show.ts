@@ -10,7 +10,7 @@ import { musicRevisionContext } from "./music-hooks"
 import { prepareMimic } from "./mimic-show"
 import { prepareProduction } from "./production-show"
 import { prepareContinuation } from "./continuation"
-import { prepareImage } from "./create-video-show"
+import { pickModel, prepareImage } from "./create-video-show"
 import { awaitOutcome, pageAlerts, plainProblem } from "./outcome"
 
 type Request = Exclude<VisioCommand, {kind:"fast_video" | "unsupported" | "unclear"}>
@@ -28,6 +28,10 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
         if (here === place.path || (place.path !== "/dashboard" && !place.path.includes("?") && location.pathname.startsWith(place.path) && !location.search.includes("mode=film"))) throw new VisioAnswer(`You’re already in ${place.label}.`)
         go(place.path)
         throw new VisioAnswer(`Here’s ${place.label}.`)
+      }
+      if (command.kind === "model") {
+        const picked = await pickModel(stage, command.model, { undo: false })
+        throw new VisioAnswer(picked ? `${picked} is picked for this page.` : "There’s no model to pick here. Open Create, Reels or Music Video first, then say it again.")
       }
       const edit = command.kind === "edit"
       const editor = location.pathname.startsWith("/dashboard/editor")

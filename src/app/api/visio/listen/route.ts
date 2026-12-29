@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import OpenAI, { toFile } from "openai"
 import { plainTranscriptionModel } from "@/core/config/speech-models"
+import { hearingKeywords, hearingLanguages, readHeard } from "@/core/services/visio/heard"
 import { visioGate } from "@/core/services/visio/gate"
 import { readBoundedBytes } from "@/core/utils/security/bounded-body"
 
@@ -32,13 +33,19 @@ export async function POST(request: Request) {
   }
   try {
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 1 })
-    const heard = await client.audio.transcriptions.create({
+    const keywords = hearingKeywords(request.headers.get("x-visio-words"))
+    const read = async (hints: object) => client.audio.transcriptions.create({
       file: await toFile(audio, `request.${extension}`, { type }),
       model: plainTranscriptionModel(),
-    }, { signal: AbortSignal.timeout(30_000) })
-    const text = (heard.text ?? "").trim()
+      response_format: "json",
+      ...hints,
+    }, { signal: AbortSignal.timeout(20_000) })
+    // Names and languages to expect, and how sure it was. A model that won't take the hints still gets the recording.
+    const heard = await read({ keywords, languages: hearingLanguages(request.headers.get("accept-language")), include: ["logprobs"] })
+      .catch((error) => { if (error instanceof OpenAI.BadRequestError) { console.warn("Visio's hearing hints were refused"); return read({}) } throw error })
+    const { text, unsure } = readHeard(heard.text, heard.logprobs, keywords)
     if (!text && !interim) console.warn(`Visio heard nothing: no words in the recording, bytes=${audio.byteLength};type=${type};${facts}`)
-    return NextResponse.json({ text })
+    return NextResponse.json({ text, unsure })
   } catch (error) {
     console.error("Visio could not hear:", error instanceof OpenAI.APIError ? error.status : "transport error")
     return NextResponse.json({ error: "The listening service is busy." }, { status: 502 })
