@@ -23,6 +23,21 @@ test("a Coca-Cola UGC ad of 20 seconds stays one ad of 20 seconds", () => {
   assert.deepEqual(heard("a vertical picture of a Coke bottle", { kind: "image", prompt: "a Coke bottle" }), { kind: "image", prompt: "a Coke bottle", ratio: "9:16" })
 })
 
+test("an ad is never made as a quick video, whatever the model calls it", () => {
+  const video = (said, prompt, over = {}) => heard(said, { kind: "fast_video", prompt, ...over })
+  // Both came back as a quick video from the live model.
+  assert.deepEqual(video("make a Coca-Cola ad, UCG", "Coca-Cola ad"), { kind: "ugc", prompt: "Coca-Cola", count: 1 })
+  assert.deepEqual(video("I want a vertical Coca-Cola ad for twenty seconds", "Coca-Cola ad", { ratio: "9:16", seconds: 20 }), { kind: "ugc", prompt: "Coca-Cola", count: 1, seconds: 20, ratio: "9:16" })
+  assert.deepEqual(video("an advert for my perfume 9 PM", "an advert for my perfume 9 PM"), { kind: "ugc", prompt: "my perfume 9 PM", count: 1 })
+  assert.equal(video("a video of my perfume, make it UGC", "my perfume").kind, "ugc")
+  assert.equal(video("a commercial of a man drinking Coke on a beach", "a man drinking Coke on a beach").prompt, "a man drinking Coke on a beach")
+  assert.equal(video("an animated ad for Coke", "Coke").kind, "motion_ad")
+  const answered = plain(u.toCommand(reading({ kind: "fast_video", prompt: "Coca-Cola" }), { said: "Coca-Cola", editing: false, previous: { said: "make an ad" } })).command
+  assert.equal(answered.kind, "ugc")
+  // A plain scene stays a quick video.
+  for (const said of ["a man reading a newspaper", "a video of a billboard ad in Lagos", "a quick video for my Coke ad", "add rain to a street scene", "a clip about an old commercial"]) assert.equal(video(said, said).kind, "fast_video", said)
+})
+
 test("the instant rules read the same requests when the AI can't be reached", () => {
   const cases = {
     "make a Coca-Cola ad, UGC, 20 seconds": { kind: "ugc", prompt: "Coca-Cola", count: 1, seconds: 20 },
@@ -57,8 +72,8 @@ test("lengths and shapes are read however people say them", () => {
 })
 
 test("one ad means one; several stay several", () => {
-  for (const said of ["make a Coca-Cola ad", "an ad for Coke 20 seconds", "a UGC for my mug", "a five second ad for Coke", "an ad for my mug for up to 5 units"]) assert.equal(oneAd(said), true, said)
-  for (const said of ["make some ads", "three ads for Coke", "UGC for my perfume", "a couple of ads", "a set of videos"]) assert.equal(oneAd(said), false, said)
+  for (const said of ["make a Coca-Cola ad", "an ad for Coke 20 seconds", "a UGC for my mug", "a five second ad for Coke", "an ad for my mug for up to 5 units", "an ad for my perfume 9 PM", "a 7 Up commercial", "an ad for a TV set"]) assert.equal(oneAd(said), true, said)
+  for (const said of ["make some ads", "three ads for Coke", "3 UGC for Coke", "UGC for my perfume", "a couple of ads", "a set of videos"]) assert.equal(oneAd(said), false, said)
 })
 
 test("each form does what was asked, and says so when it can't", () => {

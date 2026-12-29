@@ -148,6 +148,20 @@ export function cameFrom(prompt: string, said: string): boolean {
 /** A command, a question for the person, a line to say, or nothing at all because it wasn't meant for Visio. */
 export type Understood = { command: VisioCommand } | { question: string } | { say: string } | { ignore: true }
 
+const AD_WORDS = "ads?|adverts?|advertisements?|commercials?|promos?|u ?g ?c|ucg"
+/** The ad they asked for by name. What the video shows ("a man reading an ad") doesn't count, and nor does a quick video asked for as one. */
+function adNamed(said: string): "ugc" | "motion_ad" | null {
+  const ask = said.replace(/\bu\.g\.c\b\.?/gi, "ugc").split(/\b(?:of|about|showing|where)\b/i)
+  const named = new RegExp(`\\b(?:${AD_WORDS})\\b`, "i")
+  if (/\b(?:quick|fast) (?:video|clip)\b/i.test(said)) return null
+  if (!named.test(ask[0]) && !/\b(?:u ?g ?c|ucg)\b/i.test(ask.join(" "))) return null
+  return /\b(?:motion|animated) (?:ad|advert|commercial|promo)/i.test(said) ? "motion_ad" : "ugc"
+}
+/** "Coca-Cola ad" and "an ad for Coca-Cola" are both about Coca-Cola. */
+const withoutAdWords = (prompt: string) => clean(prompt
+  .replace(new RegExp(`^(?:an? |the )?(?:(?:${AD_WORDS}) )+(?:videos? )?(?:for|about|of) `, "i"), "")
+  .replace(new RegExp(`[ ,]+(?:${AD_WORDS})(?:[ ,]+(?:${AD_WORDS}|videos?))*$`, "i"), ""))
+
 /**
  * Turns the model's reading into one of Visio's commands, keeping only what is safe and sensible.
  * Null when the reading can't be used, so Visio asks instead of guessing.
@@ -180,20 +194,23 @@ export function toCommand(reading: Understanding, input: { said: string; editing
     if (!screen?.canChange || prompt.length < 3) return null
     return noSuchShot ?? { command: { kind: "revise", note: prompt[0].toUpperCase() + prompt.slice(1), shot } }
   }
+  // An ad goes to the ads, even when the model called it a single clip.
+  const kind = reading.kind === "fast_video" ? adNamed(input.said) ?? (input.previous ? adNamed(input.previous.said) : null) ?? reading.kind : reading.kind
+  if (kind !== reading.kind) prompt = withoutAdWords(prompt) || prompt
   if (reading.kind === "music_video") {
     const genre = clean(reading.genre), look = musicLookNamed(genre)
     const idea = [musicMood(genre), prompt].filter(Boolean).join(": ")
     return { command: { kind: "music_video", prompt: idea, look, seconds: between(reading.seconds, 1, 600), shape: reading.ratio, mode: musicModeNamed(input.said) } }
   }
   // "HP" and "3M" are brands.
-  if (prompt.length < (reading.kind === "ugc" || reading.kind === "motion_ad" ? 2 : 3)) return null
-  switch (reading.kind) {
+  if (prompt.length < (kind === "ugc" || kind === "motion_ad" ? 2 : 3)) return null
+  switch (kind) {
     case "fast_video": {
       const { model, rest } = takeModel(prompt)
       const idea = clean(rest)
       if (idea.length < 3) return null
       const named = model ?? takeModel(input.said).model
-      return { command: { kind: "fast_video", prompt: idea[0].toUpperCase() + idea.slice(1), seconds: between(reading.seconds, 1, 60), ratio: reading.ratio, ...(named ? { model: named } : {}) } }
+      return { command: { kind: "fast_video", prompt: idea[0].toUpperCase() + idea.slice(1), seconds: between(seconds, 1, 60), ratio, ...(named ? { model: named } : {}) } }
     }
     case "image":
       return { command: { kind: "image", prompt, ...(ratio ? { ratio } : {}) } }
@@ -206,7 +223,7 @@ export function toCommand(reading: Understanding, input: { said: string; editing
     case "film":
     case "motion_ad": {
       const length = between(seconds, 1, 600)
-      return { command: { kind: reading.kind, prompt, ...(length ? { seconds: length } : {}), ...(ratio ? { ratio } : {}) } }
+      return { command: { kind, prompt, ...(length ? { seconds: length } : {}), ...(ratio ? { ratio } : {}) } }
     }
     case "ugc": {
       // One ad asked for is one ad made and paid for, not the page's usual three.
@@ -219,6 +236,7 @@ export function toCommand(reading: Understanding, input: { said: string; editing
       return { command: { kind: "ugc", prompt: idea, ...(count ? { count } : {}), ...(length ? { seconds: length } : {}), ...(ratio ? { ratio } : {}), ...(named ? { model: named } : {}), ...(limit && saidBudget(input.said, limit) ? { limit } : {}) } }
     }
   }
+  return null
 }
 
 /** A change said outright. Anything else said while shots or the editor are open could be a question, or talk in the room. */
