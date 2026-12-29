@@ -13,6 +13,7 @@ import { buildMusicTimeline } from "@/core/services/music/assemble"
 import type { Voice } from "@/core/services/music/phrases"
 import type { SceneCommand } from "@/core/services/music/cast"
 import { cutsOf, type ShotEdit } from "@/core/services/music/edit"
+import { KEEP } from "@/core/services/music/revise"
 import { MusicError, currentClip, musicView, type MusicEngine, type MusicView } from "@/core/services/music/engine"
 import { FACE_INSTRUCTIONS, FACE_PHOTO, MAX_FACE_PHOTO_CHARS, faceProblem, faceSchema, type FaceProblem } from "@/core/services/music/face"
 import { liveMusicEngine, musicReady } from "@/core/services/music/live"
@@ -79,6 +80,31 @@ export async function createMusicVideo(input: unknown): Promise<MusicReply> {
     if (!checkRateLimit(`music-create:${c.userId}`, { max: 3, windowMs: 60_000 }).allowed) return { error: "Please wait a moment before starting another." }
     const id = await c.engine.create(c.userId, { songPath: b.songPath, brief: { style: b.style, shape: b.shape, mode: b.mode, model: b.model, idea: b.idea, singer: b.singer, scenes: b.scenes, ...(b.section ? { section: b.section } : {}) } })
     return { view: await musicView(await c.engine.load(c.userId, id), c.engine.link) }
+  } catch (e) { return { error: said(e) } }
+}
+
+const reviseSchema = z.object({
+  song: z.object({ path: z.string(), section: createSchema.shape.section }).optional(), singer: z.string().nullable(), scenes: z.array(z.union([z.string(), z.number().int().min(0).max(MAX_SCENE_PICTURES)])).max(MAX_SCENE_PICTURES),
+  style: z.enum(MUSIC_STYLE_IDS), shape: z.enum(MUSIC_SHAPE_IDS), mode: z.enum(MUSIC_MODE_IDS), idea: createSchema.shape.idea, model: createSchema.shape.model, songRights: z.boolean(), photoRights: z.boolean(),
+})
+/** Changes what was chosen at the start of a video. Free. The answer may be a new video, when pictures were already made. */
+export async function reviseMusicVideo(id: string, input: unknown): Promise<MusicReply> {
+  const video = z.string().uuid().safeParse(id), parsed = reviseSchema.safeParse(input)
+  if (!video.success) return { error: "That music video wasn't found." }
+  if (!parsed.success) return { error: "Check your song and pictures, then try again." }
+  const { songRights, photoRights, ...b } = parsed.data
+  const added = [b.singer === KEEP ? null : b.singer, ...b.scenes].filter((p): p is string => typeof p === "string")
+  if (b.song && !songRights) return { error: "Confirm you may use this song first." }
+  if (added.length && !photoRights) return { error: "Confirm you may use these pictures first." }
+  if (realPersonProblem(b.idea)) return { error: "Music videos can't show real or famous people. Describe an original idea instead." }
+  try {
+    const c = await open()
+    if ("error" in c) return c
+    if (b.song && !isOwnMusicFile(b.song.path, c.userId, "wav")) return { error: "Your song couldn't be verified. Choose it again." }
+    if (added.some((p) => !isOwnMusicFile(p, c.userId, "jpg"))) return { error: "One of your pictures couldn't be verified. Add it again." }
+    if (!checkRateLimit(`music-revise:${c.userId}`, { max: 6, windowMs: 60_000 }).allowed) return { error: "Please wait a moment and try again." }
+    const shown = await c.engine.revise(c.userId, video.data, { ...b, style: b.style as MusicStyle })
+    return { view: await musicView(await c.engine.load(c.userId, shown), c.engine.link) }
   } catch (e) { return { error: said(e) } }
 }
 

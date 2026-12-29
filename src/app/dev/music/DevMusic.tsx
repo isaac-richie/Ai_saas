@@ -9,9 +9,10 @@ import type { MusicMode, MusicShape } from "@/core/config/music"
 import { cutSong, labelVoices, lyricLines, correctLyrics, worded, type SungWord } from "@/core/services/music/phrases"
 import { castCommand, castOf, plannedWho, sceneCommand, settingsOf, switched, withVoices } from "@/core/services/music/cast"
 import { changesOf, currentClip, currentStill, musicView, openingShots, type MusicShot, type MusicTask, type MusicVideo } from "@/core/services/music/engine"
+import { reviseVideo, type MusicChange } from "@/core/services/music/revise"
 import { cutsOf, editShots, keyOf, settled } from "@/core/services/music/edit"
 
-/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=old a video about to be deleted, ?fail=duet a song with two singers. */
+/** A pretend server in memory, using the real cutting, pricing and view code. ?fail=song|clip shows failures, ?fail=again a shot tried twice, ?fail=face a photo without a face, ?fail=saved a video from another day, ?fail=old a video about to be deleted, ?fail=duet a song with two singers. */
 function pretend(fail: string | null): MusicApi {
   let video: MusicVideo | null = null, tasks: MusicTask[] = [], songUrl = "", exportAt = 0
   const files = new Map<string, string>(), duet = fail === "duet"
@@ -26,6 +27,12 @@ function pretend(fail: string | null): MusicApi {
   const film = (i: number, free = false) => { const s = video!.shots[i]; add("clip", keyOf(video!.shots, i), { still: currentStill(video!.shots, tasks, i)!.id, cut: [s.start, s.end] }, { free }) }
   const recut = (shots: MusicShot[], undo = [...(video!.brief.undo ?? []), settled(video!.shots)].slice(-5)) => { video = { ...video!, shots: withVoices(shots, video!.words), brief: { ...video!.brief, undo } } }
   const sung = (seconds: number): SungWord[] => { const text = "city lights are calling me home running through the neon rain we never look back hold on to the night".split(" "); const out: SungWord[] = []; for (let t = 2, i = 0; t < seconds - 3; i++) { out.push({ word: text[i % text.length], start: t, end: t + 0.4 }); t += i % 6 === 5 ? 1.4 : 0.5 } return out }
+  const photo = () => { const c = document.createElement("canvas"); c.width = 540; c.height = 960; const x = c.getContext("2d")!; x.fillStyle = "#355"; x.fillRect(0, 0, 540, 960); return c.toDataURL("image/jpeg") }
+  // A video from another day: nothing about it is on this device.
+  if (fail === "saved" && typeof document !== "undefined") {
+    files.set("face.jpg", picture(3, true)); files.set("scene.jpg", photo())
+    video = { id: "00000000-0000-4000-8000-000000000002", user_id: "u", title: "Untitled", stage: "lyrics", song: { path: "s", seconds: 30, vocals: "s" }, brief: { style: "choir", idea: "a chapel at dawn", singer: "face.jpg", scenes: ["scene.jpg"], shape: "9:16", mode: "performance", model: "kling", section: { start: 12, end: 42 } }, words: sung(30), shots: [], finished: null, problem: null, busy_until: null, used_at: null, created_at: "", updated_at: "" }
+  }
   return {
     list: async () => ({ keepDays: 30, videos: video ? [{ id: video.id, title: video.title, stage: video.stage, createdAt: "", done: Boolean(video.finished), daysLeft: fail === "old" ? 5 : 30 }] : [] }),
     face: async () => { await wait(fail === "face" ? 1500 : 300); return { problem: fail === "face" ? "none" : null } },
@@ -35,6 +42,18 @@ function pretend(fail: string | null): MusicApi {
       const seconds = Math.floor(Number(files.get("seconds")) * 10) / 10
       video = { id: "00000000-0000-4000-8000-000000000001", user_id: "u", title: "Untitled", stage: "listening", song: { path: b.songPath, seconds }, brief: b, words: [], shots: [], finished: null, problem: null, busy_until: null, used_at: new Date().toISOString(), created_at: "", updated_at: "" }
       tasks = []; if (b.singer) add("vocals", 0, {})
+      return answer()
+    },
+    revise: async (_, raw) => {
+      await wait(400)
+      const plan = reviseVideo(video!, tasks, raw as MusicChange)
+      if ("error" in plan) return answer(plan.error)
+      if (plan.how === "none") return answer()
+      const song = (raw as MusicChange).song, again = plan.listen || Boolean(song)
+      if (plan.how === "new") { tasks = []; video = { ...video!, id: crypto.randomUUID(), finished: null } }
+      if (song) video = { ...video!, title: "Untitled", song: { path: song.path, seconds: Math.floor(Number(files.get("seconds")) * 10) / 10 } }
+      if (plan.how === "new" || plan.restart || again) { tasks = tasks.filter((t) => t.kind !== "still" && t.kind !== "clip"); video = { ...video!, stage: again ? "listening" : "lyrics", shots: [], ...(again ? { words: [] } : {}) } }
+      video = { ...video!, brief: plan.brief }
       return answer()
     },
     check: async () => {

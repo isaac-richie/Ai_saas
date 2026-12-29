@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import type * as React from "react"
+import { OnScreen } from "@/interface/components/layout/step-back"
 import { Clapperboard, Sparkles } from "@/interface/components/ui/icons"
 
 export type CreateMode = "quick" | "film"
@@ -53,8 +54,8 @@ export function CreateModeSwitch({ initialMode, quick, film }: { initialMode: Cr
           )
         })}
       </div>
-      <div id="create-panel-quick" role="tabpanel" hidden={mode !== "quick"}>{quick}</div>
-      <div id="create-panel-film" role="tabpanel" hidden={mode !== "film"}>{film}</div>
+      <div id="create-panel-quick" role="tabpanel" hidden={mode !== "quick"}><OnScreen.Provider value={mode === "quick"}>{quick}</OnScreen.Provider></div>
+      <div id="create-panel-film" role="tabpanel" hidden={mode !== "film"}><OnScreen.Provider value={mode === "film"}>{film}</OnScreen.Provider></div>
     </div>
   )
 }

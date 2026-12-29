@@ -2,6 +2,7 @@
  * Music Video's engine. Every paid step is a saved row before it is sent, so it survives a closed tab, can't
  * be started twice, and gives its units back when it fails. Everything outside the database is injected.
  */
+import { randomUUID } from "crypto"
 import type { VideoModelChoice } from "@/core/config/kie-video-models"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { SECTION_NOTES, TOO_SHORT, lengthOf, type Section } from "@/core/services/music/section"
@@ -12,6 +13,7 @@ import { musicChangePrompt, musicClipPrompt, musicOutfitPrompt, musicStillPrompt
 import { cutsOf, editShots, keyOf, settled, shotEdits, type ShotEdit } from "./edit"
 import { cleanWords, correctLyrics, cutSong, labelVoices, lyricLines, twoVoices, voicesIn, worded, type SungWord, type Voice } from "./phrases"
 import { vocalsUrl, type KieTask } from "./kie-tasks"
+import { hasMade, reviseVideo, type MusicChange } from "./revise"
 import { readWav, sliceWav } from "./wav"
 
 export const PRIVATE_BUCKET = "media-references"
@@ -468,10 +470,84 @@ export function musicEngine(deps: MusicDeps) {
     await save(video, { stage: "lyrics", problem: null, brief: { ...video.brief, singer: null } })
   }
 
+  /**
+   * Changes what was chosen at the start of a video that is already under way, and answers with the video to show.
+   * Free. Pictures and clips are never lost: when they don't fit the change, a new video is made beside this one.
+   */
+  async function revise(userId: string, id: string, change: MusicChange): Promise<string> {
+    const sent = [change.song?.path, change.singer, ...change.scenes].filter((p): p is string => typeof p === "string" && p.startsWith(`${userId}/`))
+    /** Copies made for a new video, which nothing else knows about until it is saved. */
+    const copies: string[] = []
+    let start: MusicVideo | null = null, shown = id, saved = false, used: string[] = []
+    try {
+      const first = (await load(userId, id)).video
+      const done = await alone(first, async () => {
+        const { video, tasks } = await load(userId, id)
+        const plan = reviseVideo(video, tasks, change)
+        if ("error" in plan) return stop(plan.error)
+        used = plan.how === "none" ? [] : [plan.brief.singer, ...plan.brief.scenes].filter((p): p is string => Boolean(p))
+        if (plan.how === "none") return true
+        if (plan.how === "here") {
+          if (tasks.some((t) => t.kind === "still" && isOpen(t)) && plan.brief.style !== video.brief.style) stop("Wait for the pictures being made to finish first.")
+          if (plan.listen && tasks.filter((t) => t.kind === "vocals").length >= MAX_SEPARATIONS) stop("The singing couldn't be separated from this song. Try another song.")
+          const change = { brief: plan.brief, ...(plan.restart ? { stage: "lyrics" as const, shots: [], finished: null } : {}), ...(plan.listen ? { stage: "listening" as const, words: [], shots: [], finished: null } : {}), ...(video.stage === "listening" && !plan.brief.singer && video.brief.singer ? { problem: null } : {}) }
+          await rewrite(video, change)
+          saved = true
+          if (plan.listen || (video.stage === "listening" && plan.brief.singer && !tasks.some((t) => t.kind === "vocals" && (isOpen(t) || t.status === "ready")) && !video.problem)) start = { ...video, ...change }
+          return true
+        }
+        // Each video owns its files, so deleting one never breaks the other.
+        const copy = async (path: string) => {
+          if (sent.includes(path)) return path
+          const to = `${userId}/${randomUUID()}.${path.split(".").pop()}`
+          const { error } = await files().copy(path, to)
+          if (error) throw new Error(error.message)
+          copies.push(to)
+          return to
+        }
+        const { brief } = plan, made = new Map<string, Promise<string>>()
+        const own = (path: string) => { const p = made.get(path) ?? copy(path); made.set(path, p); return p }
+        const next: MusicVideo["brief"] = { ...brief, singer: brief.singer && (await own(brief.singer)), scenes: await Promise.all(brief.scenes.map(own)), ...(brief.cast ? { cast: await Promise.all(brief.cast.map(async (p) => ({ ...p, photo: await own(p.photo) }))) } : {}) }
+        if (change.song) shown = (start = await accept(userId, { songPath: change.song.path, brief: next })).id
+        else {
+          const { data, error } = await db.from("music_videos").insert({
+            user_id: userId, title: video.title, rights_at: iso(), used_at: iso(), brief: next, stage: plan.listen ? "listening" : "lyrics", words: plan.listen ? [] : video.words,
+            song: { ...video.song, path: await own(video.song.path), vocals: video.song.vocals ? await own(video.song.vocals) : null },
+          }).select("*")
+          if (error || !data?.length) throw new Error(error?.message ?? "Not saved")
+          shown = (data[0] as MusicVideo).id
+          if (plan.listen) start = data[0] as MusicVideo
+        }
+        saved = true
+        return true
+      })
+      if (!done) stop("Wait a moment for what's being done to finish, then try again.")
+    } catch (e) {
+      // They never joined a video, so nothing else would ever clean them up.
+      if (!saved) await files().remove([...new Set([...sent, ...copies])])
+      throw e
+    }
+    // A picture that was sent and then not needed belongs to nobody.
+    const spare = sent.filter((p) => p !== change.song?.path && !used.includes(p))
+    if (spare.length) await files().remove(spare)
+    const waiting = start as MusicVideo | null
+    if (waiting?.brief.singer) await separate(waiting, waiting.id === id ? (await load(userId, id)).tasks : []).catch((e) => save(waiting, { problem: e instanceof MusicError ? e.message : "Listening couldn't start." }))
+    // Another song with nothing made from the first one: that was a wrong pick, not a second video.
+    if (shown !== id) {
+      const old = await load(userId, id)
+      if (!hasMade(old.video, old.tasks) && !old.video.finished && !old.tasks.some((t) => t.kind === "look")) {
+        // Still being listened to: it leaves the list now, and the nightly clean-up takes its files once that ends.
+        if (old.tasks.some(isOpen)) await db.from("music_videos").update({ used_at: null }).eq("id", id).eq("user_id", userId)
+        else await remove(userId, id)
+      }
+    }
+    return shown
+  }
+
   // ── Shots ──
 
   async function plan(userId: string, id: string, lines: string[] | null, voices?: Voice[] | null) {
-    const { video } = await load(userId, id)
+    const { video, tasks } = await load(userId, id)
     if (video.stage !== "lyrics") return
     const words = lines ? correctLyrics(video.words, lines, voices) : video.words
     if (!words) return stop("The lyrics changed. Reload the page and try again.")
@@ -481,6 +557,11 @@ export function musicEngine(deps: MusicDeps) {
       const made = await deps.direct({ idea: video.brief.idea, style: video.brief.style, hasSinger: Boolean(video.brief.singer), mode: musicMode(video.brief.mode), shape: musicShape(video.brief.shape).id, scenePictures: video.brief.scenes.length, shots: spans.map((s) => forDirector(video, s)), ...castFor(video) })
       if (!made) return stop("The shots couldn't be planned. Try again. Nothing was charged.")
       const shots: MusicShot[] = spans.map((s, i) => ({ ...s, visual: made!.shots[i].visual, motion: made!.shots[i].motion, key: i + 1, ...planned(video, made!.shots[i].people, s) }))
+      // Left from shots planned before the creator went back. New shots begin with the same numbers.
+      if (tasks.some((t) => t.kind === "still" || t.kind === "clip")) {
+        const { error } = await db.from("music_tasks").delete().eq("video_id", id).in("kind", ["still", "clip"]).in("status", ["ready", "failed", "cancelled"])
+        if (error) throw new Error(error.message)
+      }
       const { data, error } = await db.from("music_videos").update({ stage: "storyboard", title: made!.title, words, shots, problem: null, updated_at: iso() })
         .eq("id", id).eq("stage", "lyrics").select("id")
       if (error) throw new Error(error.message)
@@ -814,7 +895,7 @@ export function musicEngine(deps: MusicDeps) {
     return { checked: data?.length ?? 0, deleted }
   }
 
-  return { load, create, advance, retrySong, scenesOnly, plan, makePictures, changePicture, replacePicture, switchShot, editShot, undoEdit, fixWords, replan, changeCast, makeLook, changeScene, setStyle, freshPicture, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
+  return { load, create, advance, retrySong, scenesOnly, revise, plan, makePictures, changePicture, replacePicture, switchShot, editShot, undoEdit, fixWords, replan, changeCast, makeLook, changeScene, setStyle, freshPicture, approve, makeClips, redoClip, alone, save, read, link, finishByTask, finishStale, remove, expire }
 }
 export type MusicEngine = ReturnType<typeof musicEngine>
 
@@ -841,6 +922,11 @@ export async function musicView({ video, tasks }: { video: MusicVideo; tasks: Mu
     busy: Boolean(video.busy_until && Date.parse(video.busy_until) > now), hasSinger: Boolean(video.brief.singer && video.song.vocals),
     songUrl: await link(video.song.path).catch(() => null),
     vocalsUrl: video.song.vocals ? await link(video.song.vocals).catch(() => null) : null,
+    /** What was chosen at the start, to go back to. */
+    setup: {
+      model: video.brief.model ?? ("auto" as const), idea: video.brief.idea, cast: hasCast(video.brief), /** Something was made, so some changes begin a new video. */ made: hasMade(video, tasks),
+      singer: video.brief.singer ? { url: await link(video.brief.singer).catch(() => null) } : null, scenes: await Promise.all(video.brief.scenes.map(async (p) => ({ url: await link(p).catch(() => null) }))),
+    },
     singerUrl: board && video.brief.singer ? await link(video.brief.singer).catch(() => null) : null,
     canUndo: board && Boolean(video.brief.undo?.length),
     lines: video.stage !== "listening" ? lyricLines(video.words).map(({ start, end, text, by }) => ({ start, end, text, by: by ?? null })) : [],

@@ -1,13 +1,14 @@
 "use client"
 
-import { useMemo } from "react"
-import { usePathname } from "next/navigation"
+import { useEffect, useMemo } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/interface/components/ui/button"
-import { Menu, HelpCircle } from "@/interface/components/ui/icons"
+import { ArrowLeft, Menu, HelpCircle } from "@/interface/components/ui/icons"
 import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
 import { CommandPalette } from "./CommandPalette"
+import { cameFrom, seePage, useBackStep } from "./step-back"
 
 interface HeaderProps {
     toggleSidebar: () => void
@@ -15,6 +16,19 @@ interface HeaderProps {
 
 export function Header({ toggleSidebar }: HeaderProps) {
     const pathname = usePathname()
+    const router = useRouter()
+    const step = useBackStep()
+    useEffect(() => seePage(pathname), [pathname])
+    const home = pathname === "/dashboard"
+
+    function goBack() {
+        if (step) {
+            step.go()
+            // The earlier step begins at its top, wherever the creator had scrolled to.
+            window.scrollTo({ top: 0 })
+        } else if (cameFrom()) router.back()
+        else router.push("/dashboard")
+    }
 
     const title = useMemo(() => {
         if (pathname.includes("/settings")) return "Settings"
@@ -40,9 +54,17 @@ export function Header({ toggleSidebar }: HeaderProps) {
                 <Button aria-label="Toggle sidebar" variant="ghost" size="icon" onClick={toggleSidebar} className="hidden rounded-xl border border-transparent text-[#c9c5b8] hover:border-gold-400/20 md:inline-flex">
                     <Menu className="size-4" />
                 </Button>
-                <Link href="/dashboard" aria-label="Visiowave home" className="md:hidden">
-                    <AnimatedBrandMark className="h-8 w-8" />
-                </Link>
+                {home && !step ? (
+                    <Link href="/dashboard" aria-label="Visiowave home" className="md:hidden">
+                        <AnimatedBrandMark className="h-8 w-8" />
+                    </Link>
+                ) : (
+                    <button type="button" data-back={step ? "step" : "page"} onClick={goBack} disabled={step?.off} aria-label={step ? `Back to ${step.to}` : "Back to the page before"} title={step ? `Back to ${step.to}` : "Back"}
+                        className="-ml-1 inline-flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 text-[13px] text-[#c9c5b8] transition-colors duration-200 enabled:hover:text-gold-100 disabled:opacity-50 md:ml-0">
+                        <ArrowLeft className="size-4 shrink-0" aria-hidden />
+                        <span>Back{step && <span className="hidden md:inline"> to {step.to}</span>}</span>
+                    </button>
+                )}
                 <div className="relative min-w-0 overflow-hidden">
                     <AnimatePresence mode="wait" initial={false}>
                         <motion.p

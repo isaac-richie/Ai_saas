@@ -89,6 +89,13 @@ export function stepFor(state: { planned: boolean; runs: ShotRun[]; assembling: 
   return "plan"
 }
 
+/** What each step is called in a sentence. */
+export const STEP_NAMES: Record<ReelStep, string> = { brief: "the brief", plan: "the script", stills: "the pictures", reel: "your reel" }
+const place = (step: ReelStep) => REEL_STEPS.findIndex((s) => s.id === step)
+export const stepBefore = (step: ReelStep): ReelStep | null => REEL_STEPS[place(step) - 1]?.id ?? null
+/** The step on screen: an earlier one they went back to, or as far as the reel has come. */
+export const shownStep = (reached: ReelStep, wanted: ReelStep | null): ReelStep => (wanted && place(wanted) < place(reached) ? wanted : reached)
+
 /** The cast members who appear in at least one generated still (shots using the creator's own image need no portrait). */
 export function castToPortray(plan: Pick<ReelPlan, "cast">, shots: Pick<ReelShot, "image" | "cast">[]): CastMember[] {
   const seen = new Set<string>()

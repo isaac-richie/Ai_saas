@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { STUDIO_VOICES } from '@/core/config/voices';
+import { useStepBack } from '@/interface/components/layout/step-back';
 import ScenesPanel, { type CastApi } from './ScenesPanel';
 import { SavedTakes } from './SavedTakes';
 import { useTakes, type TakeApi } from './take-store';
@@ -198,6 +199,8 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
     setOpen(id);
     if (id === 'scenes') setScenes(true);
   };
+  // A tab opened by its own link is where they came in, so Back leaves from there.
+  useStepBack(open === 'choose' || open === start ? null : { to: 'One voice', go: () => show('choose') });
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (start === 'scenes') setScenes(true);

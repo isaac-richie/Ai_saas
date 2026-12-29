@@ -248,6 +248,9 @@ async function cutShot(stage: Stage, now: MusicState, action: MusicCut, asked: n
 export async function prepareMusic(stage: Stage, command: MusicCommand, openMusic: () => void, tell: Tell): Promise<Prepared> {
   const now = await openStudio(stage, openMusic)
   if (command.kind === "music_video") return newVideo(stage, command, now, tell)
+  // They went back a step, so the button that was asked for isn't on the page.
+  const forward = stage.look(`${studio} button[data-music-forward]`)
+  if (forward) throw new VisioProblem(`You’re back on an earlier step. Press “${forward.textContent?.trim()}” first, then ask me again.`)
   if (command.kind === "music_shot") {
     if (command.action === "split" || command.action === "join" || command.action === "shorter" || command.action === "longer") return cutShot(stage, now, command.action, command.shot)
     const shot = await pickShot(stage, now, command.shot)

@@ -152,6 +152,7 @@ function page({ stage = "shots", next = "clips", shots, form, exported = "none",
     if (!s.onPage) return null
     if (selector === "[data-testid=music-studio]") return {}
     if (selector.includes("data-music-next")) return s.next
+    if (selector.includes("data-music-forward")) return s.forward ?? null
     const action = selector.match(/data-music-action="?(\w+)/)?.[1]
     if (action) return s.next?.dataset.musicAction === action ? s.next : s.extra[action] ?? null
     if (selector.includes("data-music-note")) return s.note
@@ -192,6 +193,13 @@ test("filming says the exact price, waits for a yes, and is pressed once", async
   assert.match((await submit(() => {})).line, /filming your shots/)
   await assert.rejects(submit(() => {}), /already used/)
   assert.deepEqual(s.clicks, ["clips"])
+})
+
+test("after going back a step, nothing is pressed or filmed: Visio says how to return first", async () => {
+  const s = page(); s.forward = { textContent: " Carry on " }
+  for (const step of ["next", "clips", "plan", "finish"]) await assert.rejects(s.step(step), (e) => e instanceof Problem && /back on an earlier step\. Press “Carry on” first/.test(e.message))
+  await assert.rejects(s.run({ kind: "music_shot", action: "split", shot: 1 }), /earlier step/)
+  assert.deepEqual(s.clicks, []); s.forward = null; assert.match((await s.step("next")).question, /Film 3 shots/)
 })
 
 test("nothing is pressed if the price, step, video or page changed before or during the yes", async () => {

@@ -217,6 +217,7 @@ function client(files) {
   return { from: table, storage: { from: (bucket) => ({
     upload: async (p, b) => { const k = `${bucket}/${p}`; if (files.has(k)) return { error: { message: "The resource already exists" } }; files.set(k, Buffer.from(b)); return { error: null } },
     download: async (p) => ({ data: files.has(`${bucket}/${p}`) ? new Blob([files.get(`${bucket}/${p}`)]) : null }),
+    copy: async (from, to) => { const f = files.get(`${bucket}/${from}`); if (!f || files.stuck) return { error: { message: "Object not found" } }; files.set(`${bucket}/${to}`, f); return { error: null } },
     createSignedUrl: async (p) => (files.has(`${bucket}/${p}`) ? { data: { signedUrl: `https://signed/${p}` }, error: null } : { data: null, error: { message: "Object not found" } }),
     getPublicUrl: (p) => ({ data: { publicUrl: `https://public/${bucket}/${p}` } }), remove: async (l) => (files.stuck ? { error: { message: "storage down" } } : (l.forEach((p) => files.delete(`${bucket}/${p}`)), { error: null })),
   }) } }
@@ -1128,4 +1129,97 @@ test("Advanced can be chosen before there is a song, and a failed clip keeps its
   assert.match(studio, /<Start api=\{api\} advanced=\{advanced\}/)
   assert.match(studio, /const more = opened \?\? advanced/)
   assert.match(read("fast-video/FastVideoStudio.tsx"), /status === "failed" \? \([\s\S]{0,700}statusMessage/)
+})
+
+// ── Going back to the first screen ──
+const setupOf = async (w, change = {}) => { const { video: { brief: b } } = await w.engine.load(owner, w.id); return { style: b.style, shape: C.musicShape(b.shape).id, mode: C.musicMode(b.mode), model: b.model ?? "auto", idea: b.idea, singer: b.singer ? "keep" : null, scenes: b.scenes.map((_, i) => i), ...change } }
+const rows = async () => (await pg.query("select id from music_videos where user_id = $1 and used_at is not null", [owner])).rows.length
+const mediaOf = (w) => [...w.files.keys()].filter((k) => k.startsWith("media-references/")).length
+
+test("going back and changing nothing does nothing, at every step", async () => {
+  const w = await studio({ scenes: 1 })
+  const same = async () => { const before = JSON.stringify(await w.engine.load(owner, w.id)); assert.equal(await w.engine.revise(owner, w.id, await setupOf(w)), w.id); assert.equal(JSON.stringify({ ...(await w.engine.load(owner, w.id)) }), before) }
+  await same(); await w.go(); await same(); await w.engine.plan(owner, w.id, null); await same(); await w.engine.makePictures(owner, w.id); await same(); await w.go(); await same()
+})
+test("before any picture is made, the same video changes, free, and the song isn't heard twice", async () => {
+  const w = await studio({ scenes: 1 }); await w.board(); const n = await rows(), units = w.units
+  assert.equal(await w.engine.revise(owner, w.id, await setupOf(w, { style: "home" })), w.id)
+  let v = await w.look(); assert.equal(v.stage, "storyboard", "a new look keeps the shots"); assert.equal(v.style, "home")
+  await w.engine.editShot(owner, w.id, v.shots.find((s) => s.can.split)?.key ?? v.shots[0].key, { do: "trim", edge: "end", to: v.shots[0].end }).catch(() => {})
+  assert.equal(await w.engine.revise(owner, w.id, await setupOf(w, { idea: "a rooftop", mode: "story" })), w.id)
+  v = await w.look(); assert.equal(v.stage, "lyrics"); assert.equal(v.shots.length, 0); assert.ok(v.lines.length)
+  await w.engine.plan(owner, w.id, null); v = await w.look()
+  assert.equal(v.stage, "storyboard"); assert.equal(w.asked.idea, "a rooftop"); assert.ok(v.shots.every((s) => !s.sing)); assert.equal(v.setup.idea, "a rooftop")
+  assert.equal(v.shots.filter((s) => s.still.url).length, 1, "their own scene is placed once, on the new shots")
+  assert.equal(w.transcripts, 1); assert.equal(w.sent.filter((s) => s.kind === "vocals").length, 1); assert.equal(w.units, units); assert.equal(await rows(), n)
+})
+test("once pictures are made they are never lost: what they can't follow becomes a new video beside them", async () => {
+  const w = await studio({ scenes: 1 }); const v = await w.pictures(), n = await rows(), units = w.units, ids = v.shots.map((s) => s.still.id)
+  assert.equal(v.setup.made, true)
+  for (const change of [{ style: "home" }, { model: "seedance" }]) assert.equal(await w.engine.revise(owner, w.id, await setupOf(w, change)), w.id)
+  assert.deepEqual((await w.look()).shots.map((s) => s.still.id), ids, "a look or a model keeps the shots"); assert.equal(await rows(), n)
+  for (const change of [{ shape: "16:9" }, { idea: "the sea" }, { mode: "performance" }, { singer: null }, { scenes: [] }, { singer: w.path("jpg") }]) {
+    const made = await w.engine.revise(owner, w.id, await setupOf(w, change))
+    assert.notEqual(made, w.id, JSON.stringify(change))
+    const next = await E.musicView(await w.engine.load(owner, made), w.engine.link, w.clock)
+    assert.equal(next.stage, "lyrics"); assert.equal(next.title, "Rain"); assert.equal(next.lines.length, v.lines.length); assert.equal(next.setup.made, false)
+    assert.ok(next.songUrl && next.vocalsUrl)
+    // Deleting the new one leaves every file of the first.
+    await w.engine.plan(owner, made, null); await w.engine.remove(owner, made)
+    const old = await w.look(); assert.deepEqual(old.shots.map((s) => s.still.id), ids); assert.ok(old.shots.every((s) => s.still.url && s.still.approved)); assert.ok(old.songUrl && old.vocalsUrl && old.singerUrl)
+  }
+  assert.equal(w.transcripts, 1); assert.equal(w.units, units); assert.equal(await rows(), n)
+  await w.engine.makeClips(owner, w.id, (await w.look()).price.units); await w.go(); assert.ok((await w.look()).shots.every((s) => s.clip.url), "and it can still be filmed")
+})
+test("another song replaces a video with nothing made, and sits beside one with pictures", async () => {
+  const w = await studio(); await w.go(); const n = await rows(), first = w.id
+  let next = await w.engine.revise(owner, first, await setupOf(w, { song: { path: w.path("wav"), section: { start: 5, end: 35 } } }))
+  assert.notEqual(next, first); assert.equal(await rows(), n, "the wrong pick is gone"); await assert.rejects(w.engine.load(owner, first))
+  w.id = next; let v = await w.look(); assert.equal(v.stage, "listening"); assert.deepEqual(v.section, { start: 5, end: 35 })
+  assert.equal(mediaOf(w), 2, "one song and one singer: nothing is left behind")
+  await w.pictures(); next = await w.engine.revise(owner, w.id, await setupOf(w, { song: { path: w.path("wav") } }))
+  assert.equal(await rows(), n + 1); assert.ok((await w.look()).shots.every((s) => s.still.url))
+})
+test("a wrong song changed while it is still being listened to leaves the list, and its files go once it ends", async () => {
+  const w = await studio(); const n = await rows(), old = w.id; w.outcome.vocals = "working"
+  w.id = await w.engine.revise(owner, old, await setupOf(w, { song: { path: w.path("wav") } }))
+  assert.equal(await rows(), n); w.outcome.vocals = undefined; w.clock += 3600_000
+  await w.engine.finishStale(new Date(w.clock), 5000); await w.engine.expire(null, 5000)
+  assert.equal((await pg.query("select 1 from music_videos where id = $1", [old])).rows.length, 0)
+  await w.go(); assert.equal((await w.look()).stage, "lyrics"); assert.ok((await w.look()).singerUrl === null && (await w.look()).setup.singer.url)
+})
+test("adding a singer later listens again; taking one away and bringing one back doesn't", async () => {
+  const w = await studio({ singer: false }); await w.board(); assert.equal(w.sent.length, 0)
+  await w.engine.revise(owner, w.id, await setupOf(w, { singer: w.path("jpg") }))
+  assert.equal((await w.look()).stage, "listening"); assert.equal(w.sent.filter((s) => s.kind === "vocals").length, 1)
+  await w.board(); assert.ok((await w.look()).shots.some((s) => s.sing))
+  await w.engine.revise(owner, w.id, await setupOf(w, { singer: null })); assert.equal((await w.look()).stage, "lyrics")
+  await w.engine.plan(owner, w.id, null); assert.ok((await w.look()).shots.every((s) => !s.sing))
+  await w.engine.revise(owner, w.id, await setupOf(w, { singer: w.path("jpg") })); assert.equal((await w.look()).stage, "lyrics"); assert.equal(w.sent.length, 1)
+})
+test("while something is being made, a picture on its way still arrives and is charged once", async () => {
+  const w = await studio(); await w.board(); await w.engine.makePictures(owner, w.id); const held = w.units, count = (await w.look()).shots.length
+  const beside = await w.engine.revise(owner, w.id, await setupOf(w, { idea: "the sea" })); assert.notEqual(beside, w.id)
+  await refused(w.engine.revise(owner, w.id, await setupOf(w, { style: "home" })), /Wait for the pictures/)
+  await w.go(); assert.ok((await w.look()).shots.every((s) => s.still.url)); assert.equal(w.units, held); assert.equal(w.spent("studio"), count)
+})
+test("saved twice at once, only one change happens; a failure leaves the video and no stray files", async () => {
+  const w = await studio(); await w.pictures(); const n = await rows(), change = await setupOf(w, { idea: "the sea" })
+  const done = await Promise.allSettled([1, 2, 3].map(() => w.engine.revise(owner, w.id, change)))
+  assert.equal(done.filter((d) => d.status === "fulfilled").length, 1); assert.equal(await rows(), n + 1)
+  const files = mediaOf(w), before = JSON.stringify((await w.look()).shots.map((s) => s.still.id))
+  const bad = `${owner}/${randomUUID()}.wav`; w.files.set(`media-references/${bad}`, wav(3))
+  await assert.rejects(w.engine.revise(owner, w.id, await setupOf(w, { song: { path: bad } })), /too short/)
+  assert.equal(mediaOf(w), files); assert.equal(JSON.stringify((await w.look()).shots.map((s) => s.still.id)), before); assert.equal(await rows(), n + 1)
+  await assert.rejects(w.engine.revise(owner, w.id, await setupOf(w, { scenes: [4] })), /isn't there any more/)
+  assert.equal((await w.look()).busy, false)
+  await assert.rejects(w.engine.revise(randomUUID(), w.id, change), /wasn't found/, "and nobody else's video can be changed")
+})
+test("a cast is kept, with its own copies of every photo", async () => {
+  const w = await studio(); await w.go(); await w.engine.changeCast(owner, w.id, { do: "add", name: "Mara", role: "second", photo: w.path("jpg"), at: "now" })
+  await w.engine.plan(owner, w.id, null); await w.engine.makePictures(owner, w.id); await w.go()
+  const made = await w.engine.revise(owner, w.id, await setupOf(w, { idea: "the sea", singer: w.path("jpg") }))
+  const old = (await w.engine.load(owner, w.id)).video.brief, next = (await w.engine.load(owner, made)).video.brief
+  assert.deepEqual(next.cast.map((p) => p.name), old.cast.map((p) => p.name)); assert.ok(next.cast.every((p, i) => p.photo !== old.cast[i].photo && w.files.has(`media-references/${p.photo}`)))
+  assert.equal(next.singer, next.cast[0].photo, "who leads is chosen in Cast, so a photo sent here isn't used")
 })
