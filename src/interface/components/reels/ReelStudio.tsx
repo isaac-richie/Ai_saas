@@ -29,12 +29,13 @@ import {
 } from "@/core/config/reels"
 import type { ReelReference } from "@/core/services/reels/reference-video"
 import {
-  IDLE, REEL_STEPS, castToPortray, clipsReady, effectiveShots, portraitsReady, sanitizePortraits, sanitizeRuns, shouldRetryClip, stepFor, stillsReady, usageFor,
-  type Job, type ShotRun,
+  IDLE, REEL_STEPS, STEP_NAMES, castToPortray, clipsReady, effectiveShots, portraitsReady, sanitizePortraits, sanitizeRuns, shouldRetryClip, shownStep, stepBefore, stepFor, stillsReady, usageFor,
+  type Job, type ReelStep, type ShotRun,
 } from "./reel-flow"
 import {
   ArrowRight, Download, Film, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Upload, Wand2, X,
 } from "@/interface/components/ui/icons"
+import { useStepBack } from "../layout/step-back"
 import styles from "./reels.module.css"
 
 /**
@@ -44,7 +45,7 @@ import styles from "./reels.module.css"
  * Quick video's own generation, so they are held while they run and given back if they fail.
  */
 
-type Render = { phase: "idle" | "assembling" | "rendering" | "done" | "failed"; projectId?: string; timelineId?: string; progress?: number; stage?: string | null; outputUrl?: string | null; error?: string | null }
+type Render = { phase: "idle" | "assembling" | "rendering" | "done" | "failed"; projectId?: string; timelineId?: string; progress?: number; stage?: string | null; outputUrl?: string | null; /** What it was put together from. */ from?: string; error?: string | null }
 type Recent = { title: string; url: string; projectId: string; at: string }
 
 const STORE = "visiowave.reels.current"
@@ -157,7 +158,15 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const usage = useMemo(() => usageFor(shots), [shots])
   const castNeeded = useMemo(() => (plan ? castToPortray(plan, shots) : []), [plan, shots])
   const castReady = portraitsReady(castNeeded, portraits)
-  const step = stepFor({ planned: Boolean(plan), runs, assembling: render.phase !== "idle" })
+  /** How far the reel is, and the earlier step they went back to, if any. Going back changes nothing by itself. */
+  const reached = stepFor({ planned: Boolean(plan), runs, assembling: render.phase !== "idle" })
+  const [peek, setPeek] = useState<ReelStep | null>(null)
+  const step = shownStep(reached, peek), earlier = step !== reached
+  const before = stepBefore(step)
+  useStepBack(loaded && before ? { to: STEP_NAMES[before], off: planning, go: () => setPeek(before) } : null)
+  /** Everything the finished video shows, so a change after it can be told. */
+  const madeFrom = useMemo(() => JSON.stringify([shots.map((s) => [s.on_screen, s.duration_s]), captions, planned?.voice?.path ?? null, runs.map((r) => r.clip.url)]), [shots, captions, planned?.voice?.path, runs])
+  const madeFromRef = useRef(madeFrom); madeFromRef.current = madeFrom
 
   // ── Keep the reel across visits ──
   useEffect(() => {
@@ -312,7 +321,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     const kept = memoryRef.current?.cast ?? []
     const reused = (result.data.plan.cast ?? []).flatMap((c) => { const m = kept.find((k) => castKey(k.name) === castKey(c.name)); return m ? [{ name: c.name, m }] : [] })
     const fresh = reused.length ? { ...result.data.plan, cast: result.data.plan.cast.map((c) => { const r = reused.find((x) => x.name === c.name); return r ? { ...c, look: r.m.look } : c }) } : result.data.plan
-    setPlanned({ ...result.data, plan: fresh }); setPlan(fresh); setReelKey(newReelKey()); setReviewBeforeExport(false); setHookIndex(0); setJob(null)
+    setPlanned({ ...result.data, plan: fresh }); setPlan(fresh); setReelKey(newReelKey()); setReviewBeforeExport(false); setHookIndex(0); setJob(null); setPeek(null)
     if (!result.data.voice && fresh.voiceover_script.trim()) void narrate(fresh, voiceId)
     setRuns(fresh.shots.map(() => ({ still: IDLE, clip: IDLE, approved: false })))
     setPortraits(Object.fromEntries(reused.map((r) => [r.name.toLowerCase(), { ...IDLE, status: "ready" as const, url: r.m.url, own: true }])))
@@ -384,8 +393,15 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }
 
   // ── Stills ──
+  /** A clip was filmed from the picture before, so a new picture needs a new clip and a new export. */
+  const dropClip = useCallback((i: number) => {
+    if (runsRef.current[i]?.clip.status === "idle") return
+    patchRun(i, "clip", { ...IDLE, attempts: undefined })
+    if (renderRef.current.phase === "done" || renderRef.current.phase === "failed") setRender({ phase: "idle" })
+  }, [patchRun])
   const startStill = useCallback(async (i: number) => {
     if (!plan || !planned) return
+    dropClip(i)
     const shot = effectiveShots(plan, hookIndex)[i]
     if (shot.image !== null) {
       const url = planned.imageUrls[shot.image - 1]
@@ -397,7 +413,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     const res = await startQuickImage({ prompt: stillPrompt(plan, shot, vibe, references.length > 0), aspectRatio: "9:16", references, ...(budgetRef.current ? { budget: budgetRef.current } : {}) }).catch(() => ({ error: "Couldn't start this still. Try again." }))
     if ("error" in res) patchRun(i, "still", { status: "failed", error: res.error })
     else patchRun(i, "still", { status: "working", taskId: res.data.taskId, ticket: res.data.ticket })
-  }, [plan, planned, hookIndex, vibe, patchRun])
+  }, [plan, planned, hookIndex, vibe, patchRun, dropClip])
 
   /** Point and speak: one change to one finished still, using that still as the base. */
   const reviseStill = useCallback((i: number, note: string): boolean => {
@@ -486,6 +502,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     setError(null); patchRun(i, "still", { status: "working", taskId: null, error: null })
     try {
       const up = await uploadImage(file)
+      dropClip(i)
       patchRun(i, "still", { status: "ready", url: up.url, own: true, taskId: null })
     } catch (e) { patchRun(i, "still", { status: "failed", error: e instanceof Error ? e.message : "The upload didn't finish." }) }
   }
@@ -511,6 +528,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }, [plan, hookIndex, reelKey, patchRun, clipModel])
 
   async function animateAll(fromVoice: boolean) {
+    setPeek(null)
     setReviewBeforeExport(fromVoice)
     setError(null)
     setRuns((prev) => prev.map((r) => ({ ...r, approved: true })))
@@ -533,6 +551,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
 
   async function assembleOnce() {
     if (!plan || !planned) return
+    const from = madeFromRef.current
     setRender({ phase: "assembling" })
     const list = effectiveShots(plan, hookIndex)
     const res = await assembleReel({
@@ -547,8 +566,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     const started = await fetch("/api/timeline/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ timeline_id: timelineId }) })
       .then(async (r) => (r.ok ? null : ((await r.json().catch(() => ({}))) as { error?: string }).error || "The export couldn't start."))
       .catch(() => "The export couldn't start. Check your connection.")
-    if (started) { setRender({ phase: "failed", projectId, timelineId, error: started }); return }
-    setRender({ phase: "rendering", projectId, timelineId, progress: 0, stage: "Starting" })
+    if (started) { setRender({ phase: "failed", projectId, timelineId, from, error: started }); return }
+    setRender({ phase: "rendering", projectId, timelineId, from, progress: 0, stage: "Starting" })
   }
 
   const retryExport = useCallback(async () => {
@@ -630,13 +649,18 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
 
   function startOver() {
     setJob(null)
-    setPlanned(null); setPlan(null); setReelKey(null); setReviewBeforeExport(false); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0)
+    setPlanned(null); setPlan(null); setReelKey(null); setReviewBeforeExport(false); setRuns([]); setPortraits({}); setNarration({ status: "idle" }); setRender({ phase: "idle" }); setHookIndex(0); setError(null); setPreviewIndex(0); setPeek(null)
   }
 
-  const canPlan = !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice) || Boolean(reference))
   const stillsDone = runs.filter((r) => r.still.status === "ready").length
   const clipsDone = runs.filter((r) => r.clip.status === "ready").length
   const working = Object.values(portraits).some((j) => j.status === "working") || runs.some((r) => r.still.status === "working" || r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
+  const canPlan = !(plan && (job?.status === "running" || working)) && !planning && !uploading && !recording && (brief.trim().length >= 3 || images.length > 0 || Boolean(voice) || Boolean(reference))
+  /** Clips are being made from the pictures as they are, so those can't change underneath them. */
+  const filming = runs.some((r) => r.clip.status === "working") || render.phase === "assembling" || render.phase === "rendering"
+  const clipsMade = runs.filter((r) => r.clip.status === "ready").length
+  /** Only what still needs a clip is charged. */
+  const toFilm = usageFor(shots.filter((_, i) => runs[i]?.clip.status !== "ready"))
 
   // ── A job handed to Visio: each step starts once the one before has finished. Any failure stops it. ──
   const jobBusy = working || Boolean(uploading) || planning || narration.status === "working"
@@ -671,7 +695,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const previewText = plan ? shots[previewIndex]?.on_screen ?? null : null
 
   return (
-    <div ref={registerReviser} className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-picked={previewIndex + 1} data-revisable={Boolean(plan && step === "stills" && render.phase === "idle" && !busy && runs.some((r) => r.still.status === "ready"))} data-reel-ready={Boolean(plan && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean(images.length || voice || reference || uploading || recording || planning)}>
+    <div ref={registerReviser} className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-picked={previewIndex + 1} data-revisable={Boolean(plan && !earlier && step === "stills" && render.phase === "idle" && !busy && runs.some((r) => r.still.status === "ready"))} data-reel-ready={Boolean(plan && !earlier && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean((plan && step === "brief") || images.length || voice || reference || uploading || recording || planning)}>
       <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
           {/* Where you are, said quietly */}
@@ -682,7 +706,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 {i < REEL_STEPS.length - 1 && <span className="h-px w-3 bg-white/15 sm:w-6" aria-hidden />}
               </li>
             ))}
-            {step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && (
+            {earlier && <li className="ml-auto"><button type="button" data-reel-forward onClick={() => setPeek(null)} className={`${styles.link} inline-flex min-h-9 items-center gap-1.5 text-[12px] normal-case tracking-normal sm:text-[13px]`}>Return to {STEP_NAMES[reached]}<ArrowRight className="size-3.5" aria-hidden /></button></li>}
+            {!earlier && step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && (
               <li className="ml-auto"><button type="button" onClick={startOver} className={`${styles.link} inline-flex min-h-9 items-center text-[12px] normal-case tracking-normal sm:text-[13px]`}>New reel</button></li>
             )}
           </ol>
@@ -831,8 +856,9 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 </dl>
                 <button type="button" data-reel-plan onClick={() => void runPlan()} disabled={!canPlan} className={`${styles.primary} ${styles.primaryLg}`}>
                   {planning ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                  {planning ? (voice ? "Listening…" : "Directing…") : <>Direct my reel <ArrowRight className="size-4" aria-hidden /></>}
+                  {planning ? (voice ? "Listening…" : "Directing…") : <>{plan ? "Write a new script" : "Direct my reel"} <ArrowRight className="size-4" aria-hidden /></>}
                 </button>
+                {plan && <p className="max-w-[44ch] text-[13px] leading-relaxed text-white/50" data-testid="reel-replaces">A new script replaces the one you have{stillsDone ? `, and the ${stillsDone} picture${stillsDone === 1 ? "" : "s"}${clipsMade ? ` and ${clipsMade} clip${clipsMade === 1 ? "" : "s"}` : ""} made for it` : ""}.</p>}
               </div>
 
               {recent.length > 0 && (
@@ -976,7 +1002,11 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
               )}
               {plan.warnings.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-amber-200/75">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
 
-              {castNeeded.length > 0 && !castReady ? (
+              {earlier ? (
+                <Footer note="Changed a shot? Its picture stays until you press Redo on it. Words on screen change by themselves.">
+                  <button type="button" onClick={() => setPeek("stills")} className={styles.primary}>Next: the pictures<ArrowRight className="size-4" aria-hidden /></button>
+                </Footer>
+              ) : castNeeded.length > 0 && !castReady ? (
                 <Footer note={<>Uses <b className="font-medium text-white">{castCount} image{castCount === 1 ? "" : "s"}</b> for the cast, then {usage.images} for the stills. Check each face before the stills are made.</>}>
                   <button key={actionKey} data-reel-action="cast" data-images={castCount} type="button" onClick={() => void makePortraits()} disabled={busy || !castCount} className={styles.primary}>
                     <ImagePlus className="size-4" aria-hidden />{castNeeded.some((c) => portraits[c.name.toLowerCase()]?.status === "working") ? "Making the cast…" : `Make the cast (${castCount})`}
@@ -1014,10 +1044,10 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                     </button>
                     {r.still.status === "ready" && r.still.error ? <p role="status" className="mt-1 text-[11px] leading-snug text-amber-200/80">{r.still.error}</p> : null}
                     <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 text-[12px]">
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => void startStill(i)} className={`${styles.link} inline-flex min-h-9 items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
+                      <button type="button" disabled={r.still.status === "working" || filming} onClick={() => void startStill(i)} className={`${styles.link} inline-flex min-h-9 items-center gap-1`} title={shots[i]?.image !== null ? "Use your image again" : "Make this still again (1 image)"}>
                         <RefreshCw className="size-3" aria-hidden />{shots[i]?.image !== null ? "Reset" : "Redo"}
                       </button>
-                      <button type="button" disabled={r.still.status === "working"} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className={`${styles.link} inline-flex min-h-9 items-center gap-1`}>
+                      <button type="button" disabled={r.still.status === "working" || filming} onClick={() => { replaceIndex.current = i; replaceInput.current?.click() }} className={`${styles.link} inline-flex min-h-9 items-center gap-1`}>
                         <Upload className="size-3" aria-hidden />Mine
                       </button>
                     </div>
@@ -1032,11 +1062,15 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
               </label>
               <div className="mt-6 max-w-xl"><VideoModelPicker value={clipModel} onChange={setClipModel} needs={REEL_CLIP} disabled={busy} /></div>
 
-              <Footer note={<>Animating uses <b className="font-medium text-white">{usage.clips} clips ({usage.videoUnits} video units)</b>. A clip that fails is retried free.</>}>
-                <button key={actionKey} data-reel-action="clips" data-clips={usage.clips} data-units={usage.videoUnits} type="button" onClick={event => void animateAll(isVoiceAnimation(event.currentTarget))} disabled={busy || !stillsReady(runs)} className={styles.primary}>
+              {earlier && (filming || !toFilm.clips) ? (
+                <Footer note={filming ? "Your clips are being made from these pictures. You can change one when they’re done." : "A new picture needs its clip made again. You’ll see the price first."}>
+                  <button type="button" onClick={() => setPeek(null)} className={styles.primary}>Next: your reel<ArrowRight className="size-4" aria-hidden /></button>
+                </Footer>
+              ) : <Footer note={<>Animating uses <b className="font-medium text-white">{toFilm.clips} clip{toFilm.clips === 1 ? "" : "s"} ({toFilm.videoUnits} video units)</b>. {earlier ? "Your other clips are kept." : "A clip that fails is retried free."}</>}>
+                <button key={actionKey} data-reel-action="clips" data-clips={toFilm.clips} data-units={toFilm.videoUnits} type="button" onClick={event => void animateAll(isVoiceAnimation(event.currentTarget))} disabled={busy || !stillsReady(runs)} className={styles.primary}>
                   <Wand2 className="size-4" aria-hidden />Approve & animate
                 </button>
-              </Footer>
+              </Footer>}
             </div>
           )}
 
@@ -1072,6 +1106,18 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                     <button key={actionKey} data-reel-action="export" type="button" disabled={busy} onClick={() => void assemble()} className={styles.primary}>Export reel</button>
                   </Footer>
                 </>
+              )}
+              {!working && runs.some((r) => r.clip.status === "idle") && (
+                <p className="mt-6 flex flex-wrap items-center gap-3 border-l-2 border-gold-300/60 pl-4 text-[14px] text-white/75">
+                  You changed a picture, so its clip has to be made again.
+                  <button type="button" onClick={() => setPeek("stills")} className={`${styles.link} ml-auto min-h-9`}>Go to the pictures</button>
+                </p>
+              )}
+              {render.phase === "done" && render.from && render.from !== madeFrom && clipsReady(runs) && (
+                <p data-testid="reel-stale" className="mt-6 flex flex-wrap items-center gap-3 border-l-2 border-gold-300/60 pl-4 text-[14px] text-white/75">
+                  You changed this reel after it was made.
+                  <button type="button" disabled={busy} onClick={() => void assemble()} className={`${styles.link} ml-auto min-h-9`}>Make it again, free</button>
+                </p>
               )}
               {runs.some((r) => r.clip.status === "failed") && (
                 <ul className="mt-6 space-y-2">

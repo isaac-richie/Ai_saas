@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useStepBack } from '@/interface/components/layout/step-back';
 import ReferenceStudy from './ReferenceStudy';
 import DirectionControls from './DirectionControls';
 import { markersForShot, rhythmSchema, type Rhythm } from '@/core/services/anime/direction';
@@ -51,6 +52,8 @@ import AnimeProduction from './AnimeProduction';
 import { StoryboardReview, ShotFrame } from './StoryPreview';
 
 const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
+/** The same steps, as the Back button says them. */
+const STEP_NAMES = ['the story', 'the cast', 'the shots'];
 const field =
   'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15';
 const button =
@@ -122,6 +125,7 @@ export default function StoryStudio({
   const { seconds: length = STORY_SECONDS, aspectRatio = STORY_ASPECT } = saved;
   const limits = shotLimits(saved);
   const [step, setStep] = useState(0);
+  useStepBack(step > 0 ? { to: STEP_NAMES[step - 1], go: () => setStep(step - 1) } : null);
   const studio = useRef<HTMLElement>(null);
   const previousStep = useRef(step);
   useEffect(() => {

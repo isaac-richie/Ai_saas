@@ -1,5 +1,6 @@
 "use client"
 
+import { useStepBack } from "@/interface/components/layout/step-back"
 import { voiceAction } from "../visio/continuation"
 import { productionForm, takeFilmApproval } from "./production-form"
 
@@ -136,6 +137,8 @@ export function ProductionDesk() {
       // Server state remains authoritative when browser storage is unavailable.
     }
   }, [brief, selectedId, sessionRestored, view, assets, shotSettings])
+
+  useStepBack(view === "brief" ? null : view === "takes" && selected ? { to: "the direction", off: busy, go: () => setView("direction") } : { to: "the brief", off: busy, go: () => setView("brief") })
 
   function keep(job: Production) {
     setJobs(current => [job, ...current.filter(item => item.id !== job.id)])

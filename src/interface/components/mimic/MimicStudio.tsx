@@ -1,5 +1,6 @@
 "use client"
 
+import { useStepBack } from "@/interface/components/layout/step-back"
 import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2 } from "@/interface/components/ui/icons"
@@ -145,6 +146,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
     // Picking a take from the shelf at the bottom brings it into view, rather than leaving you mid-page.
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
+  useStepBack(selected ? { to: "your performance", off: Boolean(busy), go: () => { if (!dirty || window.confirm("Go back without saving your changes to this take?")) select(null) } } : null)
   const change = (patch: Partial<Draft>) => { setDraft(d => d ? { ...d, ...patch } : d); setDirty(true); setMessage(null) }
   const changeAssignment = (id: string, patch: Partial<MimicAssignment>) => {
     // Only the edited change is touched; the others keep everything they had.

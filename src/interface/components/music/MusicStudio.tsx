@@ -16,6 +16,8 @@ import { TOO_SHORT, firstSection, lengthOf, sectionLabel, withLength, type Secti
 import { MusicBoard } from "./MusicBoard"
 import { CastPanel } from "./MusicCast"
 import { MusicTrimmer } from "./MusicTrimmer"
+import { KEEP, type MusicChange } from "@/core/services/music/revise"
+import { useStepBack } from "../layout/step-back"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
 import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words, VoiceDot } from "./music-ui"
@@ -40,6 +42,10 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const [advanced, setAdvanced] = useAdvanced()
   /** The Advanced step the creator chose; until then it follows the video. */
   const [chosen, setChosen] = useState<MusicStep | null>(null)
+  /** Gone back to: the first screen as it was filled in, or the words after the shots were planned. */
+  const [back, setBack] = useState<{ to: "setup"; draft: Draft } | { to: "words" } | null>(null)
+  /** What was chosen on this page for the video on screen. It still has the whole song, so its part can be moved. */
+  const draft = useRef<{ id: string; draft: Draft } | null>(null)
   const turn = useRef(0), shown = useRef(0), current = useRef<string | null>(null)
 
   const remember = (id: string | null) => {
@@ -55,7 +61,8 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     try {
       const reply = await work().catch(() => ({ error: name ? "Something went wrong. Check your connection and try again." : undefined }) as { error: string; view?: undefined })
       if (current.current !== video) return false
-      if (reply.view && mine > shown.current) { shown.current = mine; setView(steady(reply.view)); if (!video) remember(reply.view.id) }
+      // A change to a video that already has pictures answers with the new one made beside it.
+      if (reply.view && mine > shown.current) { shown.current = mine; setView(steady(reply.view)); if (reply.view.id !== video) remember(reply.view.id) }
       if (reply.error && name) setError(reply.error)
       return !reply.error
     } finally { if (name) setBusy(null) }
@@ -65,7 +72,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
   const [two, setTwo] = useState<boolean | null>(null)
   const refreshPast = useCallback(() => { void api.list().then((r) => { setPast(r.videos); setKeepDays(r.keepDays); if (r.error && !r.videos.length) setError(r.error) }).catch(() => {}) }, [api])
   const openVideo = useCallback(async (id: string) => {
-    remember(id); setOpening(true)
+    remember(id); setOpening(true); setBack(null); setChosen(null); setTwo(null)
     const ok = await ask("open", () => api.check(id))
     if (!ok && current.current === id) remember(null)
     setOpening(false)
@@ -100,28 +107,43 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     })),
   })), [view, opening, waiting])
 
-  function close() { remember(null); setView(null); setChosen(null); setTwo(null); setError(null); refreshPast() }
+  function close() { remember(null); setView(null); setBack(null); setChosen(null); setTwo(null); setError(null); refreshPast() }
 
   const steps = ["Song", "Words", "Pictures", "Film"]
   const at = !view || view.stage === "listening" ? 0 : view.stage === "lyrics" ? 1 : view.shots.every((s) => s.still.approved && s.still.state !== "working") ? 3 : 2
 
+  const seen = back?.to === "setup" ? 0 : back?.to === "words" ? 1 : at
+
   const board = view?.stage === "storyboard", step: MusicStep = !board ? (chosen === "cast" && view?.stage === "lyrics" ? "cast" : "song") : chosen ?? (at === 3 ? "make" : "scenes")
 
+  // ── Back: always one step, and nothing that was made is lost by it. ──
+  const setup = back?.to === "setup" ? back.draft : null, rereading = board && back?.to === "words"
+  /** The words are on the page but another step is open. */
+  const away = Boolean(setup) || (advanced && step === "cast")
+  const toSetup = { to: "song and style", off: Boolean(busy), go: () => { if (view) setBack({ to: "setup", draft: draftOf(view, draft.current?.id === view.id ? draft.current.draft : null) }) } }
+  const before = advanced && !setup && !rereading ? MUSIC_STEPS[MUSIC_STEPS.findIndex((s) => s.id === step) - 1] : undefined
+  const off = Boolean(busy)
+  useStepBack(!view || opening ? null
+    : setup ? { to: "all videos", off, go: close }
+    : before ? { to: before.label.toLowerCase(), off, go: () => setChosen(before.id) }
+    : board && !rereading && !advanced && view.lines.length ? { to: "the words", off, go: () => setBack({ to: "words" }) }
+    : toSetup)
+
   return (
-    <div className={`${styles.root} mx-auto ${at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
+    <div className={`${styles.root} mx-auto ${setup ? "max-w-[1280px]" : rereading ? "max-w-[760px]" : at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
       {/* Shown from the first screen, so Advanced is never something to stumble on later. */}
       {!opening && (
         <div className="mb-5 lg:mb-8">
           <div className="flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50">
             <ModeSwitch advanced={advanced} set={setAdvanced} />
-            {!advanced && view && <span aria-live="polite" className="mr-auto"><span className="max-sm:sr-only">Step </span>{at + 1} of 4 · <span className="text-gold-200">{steps[at]}</span></span>}
+            {!advanced && view && <span aria-live="polite" className="mr-auto"><span className="max-sm:sr-only">Step </span>{seen + 1} of 4 · <span className="text-gold-200">{steps[seen]}</span></span>}
             {view && <button type="button" data-music-close onClick={close} className={`${styles.link} min-h-11 shrink-0`}>All <span className="max-sm:sr-only">music </span>videos</button>}
           </div>
-          {advanced && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : view?.stage === "lyrics" ? ["song", "cast"] : ["song"]} onPick={setChosen} />}
+          {advanced && !setup && !rereading && <StepBar step={step} open={board ? MUSIC_STEPS.map((s) => s.id) : view?.stage === "lyrics" ? ["song", "cast"] : ["song"]} onPick={setChosen} />}
         </div>
       )}
 
-      {view?.section && <p data-testid="music-used" className="mb-5 text-[13px] tabular-nums text-white/50">From your song: {sectionLabel(view.section)}</p>}
+      {view?.section && !setup && <p data-testid="music-used" className="mb-5 text-[13px] tabular-nums text-white/50">From your song: {sectionLabel(view.section)}</p>}
 
       {error && (
         <p role="alert" className="sticky top-[76px] z-30 mx-auto mb-6 flex max-w-[760px] items-start gap-3 rounded-2xl bg-[#2a1413] py-3 pl-5 pr-3 text-[14px] leading-relaxed text-red-100">
@@ -131,23 +153,34 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
       )}
 
       {opening ? <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Opening…</p>
-        : !view ? <Start api={api} advanced={advanced} busy={busy === "create"} onCreate={(input) => ask("create", () => api.create(input))} onError={setError} past={past} keepDays={keepDays} onOpen={openVideo}
+        : !view ? <Start api={api} advanced={advanced} busy={busy === "create"} onCreate={async (input, filled) => { const ok = await ask("create", () => api.create(input)); if (ok && current.current) draft.current = { id: current.current, draft: filled }; return ok }} onError={setError} past={past} keepDays={keepDays} onOpen={openVideo}
             onDelete={async (v) => { const r = await api.remove(v).catch(() => ({ error: "It couldn't be deleted. Try again." })); if (r.error) setError(r.error); refreshPast() }} />
-        : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
-        : view.stage === "lyrics" ? (
-          <>
-            {/* Kept while the cast is open, so corrected words aren't lost. */}
-            <div hidden={advanced && step === "cast"}><Lyrics key={view.id} view={view} away={advanced && step === "cast"} label={advanced} onTwo={setTwo} busy={busy === "plan" || view.busy} onPlan={async (lines, voices) => { if (await ask("plan", () => api.plan(view.id, lines, voices))) { setChosen(null); setTwo(null) } }} /></div>
-            {advanced && step === "cast" && (
-              <div className={`${styles.enter} mx-auto max-w-[760px]`}>
-                <Title sub="Add everyone you want to see. The shots are then written around them." gold="in it">Who’s</Title>
-                <CastPanel two={view.hasSinger && (two ?? view.voices.two)} view={view} api={api} busy={busy} ask={ask} onError={setError} />
-                <button type="button" onClick={() => setChosen("song")} className={`${styles.link} mt-6 inline-flex min-h-11 items-center gap-2 text-[15px]`}>Next: check the words<ArrowRight className="size-4" aria-hidden /></button>
-              </div>
+        : <>
+            {/* Whatever the server has moved on to meanwhile, this stays as it was opened until they leave it. */}
+            {setup && (
+              <Start key={`setup ${view.id}`} api={api} advanced={advanced} busy={busy === "revise"} from={setup} made={view.setup.made} planned={board} cast={view.setup.cast} onError={setError} onForward={() => setBack(null)}
+                onRevise={async (input, filled) => {
+                  if (!(await ask("revise", () => api.revise(view.id, input)))) return false
+                  if (current.current) draft.current = { id: current.current, draft: filled }
+                  setBack(null); setChosen(null); setTwo(null)
+                  return true
+                }} />
             )}
-          </>
-        )
-        : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} step={advanced ? step : null} onStep={setChosen} />}
+            {/* Kept while another step is open, so corrected words aren't lost. */}
+            {view.stage === "lyrics" && <div key="words" hidden={away}><Lyrics key={view.id} view={view} away={away} label={advanced} onTwo={setTwo} busy={busy === "plan" || view.busy} onPlan={async (lines, voices) => { if (await ask("plan", () => api.plan(view.id, lines, voices))) { setChosen(null); setTwo(null) } }} /></div>}
+            {setup ? null
+              : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
+              : view.stage === "lyrics" ? (advanced && step === "cast" && (
+                <div className={`${styles.enter} mx-auto max-w-[760px]`}>
+                  <Title sub="Add everyone you want to see. The shots are then written around them." gold="in it">Who’s</Title>
+                  <CastPanel two={view.hasSinger && (two ?? view.voices.two)} view={view} api={api} busy={busy} ask={ask} onError={setError} />
+                  <button type="button" onClick={() => setChosen("song")} className={`${styles.link} mt-6 inline-flex min-h-11 items-center gap-2 text-[15px]`}>Next: check the words<ArrowRight className="size-4" aria-hidden /></button>
+                </div>
+              ))
+              : rereading ? <Lyrics key={`again ${view.id}`} view={view} away={false} label={false} again onTwo={() => {}} busy={busy === "words"}
+                  onPlan={async (lines) => { if (!lines || lines.every((l, i) => l === view.lines[i]?.text) || (await ask("words", () => api.words(view.id, lines)))) setBack(null) }} />
+              : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} step={advanced ? step : null} onStep={setChosen} />}
+          </>}
     </div>
   )
 }
@@ -164,28 +197,53 @@ function Title({ children, gold, sub }: { children: React.ReactNode; gold: strin
 
 // ── 1. Song, singer and look ─────────────────────────────────────────────────────────────────────
 
-type Picture = { url: string; blob: Blob; file: File }
+/** One already saved with the video has no file here, only a link to look at. */
+type Picture = { url: string; blob?: Blob; file?: File; /** Cut again from one saved with the video, so permission was given already. */ again?: boolean }
+type Song = { name: string; buffer: AudioBuffer; peaks: number[] }
+/** Everything chosen on the first screen. */
+type Draft = { song: Song | null; section: Section; singer: Picture | null; scenes: Picture[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; model: VideoModelChoice; idea: string }
+/** The first screen as the video stands now. What was picked on this page is used where it is still the same. */
+function draftOf(view: MusicView, mine: Draft | null): Draft {
+  const { singer, scenes, cast, model, idea } = view.setup
+  return {
+    song: mine?.song ?? null, section: mine?.section ?? { start: 0, end: 0 }, model, idea, style: view.style as MusicStyle, shape: view.shape, mode: view.mode,
+    singer: singer && ((!cast && mine?.singer) || { url: singer.url ?? "" }), scenes: mine?.scenes.length === scenes.length ? mine.scenes : scenes.map((s) => ({ url: s.url ?? "" })),
+  }
+}
+/** The whole picture a scene was cropped from, or the saved one. */
+async function sourceOf(p: Picture) {
+  if (p.file) return p.file
+  const answer = await fetch(p.url)
+  if (!answer.ok) throw new Error("One of your pictures couldn't be opened. Add it again.")
+  return new File([await answer.blob()], "scene.jpg", { type: "image/jpeg" })
+}
 type CreateInput = { songPath: string; singer: string | null; scenes: string[]; style: MusicStyle; shape: MusicShape; mode: MusicMode; model: VideoModelChoice; idea: string; section: Section; songRights: true; photoRights: boolean }
+type ReviseInput = MusicChange & { songRights: boolean; photoRights: boolean }
 const BARS = 110
 const FACE_WAIT_MS = 12_000
 
-function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen, onDelete }: {
-  api: MusicApi; /** Every choice is open from the start. */ advanced: boolean; busy: boolean; onCreate(input: CreateInput): Promise<boolean>; onError(m: string | null): void
-  past: MusicVideoCard[]; keepDays: number | null; onOpen(id: string): void; onDelete(id: string): Promise<void>
-}) {
-  const [song, setSong] = useState<{ name: string; buffer: AudioBuffer; peaks: number[] } | null>(null)
-  const [section, setSection] = useState<Section>({ start: 0, end: 0 })
+type StartProps = { api: MusicApi; /** Every choice is open from the start. */ advanced: boolean; busy: boolean; onError(m: string | null): void } & (
+  | { from?: undefined; onCreate(input: CreateInput, filled: Draft): Promise<boolean>; past: MusicVideoCard[]; keepDays: number | null; onOpen(id: string): void; onDelete(id: string): Promise<void> }
+  /** Come back to, for a video that already exists. */
+  | { from: Draft; /** It has pictures or clips. */ made: boolean; /** Its shots are written. */ planned: boolean; /** Who is in it is chosen in Cast. */ cast: boolean; onRevise(input: ReviseInput, filled: Draft): Promise<boolean>; onForward(): void }
+)
+function Start(props: StartProps) {
+  const { api, advanced, busy, onError, from } = props
+  const [song, setSong] = useState<Song | null>(from?.song ?? null)
+  const [section, setSection] = useState<Section>(from?.section ?? { start: 0, end: 0 })
   /** A length asked for by voice before there was a song. */
   const [asked, setAsked] = useState<number | null>(null)
-  const [singer, setSinger] = useState<Picture | null>(null)
-  const [scenes, setScenes] = useState<Picture[]>([])
-  const [style, setStyle] = useState<MusicStyle>(MUSIC_STYLES[0].id)
+  const [singer, setSinger] = useState<Picture | null>(from?.singer ?? null)
+  const [scenes, setScenes] = useState<Picture[]>(from?.scenes ?? [])
+  const [style, setStyle] = useState<MusicStyle>(from?.style ?? MUSIC_STYLES[0].id)
   /** Only looks that were opened are loaded, and they stay, so switching back fades. */
-  const [seen, setSeen] = useState<MusicStyle[]>([MUSIC_STYLES[0].id])
-  const [shape, setShape] = useState<MusicShape>("9:16")
-  const [model, setModel] = useVideoModel("music")
-  const [mode, setMode] = useState<MusicMode>("mix")
-  const [idea, setIdea] = useState("")
+  const [seen, setSeen] = useState<MusicStyle[]>([style])
+  const [shape, setShape] = useState<MusicShape>(from?.shape ?? "9:16")
+  // A video keeps its own model; only a new one starts with the last one picked.
+  const [usual, setUsual] = useVideoModel("music"), [own, setOwn] = useState(from?.model)
+  const model = own ?? usual, setModel = from ? setOwn : setUsual
+  const [mode, setMode] = useState<MusicMode>(from?.mode ?? "mix")
+  const [idea, setIdea] = useState(from?.idea ?? "")
   /** What they agreed to. Adding a picture later asks again, because the words change. */
   const [agreed, setAgreed] = useState<"song" | "all" | null>(null)
   /** Opened or closed by hand; until then Advanced shows it and Quick doesn't. */
@@ -211,7 +269,7 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
     if (next === shape) return
     setShape(next)
     // Scenes were cropped to the old shape, so they are cut again from the pictures they came from.
-    if (scenes.length) void Promise.all(scenes.map(async (s) => { const blob = await preparePicture(s.file, ratioOf(next)); return { file: s.file, blob, url: URL.createObjectURL(blob) } })).then(setScenes).catch((e) => onError(words(e)))
+    if (scenes.length) void Promise.all(scenes.map(async (s) => { const file = await sourceOf(s), blob = await preparePicture(file, ratioOf(next)); return { file, blob, url: URL.createObjectURL(blob), again: s.again || from?.scenes.includes(s) } })).then(setScenes).catch((e) => onError(words(e)))
   }
   async function pickSong(file?: File) {
     if (!file) return
@@ -247,14 +305,23 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
 
-  const people = Boolean(singer || scenes.length), ticked = people ? agreed === "all" : agreed !== null
+  // ── What is different from the video they came back from ──
+  const newSong = Boolean(from && song && (song !== from.song || section.start !== from.section.start || section.end !== from.section.end))
+  const newSinger = Boolean(from && singer !== from.singer), newScenes = Boolean(from && (scenes.length !== from.scenes.length || scenes.some((s, i) => s !== from.scenes[i])))
+  const rewritten = Boolean(from && (newSong || newSinger || newScenes || mode !== from.mode || idea.trim() !== from.idea.trim())), reshaped = Boolean(from && shape !== from.shape)
+  const changed = Boolean(from && (rewritten || reshaped || style !== from.style || model !== from.model))
+  /** Its pictures don't fit the change, so they stay with the video they were made for. */
+  const beside = Boolean(from && props.from && props.made && (rewritten || reshaped))
+  const added = (singer && singer !== from?.singer) || scenes.some((s) => !s.again && !from?.scenes.includes(s))
+
+  const people = Boolean(singer || scenes.length), asks = !from || newSong || Boolean(added), ticked = !asks || (people ? agreed === "all" : agreed !== null)
   // The photo is only looked at once they've said they may use it. The answer advises; it never stops them.
-  const allowed = agreed === "all" ? singer : null
+  const allowed = agreed === "all" && singer !== from?.singer ? singer : null
   useEffect(() => { if (allowed) void lookAt(allowed) })
   /** Looks at each photo once. Resolves to true when it has just shown a warning. */
   function lookAt(photo: Picture): Promise<boolean> {
     if (looked.current?.photo !== photo) {
-      const answer = smallPhoto(photo.blob).then(api.face).catch(() => ({ problem: null }))
+      const answer = smallPhoto(photo.blob!).then(api.face).catch(() => ({ problem: null }))
       const slow = new Promise<{ problem: null }>((ok) => setTimeout(() => ok({ problem: null }), FACE_WAIT_MS))
       looked.current = { photo, done: false, work: Promise.race([answer, slow]).then(({ problem }) => {
         const mine = looked.current?.photo === photo
@@ -265,17 +332,29 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
     return looked.current!.done ? Promise.resolve(false) : looked.current!.work
   }
   const warning = singer && face?.photo === singer ? FACE_PROBLEMS[face.problem] : null
-  useEffect(() => shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length: song ? seconds : (asked ?? 0), setLength: chooseLength, setShape: chooseShape, setMode })))
+  useEffect(() => from ? undefined : shareMusicForm(() => ({ song: Boolean(song), agreed: ticked, singer: Boolean(singer), length: song ? seconds : (asked ?? 0), setLength: chooseLength, setShape: chooseShape, setMode })))
   async function begin() {
-    if (!song || work || !ticked) return
+    if (props.from && !changed) return props.onForward()
+    if ((!song && !from) || work || !ticked) return
     hush(); onError(null); setWork("upload")
     try {
       // Pressed before the photo was looked at: show what's wrong first. Pressing again goes ahead.
-      if (singer && (await lookAt(singer))) return
+      if (allowed && (await lookAt(allowed))) return
+      const filled: Draft = { song, section, singer, scenes, style, shape, mode, model, idea }
+      if (props.from) {
+        const { from } = props, kept = (p: Picture) => from.scenes.indexOf(p)
+        const [path, face, ...places] = await Promise.all([
+          newSong ? api.upload(cutSongFile(song!.buffer, start, seconds), "wav") : null, singer && singer !== from.singer ? api.upload(singer.blob!, "jpg") : singer ? KEEP : null,
+          ...scenes.map((s) => (kept(s) >= 0 ? kept(s) : api.upload(s.blob!, "jpg"))),
+        ])
+        await props.onRevise({ ...(path ? { song: { path, section } } : {}), singer: face, scenes: places as (string | number)[], style, shape, mode, model, idea, songRights: newSong, photoRights: Boolean(added) || scenes.some((s) => s.again) }, filled)
+        return
+      }
+      if (!song) return
       const [songPath, singerPath, ...scenePaths] = await Promise.all([
-        api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob, "jpg") : null, ...scenes.map((s) => api.upload(s.blob, "jpg")),
+        api.upload(cutSongFile(song.buffer, start, seconds), "wav"), singer ? api.upload(singer.blob!, "jpg") : null, ...scenes.map((s) => api.upload(s.blob!, "jpg")),
       ])
-      await onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, model, idea, section, songRights: true, photoRights: people })
+      await props.onCreate({ songPath: songPath!, singer: singerPath, scenes: scenePaths as string[], style, shape, mode, model, idea, section, songRights: true, photoRights: people }, filled)
     } catch (e) { onError(words(e)) } finally { setWork(null) }
   }
   const guess = musicEstimate(seconds)
@@ -286,12 +365,12 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
     <div className={`${styles.enter} ${music.start}`}>
       <div className={music.columns}>
         <div className={music.first}>
-          <Title gold="on film." sub={advanced ? "Add a song and a face. Once your song is read, you choose who sings each line, build a cast, move the cuts and watch a rough cut before anything is filmed." : "Add a song and a face. You approve every picture, and see the price, before anything is filmed."}>Your song,</Title>
+          {from ? <Title gold="as you left it." sub="Change anything you like. It’s free, and pictures you’ve already made are kept.">Everything’s</Title> : <Title gold="on film." sub={advanced ? "Add a song and a face. Once your song is read, you choose who sings each line, build a cast, move the cuts and watch a rough cut before anything is filmed." : "Add a song and a face. You approve every picture, and see the price, before anything is filmed."}>Your song,</Title>}
 
           <section aria-label="Your song" className={`${music.row} mt-8 sm:mt-10`}>
             <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
             {!song ? (
-              <Drop big busy={work === "song"} icon={<Music2 className="size-6" aria-hidden />} title={work === "song" ? "Opening your song" : "Add your song"} hint="MP3 or WAV" onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
+              <Drop big busy={work === "song"} icon={<Music2 className="size-6" aria-hidden />} title={work === "song" ? "Opening your song" : from ? "Your song is saved" : "Add your song"} hint={from ? "Tap to use another song, or another part of it" : "MP3 or WAV"} onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
             ) : (
               <div className="py-5">
                 <div className="mb-5 flex items-center gap-4">
@@ -308,7 +387,9 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
           </section>
 
           <section aria-label="The singer" className={music.row}>
-            {singer ? (
+            {props.from && props.cast ? (
+              <p className="py-5 text-[14px] leading-relaxed text-white/65">Everyone in your cast stays. To change them, use Cast in Advanced.</p>
+            ) : singer ? (
               <>
               <div className="flex items-center gap-4 py-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -371,19 +452,30 @@ function Start({ api, advanced, busy, onCreate, onError, past, keepDays, onOpen,
 
           <div className={`${music.row} pt-5`}>
             {song && <p className="mb-3 text-[14px] leading-relaxed text-white/70" data-testid="music-estimate">About {count(guess.shots, "picture")}, then {count(guess.units, "unit")} to film. You approve each step first.</p>}
-            <Tick on={ticked} set={(on) => setAgreed(on ? (people ? "all" : "song") : null)}>{people ? "I have permission to use this song, these pictures and anyone in them." : "I made this song or have permission to use it."}</Tick>
+            {asks && <Tick on={ticked} set={(on) => setAgreed(on ? (people ? "all" : "song") : null)}>{people ? "I have permission to use this song, these pictures and anyone in them." : "I made this song or have permission to use it."}</Tick>}
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              {props.from ? (
+                <>
+                  <button type="button" data-music-forward onClick={() => void begin()} disabled={!ticked || Boolean(work) || busy} className={`${styles.primary} ${music.go}`}>
+                    {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Saving" : !changed ? "Carry on" : beside ? "Start a new version" : "Save and carry on"}{!loading && <ArrowRight className="size-4" aria-hidden />}
+                  </button>
+                  {changed && <button type="button" data-music-leave onClick={() => { hush(); props.onForward() }} disabled={loading} className={`${styles.link} min-h-11 text-[14px]`}>Leave it as it was</button>}
+                  <span className="basis-full text-[13px] leading-relaxed text-white/55" aria-live="polite">{!changed ? "Nothing has changed yet." : !ticked ? "Tick the box above first." : beside ? "Free. The pictures you’ve made don’t fit this change, so they stay with the video you have. You’ll find it in All videos."
+                    : newSong ? "Free. We’ll listen to it first, then you check the words." : props.planned && rewritten ? "Free. Your shots will be planned again." : props.made ? "Free. Pictures you’ve made stay as they are until you make them again." : "Free."}</span>
+                </>
+              ) : <>
               <button type="button" data-music-action="start" onClick={() => void begin()} disabled={!song || !ticked || Boolean(work) || busy} className={`${styles.primary} ${music.go}`}>
                 {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}{loading ? "Sending your song" : "Start"}{!loading && <ArrowRight className="size-4" aria-hidden />}
               </button>
               <span className="text-[13px] text-white/55">{!song ? "Add a song first" : !ticked ? "Tick the box above to start" : warning ? <span className="text-gold-200">{warning} You can still start.</span> : singer ? "Free. You’ll check the words next" : "Free. Without a singer, it’s made of scenes only"}</span>
+              </>}
             </div>
           </div>
         </div>
       </div>
 
-      {past.length > 0 && <Past past={past} onOpen={onOpen} onDelete={onDelete} />}
-      {keepDays !== null && <p className="mt-12 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
+      {!props.from && props.past.length > 0 && <Past past={props.past} onOpen={props.onOpen} onDelete={props.onDelete} />}
+      {!props.from && props.keepDays !== null && <p className="mt-12 text-[12px] leading-relaxed text-white/45">Songs and pictures are deleted from Music Video {props.keepDays} days after you last open the video. Finished edits stay in the Editor.</p>}
     </div>
   )
 }
@@ -480,7 +572,7 @@ function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: s
   )
 }
 
-function Lyrics({ view, away, label, busy, onTwo, onPlan }: { view: MusicView; /** Another step is open. */ away: boolean; /** Show who sings each line. */ label: boolean; busy: boolean; onTwo(two: boolean): void; onPlan(lines: string[] | null, voices: Voice[] | null): void }) {
+function Lyrics({ view, away, label, again, busy, onTwo, onPlan }: { view: MusicView; /** Another step is open. */ away: boolean; /** Show who sings each line. */ label: boolean; /** The shots are planned already; only the words change. */ again?: boolean; busy: boolean; onTwo(two: boolean): void; onPlan(lines: string[] | null, voices: Voice[] | null): void }) {
   const [voices, setVoices] = useState<Voice[] | null>(() => (view.voices.two ? view.lines.map((l) => l.by ?? 1) : null))
   const called = (v: Voice) => { const [a, b] = view.voices.singers; return (a !== b && view.cast.find((p) => p.id === view.voices.singers[v - 1])?.name) || `Singer ${v}` }
   const split = (next: Voice[] | null) => { setVoices(next); onTwo(Boolean(next)) }
@@ -521,8 +613,8 @@ function Lyrics({ view, away, label, busy, onTwo, onPlan }: { view: MusicView; /
         </ol>
       )}
       <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <button type="button" data-music-action="plan" onClick={() => { audio.current?.pause(); onPlan(lines, voices) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning your shots" : lines.length ? "The words are right" : "Plan my video"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>
-        <span className="text-[13px] text-white/55">Free. Next, you’ll see the shots</span>
+        {again ? <button type="button" data-music-forward onClick={() => { audio.current?.pause(); onPlan(lines, null) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Saving" : lines.some((l, i) => l !== view.lines[i]?.text) ? "Save the words" : "Back to my shots"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button> : <button type="button" data-music-action="plan" onClick={() => { audio.current?.pause(); onPlan(lines, voices) }} disabled={busy} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? "Planning your shots" : lines.length ? "The words are right" : "Plan my video"}{!busy && <ArrowRight className="size-4" aria-hidden />}</button>}
+        <span className="text-[13px] text-white/55">{again ? "Free. Your shots and pictures stay" : "Free. Next, you’ll see the shots"}</span>
       </div>
     </div>
   )
