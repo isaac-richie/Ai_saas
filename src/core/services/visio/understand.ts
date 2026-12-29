@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { musicLookNamed, musicMood, musicModeNamed } from "./music"
-import { takeModel, VISIO_PLACES, type VisioCommand, type VisioPlace } from "./command"
+import { oneAd, takeDetails, takeModel, VISIO_PLACES, type VisioCommand, type VisioPlace } from "./command"
 
 /**
  * Visio's ear for everyday speech. The rules in command.ts catch short exact commands instantly; anything
@@ -101,7 +101,7 @@ export const UNDERSTAND_INSTRUCTIONS = [
   "Never guess. If two readings are both likely and would do different things, use clarify and name both in the question. If it isn't meant for you, use ignore rather than turning it into a video idea.",
   "Choose the tool from the meaning, not exact words: an ad, promo, commercial or UGC for a product or brand is ugc unless they ask for an animated or motion ad; anything made for a song, track or singer is music_video; a story with several scenes or a long video is film; TikTok, short, vertical series or reel is reel; a picture, photo, poster or still is image; otherwise a single scene is fast_video. Use the page as a tie-breaker when the words fit more than one tool.",
   "prompt: the idea itself in the creator's words, without the request around it (\"so I'm launching a perfume called Rolex, make me some UGC\" -> \"a perfume called Rolex\"). Keep every name, brand, product, place and detail exactly as said; never invent details, never change names, never add style words they didn't say.",
-  "seconds and ratio only when said (a music video for the full or whole song = 240 seconds; vertical/portrait = 9:16, widescreen/landscape = 16:9, square = 1:1). count only for ugc when they say how many. genre only for reels and music videos when they name a style or look, or, for a music video, the kind of music (gospel, drill, Afrobeats). limit only when they give a number of units or credits to stay within; otherwise null.",
+  "seconds and ratio only when said (a music video for the full or whole song = 240 seconds; vertical/portrait = 9:16, widescreen/landscape = 16:9, square = 1:1). count only for ugc: how many videos they ask for, 1 when they ask for one ad or describe one video, null when they don't say. genre only for reels and music videos when they name a style or look, or, for a music video, the kind of music (gospel, drill, Afrobeats). limit only when they give a number of units or credits to stay within; otherwise null.",
   "If the previous turn is given, the creator may be answering Visio's question: combine both into one request.",
   "Use clarify only when you truly cannot tell what to make (no subject at all, or it isn't a request). Then question is one short, friendly question in plain words, for example \"Sure! What's the perfume called, and what should the ad show?\". A music video needs no idea: when they give none, use music_video with prompt null, and never ask for the song. A missing detail that has an obvious default (length, shape, number of ads) is not a reason to clarify.",
 ].join("\n")
@@ -173,6 +173,9 @@ export function toCommand(reading: Understanding, input: { said: string; editing
   let prompt = clean(reading.prompt)
   // Words nobody said are dropped for the person's own.
   if (prompt && !cameFrom(prompt, heard)) prompt = clean(heard)
+  // A length or shape said out loud always counts, even when the model leaves it out.
+  const spoken = takeDetails(heard)
+  const seconds = reading.seconds ?? spoken.seconds, ratio = reading.ratio ?? spoken.ratio
   if (reading.kind === "change") {
     if (!screen?.canChange || prompt.length < 3) return null
     return noSuchShot ?? { command: { kind: "revise", note: prompt[0].toUpperCase() + prompt.slice(1), shot } }
@@ -182,7 +185,8 @@ export function toCommand(reading: Understanding, input: { said: string; editing
     const idea = [musicMood(genre), prompt].filter(Boolean).join(": ")
     return { command: { kind: "music_video", prompt: idea, look, seconds: between(reading.seconds, 1, 600), shape: reading.ratio, mode: musicModeNamed(input.said) } }
   }
-  if (prompt.length < 3) return null
+  // "HP" and "3M" are brands.
+  if (prompt.length < (reading.kind === "ugc" || reading.kind === "motion_ad" ? 2 : 3)) return null
   switch (reading.kind) {
     case "fast_video": {
       const { model, rest } = takeModel(prompt)
@@ -192,20 +196,27 @@ export function toCommand(reading: Understanding, input: { said: string; editing
       return { command: { kind: "fast_video", prompt: idea[0].toUpperCase() + idea.slice(1), seconds: between(reading.seconds, 1, 60), ratio: reading.ratio, ...(named ? { model: named } : {}) } }
     }
     case "image":
-      return { command: { kind: "image", prompt } }
+      return { command: { kind: "image", prompt, ...(ratio ? { ratio } : {}) } }
     case "reel":
-      return { command: { kind: "reel", prompt, genre: clean(reading.genre).slice(0, 40), seconds: between(reading.seconds, 5, 180) } }
+      return { command: { kind: "reel", prompt, genre: clean(reading.genre).slice(0, 40), seconds: between(seconds, 5, 180) } }
     case "edit":
       return input.editing ? { command: { kind: "edit", prompt } } : null
     case "mimic":
       return { command: { kind: "mimic", prompt } }
     case "film":
-    case "motion_ad":
-      return { command: { kind: reading.kind, prompt } }
+    case "motion_ad": {
+      const length = between(seconds, 1, 600)
+      return { command: { kind: reading.kind, prompt, ...(length ? { seconds: length } : {}), ...(ratio ? { ratio } : {}) } }
+    }
     case "ugc": {
-      const count = between(reading.count, 1, 10)
+      // One ad asked for is one ad made and paid for, not the page's usual three.
+      const count = oneAd(input.said) ? 1 : between(reading.count, 1, 10)
+      const length = between(seconds, 1, 600)
+      const { model, rest } = takeModel(prompt)
+      const named = model ?? takeModel(input.said).model
+      const idea = clean(rest).length >= 2 ? clean(rest) : prompt
       const limit = between(reading.limit, 1, 500)
-      return { command: { kind: "ugc", prompt, ...(count ? { count } : {}), ...(limit && saidBudget(input.said, limit) ? { limit } : {}) } }
+      return { command: { kind: "ugc", prompt: idea, ...(count ? { count } : {}), ...(length ? { seconds: length } : {}), ...(ratio ? { ratio } : {}), ...(named ? { model: named } : {}), ...(limit && saidBudget(input.said, limit) ? { limit } : {}) } }
     }
   }
 }
@@ -218,7 +229,7 @@ const NOT_A_PICTURE = /\b(?:voice|voiceover|narrat\w+|music|song|singer|sound|ca
 
 /** Short exact commands the rules already read right, instantly and for free. Everything else is worth a closer listen. */
 export function rulesAreEnough(command: VisioCommand): boolean {
-  if (command.kind === "revise") return PICTURE_CHANGE.test(command.note) && !NOT_A_PICTURE.test(command.note)
+  if (command.kind === "revise") return PICTURE_CHANGE.test(command.note) && !/^(?:make|do)(?: me| us)? (?:an?|another|some|new)\b/i.test(command.note) && !NOT_A_PICTURE.test(command.note)
   if (command.kind === "edit") return EDIT_CHANGE.test(command.prompt)
   return !["fast_video", "image", "reel", "ugc", "film", "motion_ad", "mimic", "unsupported", "unclear"].includes(command.kind)
 }

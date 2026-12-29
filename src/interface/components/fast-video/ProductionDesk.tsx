@@ -21,6 +21,7 @@ import { getKieVideoModelFamily } from "@/core/config/kie-video-models"
 import { ProductionShotSettings, ReviseProductionSettings, emptyShotSettings, type ShotSettingDraft } from "./ProductionShotSettings"
 
 import { latestFilms } from "@/core/utils/production/latest-films"
+import { fitFilmSettings } from "./ad-form"
 import { ProductionPicker } from "./ProductionPicker"
 import { FilmAudioDialog, LockedMediaEditor, LockedMediaRow, shotAudioSummary, useFilmLocks } from "./LockedMedia"
 import { keepShotLocks } from "@/core/actions/long-form-locks"
@@ -234,8 +235,10 @@ export function ProductionDesk() {
         <ProductionReferences assets={assets} onChange={setAssets} disabled={busy} onBusy={setUploading} />
         <button data-plan="film" ref={productionForm({
           brief, write: setBrief, available: ready && !busy && !uploading && !assets.length,
-          context: [selectedId, shotSettings, assets],
-          action: `Save a new film brief and ask the crew to plan ${shotSettings.length} shots`,
+          context: [selectedId, assets],
+          settings: shotSettings, setSettings: (value) => setShotSettings(value as ShotSettingDraft[]),
+          fit: (wanted) => fitFilmSettings(shotSettings, wanted),
+          action: `Save a new film brief and ask the crew to plan ${shotSettings.length} shots, ${shotSettings.reduce((sum, shot) => sum + shot.durationSeconds, 0)} seconds in all, ${filmAspectRatio(shotSettings)}`,
         })} disabled={busy || !ready || uploading} className="mt-3 h-12 w-full rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-6 text-sm sm:h-11 sm:w-auto font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Working..." : "Save film brief"}</button>
       </form></div>}
       {error && <p role="alert" className="mt-4 text-sm text-amber-200">{error}</p>}

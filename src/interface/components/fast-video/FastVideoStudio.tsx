@@ -107,6 +107,7 @@ import { MotionAdCard } from "./MotionAdCard"
 import { MOTION_AD_ENABLED } from "@/core/config/feature-flags"
 import { CampaignReferencesPanel, type CampaignOutputSettings } from "./CampaignReferencesPanel"
 import { CampaignBriefInput, type CampaignBriefInputHandle } from "./CampaignBriefInput"
+import { fitAdSettings, planAdsAction, type AdSettings } from "./ad-form"
 import { CampaignAssetMeta } from "./CampaignAssetMeta"
 import { FAST_TRACK_HANDOFF_KEY } from "@/core/config/handoff"
 import { captureVideoFrame, fetchImageBlob, uploadFrameImage } from "./frame-capture"
@@ -556,7 +557,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         }
       }
       if (typeof parsed.campaignBrief === "string") setCampaignBrief(parsed.campaignBrief)
-      if (typeof parsed.campaignAssetCount === "number") setCampaignAssetCount(Math.max(2, Math.min(5, parsed.campaignAssetCount)))
+      if (typeof parsed.campaignAssetCount === "number") setCampaignAssetCount(Math.max(1, Math.min(5, parsed.campaignAssetCount)))
       if (parsed.campaignPlan) setCampaignPlan(parsed.campaignPlan)
       if (Array.isArray(parsed.campaignItems)) setCampaignItems(recoverInterruptedItems(parsed.campaignItems))
       if (typeof parsed.campaignEngineModel === "string" || parsed.campaignEngineModel === null) setCampaignEngineModel(parsed.campaignEngineModel ?? null)
@@ -1096,7 +1097,6 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             sceneId: selectedSceneId || undefined,
             generationModelHint: campaignModel ? getKieVideoModelFamily(campaignModel).label : activeModelFamily.label,
           },
-          currentPromptContext: subject.trim() || undefined,
           continuityAnchors: continuityClause ? [continuityClause] : [],
           ...(activeReferences ? { references: activeReferences } : {}),
         }),
@@ -1431,6 +1431,20 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       }
     } finally {
       setIsAddingCampaignToStoryboard(false)
+    }
+  }
+
+  // Saved ads stay under Recent ad sets, so a new set can start without losing them.
+  const canStartNewCampaign = sessionRestored && Boolean(campaignId) && !isPlanningCampaign && !isGeneratingCampaign && !isCampaignReferenceBusy
+    && !campaignItems.some((item) => item.status === "queued" || item.status === "processing")
+  const startNewCampaign = () => {
+    const before = { campaignId, campaignBrief, campaignAssetCount, campaignPlan, campaignItems, campaignEngineModel, campaignReferences, campaignSettings }
+    setCampaignId(null); setCampaignBrief(""); setCampaignPlan(null); setCampaignItems([]); setCampaignEngineModel(null)
+    setCampaignReferences(EMPTY_CAMPAIGN_REFERENCES)
+    return () => {
+      setCampaignId(before.campaignId); setCampaignBrief(before.campaignBrief); setCampaignAssetCount(before.campaignAssetCount)
+      setCampaignPlan(before.campaignPlan); setCampaignItems(before.campaignItems); setCampaignEngineModel(before.campaignEngineModel)
+      setCampaignReferences(before.campaignReferences); setCampaignSettings(before.campaignSettings)
     }
   }
 
@@ -3445,7 +3459,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-medium text-[#ece6d6]">Make a set of ads</span>
-                <span className="block text-[12.5px] text-[#9aa1ab]">UGC · Describe your product, get 2–5 social ads at once.</span>
+                <span className="block text-[12.5px] text-[#9aa1ab]">UGC · Describe your product, get one social ad, or up to five at once.</span>
               </span>
               <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/campaign:rotate-180" />
             </summary>
@@ -3520,8 +3534,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[12px] font-medium text-[#B0B8C4]">How many ads</p>
-                <div role="radiogroup" aria-label="How many ads" className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.07] bg-black/30 p-1">
-                  {[2, 3, 4, 5].map((count) => (
+                <div role="radiogroup" aria-label="How many ads" className="grid grid-cols-5 gap-1 rounded-xl border border-white/[0.07] bg-black/30 p-1">
+                  {[1, 2, 3, 4, 5].map((count) => (
                     <button
                       key={count}
                       type="button"
@@ -3545,10 +3559,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 data-plan="ugc"
                 ref={productionForm({
                   brief: campaignBrief, write: setCampaignBrief, count: campaignAssetCount, setCount: setCampaignAssetCount,
-                  available: sessionRestored && !campaignId && !campaignPlan && !campaignItems.length && !campaignHasReferences
+                  available: sessionRestored && !campaignId && !campaignPlan && !campaignItems.length
                     && !isCampaignReferenceBusy && !isPlanningCampaign && !isGeneratingCampaign,
-                  context: [campaignSettings, campaignReferences, selectedProjectId, selectedSceneId, modelFamilyId, subject, continuityClause],
-                  action: `Plan ${campaignAssetCount} UGC ads with the current Create context`,
+                  context: [campaignReferences, selectedProjectId, selectedSceneId, modelFamilyId, referenceImageUrl, continuityClause],
+                  action: planAdsAction(campaignAssetCount, campaignSettings, labelledCampaignReferences(campaignReferences).length, Boolean(referenceImageUrl) && !campaignHasReferences),
+                  settings: campaignSettings, setSettings: (value) => setCampaignSettings(value as AdSettings),
+                  fit: (wanted) => fitAdSettings(campaignSettings, wanted, (override) => recommendedCampaignModel(campaignReferences, override)),
+                  fresh: canStartNewCampaign ? startNewCampaign : undefined,
                 })}
                 onClick={handlePlanCampaign}
                 disabled={isPlanningCampaign}
@@ -3556,9 +3573,14 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 className="h-11 w-full rounded-xl text-[13.5px]"
               >
                 {isPlanningCampaign ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ListChecks className="mr-2 size-4" />}
-                {isPlanningCampaign ? "Planning your ads…" : `Plan ${campaignAssetCount} ads`}
+                {isPlanningCampaign ? "Planning your ads…" : `Plan ${campaignAssetCount} ${campaignAssetCount === 1 ? "ad" : "ads"}`}
               </Button>
             </div>
+            {canStartNewCampaign ? (
+              <button type="button" onClick={() => { startNewCampaign() }} className="min-h-11 text-[13px] text-[#B0B8C4] underline-offset-4 transition-colors hover:text-white hover:underline">
+                Start a new ad
+              </button>
+            ) : null}
             {campaignPlan ? (
               <div className="space-y-2 rounded-xl border border-line bg-white/[0.03] p-2.5">
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">

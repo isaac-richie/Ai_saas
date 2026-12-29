@@ -1,4 +1,4 @@
-import { KIE_VIDEO_MODEL_FAMILIES, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
+import { KIE_VIDEO_MODEL_FAMILIES, MAX_FAST_TRACK_SECONDS, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { z } from 'zod';
 import { campaignReferencesSchema } from './campaign-references';
 
@@ -90,12 +90,12 @@ export type StudioAdPacket = z.infer<typeof studioAdPacketSchema>;
 
 export const studioAdCampaignRequestSchema = z.object({
   userIntent: z.string().min(8).max(50000),
-  assetCount: z.number().int().min(2).max(5).default(3),
+  assetCount: z.number().int().min(1).max(5).default(3),
   outputType: z.literal('video').default('video'),
   providerTarget: z.string().min(2).max(80).optional().default('kie'),
   campaignType: z.enum(['ugc', 'product_ad', 'narrative_sequence']).default('ugc'),
   aspectRatio: z.string().max(20).optional().default('9:16'),
-  durationSeconds: z.number().int().min(5).max(15).optional().default(8),
+  durationSeconds: z.number().int().min(5).max(MAX_FAST_TRACK_SECONDS).optional().default(8),
   context: z
     .object({
       projectId: z.string().uuid().optional(),
@@ -119,7 +119,7 @@ export const studioAdCampaignDeliverableSchema = z.object({
   creatorDirection: z.string().min(10).max(500),
   masterPrompt: z.string().min(30).max(1200),
   negativePrompt: z.string().min(5).max(700),
-  durationSeconds: z.number().int().min(5).max(15),
+  durationSeconds: z.number().int().min(5).max(MAX_FAST_TRACK_SECONDS),
   aspectRatio: z.string().min(3).max(20),
   modelFamilyId: z.enum(KIE_VIDEO_MODEL_FAMILIES.map((family) => family.id) as [KieVideoModelFamilyId, ...KieVideoModelFamilyId[]]),
   stylePresetId: z.string().max(120).nullable().optional(),
@@ -139,7 +139,7 @@ export const studioAdCampaignPlanSchema = z.object({
   campaignSummary: z.string().min(10).max(600),
   audience: z.string().min(3).max(220),
   creativeStrategy: z.string().min(10).max(500),
-  deliverables: z.array(studioAdCampaignDeliverableSchema).min(2).max(5),
+  deliverables: z.array(studioAdCampaignDeliverableSchema).min(1).max(5),
   score: z.object({
     campaignReadiness: z.number().int().min(0).max(100),
     varietyStrength: z.number().int().min(0).max(100),

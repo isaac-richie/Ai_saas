@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { MAX_FAST_TRACK_SECONDS, chooseVideoModel, getKieVideoModelFamily, type KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import {
   type StudioAdCampaignPlan,
   type StudioAdCampaignRequest,
@@ -119,9 +120,9 @@ function buildCampaignSystemPrompt(): string {
   return [
     'You are Studio AD Campaign Director, a senior creative director for AI video campaigns.',
     'Return ONLY valid JSON with no markdown fences and no extra commentary.',
-    'Turn a user campaign request into multiple distinct video deliverables that are ready for batch generation.',
+    'Turn a user campaign request into exactly the number of video deliverables asked for, ready for batch generation.',
     'For UGC, think like a paid social creative strategist: hook, creator behavior, setting, camera realism, product proof, and clear variation across assets.',
-    'Each deliverable must be meaningfully different in concept, hook, setting, movement, and creator performance.',
+    'When there is more than one, each deliverable must be meaningfully different in concept, hook, setting, movement, and creator performance.',
     'Keep prompts provider-safe, production-ready, and executable by modern video generation models.',
     'Avoid claims that require unverified proof. Prefer visual proof, tactile detail, and honest creator-style reactions.',
   ].join(' ');
@@ -281,7 +282,7 @@ function buildCampaignUserPrompt(input: StudioAdCampaignRequest): string {
   const referenceBrief = campaignReferenceBrief(input)
   return JSON.stringify(
     {
-      task: 'Create a reviewable multi-video campaign plan for batch video generation.',
+      task: 'Create a reviewable UGC video plan with exactly the number of videos, length and shape asked for.',
       qualityBar: 'state_of_the_art_campaign_director',
       // Tags like @Product2 reach the planner as the label it must use: "Product 2".
       input: { ...input, userIntent: referenceBrief ? canonicalReferenceMentions(input.userIntent) : input.userIntent, references: undefined },
@@ -305,6 +306,8 @@ function buildCampaignUserPrompt(input: StudioAdCampaignRequest): string {
         'Make each hook concrete and short enough to guide the first 1-2 seconds.',
         'Use camera instructions that video models can execute: handheld selfie, mirror shot, tabletop close-up, over-shoulder, slow push-in, or gentle handheld pan.',
         'Include the target duration in each masterPrompt.',
+        'The brief decides the product and what happens: name the product exactly as written, and keep every person, place and action the brief asks for.',
+        'Use the whole target duration: up to 10 seconds is one beat, 20 to 30 seconds is hook, product in use, then closing line.',
         'Keep every prompt focused on one clear action arc from first frame to final frame.',
       ],
       modelRules: [
@@ -527,16 +530,24 @@ function normalizePacket(input: StudioAdRequest, packet: StudioAdPacket): Studio
   return normalized;
 }
 
+/** The planner's model when it can hold a clip this long, otherwise Auto's pick, so 20 seconds stays 20 seconds. */
+function familyForLength(id: KieVideoModelFamilyId, seconds: number): KieVideoModelFamilyId {
+  const family = getKieVideoModelFamily(id);
+  return seconds <= family.maxSeconds ? family.id : chooseVideoModel({ seconds }).family.id;
+}
+
 function normalizeCampaignPlan(input: StudioAdCampaignRequest, plan: StudioAdCampaignPlan): StudioAdCampaignPlan {
   const targetCount = input.assetCount;
   const deliverables = plan.deliverables.slice(0, targetCount).map((item, index) => {
     const compliantPrompt = enforcePromptCompliance({
-      prompt: ensureMinimumPromptDensity(cleanText(item.masterPrompt)),
+      // A length the planner wrote for itself would contradict the one asked for.
+      prompt: ensureMinimumPromptDensity(cleanText(item.masterPrompt.replace(/,?\s*\bduration:?\s*\d+\s*(?:s|sec|secs|seconds?)\b/gi, ''))),
       negativePrompt: item.negativePrompt,
       outputType: 'video',
     });
-    const durationSeconds = Math.max(5, Math.min(15, Math.round(item.durationSeconds || input.durationSeconds || 8)));
-    const aspectRatio = cleanText(item.aspectRatio || input.aspectRatio || '9:16');
+    // The length and shape are the creator's, not the planner's.
+    const durationSeconds = input.durationSeconds;
+    const aspectRatio = cleanText(input.aspectRatio || '9:16');
 
     return {
       id: cleanText(item.id || `ugc_${index + 1}`).toLowerCase().replace(/[^a-z0-9_/-]+/g, '_').slice(0, 80),
@@ -552,7 +563,7 @@ function normalizeCampaignPlan(input: StudioAdCampaignRequest, plan: StudioAdCam
       negativePrompt: uniqueTokens([...tokenizeCsv(compliantPrompt.negativePrompt), ...BASE_NEGATIVE_TOKENS]).join(', ').slice(0, 700),
       durationSeconds,
       aspectRatio,
-      modelFamilyId: item.modelFamilyId || 'kling',
+      modelFamilyId: familyForLength(item.modelFamilyId || 'kling', durationSeconds),
       stylePresetId: item.stylePresetId || null,
       motionPresetId: item.motionPresetId || null,
       continuityAnchors: uniqueTokens([...(item.continuityAnchors || []), ...(input.continuityAnchors || [])].map(cleanText)).slice(0, 12),
@@ -581,7 +592,7 @@ function normalizeCampaignPlan(input: StudioAdCampaignRequest, plan: StudioAdCam
       negativePrompt: BASE_NEGATIVE_TOKENS.join(', '),
       durationSeconds: input.durationSeconds || 8,
       aspectRatio: input.aspectRatio || '9:16',
-      modelFamilyId: 'kling',
+      modelFamilyId: familyForLength('kling', input.durationSeconds),
       stylePresetId: null,
       motionPresetId: null,
       continuityAnchors: input.continuityAnchors || [],
@@ -800,7 +811,7 @@ export function fitCampaignPlan(raw: unknown): unknown {
       for (const [key, max] of Object.entries(DELIVERABLE_TEXT_LIMITS)) deliverable[key] = clip(deliverable[key], max);
       for (const [key, [count, max]] of Object.entries(DELIVERABLE_LIST_LIMITS)) deliverable[key] = clipList(deliverable[key], count, max);
       if (typeof deliverable.durationSeconds === 'number') {
-        deliverable.durationSeconds = Math.min(15, Math.max(5, Math.round(deliverable.durationSeconds)));
+        deliverable.durationSeconds = Math.min(MAX_FAST_TRACK_SECONDS, Math.max(5, Math.round(deliverable.durationSeconds)));
       }
       return deliverable;
     });

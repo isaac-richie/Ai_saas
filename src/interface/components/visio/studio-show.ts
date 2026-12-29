@@ -50,7 +50,7 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
           : command.kind === "memory" ? await runMemory(stage, command, openReels)
           : command.kind === "music_video" || command.kind === "music_step" || command.kind === "music_shot" ? await prepareMusic(stage, command, () => go("/dashboard/music"), tell)
           : command.kind === "mimic" ? await prepareMimic(stage, command, openMimic)
-          : command.kind === "image" ? await prepareImage(stage, command.prompt, openCreate)
+          : command.kind === "image" ? await prepareImage(stage, command.prompt, openCreate, command.ratio)
           : await prepareProduction(stage, command, openCreate)
         pending.set(stage, next.submit)
         return next.question
@@ -60,8 +60,9 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
       let question = "Send this instruction to AI Editor? It can change the current timeline."
       let unchanged = () => true
       if (command.kind === "reel") {
-        const seconds = command.seconds ?? 30
-        if (!REEL_LENGTHS.some(n => n === seconds)) throw new VisioProblem("Choose a 15, 30 or 60 second reel.")
+        const wanted = command.seconds ?? 30
+        // The nearest length a reel comes in; the shorter one when it's a tie, as it costs less.
+        const seconds = REEL_LENGTHS.reduce<number>((best, n) => Math.abs(n - wanted) < Math.abs(best - wanted) ? n : best, REEL_LENGTHS[0])
         const genre = command.genre.toLowerCase().replace(/^toy world$/, "3d toy world")
         const format = REEL_FORMATS.find(f => f.label.toLowerCase() === genre) ?? REEL_FORMATS[0]
         if (genre && format.id === "auto") prompt = command.genre + ": " + prompt
@@ -76,7 +77,7 @@ export function studioShow(openReels: () => void, openCreate: () => void, openMi
         await stage.press(await stage.find("[data-format=" + format.id + "]"))
         await stage.press(await stage.find("[data-testid=reel-studio] [role=radio]", seconds + "s"))
         unchanged = () => root.dataset.length === String(seconds) && root.dataset.genre === format.id && root.dataset.attached === "false"
-        question = "Plan this " + seconds + " second reel " + (format.id === "auto" ? "with automatic genre selection" : "in " + format.label) + " and generate its voiceover? I’ll stop before making images or clips."
+        question = (seconds === wanted ? "" : "Reels are " + REEL_LENGTHS.slice(0, -1).join(", ") + " or " + REEL_LENGTHS.at(-1) + " seconds, so this is " + seconds + ". ") + "Plan this " + seconds + " second reel " + (format.id === "auto" ? "with automatic genre selection" : "in " + format.label) + " and generate its voiceover? I’ll stop before making images or clips."
       } else {
         narrate("Preparing your edit.")
         if (!stage.look("textarea[aria-label='Describe your edit']")) await stage.press(await stage.find("button[title='AI edit'], button[data-editor-tool=ai]"))

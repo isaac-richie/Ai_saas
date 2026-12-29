@@ -94,7 +94,6 @@ test("Studio requests protect existing drafts, recheck changes and submit only o
   await assert.rejects(show.finish(stage, () => {}), /changed/)
   assert.equal(clicks, 1)
   location.pathname = "/dashboard/reels"
-  await assert.rejects(show.prepare(stage, parseVisioCommand("make a 45 second reel about cats"), () => {}), /15, 30 or 60/)
 })
 
 test("Done talking and permission timeout both release a late microphone", async () => {

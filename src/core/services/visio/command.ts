@@ -1,6 +1,8 @@
 import type { VideoModelChoice } from "@/core/config/kie-video-models"
 import { readMusicRequest, type MusicCommand } from "./music"
 
+export type Shape = "16:9" | "9:16" | "1:1"
+
 /** What Visio understood from one spoken or typed request. */
 export type VisioCommand =
   | { kind: "fast_video"; prompt: string; seconds: number | null; ratio: "16:9" | "9:16" | "1:1" | null; /** Only when they named one. */ model?: VideoModelChoice }
@@ -8,9 +10,9 @@ export type VisioCommand =
   | { kind: "model"; model: VideoModelChoice }
   | { kind: "reel"; prompt: string; genre: string; seconds: number | null }
   | { kind: "edit"; prompt: string }
-  | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number; /** Generate after planning, never past this many units. */ limit?: number }
+  | { kind: "ugc" | "film" | "motion_ad"; prompt: string; count?: number; /** Generate after planning, never past this many units. */ limit?: number; /** Only when they said so. */ seconds?: number; ratio?: Shape; model?: VideoModelChoice }
   | { kind: "mimic"; prompt: string }
-  | { kind: "image"; prompt: string }
+  | { kind: "image"; prompt: string; ratio?: Shape }
   | { kind: "reel_step"; step: "cast" | "stills" | "clips" | "export" }
   /** One change to one shot of a reel. `shot` is 1-based, -1 for the last, null for the one picked on screen. */
   | { kind: "revise"; note: string; shot: number | null }
@@ -26,6 +28,51 @@ export type VisioCommand =
 
 const NUMBERS: Record<string, number> = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, sixty: 60 }
 const NUMBER = `\\d{1,3}|${Object.keys(NUMBERS).join("|")}`
+
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 }
+/** "Twenty five", "45", "a", "half a": the number people say before seconds or minutes. */
+const SPOKEN_LENGTH = /[ ,]*\b(?:(?:for|lasting|about|around|like) )*(?:an? (?=\d|[a-z]+[ -]?(?:sec|min)))?(half an?|an?|\d{1,3}(?:\.5)?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)[ -]?(seconds?|secs?|minutes?|mins?|s)\b(?:[ -]long\b)?/gi
+const SPOKEN_SHAPES: [RegExp, Shape][] = [
+  [/[ ,]*\b(?:in |as )?(?:an? )?(?:vertical|portrait (?:format|shape|mode|video|ad)|9:16|(?:nine|9) by (?:sixteen|16))(?: (?:format|shape|mode))?(?=\W|$)/i, "9:16"],
+  [/[ ,]*\b(?:in |as )?(?:an? )?(?:(?:landscape|horizontal) (?:format|shape|mode|video|ad)|widescreen|wide screen|16:9|(?:sixteen|16) by (?:nine|9))(?: (?:format|shape|mode))?(?=\W|$)/i, "16:9"],
+  [/[ ,]*\b(?:in |as )?(?:an? )?(?:square (?:format|shape|mode|video|ad)|1:1)(?=\W|$)/i, "1:1"],
+]
+
+function spokenNumber(word: string): number | null {
+  const w = word.toLowerCase()
+  if (w.startsWith("half")) return 0.5
+  if (w === "a" || w === "an") return 1
+  if (/^\d/.test(w)) return Number(w)
+  const [tens, ones] = w.split(/[ -]/)
+  return TENS[tens] !== undefined ? TENS[tens] + (ones ? SMALL[ones] ?? 0 : 0) : SMALL[w] ?? null
+}
+
+/**
+ * The length and shape someone said, and their words without them. Two different lengths ("cut from
+ * ten seconds to five") mean neither is plainly the length of the video, so neither is taken.
+ */
+export function takeDetails(text: string): { seconds: number | null; ratio: Shape | null; rest: string } {
+  const found = [...text.matchAll(SPOKEN_LENGTH)].filter((m) => !/^an?$/i.test(m[1]) || /^min/i.test(m[2]))
+  const lengths = found.map((m) => { const n = spokenNumber(m[1]); return n === null ? null : Math.round(n * (/^min/i.test(m[2]) ? 60 : 1)) })
+  const seconds = lengths.length && lengths.every((n) => n !== null && n > 0 && n === lengths[0]) ? lengths[0] : null
+  let rest = text
+  if (seconds !== null) for (const m of found) rest = rest.replace(m[0], " ")
+  let ratio: Shape | null = null
+  for (const [pattern, shape] of SPOKEN_SHAPES) {
+    if (!pattern.test(rest)) continue
+    ratio = shape
+    // "a square ad" keeps its noun.
+    rest = rest.replace(pattern, (m) => ` ${m.match(/(?:video|ad)$/i)?.[0] ?? ""} `)
+    break
+  }
+  return { seconds, ratio, rest: rest.replace(/\s+/g, " ").replace(/ ([,.!?])/g, "$1").replace(/^[ ,]+|[ ,]+$/g, "") }
+}
+
+/** "Make a Coca-Cola ad" is one ad; "some ads" and "UGC for my perfume" leave the number open. */
+export function oneAd(said: string): boolean {
+  return !/\b(?:ads|adverts|advertisements|commercials|promos|videos|clips|versions|campaign|set|some|few|several|couple|multiple|bunch|two|three|four|five|[2-9])\b(?! ?(?:sec|min|unit|credit|[a-z]* ?(?:sec|min|unit|credit)))/i.test(said)
+    && /\b(?:ad|advert|advertisement|commercial|promo|video|clip)\b|\b(?:an?|one) (?:u ?g ?c|ucg)\b/i.test(said)
+}
 
 const CONTINUATIONS: [RegExp, Extract<VisioCommand, {kind: "continue"}>["action"]][] = [
   [/^(?:generate|run) (?:ugc ads|ads|campaign|ugc campaign)$/, "ugc_generate"],
@@ -177,6 +224,9 @@ function readMemory(action: string): Extract<VisioCommand, { kind: "memory" }> |
 /** Asking for something new, rather than a change to what is on screen. */
 const NEW_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)? (?:an? |new |another |(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )*(?:(?:\d+|one|two|three|four|five|ten)[ -](?:seconds?|minutes?) |quick |short |fast |vertical |square |long |cartoon |anime )*(?:music video|video|clip|reel|image|photo|picture|still|ads?|advert|commercial|campaign|film|movie|motion ad|mimic|u ?g ?c)s?\b/i
 
+/** "Make a Coca-Cola ad", "create a new Nike commercial": the name comes first. Never a change to the picture on screen. */
+const NEW_NAMED_WORK = /^(?:make|create|generate|build|plan|give|do|write|produce|shoot)(?: me| us)? (?:an?|another|new|some|\d+|one|two|three|four|five) (?:(?!(?:to|in|into|on|of|for|the|this|that|look|like)\b)[\p{L}\p{N}'’&.-]+[ ,]+){0,7}(?:ads?|adverts?|advertisements?|commercials?|promos?|u ?g ?c|ucg|reels?|films?|movies?|videos?|clips?)\b/iu
+
 /**
  * Reads a quick-video request. Only the opening ask ("make me a fast video of…") decides the tool,
  * so "a video of a woman watching a movie" is still a quick video.
@@ -224,7 +274,7 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (/^(?:export|render|publish|post|delete|share|download|send|approve|animate|upload|save|open|retry|undo|redo|start over|remember|forget|finish|complete)\b/i.test(action)) return { kind: "unclear" }
   if (/^(?:make|create|generate|build|do|produce) (?:the |my |this |a |an )?(?:reel|video|clip|film|movie|ad|image|photo|picture|still)s?$/i.test(action)) return { kind: "unclear" }
   // A change to one shot: named ("in shot three, …"), or the shot picked on screen while checking stills.
-  if (!NEW_WORK.test(action) && !/^(?:mimic|edit)\b/i.test(action)) {
+  if (!NEW_WORK.test(action) && !NEW_NAMED_WORK.test(action) && !/^(?:mimic|edit)\b/i.test(action)) {
     const named = findShotReference(action)
     if (named || context.revisableShots) {
       const note = (named?.rest ?? action).replace(/^(?:please |can you |could you |and |then |just )+/i, "").trim()
@@ -244,25 +294,30 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
       : /(?:films?|movies?|^long.*video)$/.test(tool) ? "film"
       : /(?:image|photo|picture|still)$/.test(tool) ? "image" : "ugc"
     if (task[3].length < 3 || /^(?:of|about|for|with|to)$/i.test(task[3])) return { kind: "unclear" }
+    const details = kind === "ugc" || kind === "motion_ad" || kind === "film" ? takeDetails(action) : null
+    const said = details ? { ...(details.seconds ? { seconds: details.seconds } : {}), ...(details.ratio ? { ratio: details.ratio } : {}) } : {}
+    // The length and shape are settings, not part of the idea.
+    const idea = details ? takeDetails(task[3]).rest : task[3]
     if (kind === "ugc") {
       // "… for up to 10 units": plan, then generate without asking again if it fits.
       const capped = task[3].match(/^(.*?)[ ,;.-]+(?:and )?(?:for|within|under|with|spending|using|on)(?: a)?(?: budget of| limit of| max(?:imum)? of)? (?:up to |at most |no more than |max |maximum )?(\d{1,3}|[a-z]+) (?:units?|credits?)(?: max| maximum| tops)?$/i)
       const limitWord = capped?.[2].toLowerCase()
       const limit = limitWord ? (/^\d+$/.test(limitWord) ? Number(limitWord) : NUMBER_WORDS[limitWord]) : undefined
       const prompt = capped && limit ? capped[1].trim() : task[3]
-      const extra = capped && limit ? { limit } : {}
+      const extra = { ...(capped && limit ? { limit } : {}), ...said }
       if (task[1] && !/(seconds?|minutes?)/i.test(task[1])) {
         const word = task[1].trim().toLowerCase()
         const count = word === "one" ? 1 : word === "two" ? 2 : NUMBERS[word] ?? Number(word)
-        return { kind, prompt, count, ...extra }
+        return { kind, prompt: takeDetails(prompt).rest || prompt, count, ...extra }
       }
-      if (capped && limit) return { kind, prompt, ...extra }
+      return { kind, prompt: takeDetails(prompt).rest || prompt, ...(oneAd(action) ? { count: 1 } : {}), ...extra }
     }
     if (kind === "mimic") {
       const direction = task[3].replace(/^(?:this|my|the)(?: (?:performance|take|video|clip|one))?[ ,:]+/i, "")
       return { kind, prompt: direction.length >= 3 ? direction : task[3] }
     }
-    return { kind, prompt: task[1] ? target : task[3] }
+    if (kind === "image") return { kind, prompt: task[1] ? target : task[3] }
+    return { kind, prompt: (task[1] && !/(seconds?|minutes?)/i.test(task[1]) ? target : idea) || task[3], ...said }
   }
   const reel = request.match(/^(?:(?:make|create|generate|build|plan|give|do)(?: me| us)? )?(?:an? |the )?((?:(?!of |about |with |video |clip |shot )[^ ]+ ){0,6})reel\b[ ,:]*(?:(?:of|about|showing|where|with|for) )?(.*)$/i)
   if (reel) {
@@ -281,6 +336,15 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (/^(?:edit|ai editor|change|replace|make it|add|adjust|shorten|extend|revise|turn it|switch|use|continue|what|how|why|when|can you|could you)\b/i.test(action)) return { kind: "unclear" }
   const subjectAt = text.search(/\b(?:of|about|showing|where|with)\b/i)
   const ask = subjectAt === -1 ? text : text.slice(0, subjectAt)
+  // "Make a Coca-Cola ad, UGC, 20 seconds": the name comes before the tool.
+  if (NEW_NAMED_WORK.test(action)) {
+    const details = takeDetails(target)
+    const named = details.rest.match(/^(.+?)[ ,]+(?:(?:u ?g ?c|ucg)[ ,]*(?:ads?|videos?)?|(?:video )?(?:ads?|adverts?|advertisements?|commercials?|promos?))\b(.*)$/i)
+    if (named && !/\b(?:of|about|showing|where|with|for)\b/i.test(named[1])) {
+      const more = named[2].replace(/^[ ,.]*(?:u ?g ?c|ucg)\b/i, "").replace(/^[ ,.]+|[ ,.]+$/g, "")
+      return { kind: "ugc", prompt: [named[1].trim(), more].filter(Boolean).join(" "), ...(oneAd(action) ? { count: 1 } : {}), ...(details.seconds ? { seconds: details.seconds } : {}), ...(details.ratio ? { ratio: details.ratio } : {}) }
+    }
+  }
   for (const [pattern, tool] of OTHER_TOOLS) if (pattern.test(ask)) return { kind: "unsupported", tool }
 
   let seconds: number | null = null
