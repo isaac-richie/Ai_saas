@@ -1,5 +1,5 @@
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
+import { bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -334,11 +334,12 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       // Something soft was said after the early read, so its words may be missing the last one.
       let trailed = false
       // The same for the person's own voice, which other sounds in the room can't keep going.
-      let personAt = started, askedOwn = -1, settledOwn = -1, ownWords = "", ownUnsure = false
+      let personAt = started, personBack = started, askedOwn = -1, settledOwn = -1, ownWords = "", ownUnsure = false
       /** The browser can switch its sound engine off (a call, a headset connecting); then nothing hears the silence. */
       let hearing = false, nudged = started
       const finished = wordsStopped()
-      const soundSince = (at: number) => resumed > at && performance.now() - quietSince < 150
+      // A word takes a moment to be heard, so sound from just before a reading may not be in its words yet.
+      const soundSince = (at: number) => resumed > at - 500 && performance.now() - quietSince < 150
       const peek = async (silence = -1) => {
         reading++
         const at = lastPeek = performance.now(), voiceAt = personAt
@@ -356,7 +357,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (silence === quietSince) { settled = silence; readyUnsure = body.unsure === true }
           if (at - voiceAt >= READ_AHEAD_MS - 60 && voiceAt === personAt) { settledOwn = voiceAt; ownWords = body.text; ownUnsure = body.unsure === true }
           // Someone talking adds a few words a second, so the same words twice over means they have stopped.
-          const patience = turnDelay(kind, voice.speechMs, body.text, extraPause)
+          const full = turnDelay(kind, body.text, extraPause)
+          // Over a TV or music that keeps sounding like a voice, readings are far apart and they had stopped
+          // before the first one, so a finished sentence needs less. Anywhere else the full gap counts.
+          const patience = metered && performance.now() - personAt < READ_AHEAD_MS && performance.now() - quietSince < READ_AHEAD_MS && performance.now() - Math.max(resumed, personBack) > full && !unfinished(body.text) ? full - 1_100 : full
           if (!finished(body.text, at, patience) || manual) return
           // They may have started again since this was recorded. A bump is over in a moment, a voice isn't.
           if (soundSince(at)) ending = { at: performance.now() + 300, since: at }
@@ -384,7 +388,11 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
           metered = true
           const talking = voice.add(loud, step, loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000))
-          if (voice.person) personAt = now
+          if (voice.person) {
+            // A voice after a second of none is this person adding something, not a TV carrying on.
+            if (now - personAt >= 1_000) personBack = now
+            personAt = now
+          }
           if (talking) {
             if (now - quietSince >= READ_AHEAD_MS) resumed = now
             quietSince = now
@@ -400,9 +408,11 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           const known = settled === quietSince ? soFar : ""
           if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
-          const natural = turnDelay(kind, speechMs, known, extraPause), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_400) : natural
+          const natural = turnDelay(kind, known, extraPause), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
           const waiting = !known && reading > 0
-          if (!manual && speechMs >= MIN_SPEECH_MS && (voice.known || silence >= UNSURE_VOICE_MS) && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait) && now - personAt >= Math.min(wait, 1_000)) return stop(true, trailed ? "" : known)
+          // Starting to speak again right at the end of the gap, softly at first: let it become a word.
+          const starting = voice.trailing && silence < wait + 700
+          if (!manual && !starting && speechMs >= MIN_SPEECH_MS && (voice.known || silence >= UNSURE_VOICE_MS) && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait) && now - personAt >= Math.min(wait, 1_000)) return stop(true, trailed ? "" : known)
           // Noise, music or a TV carries on, but the person has stopped.
           const alone = now - personAt, own = settledOwn === personAt ? ownWords : quietSince - personAt < 200 ? known : ""
           // Its words are on their way: a moment more saves reading everything again.

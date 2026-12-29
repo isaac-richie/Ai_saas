@@ -8,16 +8,17 @@ export type TurnKind = "request" | "answer"
 /** Words people say just before they keep going: "a woman running with…", "make it, um…". */
 const MID_THOUGHT = /\b(?:and|with|of|the|a|an|to|in|on|at|for|but|or|um|uh|erm|hmm|like|so|then|where|who|that|about|maybe|into|from|over|under|through|near|by|around|while|because|if|when|very|really|my|your|our|is|was|are)$/i
 
+/** They stopped mid-sentence, so more is coming. */
+export const unfinished = (words: string) => MID_THOUGHT.test(words.trim().replace(/[\s.,!?…:;-]+$/u, ""))
+
 /**
- * How long a silence ends the turn. A short answer ("go") ends quickly. A brief ends after a natural
- * pause once its words are known and read as finished, later when they stop mid-sentence, and somewhere
- * between while they aren't known yet.
+ * How long a silence ends the turn. Everyone gets two to three seconds to add something, however finished
+ * the words sound, and a little longer when they stop mid-sentence. An answer's words are only read afterwards,
+ * so its two seconds already feel like three.
  */
-export function pauseEndsTurn(kind: TurnKind, speechMs: number, wordsSoFar = ""): number {
-  if (kind === "answer") return 1_000
-  const last = wordsSoFar.trim().replace(/[\s.,!?…:;-]+$/u, "")
-  if (last) return MID_THOUGHT.test(last) ? 2_800 : 1_200
-  return speechMs < 2_500 ? 1_300 : 1_800
+export function pauseEndsTurn(kind: TurnKind, wordsSoFar = ""): number {
+  if (kind === "answer") return 2_000
+  return unfinished(wordsSoFar) ? 3_200 : 2_500
 }
 
 /**
@@ -25,8 +26,8 @@ export function pauseEndsTurn(kind: TurnKind, speechMs: number, wordsSoFar = "")
  * seconds people expect. The longer end when they stopped mid-sentence or softer words could be hidden.
  */
 export function ownVoiceDelay(kind: TurnKind, words: string, extraPause: boolean, noisy = false): number {
-  if (kind === "answer") return 1_500
-  return (noisy || pauseEndsTurn(kind, 0, words) > 2_000 ? 3_000 : 2_400) + (extraPause ? 1_200 : 0)
+  if (kind === "answer") return 2_200
+  return (noisy || pauseEndsTurn(kind, words) > 2_500 ? 3_200 : 2_600) + (extraPause ? 1_200 : 0)
 }
 
 /**
@@ -170,8 +171,8 @@ export function speechMeter(sensitivity: MicSensitivity = "auto", { windowMs = 1
   }
 }
 
-export function turnDelay(kind: TurnKind, speechMs: number, words: string, extraPause: boolean) {
-  const natural = pauseEndsTurn(kind, speechMs, words)
+export function turnDelay(kind: TurnKind, words: string, extraPause: boolean) {
+  const natural = pauseEndsTurn(kind, words)
   return kind === "answer" ? natural : natural + (extraPause ? 1200 : 0)
 }
 
