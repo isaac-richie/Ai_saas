@@ -5,7 +5,7 @@ import { currentVoice, lineVoiceKey, type LineVoice, type spokenLine } from '@/c
 import { DIRECTIONS, MAX_DIRECTION, newScene, sceneTurns } from '@/core/services/speech/scenes';
 import { audioSeconds, openVoice, uploadVoice } from '@/interface/components/voice/take-store';
 
-const button = 'min-h-11 rounded-xl border border-white/20 px-3 text-sm hover:border-amber-200 disabled:opacity-50';
+const button = 'min-h-11 rounded-xl border border-white/20 px-3 text-sm hover:border-gold-200 disabled:opacity-50';
 const live = { upload: uploadVoice, open: openVoice };
 
 /** Speaks a shot's line in the character's chosen voice, laid over the clip when the film is exported. */
@@ -145,15 +145,15 @@ export default function ShotVoice({
   return (
     <div className="space-y-2 border-t border-white/10 pt-3" data-testid="shot-voice">
       <p className="break-words">
-        <span className="text-amber-100">{line.name}</span> <span className="text-white/60">· {label}</span>
+        <span className="text-gold-100">{line.name}</span> <span className="text-white/60">· {label}</span>
         <br />“{line.text}”
       </p>
-      {value && !take && <p className="text-xs text-amber-200">The line or the voice changed. Make it again.</p>}
+      {value && !take && <p className="text-xs text-gold-200">The line or the voice changed. Make it again.</p>}
       {mouthed && !take && <p className="text-xs text-white/65">This clip was filmed without speech, so the line needs its voice.</p>}
       <label className="block text-xs text-white/75">
         How to say it (optional)
         <input
-          className="mt-1 w-full min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none"
+          className="mt-1 w-full min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-base text-white placeholder:text-white/40 focus:border-gold-200 focus:outline-none"
           list={'line-directions-' + shot}
           maxLength={MAX_DIRECTION}
           placeholder="Whispering"
@@ -183,7 +183,7 @@ export default function ShotVoice({
             Starts at {take.start.toFixed(1)} s · runs {take.seconds.toFixed(1)} s
             <input
               type="range"
-              className="h-8 w-full accent-amber-200"
+              className="h-8 w-full accent-gold-400"
               min={0}
               max={Math.max(0, Math.floor((seconds - 0.2) * 10) / 10)}
               step={0.1}
@@ -192,12 +192,12 @@ export default function ShotVoice({
             />
           </label>
           {over > 0.05 && (
-            <p className="text-xs text-amber-200">
+            <p className="text-xs text-gold-200">
               It runs {over.toFixed(1)} s past this shot. It carries on into the next one unless somebody speaks there. Start it earlier, or ask for “quickly”.
             </p>
           )}
           <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" className="size-5 accent-amber-200" checked={take.own} onChange={(e) => onChange({ ...take, own: e.target.checked })} />
+            <input type="checkbox" className="size-5 accent-gold-400" checked={take.own} onChange={(e) => onChange({ ...take, own: e.target.checked })} />
             Keep the clip’s own sound
           </label>
           {!take.own && <p className="text-xs text-white/65">The clip is silent under this voice, so nobody speaks twice.</p>}

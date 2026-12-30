@@ -24,12 +24,12 @@ export default function CharacterBuilder({
     if (next !== null) onChange(next);
   }
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+    <div className="rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold">Build your character</h3>
         <button
           type="button"
-          className="min-h-11 rounded-xl border border-white/20 px-4 text-sm hover:border-amber-100"
+          className="min-h-11 rounded-xl border border-white/20 px-4 text-sm hover:border-gold-100"
           onClick={() => set(surprise(look))}
         >
           Surprise me
@@ -45,7 +45,7 @@ export default function CharacterBuilder({
             key={t.id}
             type="button"
             aria-pressed={t.id === tab}
-            className="min-h-11 rounded-xl text-sm text-white/65 transition-colors hover:text-white aria-pressed:bg-white/10 aria-pressed:font-medium aria-pressed:text-amber-100"
+            className="min-h-11 rounded-xl text-sm text-white/65 transition-colors hover:text-white aria-pressed:bg-white/10 aria-pressed:font-medium aria-pressed:text-gold-100"
             onClick={() => setTab(t.id)}
           >
             {t.name}
@@ -77,13 +77,13 @@ export default function CharacterBuilder({
                       aria-label={pick.name}
                       title={pick.name}
                       style={{ backgroundColor: pick.swatch }}
-                      className="size-11 rounded-full border border-white/25 transition-shadow aria-pressed:ring-2 aria-pressed:ring-amber-200 aria-pressed:ring-offset-4 aria-pressed:ring-offset-[#151517]"
+                      className="size-11 rounded-full border border-white/25 transition-shadow aria-pressed:ring-2 aria-pressed:ring-gold-200 aria-pressed:ring-offset-4 aria-pressed:ring-offset-ground-1"
                     />
                   ) : (
                     <button
                       key={pick.text}
                       {...common}
-                      className="min-h-11 rounded-xl border border-white/15 px-4 text-sm text-white/80 transition-colors hover:border-amber-100/60 aria-pressed:border-amber-200 aria-pressed:bg-amber-200/10 aria-pressed:text-amber-100"
+                      className="min-h-11 rounded-xl border border-white/15 px-4 text-sm text-white/80 transition-colors hover:border-gold-100/60 aria-pressed:border-gold-200 aria-pressed:bg-gold-200/10 aria-pressed:text-gold-100"
                     >
                       {pick.name}
                     </button>

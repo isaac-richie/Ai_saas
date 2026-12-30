@@ -55,12 +55,12 @@ const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
 /** The same steps, as the Back button says them. */
 const STEP_NAMES = ['the story', 'the cast', 'the shots'];
 const field =
-  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15';
+  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-gold-200 focus:outline-none focus:ring-2 focus:ring-gold-200/15';
 const button =
-  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
+  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-gold-100 disabled:opacity-40 disabled:hover:border-white/20';
 const primary =
-  'min-h-11 rounded-xl bg-[#f1ce94] px-5 py-3 font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50';
-const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
+  'min-h-11 rounded-xl bg-gold-400 px-5 py-3 font-semibold text-on-gold enabled:hover:bg-gold-300 disabled:opacity-50';
+const small = 'text-xs uppercase tracking-[.17em] text-gold-400';
 
 type Saved = StoryFormat & {
   rhythm?: Rhythm;
@@ -345,7 +345,7 @@ export default function StoryStudio({
   return (
     <main
       ref={studio}
-      className="@container mx-auto w-full max-w-[1280px] scroll-mt-24 pb-24 text-[#f7f4eb]"
+      className="@container mx-auto w-full max-w-[1280px] scroll-mt-24 pb-24 text-ink-1"
     >
       <header className="flex items-center justify-between gap-4">
         <div className="min-w-0">
@@ -383,7 +383,7 @@ export default function StoryStudio({
             className={
               'flex min-h-12 flex-1 items-center justify-center gap-2 border-b-2 text-xs font-medium disabled:opacity-55 @lg:text-sm ' +
               (step === i
-                ? 'border-[#edc88c] text-[#f5d39f]'
+                ? 'border-gold-300 text-gold-300'
                 : 'border-transparent text-white/80 enabled:hover:bg-white/5')
             }
             onClick={() => setStep(i)}
@@ -392,7 +392,7 @@ export default function StoryStudio({
               aria-hidden
               className={
                 'hidden size-6 place-items-center rounded-full text-xs @lg:grid ' +
-                (step === i ? 'bg-[#f1ce94] text-black' : 'bg-white/10')
+                (step === i ? 'bg-gold-400 text-on-gold' : 'bg-white/10')
               }
             >
               {i + 1}
@@ -403,7 +403,7 @@ export default function StoryStudio({
       </nav>
       {step === 0 && (
         <section className="grid items-stretch gap-5 @3xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
-          <div className="min-w-0 space-y-5 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+          <div className="min-w-0 space-y-5 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
             <div>
               <label htmlFor="anime-idea" className="font-semibold">
                 What happens?
@@ -504,7 +504,7 @@ export default function StoryStudio({
               </label>
             </fieldset>
           </div>
-          <div className="min-w-0 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+          <div className="min-w-0 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
             <LookPicker
               value={saved.look}
               empty="Leave it empty and the Director will choose."
@@ -578,7 +578,7 @@ export default function StoryStudio({
             </p>
             {issues.length ? (
               <>
-                <p className="text-amber-200">
+                <p className="text-gold-200">
                   {issues.length === 1 ? 'One thing to fix' : issues.length + ' things to fix'}
                 </p>
                 <ul className="mt-2 space-y-3">
@@ -611,7 +611,7 @@ export default function StoryStudio({
                 </span>
               </p>
             ) : (
-              <p className="text-sm text-amber-200">{review?.issues[0]?.message}</p>
+              <p className="text-sm text-gold-200">{review?.issues[0]?.message}</p>
             )}
             {past.length > 0 && (
               <button className="mt-2 min-h-11 text-sm text-white/70 underline" onClick={undo}>
@@ -622,7 +622,7 @@ export default function StoryStudio({
 
           {step === 1 && (
             <section className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-              <div className="min-w-0 space-y-6 rounded-3xl border border-white/10 bg-[#151517] p-4 sm:p-6">
+              <div className="min-w-0 space-y-6 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
                 {story.notes.length > 0 && (
                   <div className="text-sm text-white/70">
                     <h2 className={small}>From the Director</h2>
@@ -692,7 +692,7 @@ export default function StoryStudio({
                       </div>
                     )
                 )}
-                <p role="status" className="text-sm text-amber-100 empty:hidden">
+                <p role="status" className="text-sm text-gold-100 empty:hidden">
                   {castNote}
                 </p>
                 {story.facts.length > 0 && (
@@ -737,9 +737,9 @@ export default function StoryStudio({
                       className={
                         'min-h-12 min-w-14 basis-0 border-b-2 px-1 text-sm ' +
                         (i === at
-                          ? 'border-amber-200 text-amber-200'
+                          ? 'border-gold-200 text-gold-200'
                           : 'border-white/20 text-white/70') +
-                        (issues.some((x) => x.shot === s.id) ? ' bg-amber-200/10' : '')
+                        (issues.some((x) => x.shot === s.id) ? ' bg-gold-200/10' : '')
                       }
                     >
                       {i + 1}
@@ -820,7 +820,7 @@ export default function StoryStudio({
                       })}
                     </div>
                     {shot.cast.length > STEADY_CAST && (
-                      <p role="status" className="mt-2 text-sm text-amber-100">
+                      <p role="status" className="mt-2 text-sm text-gold-100">
                         Shots with more than {STEADY_CAST} characters may look less steady.
                       </p>
                     )}
@@ -846,7 +846,7 @@ export default function StoryStudio({
                     Length · {seconds(shot.frames)}
                     <input
                       type="range"
-                      className="mt-2 h-8 w-full accent-amber-200"
+                      className="mt-2 h-8 w-full accent-gold-400"
                       min={cutRange(story, at).min}
                       max={cutRange(story, at).max}
                       value={shot.frames}
@@ -1010,7 +1010,7 @@ export default function StoryStudio({
                     ?.versions.find((x) => x.id === c.pin?.version);
                   return v && !sameLook(v.style, story.look);
                 }) && (
-                  <p className="mb-4 text-sm text-amber-100">
+                  <p className="mb-4 text-sm text-gold-100">
                     A character was drawn in a different look. Cast & world shows who. You can still
                     approve the story.
                   </p>
@@ -1104,7 +1104,7 @@ function CastTools({
             </button>
           )}
           {clash && !waiting && (
-            <p className="w-full text-amber-100">
+            <p className="w-full text-gold-100">
               {member.name} was drawn in {lookName(drawn!.style)}, but this film is in{' '}
               {lookName(look)}. They need new pictures to match.{' '}
               <button className="min-h-11 underline" onClick={onRestyle}>

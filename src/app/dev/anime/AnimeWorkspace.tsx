@@ -18,10 +18,10 @@ import SavedPilot from './SavedPilot';
 const steps = ['Story', 'Cast & world', 'Shots', 'Watch'];
 const slots = ['Courier', 'Coat', 'Sealed letter', 'Open letter'];
 const field =
-  'mt-2 w-full rounded-xl border border-white/15 bg-[#12141b] px-4 py-3 text-base text-white focus:border-amber-200';
+  'mt-2 w-full rounded-xl border border-white/15 bg-ground-0 px-4 py-3 text-base text-white focus:border-gold-200';
 const button =
-  'rounded-xl border border-white/20 px-4 py-2.5 text-sm hover:border-amber-100 aria-pressed:border-amber-200 aria-pressed:text-amber-200';
-const small = 'text-xs uppercase tracking-[.17em] text-[#e5bb80]';
+  'rounded-xl border border-white/20 px-4 py-2.5 text-sm hover:border-gold-100 aria-pressed:border-gold-200 aria-pressed:text-gold-200';
+const small = 'text-xs uppercase tracking-[.17em] text-gold-400';
 export default function AnimeWorkspace({ stills }: { stills: string[] }) {
   const [draft, setDraft] = useState(initialDraft);
   const [step, setStep] = useState(0),
@@ -108,7 +108,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
   }
   const cuts = minute ? [5, 15, 25, 30, 40, 55] : [3, 6, 9, 12];
   return (
-    <main className="mx-auto max-w-6xl px-1 pt-3 pb-28 text-[#f7f4eb] sm:px-8 sm:pt-8">
+    <main className="mx-auto max-w-6xl px-1 pt-3 pb-28 text-ink-1 sm:px-8 sm:pt-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className={small}>Anime Studio · Pilot 01</p>
@@ -148,7 +148,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
             aria-current={step === i ? 'step' : undefined}
             className={
               'min-h-11 flex-1 rounded-lg px-1 text-xs whitespace-nowrap motion-safe:transition-colors sm:px-2 sm:text-sm ' +
-              (step === i ? 'bg-[#e8c78f] text-black' : 'text-white/70')
+              (step === i ? 'bg-gold-400 text-on-gold' : 'text-white/70')
             }
             onClick={() => {
               setStep(i);
@@ -313,7 +313,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
                     onClick={() => pick(i)}
                     aria-pressed={index === i}
                     aria-label={'Shot ' + (i + 1)}
-                    className="overflow-hidden rounded-xl border-2 border-transparent aria-pressed:border-amber-200"
+                    className="overflow-hidden rounded-xl border-2 border-transparent aria-pressed:border-gold-200"
                   >
                     <Image
                       unoptimized
@@ -342,7 +342,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
                 <label className="block">
                   Cut at frame {shot.end}
                   <input
-                    className="mt-2 w-full accent-amber-200"
+                    className="mt-2 w-full accent-gold-400"
                     type="range"
                     min={bounds.min}
                     max={bounds.max}
@@ -367,7 +367,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
               <p className="text-sm text-white/60">
                 Pinned · {shot.references.map((r) => r.version).join(' · ')}
               </p>
-              <div role="status" className="text-sm text-amber-100">
+              <div role="status" className="text-sm text-gold-100">
                 {check.ready
                   ? 'Continuity checks passed · ' + check.quote?.units + ' simulated units'
                   : check.issues.map((issue, i) => <p key={i}>{issue.message}</p>)}
@@ -447,7 +447,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
                     </button>
                   </div>
                   <a
-                    className="block text-amber-200 underline"
+                    className="block text-gold-200 underline"
                     download="Platform-Seven.mp4"
                     href={'/dev/anime/movie?length=' + (minute ? 60 : 15)}
                   >
@@ -459,7 +459,7 @@ export default function AnimeWorkspace({ stills }: { stills: string[] }) {
           )}
           {step < 3 && (
             <button
-              className="rounded-xl bg-[#e8c78f] px-5 py-3 font-medium text-black"
+              className="rounded-xl bg-gold-400 px-5 py-3 font-medium text-on-gold"
               onClick={() => setStep(step + 1)}
             >
               Next · {steps[step + 1]} →

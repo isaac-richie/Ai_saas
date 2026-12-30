@@ -34,7 +34,7 @@ export function ShotFrame({ story, index }: { story: Story; index: number }) {
           {shot.action}
         </p>
         {shot.words && (
-          <p className="border-y border-amber-200/50 py-2 text-center text-sm break-words text-amber-100">
+          <p className="border-y border-gold-200/50 py-2 text-center text-sm break-words text-gold-100">
             {shot.words}
           </p>
         )}
@@ -170,7 +170,7 @@ export default function StoryPreview({
     setFrame(f);
   }
   return (
-    <div className="min-w-0 rounded-2xl border border-white/10 bg-[#141416] p-4 sm:p-6">
+    <div className="min-w-0 rounded-2xl border border-white/10 bg-ground-1 p-4 sm:p-6">
       <div className="mb-3 flex items-center justify-between text-xs text-white/65">
         <span className="font-medium text-white">
           Shot {index + 1} of {story.shots.length}
@@ -195,7 +195,7 @@ export default function StoryPreview({
             Preview added sound & flashes
           </label>
           {cue && (
-            <button className="text-amber-100" onClick={() => seek(starts[index] + cue.frame)}>
+            <button className="text-gold-100" onClick={() => seek(starts[index] + cue.frame)}>
               Go to frame {cue.frame + 1}
             </button>
           )}
@@ -244,7 +244,7 @@ export default function StoryPreview({
             key={part.id}
             aria-label={'Jump to shot ' + (i + 1)}
             aria-pressed={index === i}
-            className="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 px-1 text-xs tabular-nums hover:border-white/50 aria-pressed:border-amber-200 aria-pressed:bg-amber-200/10 aria-pressed:text-amber-100"
+            className="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 px-1 text-xs tabular-nums hover:border-white/50 aria-pressed:border-gold-200 aria-pressed:bg-gold-200/10 aria-pressed:text-gold-100"
             style={{ flexGrow: part.frames, flexBasis: 0 }}
             onClick={() => seek(starts[i])}
           >
@@ -259,7 +259,7 @@ export default function StoryPreview({
         type="range"
         aria-label="Position"
         aria-valuetext={`${(frame / FPS).toFixed(1)} seconds, shot ${index + 1}`}
-        className="h-7 w-full accent-amber-200"
+        className="h-7 w-full accent-gold-400"
         min={0}
         max={totalFrames - 1}
         value={frame}
@@ -267,7 +267,7 @@ export default function StoryPreview({
       />
       <div className="flex items-center justify-between text-sm">
         <button
-          className="min-h-11 rounded-xl bg-[#f1ce94] px-4 font-medium text-black hover:bg-[#ffdfaa]"
+          className="min-h-11 rounded-xl bg-gold-400 px-4 font-medium text-on-gold hover:bg-gold-300"
           onClick={() => {
             from.current = frame >= totalFrames - 1 ? 0 : frame;
             setPlaying(!playing);
@@ -302,13 +302,13 @@ export function StoryboardReview({ story }: { story: Story }) {
         {story.shots.map((shot, i) => (
           <button
             key={shot.id}
-            className="block w-full rounded-xl border border-white/10 bg-[#151517] p-4 text-left text-sm hover:border-amber-200/60"
+            className="block w-full rounded-xl border border-white/10 bg-ground-1 p-4 text-left text-sm hover:border-gold-200/60"
             onClick={() => {
               setJump({ index: i });
               screen.current?.scrollIntoView({ block: 'nearest' });
             }}
           >
-            <span className="flex justify-between text-amber-100">
+            <span className="flex justify-between text-gold-100">
               Shot {i + 1}
               <span className="text-white/60">{Number((shot.frames / FPS).toFixed(1))}s</span>
             </span>

@@ -38,7 +38,7 @@ export default function LookPicker({
                 onChange(l.text, true);
               }}
             />
-            <span className="relative block aspect-[3/4] max-h-[clamp(120px,19vh,192px)] overflow-hidden rounded-xl border-2 border-white/10 peer-checked:border-[#f2cd91] peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-amber-100">
+            <span className="relative block aspect-[3/4] max-h-[clamp(120px,19vh,192px)] overflow-hidden rounded-xl border-2 border-white/10 peer-checked:border-gold-300 peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-gold-100">
               <Image
                 src={'/anime/' + l.id + '.webp'}
                 fill
@@ -55,7 +55,7 @@ export default function LookPicker({
               {active?.id === l.id && (
                 <span
                   aria-hidden
-                  className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-[#f2cd91] font-bold text-black"
+                  className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-gold-400 font-bold text-on-gold"
                 >
                   ✓
                 </span>
@@ -75,7 +75,7 @@ export default function LookPicker({
         {active && (
           <button
             type="button"
-            className="shrink-0 text-amber-200 underline underline-offset-4"
+            className="shrink-0 text-gold-200 underline underline-offset-4"
             onClick={() => onChange(own, true)}
           >
             Custom style
@@ -85,7 +85,7 @@ export default function LookPicker({
       {!active && (
         <>
           <input
-            className="mt-2 w-full rounded-xl border border-white/15 bg-[#12141b] px-4 py-3 text-base text-white"
+            className="mt-2 w-full rounded-xl border border-white/15 bg-ground-0 px-4 py-3 text-base text-white"
             aria-label="Describe the drawing style"
             maxLength={150}
             placeholder="Fine ink lines, soft shading"

@@ -5,7 +5,7 @@ import { useMyVoices } from '@/interface/components/voice/use-my-voices';
 import { MAX_ROLE, type Character } from '@/core/services/anime/characters';
 
 const TAG_COLOURS = [
-  'text-[#f5d39f] border-[#f5d39f]/45',
+  'text-gold-300 border-gold-300/45',
   'text-teal-200 border-teal-200/45',
   'text-sky-200 border-sky-200/45',
   'text-rose-200 border-rose-200/45',
@@ -16,7 +16,7 @@ export const tagColour = (index: number) => TAG_COLOURS[Math.max(0, index) % TAG
 
 type Change = (command: Record<string, unknown>) => Promise<Character[] | null>;
 const field =
-  'mt-1.5 w-full min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15 disabled:opacity-60';
+  'mt-1.5 w-full min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-base text-white placeholder:text-white/40 focus:border-gold-200 focus:outline-none focus:ring-2 focus:ring-gold-200/15 disabled:opacity-60';
 
 /** Their name, their part in the story and how they sound. None of it changes their pictures. */
 export default function CharacterDetails({
@@ -88,7 +88,7 @@ export default function CharacterDetails({
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button
           type="button"
-          className="min-h-11 rounded-xl bg-[#f1ce94] px-4 py-2 text-sm font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50"
+          className="min-h-11 rounded-xl bg-gold-400 px-4 py-2 text-sm font-semibold text-on-gold enabled:hover:bg-gold-300 disabled:opacity-50"
           disabled={disabled || !changed || (current !== null && !name.trim())}
           onClick={() => void save()}
         >

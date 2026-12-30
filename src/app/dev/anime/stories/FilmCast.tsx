@@ -20,9 +20,9 @@ const PICTURES = ['Main', 'Full body', 'Another view'] as const;
 export type FilmCastApi = { change: typeof castApi.change; upload: typeof castApi.upload };
 
 const field =
-  'mt-1.5 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-200/15';
+  'mt-1.5 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-base text-white placeholder:text-white/40 focus:border-gold-200 focus:outline-none focus:ring-2 focus:ring-gold-200/15';
 const button =
-  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
+  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-gold-100 disabled:opacity-40 disabled:hover:border-white/20';
 
 /** Who is in this film: chosen characters with their tags, the rest of the cast, and a way to add one from a picture. */
 export default function FilmCast({
@@ -114,7 +114,7 @@ export default function FilmCast({
                     {c.look}
                   </span>
                   {clash && (
-                    <span className="block text-xs text-amber-100">
+                    <span className="block text-xs text-gold-100">
                       Their pictures were made for {lookName(c.style)}. This film is{' '}
                       {lookName(look)}, so they’ll need new pictures.
                     </span>
@@ -326,7 +326,7 @@ function NewCharacter({
   return (
     <div
       data-testid="new-character"
-      className="mt-3 border-l border-amber-200/40 pl-4"
+      className="mt-3 border-l border-gold-200/40 pl-4"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
@@ -410,7 +410,7 @@ function NewCharacter({
       <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-white/80">
         <input
           type="checkbox"
-          className="size-5 shrink-0 accent-amber-200"
+          className="size-5 shrink-0 accent-gold-400"
           checked={mine}
           onChange={(e) => {
             setMine(e.target.checked);
@@ -427,7 +427,7 @@ function NewCharacter({
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          className="min-h-11 rounded-xl bg-[#f1ce94] px-4 py-2 text-sm font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50"
+          className="min-h-11 rounded-xl bg-gold-400 px-4 py-2 text-sm font-semibold text-on-gold enabled:hover:bg-gold-300 disabled:opacity-50"
           disabled={Boolean(busy) || !pictures.length}
           onClick={() => void save()}
         >

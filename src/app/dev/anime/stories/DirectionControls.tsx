@@ -22,7 +22,7 @@ export default function DirectionControls({
   const cue = shot.cue ?? noCue;
   const update = (part: Partial<Cue>) => patch({ cue: { ...cue, ...part } });
   const field =
-    'mt-1 block w-full rounded-lg border border-white/15 bg-[#17171b] p-2 text-sm text-white';
+    'mt-1 block w-full rounded-lg border border-white/15 bg-ground-1 p-2 text-sm text-white';
   const valid = validCue(cue, shot.frames);
   async function play() {
     await audio.current?.close();
@@ -40,7 +40,7 @@ export default function DirectionControls({
   return (
     <div className="space-y-3 rounded-xl border border-white/10 p-3 text-sm">
       <details>
-        <summary className="cursor-pointer text-amber-100">Opening & ending poses</summary>
+        <summary className="cursor-pointer text-gold-100">Opening & ending poses</summary>
         <p className="my-2 text-xs text-white/65">
           Describe a frozen pose on each side of the movement. Keep hands, wardrobe and direction
           consistent.
@@ -67,7 +67,7 @@ export default function DirectionControls({
         </label>
       </details>
       <details>
-        <summary className="cursor-pointer text-amber-100">
+        <summary className="cursor-pointer text-gold-100">
           Impact & sound {markers.length > 0 ? '· ' + markers.length + ' reference beats ' : ''}
           {shot.cue ? '· Frame ' + (cue.frame + 1) : ''}
         </summary>
@@ -79,7 +79,7 @@ export default function DirectionControls({
             {markers.map((m) => (
               <button
                 key={m.at}
-                className="mr-2 rounded-lg border border-amber-100/25 px-2 py-2 text-xs text-amber-100"
+                className="mr-2 rounded-lg border border-gold-100/25 px-2 py-2 text-xs text-gold-100"
                 onClick={() =>
                   update({ frame: m.frame, delay: Math.min(cue.delay, shot.frames - 1 - m.frame) })
                 }
@@ -120,7 +120,7 @@ export default function DirectionControls({
           <label className="col-span-2">
             Contact frame · {cue.frame + 1} / {shot.frames} · {(cue.frame / 24).toFixed(3)} s
             <input
-              className="block w-full accent-amber-200"
+              className="block w-full accent-gold-400"
               type="range"
               min={0}
               max={shot.frames - 1}
@@ -154,7 +154,7 @@ export default function DirectionControls({
               </label>
               <button
                 disabled={!valid}
-                className="text-left text-amber-100"
+                className="text-left text-gold-100"
                 onClick={() => void play()}
               >
                 Audition shot audio
