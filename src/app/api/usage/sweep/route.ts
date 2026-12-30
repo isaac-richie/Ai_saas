@@ -3,6 +3,7 @@ import { createAdminClient, hasSupabaseAdminEnv } from "@/infrastructure/supabas
 import { ProviderFactory } from "@/infrastructure/ai/factory"
 import { settleReservationForTask, settleUsageQuota } from "@/core/services/billing"
 import { finishBackgroundTake, listStaleBackgroundTakes } from "@/core/services/background-takes"
+import { listUnsavedTakes, rescueTake } from "@/core/services/keep-media"
 import { expireMusicVideos, sweepMusicTasks } from "@/core/services/music/live"
 import { SWEEP_MIN_AGE_MS, providerOutcome, sweepAction } from "@/core/services/stale-reservations"
 
@@ -57,6 +58,16 @@ export async function GET(request: Request) {
       console.error("Sweep could not finish a video:", error instanceof Error ? error.message : error)
     }
   }
+  // Finished scene pictures and clips whose copy to our storage failed: try again before the link dies.
+  const kept = { saved: 0, lost: 0, waiting: 0 }
+  for (const take of await listUnsavedTakes(db, 25)) {
+    if (Date.now() - startedAt > 220_000) break
+    try {
+      kept[(await rescueTake(db, take, { attempts: 1 })).state] += 1
+    } catch (error) {
+      console.error("Sweep could not save a take:", error instanceof Error ? error.message : error)
+    }
+  }
   // Music videos: anything still open that nobody came back for.
   const music = await sweepMusicTasks(new Date(cutoff), 25).catch((error: unknown) => {
     console.error("Sweep could not check music videos:", error instanceof Error ? error.message : error)
@@ -67,5 +78,5 @@ export async function GET(request: Request) {
     console.error("Sweep could not clean up music videos:", error instanceof Error ? error.message : error)
     return null
   })
-  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts, videos, music, expired })
+  return NextResponse.json({ ok: true, checked: rows?.length ?? 0, ...counts, videos, kept, music, expired })
 }

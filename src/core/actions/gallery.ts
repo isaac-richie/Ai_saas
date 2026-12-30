@@ -3,6 +3,7 @@
 import { createClient } from "@/infrastructure/supabase/server";
 import { MediaAsset } from "@/interface/components/media/MediaGallery";
 import { pollShotStatus } from "@/core/actions/generation";
+import { isTemporaryUrl } from "@/core/services/keep-media";
 import { revalidatePath } from "next/cache";
 
 type JsonRecord = Record<string, unknown>;
@@ -22,6 +23,9 @@ export type GalleryAsset = MediaAsset & {
     sceneName: string;
     createdAt: string;
 };
+
+/** A finished file that was never copied to our storage before its temporary link died. */
+export type LostAsset = { id: string; name: string; type: "image" | "video"; sceneHref: string };
 
 async function resolveGalleryUser() {
     const supabase = await createClient();
@@ -245,7 +249,7 @@ function rowToAsset(row: unknown): GalleryAsset | null {
 
 export async function getGalleryAssets(projectId?: string) {
     const { supabase, user } = await resolveGalleryUser();
-    if (!user) return { data: [] as GalleryAsset[], pendingIds: [] as string[] };
+    if (!user) return { data: [] as GalleryAsset[], pendingIds: [] as string[], unsavedIds: [] as string[], lost: [] as LostAsset[] };
 
     let query = supabase
         .from("shot_generations")
@@ -282,10 +286,12 @@ export async function getGalleryAssets(projectId?: string) {
     const { data, error } = await query
         .order("created_at", { ascending: false })
         .limit(1200);
-    if (error) return { error: error.message, data: [] as GalleryAsset[], pendingIds: [] as string[] };
+    if (error) return { error: error.message, data: [] as GalleryAsset[], pendingIds: [] as string[], unsavedIds: [] as string[], lost: [] as LostAsset[] };
 
     const assets: GalleryAsset[] = [];
     const pendingIds: string[] = [];
+    const unsavedIds: string[] = [];
+    const lost: LostAsset[] = [];
     const rows = Array.isArray(data) ? data : [];
 
     // NOTE: Provider polling is intentionally NOT done here. Running external
@@ -308,15 +314,24 @@ export async function getGalleryAssets(projectId?: string) {
             continue;
         }
 
+        const parameters = isRecord(row.parameters) ? row.parameters : null;
+        const lostUrl = parameters?.file_lost === true ? getString(parameters.lost_url) : null;
+        if (lostUrl) {
+            const was = rowToAsset({ ...row, output_url: lostUrl });
+            if (was) lost.push({ id, name: was.shotName, type: was.type, sceneHref: `/dashboard/projects/${was.projectId}/scenes/${was.sceneId}` });
+            continue;
+        }
+
         const asset = rowToAsset(row);
         if (asset) assets.push(asset);
+        if (asset && isTemporaryUrl(asset.url) && (status === "completed" || status === "approved")) unsavedIds.push(id);
     }
 
     const deduped = Array.from(
         new Map(assets.map((asset) => [asset.id, asset])).values()
     );
     deduped.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { data: deduped, pendingIds };
+    return { data: deduped, pendingIds, unsavedIds, lost };
 }
 
 /**

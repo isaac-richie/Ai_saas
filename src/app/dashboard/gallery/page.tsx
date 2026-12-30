@@ -58,6 +58,8 @@ export default async function GalleryPage({
           assets={assets}
           projectOptions={projectOptions}
           pendingIds={result.pendingIds || []}
+          unsavedIds={result.unsavedIds || []}
+          lost={result.lost || []}
         />
       )}
     </div>

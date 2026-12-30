@@ -15,6 +15,8 @@ import { appendShotToSequence, VideoSequence } from "@/core/actions/sequences"
 import { buildMediaFilename } from "@/lib/download-filename"
 import { AnimatePresence, motion } from "framer-motion"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { useKeepUnsaved } from "./use-keep-unsaved"
 
 // Define a type for Media Asset based on our schema usage (shot_generations mostly)
 // We need to fetch this data. For now, let's assume we pass in a list of assets.
@@ -36,9 +38,15 @@ interface MediaGalleryProps {
     assets: MediaAsset[]
     projectOptions?: { id: string; name: string }[]
     pendingIds?: string[]
+    /** Finished, but not copied to our storage yet. */
+    unsavedIds?: string[]
+    /** Never copied before the temporary file went. */
+    lost?: LostFile[]
 }
 
-export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: MediaGalleryProps) {
+type LostFile = { id: string; name: string; type: "image" | "video"; sceneHref: string }
+
+export function MediaGallery({ assets, projectOptions = [], pendingIds = [], unsavedIds = [], lost = [] }: MediaGalleryProps) {
     const router = useRouter()
     const [items, setItems] = useState<MediaAsset[]>(assets)
     const [query, setQuery] = useState("")
@@ -66,6 +74,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
     // Resolve still-generating assets in the background (never during page render).
     // Refreshes the route when a provider reports progress, then stops after a few
     // attempts so a permanently-stuck job can't poll forever.
+    useKeepUnsaved(unsavedIds, () => router.refresh())
     const pendingKey = pendingIds.join(",")
     useEffect(() => {
         if (pendingIds.length === 0) return
@@ -347,6 +356,8 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
         void kickWorker(0)
     }
 
+    const lostNote = lost.length > 0 ? <LostFiles files={lost} onRemoved={() => router.refresh()} /> : null
+
     if (items.length === 0) {
         if (pendingIds.length > 0) {
             return (
@@ -360,10 +371,13 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
             )
         }
         return (
-            <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
-                <h3 className="text-[22px] text-ink-1">Your videos live here</h3>
-                <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
-                <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
+            <div className="space-y-5">
+                {lostNote}
+                <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
+                    <h3 className="text-[22px] text-ink-1">Your videos live here</h3>
+                    <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
+                    <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
+                </div>
             </div>
         )
     }
@@ -425,6 +439,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                     <CheckSquare className="h-3.5 w-3.5" />{selecting ? "Done" : "Select"}
                 </button>
             </div>
+            {lostNote}
 
             {items.length === 0 ? (
                 <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
@@ -646,6 +661,39 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                     </motion.div>
                 )}
             </AnimatePresence>
+        </div>
+    )
+}
+
+function LostFiles({ files, onRemoved }: { files: LostFile[]; onRemoved: () => void }) {
+    const [removing, setRemoving] = useState(false)
+    const many = files.length > 1
+    const remove = async () => {
+        setRemoving(true)
+        try {
+            const res = await deleteGalleryAssets(files.map((file) => file.id))
+            if (res.error) toast.error(res.error)
+            else onRemoved()
+        } catch {
+            toast.error("Couldn't remove them. Try again.")
+        } finally {
+            setRemoving(false)
+        }
+    }
+    return (
+        <div role="status" className="flex flex-wrap items-start gap-x-6 gap-y-3 rounded-2xl bg-ground-1 p-5">
+            <div className="min-w-0 flex-1 basis-64">
+                <p className="text-[15px] text-ink-1">{many ? `${files.length} files weren't saved in time` : `“${files[0].name}” wasn't saved in time`}</p>
+                <p className="mt-1 text-[14px] text-quiet">{many ? "Their temporary copies are gone, so they can't be opened. Your prompts are kept, so you can make them again." : "Its temporary copy is gone, so it can't be opened. Your prompt is kept, so you can make it again."}</p>
+                <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                    {files.slice(0, 6).map((file) => (
+                        <li key={file.id} className="max-w-full"><Link href={file.sceneHref} className="workspace-text-link break-words">{many ? file.name : "Open its scene"}</Link></li>
+                    ))}
+                </ul>
+            </div>
+            <Button type="button" variant="studioSecondary" onClick={() => void remove()} disabled={removing}>
+                {removing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}Clear this
+            </Button>
         </div>
     )
 }

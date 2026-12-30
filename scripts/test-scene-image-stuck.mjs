@@ -35,7 +35,9 @@ test("every shots ↔ shot_generations embed names the shot_id link", () => {
 const NOW = Date.parse("2026-12-07T11:00:00Z")
 const minutesAgo = (m) => new Date(NOW - m * 60_000).toISOString()
 
-function loadPoll({ option, lookupError = null, kie, apiKey = "kie-key" }) {
+const copyFails = { copyToStorage: async () => ({ ok: false, gone: false, reason: "offline" }), isTemporaryUrl: () => false, rescueTake: async () => { throw new Error("nothing to rescue") } }
+
+function loadPoll({ option, lookupError = null, kie, apiKey = "kie-key", keep = copyFails }) {
   const updates = []
   const settled = []
   const db = {
@@ -74,6 +76,7 @@ function loadPoll({ option, lookupError = null, kie, apiKey = "kie-key" }) {
     },
     "@/core/utils/ai/prompt-compliance": { enforcePromptCompliance: () => ({}) },
     "@/infrastructure/ai/types": {},
+    "@/core/services/keep-media": keep,
     "@/infrastructure/ai/providers/kie.models": { FALLBACK_KIE_IMAGE_MODEL: "nano-banana-pro" },
     "@/core/config/prompt-limits": { promptBudgetFor: () => 3000 },
     "@/core/services/prompt-condenser": { condensePrompt: async (p) => p },
@@ -170,4 +173,28 @@ test("one image by default, and the screen shows only as many placeholders as im
   assert.ok(!panel.includes("[0, 1].map"), "no fixed pair of placeholders")
   assert.match(panel, /Array\.from\(\{ length: pendingImages \}/)
   assert.match(panel, /\{failureReason \?\? "The image didn\\u2019t come through\."\}/)
+})
+
+test("a finished take still on a temporary link is saved again when the page checks it", async () => {
+  const option = take({ status: "approved", output_url: "https://tempfile.aiquickdraw.com/a.png" })
+  const asked = []
+  const keep = (outcome) => ({ copyToStorage: async () => { throw new Error("not here") }, isTemporaryUrl: (url) => url.includes("tempfile"), rescueTake: async (_db, t) => { asked.push(t); return outcome } })
+  const never = async () => { throw new Error("Kie must not be asked") }
+  const saved = await loadPoll({ option, kie: never, keep: keep({ state: "saved", url: "https://ours/a.png" }) }).poll()
+  assert.deepEqual({ ...saved.data }, { status: "approved", url: "https://ours/a.png", updated: true })
+  assert.equal(asked[0].userId, "u1")
+  assert.equal((await loadPoll({ option, kie: never, keep: keep({ state: "waiting", url: option.output_url }) }).poll()).data.updated, false)
+  const lost = await loadPoll({ option, kie: never, keep: keep({ state: "lost", url: null }) }).poll()
+  assert.equal(lost.data.status, "failed")
+  assert.equal(lost.data.updated, true)
+  const ours = await loadPoll({ option: { ...option, output_url: "https://ours/a.png" }, kie: never, keep: keep(null) }).poll()
+  assert.equal(ours.data.updated, undefined, "a saved take is left alone")
+})
+
+test("the copy's link is what gets saved and returned", async () => {
+  const keep = { isTemporaryUrl: () => false, rescueTake: async () => null, copyToStorage: async (_db, input) => ({ ok: true, url: `https://ours/${input.name}.png` }) }
+  const t = loadPoll({ option: take(), keep, kie: async () => ({ status: "completed", url: "https://cdn.test/crow.jpg" }) })
+  const res = await t.poll()
+  assert.equal(res.data.url, "https://ours/opt-1-task-1.png")
+  assert.equal(t.updates.find((u) => u.table === "shot_generations").payload.output_url, res.data.url)
 })
