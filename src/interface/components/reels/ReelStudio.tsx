@@ -570,13 +570,17 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     setRender({ phase: "rendering", projectId, timelineId, from, progress: 0, stage: "Starting" })
   }
 
+  /** While an export is being asked for, the last one's failure is still the newest on record. */
+  const restarts = useRef(0)
   const retryExport = useCallback(async () => {
     const r = renderRef.current
     if (!r.timelineId) { void assemble(); return }
+    restarts.current++
     setRender({ ...r, phase: "rendering", error: null, progress: 0, stage: "Starting" })
     const failed = await fetch("/api/timeline/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ timeline_id: r.timelineId }) })
       .then(async (x) => (x.ok ? null : ((await x.json().catch(() => ({}))) as { error?: string }).error || "The export couldn't start."))
       .catch(() => "The export couldn't start.")
+    restarts.current++
     if (failed) setRender({ ...r, phase: "failed", error: failed })
   }, [assemble])
 
@@ -621,7 +625,9 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
         }))
         const rd = renderRef.current
         if (rd.phase === "rendering" && rd.timelineId) {
+          const asked = restarts.current
           const { job } = await getLatestRenderJob(rd.timelineId).catch(() => ({ job: null }))
+          if (asked !== restarts.current || asked % 2) return
           if (job?.status === "completed" && job.output_url) {
             setRender({ ...rd, phase: "done", progress: 100, outputUrl: job.output_url })
             const entry: Recent = { title: plan?.title ?? "Reel", url: job.output_url, projectId: rd.projectId ?? "", at: new Date().toISOString() }

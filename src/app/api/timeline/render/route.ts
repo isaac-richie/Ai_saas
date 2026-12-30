@@ -19,6 +19,10 @@ const DEADLINE_MARGIN_SEC = 25;
 const bodySchema = z.object({ timeline_id: z.string().uuid() });
 const partSchema = bodySchema.extend({ part: z.object({ from: z.number().int().min(0).max(59), to: z.number().int().min(1).max(60) }).refine((p) => p.to > p.from) });
 
+/** Whether two exports would make the same video. */
+const sameEdit = (a: Record<string, unknown> | null, b: Record<string, unknown>) =>
+  Boolean(a?.timeline_updated_at) && a!.timeline_updated_at === b.timeline_updated_at && a!.clip_fingerprint === b.clip_fingerprint;
+
 async function authorise() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -94,6 +98,12 @@ export async function POST(request: Request) {
   if (error || !job) {
     // The unique index allows one active render per timeline.
     const busy = error?.code === '23505';
+    // Asked for twice, by a second press or another tab: follow the one already being made, unless the edit has changed since.
+    if (busy && manifest) {
+      const { data: active } = await supabase.from('timeline_render_jobs').select('id, manifest').eq('timeline_id', timelineId).eq('user_id', user.id)
+        .in('status', ['queued', 'rendering']).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (active && sameEdit(active.manifest, manifest)) return NextResponse.json({ job_id: active.id }, { status: 202 });
+    }
     return NextResponse.json({ error: busy ? 'This video is already rendering.' : 'Timeline not found.' }, { status: busy ? 409 : 404 });
   }
 

@@ -51,9 +51,12 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
   const [exports, setExports] = useState<Record<string, Export>>({})
   const exported = (timeline && exports[timeline]) || NO_EXPORT
   const setExport = useCallback((t: string, e: Export) => setExports((p) => ({ ...p, [t]: e })), [])
+  /** Moves on when an export is asked for and again when it has begun, so it is odd in between. What was read before or in between is out of date. */
+  const starts = useRef(0)
   const readExport = useCallback(async (t: string) => {
+    const asked = starts.current
     const job = await api.exportState(t).catch(() => undefined)
-    if (job === undefined) return
+    if (job === undefined || asked % 2 || asked !== starts.current) return
     if (!job) return setExport(t, NO_EXPORT)
     setExport(t, job.status === "completed" && job.output_url ? { ...NO_EXPORT, state: "done", url: job.output_url }
       : job.status === "failed" || job.status === "cancelled" ? { ...NO_EXPORT, state: "failed", error: job.error_message || "The video didn't finish." }
@@ -70,8 +73,10 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
     if (!made) await ask("finish", async () => { const r = await api.assemble(id, captions); made = r.view && !r.error ? r.view.finished?.timeline ?? null : null; return r })
     if (!made) return
     setEditing(false)
+    starts.current++
     setExport(made, { ...NO_EXPORT, state: "working" })
     const failed = await api.startExport(made).catch(() => "The export couldn't start. Check your connection.")
+    starts.current++
     if (failed) setExport(made, { ...NO_EXPORT, state: "failed", error: failed })
   }
   const watching = exported.state === "done" && !editing && (!advanced || step === "preview" || step === "make")

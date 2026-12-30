@@ -113,7 +113,8 @@ function pretend(fail: string | null): MusicApi {
     assemble: async (_, captions) => { await wait(400); video = { ...video!, finished: { project: "p", timeline: `t-${Date.now()}`, captions, cuts: cutsOf(video!.shots), clips: video!.shots.map((_, i) => currentClip(video!.shots, tasks, i)!.id) } }; return answer() },
     remove: async () => { video = null; tasks = []; return {} },
     download: async () => ({ error: "Downloads are off in this preview." }),
-    startExport: async () => { exportAt = Date.now(); return null },
+    // The job only exists a moment after it is asked for, as on the server.
+    startExport: async () => { await wait(1500); if (exportAt && Date.now() - exportAt < 8000) return "This video is already rendering."; exportAt = Date.now(); return null },
     exportState: async () => { if (!exportAt) return null; const p = (Date.now() - exportAt) / 80; return p >= 100 ? { status: "completed", progress: 100, stage: null, output_url: "/home/film.mp4", error_message: null } : { status: "rendering", progress: p, stage: "Joining shots", output_url: null, error_message: null } },
   }
 }
