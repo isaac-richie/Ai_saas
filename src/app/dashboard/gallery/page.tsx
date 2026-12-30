@@ -39,18 +39,14 @@ export default async function GalleryPage({
           </>
         }
       />
-      <div className="workspace-library-heading">
-        <div>
-          <h2>
-            Videos &amp; images <span>{typeof result.error === 'string' ? '' : assets.length}</span>
-          </h2>
-        </div>
-        {projectLabel && (
-          <Link href="/dashboard/gallery" className="workspace-secondary-link">
-            {projectLabel} / Clear filter
+      {projectLabel && (
+        <p className="mb-6 flex flex-wrap items-center gap-x-4 text-[15px] text-quiet">
+          <span>From <span className="text-ink-1">{projectLabel}</span></span>
+          <Link href="/dashboard/gallery" className="workspace-text-link">
+            Show everything
           </Link>
-        )}
-      </div>
+        </p>
+      )}
       {typeof result.error === 'string' ? (
         <ErrorStatePanel
           compact

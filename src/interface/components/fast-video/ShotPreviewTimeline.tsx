@@ -177,7 +177,7 @@ export function ShotPreviewTimeline({
   return (
     <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] uppercase tracking-[0.14em] text-white/35 font-medium">Timeline</p>
+        <p className="text-[13px] text-white/35 font-medium">Timeline</p>
         <div className="flex items-center gap-1 text-[11px] text-white/50">
           <span className="font-mono">{formatTime(currentTime)}</span>
           <span className="text-white/25">/</span>

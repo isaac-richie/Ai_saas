@@ -38,7 +38,7 @@ export function ColorGradePicker({ selectedId, onSelect, row = false }: {
               onClick={() => onSelect(grade.id)}
               aria-pressed={active}
               className={`group relative overflow-hidden rounded-xl border text-left transition-all ${
-                active ? 'border-gold-300/80 shadow-[0_0_0_1px_var(--gold-300),0_10px_30px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'border-line hover:border-white/25'
+                active ? 'border-gold-300/80 shadow-[0_0_0_2px_var(--gold-400)]' : 'border-line hover:border-white/25'
               }`}
             >
               <div className="relative aspect-video overflow-hidden bg-black">

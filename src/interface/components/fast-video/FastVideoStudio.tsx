@@ -2936,7 +2936,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           <CardHeader className="px-6 pt-6 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-2xl font-light tracking-[-0.02em]">Your <span className="lux-serif text-gold-300">video</span></CardTitle>
+                <CardTitle className="text-2xl font-light tracking-[-0.02em]">Your video</CardTitle>
                 <p className="mt-1.5 text-sm text-quiet">It plays here when it&rsquo;s ready. Usually 2–5 minutes.</p>
               </div>
               <div className="flex items-center gap-2">
@@ -3015,11 +3015,11 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         <span className="pointer-events-none absolute bottom-5 right-5 h-7 w-7 border-b border-r border-gold-400/30" />
                         <span className="pointer-events-none absolute left-1/2 top-1/2 h-px w-10 -translate-x-1/2 bg-gold-400/25" />
                         <span className="pointer-events-none absolute left-1/2 top-1/2 h-10 w-px -translate-y-1/2 bg-gold-400/25" />
-                        <span className="absolute left-6 top-6 hidden items-center gap-1.5 pl-9 text-[11px] uppercase tracking-[0.24em] text-gold-200/60 sm:flex">
+                        <span className="absolute left-6 top-6 hidden items-center gap-1.5 pl-9 text-[13px] text-gold-200/60 sm:flex">
                           <span className="size-1.5 rounded-full bg-[#e0574a] shadow-[0_0_8px_#e0574a]" /> Standby
                         </span>
                         <div className="relative mt-24">
-                          <p className="text-lg font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">video</span> appears here</p>
+                          <p className="text-lg font-light tracking-tight text-ink-1">Your video appears here</p>
                           <p className="mt-1.5 text-[13px] text-quiet">Describe your idea, then tap Create video.</p>
                         </div>
                       </div>
@@ -3210,7 +3210,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
             <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-white/35 font-medium">Saved Outputs</p>
+                <p className="text-[13px] text-white/35 font-medium">Saved Outputs</p>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-white/30">{savedClips.length}</span>
                   <Button
@@ -3296,7 +3296,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               </summary>
               <div className="space-y-4 px-5 pb-5">
                 <div className="grid gap-2">
-                  <label className="text-xs uppercase tracking-[0.16em] text-white/50">Delivery Mode</label>
+                  <label className="text-[13px] text-white/50">Delivery Mode</label>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <button
                       type="button"
@@ -3326,7 +3326,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs uppercase tracking-[0.16em] text-white/50">Project</label>
+                    <label className="mb-1 block text-[13px] text-white/50">Project</label>
                     <select
                       value={selectedProjectId}
                       onChange={(event) => setSelectedProjectId(event.target.value)}
@@ -3341,7 +3341,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                   </div>
 
                   <div className={destinationMode === "create_scene" ? "opacity-60" : ""}>
-                    <label className="mb-1 block text-xs uppercase tracking-[0.16em] text-white/50">Scene</label>
+                    <label className="mb-1 block text-[13px] text-white/50">Scene</label>
                     <select
                       value={selectedSceneId}
                       onChange={(event) => setSelectedSceneId(event.target.value)}
@@ -3359,7 +3359,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
                 {destinationMode === "create_scene" ? (
                   <div>
-                    <label className="mb-1 block text-xs uppercase tracking-[0.16em] text-white/50">New Scene Name</label>
+                    <label className="mb-1 block text-[13px] text-white/50">New Scene Name</label>
                     <Input
                       value={newSceneName}
                       onChange={(event) => setNewSceneName(event.target.value)}
@@ -3372,7 +3372,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 {destinationMode === "replace_shot" ? (
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <label className="block text-xs uppercase tracking-[0.16em] text-white/50">Shot To Replace</label>
+                      <label className="block text-[13px] text-white/50">Shot To Replace</label>
                       {isSceneShotsLoading ? <span className="text-[11px] text-gold-100">Loading shots...</span> : null}
                     </div>
                     <select
@@ -3453,7 +3453,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       <Card className={setupCardClass}>
         <CardContent className="space-y-4 px-4 pb-5 pt-5 sm:px-5">
           <div>
-            <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads <span className="lux-serif text-gold-300">&amp; UGC</span></h2>
+            <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads &amp; UGC</h2>
             <p className="mt-1 text-[13px] text-quiet">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
           </div>
           <details data-production="ugc" className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
@@ -3481,7 +3481,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             {campaignHistory.length > 0 ? (
               <div className="space-y-1.5 rounded-xl border border-line bg-white/[0.03] p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-300/80">Recent ad sets</p>
+                  <p className="text-[13px] font-medium text-gold-300/80">Recent ad sets</p>
                   <span className="text-[11px] text-white/40">{campaignHistory.length}</span>
                 </div>
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -3612,7 +3612,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{index + 1}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[12.5px] font-medium tracking-tight text-ink-1">{item.title}</p>
-                          <p className="truncate text-[11px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
+                          <p className="truncate text-[12px] text-gold-200/60 first-letter:uppercase">{item.conceptType}</p>
                         </div>
                         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] capitalize ${
                           item.status === "completed" ? "bg-emerald-400/10 text-emerald-100"

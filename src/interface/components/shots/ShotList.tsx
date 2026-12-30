@@ -428,7 +428,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                     <CardContent className="space-y-4 p-4">
                         <div className="flex items-start justify-between gap-3">
                             <div>
-                                <div className="text-xs uppercase tracking-[0.2em] text-white/45">Shot Details</div>
+                                <div className="text-[13px] text-white/45">Shot Details</div>
                                 <h3 className="mt-1 text-lg font-semibold">{selectedShot.name}</h3>
                                 {selectedShot.description && (
                                     <p className="mt-2 text-sm text-white/55">{selectedShot.description}</p>
@@ -456,27 +456,27 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                             return (
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Shot Type</div>
+                                <div className="text-[13px] text-white/45">Shot Type</div>
                                 <div className="mt-1 font-medium text-white/90">{shotLabel}</div>
                             </div>
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Movement</div>
+                                <div className="text-[13px] text-white/45">Movement</div>
                                 <div className="mt-1 font-medium text-white/90">{movementLabel}</div>
                             </div>
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Camera</div>
+                                <div className="text-[13px] text-white/45">Camera</div>
                                 <div className="mt-1 font-medium text-white/90">{cameraLabel}</div>
                             </div>
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Lens</div>
+                                <div className="text-[13px] text-white/45">Lens</div>
                                 <div className="mt-1 font-medium text-white/90">{lensLabel}</div>
                             </div>
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Angle</div>
+                                <div className="text-[13px] text-white/45">Angle</div>
                                 <div className="mt-1 font-medium text-white/90">{angleLabel}</div>
                             </div>
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-sm text-white/70">
-                                <div className="text-xs uppercase tracking-[0.12em] text-white/45">Lighting</div>
+                                <div className="text-[13px] text-white/45">Lighting</div>
                                 <div className="mt-1 font-medium text-white/90">{lightingLabel}</div>
                             </div>
                         </div>
@@ -490,7 +490,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                             if (!latestOption) return null
                             return (
                             <div className="rounded-xl border border-line bg-white/5 p-3 text-xs text-white/60">
-                                <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">Latest Output Settings</div>
+                                <div className="text-[13px] text-white/45">Latest Output Settings</div>
                                 <div className="mt-2 flex flex-wrap gap-2">
                                     {latestOption.model_version && (
                                         <span className="rounded-full border border-line bg-white/10 px-2.5 py-1">
@@ -548,7 +548,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
 
             {sequences && sequences.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-obsidian-950 px-4 py-3 text-xs text-white/60">
-                    <span className="text-[11px] uppercase tracking-[0.2em] text-white/45">Sequence Target</span>
+                    <span className="text-[13px] text-white/45">Sequence Target</span>
                     <select
                         value={selectedSequenceId ?? ""}
                         onChange={(event) => setSelectedSequenceId(event.target.value)}
@@ -609,7 +609,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                     <div className="flex min-w-0 items-center gap-2">
                                         <div className="min-w-0 truncate font-medium" title={shot.name}>{shot.name}</div>
                                         {approvedOption && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] uppercase tracking-[0.2em] text-emerald-200">
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-[12px] text-emerald-200">
                                                 <Check className="h-3 w-3" />
                                                 Approved
                                             </span>
@@ -733,12 +733,12 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                                             {opt.status === 'processing' ? (
                                                                 <>
                                                                     <Loader2 className="h-5 w-5 animate-spin" />
-                                                                    <span className="text-[10px] uppercase tracking-[0.18em] text-white/55">Rendering</span>
+                                                                    <span className="text-[13px] text-white/55">Rendering</span>
                                                                 </>
                                                             ) : (
                                                                 <>
                                                                     <Sparkles className="h-5 w-5" />
-                                                                    <span className="text-[10px] uppercase tracking-[0.18em] text-white/55">Queued</span>
+                                                                    <span className="text-[13px] text-white/55">Queued</span>
                                                                 </>
                                                             )}
                                                         </div>
@@ -812,7 +812,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                                 {opt.status === "processing" && (
                                                     <div className="pt-1">
                                                         <div className="generation-track" />
-                                                        <div className="mt-1 flex items-center justify-between text-[10px] uppercase tracking-[0.14em] text-white/45">
+                                                        <div className="mt-1 flex items-center justify-between text-[13px] text-white/45">
                                                             <span>Rendering</span>
                                                             <span>Please wait</span>
                                                         </div>
@@ -850,18 +850,18 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                         ) : (
                             <div className="border-t border-line bg-white/[0.02] p-3">
                                 <div className="studio-subcard rounded-2xl border-dashed p-4">
-                                    <div className="mb-2 text-xs uppercase tracking-[0.16em] text-white/45">Awaiting First Render</div>
+                                    <div className="mb-2 text-[13px] text-white/45">Awaiting First Render</div>
                                     {isGeneratingShot ? (
                                         <div className="relative overflow-hidden rounded-xl border border-line bg-black/40 p-5 text-center">
                                             <div className="absolute inset-0 lux-shimmer" />
                                             <div className="absolute -inset-[45%] bg-[conic-gradient(from_180deg,color-mix(in_srgb,var(--gold-400)_15%,transparent),rgba(251,146,60,0.14),rgba(255,255,255,0),color-mix(in_srgb,var(--gold-400)_15%,transparent))] animate-[spin_10s_linear_infinite]" />
                                             <div className="relative z-10">
                                                 <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-white/80" />
-                                                <p className="text-xs uppercase tracking-[0.2em] text-white/65">Generating frame...</p>
+                                                <p className="text-[13px] text-white/65">Generating frame...</p>
                                                 <p className="mt-1 text-[11px] text-white/45">Your first output will appear here automatically.</p>
                                                 <div className="mx-auto mt-3 max-w-[220px]">
                                                     <div className="generation-track" />
-                                                    <div className="mt-2 grid grid-cols-3 text-[10px] uppercase tracking-[0.14em] text-white/45">
+                                                    <div className="mt-2 grid grid-cols-3 text-[13px] text-white/45">
                                                         <span>Queue</span>
                                                         <span className="text-gold-200">Render</span>
                                                         <span>Save</span>

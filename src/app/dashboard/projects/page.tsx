@@ -16,17 +16,12 @@ export default async function ProjectsPage() {
     return (
         <div className="workspace-page workspace-projects">
             <WorkspaceHeading
-                label="01 / THE SLATE"
-                title="Every production, at a glance."
-                description="Organize productions, open project workspaces, and manage scene pipelines."
+                label="Projects"
+                title="Your projects"
+                description="Open a project to work on its scenes, or start a new one."
                 actions={<CreateProjectDialog />}
             />
-            <section className="workspace-section">
-                <div className="workspace-section-title">
-                    <div>
-                        <h2>Your productions</h2>
-                    </div>
-                </div>
+            <section>
                 {result.error ? (
                     <ErrorStatePanel
                         compact

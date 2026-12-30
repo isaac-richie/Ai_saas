@@ -109,7 +109,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
     <div className="h-full overflow-y-auto bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_55%)]">
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 md:px-8 md:pt-8">
         <header className="flex flex-wrap items-center gap-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-300/80">
+          <span className="text-[13px] font-medium text-gold-300/80">
             Visiowave <span className="lux-serif normal-case tracking-normal text-gold-200/90">Studios</span>
           </span>
           <span className="hidden h-4 w-px bg-white/10 sm:block" />

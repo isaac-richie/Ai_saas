@@ -12,7 +12,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <Link href="/" className="cinema-brand" aria-label="Visiowave Studios home">
             <AnimatedBrandMark />
             <span>
-              VISIOWAVE<small>STUDIOS</small>
+              Visiowave
             </span>
           </Link>
         </header>
@@ -21,7 +21,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <div className="lux-rise mx-auto my-auto w-full max-w-[400px] py-6 lg:py-12">
           {children}
         </div>
-        <footer className="mx-auto flex w-full max-w-[400px] gap-6 text-[13px] text-white/50">
+        <footer className="mx-auto flex w-full max-w-[400px] gap-6 text-[13px] text-quiet">
           <Link href="/terms" className="py-2 transition-colors hover:text-white">
             Terms
           </Link>
@@ -31,11 +31,11 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </footer>
       </section>
       <aside className="absolute inset-x-0 top-0 h-[42svh] overflow-hidden lg:sticky lg:inset-auto lg:top-0 lg:h-svh lg:p-4">
-        <div className="relative size-full overflow-hidden lg:rounded-[28px]">
+        <div className="relative size-full overflow-hidden lg:rounded-[20px]">
           <LoopClip src="/home/film.mp4" poster="/home/film.webp" className="object-[50%_30%]" />
           <div className="absolute inset-0 bg-gradient-to-b from-ground-0/55 via-ground-0/60 to-ground-0 lg:from-transparent lg:via-transparent lg:to-ground-0/80" />
-          <p className="absolute right-10 bottom-10 left-10 hidden text-[clamp(30px,3vw,46px)] leading-[1.12] font-light tracking-[-0.02em] text-balance text-ink-1 lg:block">
-            Every story needs a <span className="lux-serif text-gold-200">first frame.</span>
+          <p className="absolute right-10 bottom-10 left-10 hidden text-[clamp(30px,3vw,46px)] wide leading-[1.12] font-medium tracking-[-0.02em] text-balance text-ink-1 lg:block">
+            Every story needs a first frame.
           </p>
         </div>
       </aside>

@@ -32,14 +32,13 @@ export function VisioMemoryCard() {
 
   const voice = STUDIO_VOICES.find((v) => v.id === memory?.voice)?.label
   return (
-    <div className="rounded-2xl border border-line bg-obsidian-900 p-5 text-sm text-white/70" data-testid="visio-memory">
-      <p className="font-medium text-white/85">Visio&apos;s memory</p>
-      <p className="mt-1 text-white/50">Things you asked Visio to keep. Say “remember this cast” on a reel, or “say Siobhan as shi-vawn”.</p>
+    <div className="studio-panel text-[14px] text-ink-2" data-testid="visio-memory">
+      <p className="text-quiet">Things you asked Visio to keep. Say “remember this cast” on a reel, or “say Siobhan as shi-vawn”.</p>
       {problem && <p role="alert" className="mt-3 text-[13px] text-amber-200/90">{problem}</p>}
-      {!memory ? (!problem && <p className="mt-4 text-white/40">Loading…</p>) : (
+      {!memory ? (!problem && <p className="mt-4 text-quiet">Loading…</p>) : (
         <>
-          <h3 className="mt-5 text-[11px] uppercase tracking-[0.16em] text-white/40">Cast</h3>
-          {memory.cast.length === 0 ? <p className="mt-2 text-white/40">No one yet. Use Remember under a cast portrait in Reels.</p> : (
+          <h3 className="mt-6 text-[15px] text-ink-1">Cast</h3>
+          {memory.cast.length === 0 ? <p className="mt-2 text-quiet">No one yet. Use Remember under a cast portrait in Reels.</p> : (
             <ul className="mt-1">
               {memory.cast.map((c) => (
                 <li key={c.id} className={row}>
@@ -48,12 +47,12 @@ export function VisioMemoryCard() {
                   <div className="min-w-0 flex-1">
                     {renaming?.from === c.name ? (
                       <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => renameCastMember(renaming)).then((ok) => { if (ok) setRenaming(null) }) }}>
-                        <input autoFocus value={renaming.to} maxLength={24} onChange={(e) => setRenaming({ ...renaming, to: e.target.value })} aria-label={`New name for ${c.name}`} className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white/5 px-2 text-white" />
+                        <input autoFocus value={renaming.to} maxLength={24} onChange={(e) => setRenaming({ ...renaming, to: e.target.value })} aria-label={`New name for ${c.name}`} className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-white/5 px-2 text-white" />
                         <button type="submit" disabled={busy || !renaming.to.trim()} className={link}>Save</button>
                         <button type="button" onClick={() => setRenaming(null)} className={link}>Cancel</button>
                       </form>
                     ) : <p className="font-medium text-white">{c.name}</p>}
-                    <p className="line-clamp-2 text-[12px] text-white/40">{c.look}</p>
+                    <p className="line-clamp-2 text-[12px] text-quiet">{c.look}</p>
                   </div>
                   {renaming?.from !== c.name && (
                     <div className="flex shrink-0 gap-3">
@@ -66,25 +65,25 @@ export function VisioMemoryCard() {
             </ul>
           )}
 
-          <h3 className="mt-5 text-[11px] uppercase tracking-[0.16em] text-white/40">How to say names</h3>
+          <h3 className="mt-6 text-[15px] text-ink-1">How to say names</h3>
           {memory.say.length > 0 && (
             <ul className="mt-1">
               {memory.say.map((p) => (
                 <li key={p.word} className={row}>
-                  <p className="min-w-0 flex-1"><span className="text-white">{p.word}</span> <span className="text-white/40">is said</span> “{p.as}”</p>
+                  <p className="min-w-0 flex-1"><span className="text-white">{p.word}</span> <span className="text-quiet">is said</span> “{p.as}”</p>
                   <button type="button" disabled={busy} onClick={() => void act(() => forgetPronunciation(p.word))} className={link}>Remove</button>
                 </li>
               ))}
             </ul>
           )}
           <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => rememberPronunciation(say)).then((ok) => { if (ok) setSay({ word: "", as: "" }) }) }}>
-            <input value={say.word} maxLength={30} onChange={(e) => setSay({ ...say, word: e.target.value })} placeholder="Siobhan" aria-label="Name" className="h-8 w-32 rounded-lg border border-line bg-white/5 px-2 text-white placeholder:text-white/25" />
-            <span className="text-white/40">said as</span>
-            <input value={say.as} maxLength={30} onChange={(e) => setSay({ ...say, as: e.target.value })} placeholder="shi-vawn" aria-label="How to say it" className="h-8 w-32 rounded-lg border border-line bg-white/5 px-2 text-white placeholder:text-white/25" />
+            <input value={say.word} maxLength={30} onChange={(e) => setSay({ ...say, word: e.target.value })} placeholder="Siobhan" aria-label="Name" className="h-10 w-32 rounded-lg border border-line bg-white/5 px-2 text-white placeholder:text-white/25" />
+            <span className="text-quiet">said as</span>
+            <input value={say.as} maxLength={30} onChange={(e) => setSay({ ...say, as: e.target.value })} placeholder="shi-vawn" aria-label="How to say it" className="h-10 w-32 rounded-lg border border-line bg-white/5 px-2 text-white placeholder:text-white/25" />
             <button type="submit" disabled={busy || !say.word.trim() || !say.as.trim()} className={link}>Add</button>
           </form>
 
-          <h3 className="mt-5 text-[11px] uppercase tracking-[0.16em] text-white/40">New reels start with</h3>
+          <h3 className="mt-6 text-[15px] text-ink-1">New reels start with</h3>
           <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
             <p>Voice: <span className="text-white">{voice ?? "Stefanie (default)"}</span></p>
             <label className="flex items-center gap-2">

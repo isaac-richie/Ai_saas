@@ -57,15 +57,15 @@ export function SequenceTimeline({ sequenceId, items }: SequenceTimelineProps) {
     }
 
     return (
-        <div className="rounded-3xl lux-glass lux-hairline p-4 text-white">
+        <div className="relative rounded-3xl lux-glass p-4 text-white">
             <div className="mb-3 flex items-center justify-between">
                 <div>
-                    <div className="text-xs uppercase tracking-[0.2em] text-white/45">Timeline Strip</div>
+                    <div className="text-[13px] text-white/45">Timeline Strip</div>
                     <p className="mt-1 text-sm text-white/70">Drag to reorder or remove shots.</p>
                 </div>
             </div>
             <div className="mb-4 rounded-2xl border border-line bg-black/30 p-3">
-                <div className="mb-2 flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-white/45">
+                <div className="mb-2 flex items-center justify-between text-[13px] text-white/45">
                     <span>Playhead</span>
                     <span>
                         Frame {Math.min(playheadIndex + 1, Math.max(ordered.length, 1))}/{Math.max(ordered.length, 1)}
@@ -116,7 +116,7 @@ export function SequenceTimeline({ sequenceId, items }: SequenceTimelineProps) {
                                     <GripVertical className="h-5 w-5" />
                                 </div>
                             )}
-                            <span className="absolute left-2 top-2 rounded-full border border-gold-400/25 bg-black/60 px-2 py-0.5 text-[10px] uppercase tracking-[0.2em] text-white/80">
+                            <span className="absolute left-2 top-2 rounded-full border border-gold-400/25 bg-black/60 px-2 py-0.5 text-[12px] text-white/80">
                                 {index + 1}
                             </span>
                         </div>

@@ -85,7 +85,7 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
     <section className="space-y-3 rounded-2xl border border-line bg-[linear-gradient(180deg,color-mix(in_srgb,var(--gold-400)_5%,transparent),transparent_45%)] p-3.5" aria-label="Start and End Frames">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-gold-300/80">Start / End Frame</p>
+          <p className="text-[13px] text-gold-300/80">Start / End Frame</p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-faint">Optional. Pin where the shot begins and where it lands. Your media references stay as they are.</p>
         </div>
         <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-quiet">{modelLabel}: {capability.start ? (capability.endRequiresStart ? "start, or start + end" : "start and/or end") : "frames unavailable"}</span>
@@ -128,7 +128,7 @@ export function ShotFramesPanel({ frames, onChange, modelFamilyId, modelLabel, c
 
       {capability.start ? (
         <label className="block">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-faint">Transition direction</span>
+          <span className="text-[13px] text-faint">Transition direction</span>
           <input
             value={frames.transitionDirection ?? ""}
             maxLength={300}
@@ -205,7 +205,7 @@ function FrameSlotCard({ slot, frame, busy, disabled, unavailableReason, orphane
     <div className={`overflow-hidden rounded-xl border transition-colors ${frame ? "border-gold-300/40 bg-gold-400/[0.04]" : "border-line bg-white/[0.02]"} ${orphaned ? "!border-amber-300/50" : ""}`}>
       <div className="flex items-center justify-between px-3 pt-2.5">
         <span className="text-[11px] font-medium text-ink-1">{label}</span>
-        <span className="text-[11px] uppercase tracking-[0.16em] text-faint">{hint}</span>
+        <span className="text-[13px] text-faint">{hint}</span>
       </div>
       <div className="relative mx-3 mt-2 aspect-video overflow-hidden rounded-lg bg-obsidian-900">
         {busy ? (
@@ -223,7 +223,7 @@ function FrameSlotCard({ slot, frame, busy, disabled, unavailableReason, orphane
         ) : unavailableReason ? (
           <div className="absolute inset-0 grid place-items-center px-3 text-center text-[11px] leading-snug text-faint"><span><Lock className="mx-auto mb-1 h-3.5 w-3.5 text-gold-400/50" />{unavailableReason}</span></div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center border border-dashed border-line text-[11px] uppercase tracking-[0.2em] text-faint">Empty</div>
+          <div className="absolute inset-0 grid place-items-center border border-dashed border-line text-[13px] text-faint">Empty</div>
         )}
       </div>
       {orphaned ? <p className="mx-3 mt-2 text-[11px] text-amber-100">This End Frame needs a Start Frame before you generate.</p> : null}

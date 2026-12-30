@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { Metadata } from "next";
-import { Badge } from "@/interface/components/ui/badge";
 import { CreateProjectDialog } from "@/interface/components/dashboard/CreateProjectDialog";
 import { getProjects } from "@/core/actions/projects";
 import { getScenes } from "@/core/actions/scenes";
 import { STUDIO_ENABLED } from "@/core/config/feature-flags";
-import { ArrowRight, Lock } from "@/interface/components/ui/icons";
+import { ArrowRight } from "@/interface/components/ui/icons";
 import { DeleteProjectButton } from "@/interface/components/dashboard/DeleteProjectButton";
 import { WorkspaceHeading } from "@/interface/components/layout/WorkspaceHeading";
 
@@ -16,31 +15,13 @@ export const metadata: Metadata = {
 export default async function StudioPage() {
     if (!STUDIO_ENABLED) {
         return (
-            <div className="mx-auto w-full max-w-7xl space-y-5 py-2 md:py-3">
-                <section className="relative overflow-hidden rounded-3xl lux-glass lux-hairline p-6 text-white md:p-8">
-                    <div className="pointer-events-none absolute inset-0">
-                        <div className="absolute -left-24 -top-14 h-60 w-60 rounded-full bg-gold-400/15 blur-[80px]" />
-                        <div className="absolute -right-20 top-1/3 h-60 w-60 rounded-full bg-[#b6ddd3]/[0.07] blur-[90px]" />
-                    </div>
-                    <div className="relative mx-auto max-w-2xl text-center">
-                        <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-white/10">
-                            <Lock className="h-5 w-5 text-white/80" />
-                        </div>
-                        <Badge className="mb-4 rounded-full border border-gold-400/25 bg-gold-400/[0.07] px-3 text-[10px] font-medium uppercase tracking-[0.22em] text-gold-200">Scene Studio</Badge>
-                        <h1 className="text-3xl font-light tracking-[-0.02em] text-ink-1 md:text-[42px] md:leading-[1.08]">Scene Studio is not available in beta</h1>
-                        <p className="mt-3 text-sm text-white/55 md:text-base">
-                            Scene Studio is currently locked while we stabilize beta operations. It will be enabled automatically for mainnet release.
-                        </p>
-                        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                            <Link href="/dashboard/fast-video" className="rounded-xl border border-line bg-white/10 px-4 py-2 text-sm text-white hover:bg-gold-400/[0.12] hover:text-gold-50">
-                                Go to Create
-                            </Link>
-                            <Link href="/dashboard/gallery" className="rounded-xl border border-line bg-white/5 px-4 py-2 text-sm text-white/80 hover:bg-gold-400/[0.08]">
-                                My videos
-                            </Link>
-                        </div>
-                    </div>
-                </section>
+            <div className="workspace-page">
+                <WorkspaceHeading
+                    label="Scene Studio"
+                    title="Scene Studio is closed for now"
+                    description="We're still getting it ready. You can make films and single shots in Create."
+                    actions={<Link href="/dashboard/fast-video" className="workspace-primary-link">Go to Create</Link>}
+                />
             </div>
         );
     }
@@ -73,8 +54,8 @@ export default async function StudioPage() {
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         .slice(0, 6);
 
-    const openLink = "inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-gold-400 px-4 text-[13px] font-semibold text-on-gold transition hover:brightness-105"
-    const quietLink = "inline-flex min-h-11 items-center rounded-xl border border-gold-400/20 bg-white/[0.04] px-4 text-[13px] text-ink-1 transition hover:border-gold-400/45"
+    const openLink = "inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-ground-2 px-4 text-[14px] font-medium text-ink-1 transition-colors hover:bg-gold-400 hover:text-on-gold"
+    const quietLink = "inline-flex min-h-11 items-center px-2 text-[14px] text-quiet transition-colors hover:text-ink-1"
 
     return (
         <div className="workspace-page">
@@ -93,8 +74,8 @@ export default async function StudioPage() {
                             { step: "2", title: "Add your scenes", body: "One scene per place or moment in your story." },
                             { step: "3", title: "Build each shot", body: "Describe it, choose the best image, then animate it into video." },
                         ].map(({ step, title, body }) => (
-                            <li key={step} className="flex gap-4 rounded-2xl border border-line bg-white/[0.02] p-5">
-                                <span className="grid size-9 shrink-0 place-items-center rounded-full border border-gold-300/40 text-[15px] text-gold-200">{step}</span>
+                            <li key={step} className="flex gap-4 border-t border-white/10 pt-5">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ground-2 text-[15px] text-ink-1">{step}</span>
                                 <span>
                                     <span className="block text-[16px] font-medium text-ink-1">{title}</span>
                                     <span className="mt-1 block text-[14px] leading-snug text-quiet">{body}</span>
@@ -109,18 +90,18 @@ export default async function StudioPage() {
             ) : null}
 
             {recentScenes.length > 0 ? (
-                <section data-reveal="card" className="space-y-3">
+                <section data-reveal="card" className="mb-12 space-y-5">
                     <div>
-                        <h2 className="text-2xl font-light tracking-[-0.02em] text-ink-1">Recent scenes</h2>
+                        <h2 className="text-[22px] text-ink-1">Recent scenes</h2>
                     </div>
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {recentScenes.map((scene) => (
                             <Link
                                 key={scene.id}
                                 href={`/dashboard/projects/${scene.projectId}/scenes/${scene.id}`}
-                                className="lux-lift group flex flex-col gap-2 rounded-2xl border border-line bg-obsidian-950 p-5 text-white transition hover:border-gold-400/40"
+                                className="lux-lift group flex flex-col gap-2 rounded-[20px] bg-ground-1 p-5"
                             >
-                                <span className="text-[12px] font-medium text-gold-300/85">{scene.projectName}</span>
+                                <span className="text-[13px] text-quiet">{scene.projectName}</span>
                                 <span className="line-clamp-1 text-[17px] text-ink-1">{scene.name}</span>
                                 {scene.description ? <span className="line-clamp-2 text-[14px] text-quiet">{scene.description}</span> : null}
                                 <span className="mt-1 flex items-center justify-between text-[13px] text-quiet">
@@ -134,16 +115,16 @@ export default async function StudioPage() {
             ) : null}
 
             {projects.length > 0 ? (
-                <section data-reveal="card" className="space-y-3">
+                <section data-reveal="card" className="mb-12 space-y-5">
                     <div>
-                        <h2 className="text-2xl font-light tracking-[-0.02em] text-ink-1">Projects <span className="text-[15px] text-quiet">{projects.length}</span></h2>
+                        <h2 className="text-[22px] text-ink-1">Projects <span className="text-[15px] text-quiet">{projects.length}</span></h2>
                     </div>
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {projects.map((project) => {
                             const scenes = sceneMap.get(project.id) || [];
                             const firstScene = scenes[0];
                             return (
-                                <article key={project.id} className="lux-lift flex flex-col gap-3 rounded-2xl border border-line bg-obsidian-950 p-5 text-white transition hover:border-gold-400/40">
+                                <article key={project.id} className="lux-lift flex flex-col gap-3 rounded-[20px] bg-ground-1 p-5">
                                     <div>
                                         <h3 className="line-clamp-1 text-[18px] text-ink-1">{project.name}</h3>
                                         <p className="mt-1 line-clamp-2 text-[14px] text-quiet">{project.description || "No description yet."}</p>

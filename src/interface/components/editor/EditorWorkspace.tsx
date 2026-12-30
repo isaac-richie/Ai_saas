@@ -105,7 +105,7 @@ const SHORTCUTS: [string, string][] = [
 const iconButton =
   'grid size-9 place-items-center rounded-full text-ink-2 transition-all hover:bg-white/[0.07] hover:text-white active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent';
 // Phones and tablets: tools float in a glass dock above the safe area.
-const dockClass = 'ed-glass ed-glass-lit mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-2 flex shrink-0 items-center gap-1 rounded-[22px] p-1.5';
+const dockClass = 'ed-glass mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-2 flex shrink-0 items-center gap-1 rounded-[20px] p-1.5';
 const chip =
   'inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-xs text-ink-2 transition-colors hover:border-gold-300/40 hover:text-gold-50';
 
@@ -348,7 +348,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" multiple className="hidden" onChange={(e) => { void onVideosChosen(e.target.files); e.target.value = ''; }} />
         <div className="min-w-0 px-0.5">
           <h1 className="truncate text-[15px] font-medium tracking-tight text-white md:text-base">
-            {props.title ? props.title : <>Edit <span className="lux-serif text-gold-200">video</span></>}
+            {props.title ? props.title : <>Edit video</>}
           </h1>
           <SaveStatus saving={props.saving} failed={Boolean(props.saveFailed)} short={phone} />
         </div>
@@ -456,12 +456,12 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                     className="shrink-0 overflow-hidden"
                     aria-label={activeTab.title}
                   >
-                    <div className="ed-glass ed-glass-lit flex h-full w-[372px] flex-col overflow-hidden rounded-[22px]">
+                    <div className="ed-glass flex h-full w-[372px] flex-col overflow-hidden rounded-[20px]">
                       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 pb-3.5 pt-4">
                         <AnimatePresence mode="wait" initial={false}>
                           <motion.div key={tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
                             <h2 className="text-[17px] font-medium tracking-tight text-white">
-                              {tab === 'ai' ? <>AI <span className="lux-serif text-gold-200">Editor</span></> : activeTab.title}
+                              {tab === 'ai' ? <>AI Editor</> : activeTab.title}
                             </h2>
                             <p className="mt-0.5 text-xs text-faint">{activeTab.blurb}</p>
                           </motion.div>
@@ -489,7 +489,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
               </AnimatePresence>
 
               <div ref={workArea} className="flex min-w-0 flex-1 flex-col">
-                <section className="ed-glass ed-glass-lit flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]">
+                <section className="ed-glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px]">
                   <div className="relative min-h-0 flex-1 px-6 pb-3 pt-5">
                     <PreviewPlayer emptyHint={emptyHint} lockedAudioLoader={props.lockedAudioLoader} />
                   </div>
@@ -524,7 +524,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                   <span className={`h-1 rounded-full transition-all duration-200 ${resizing ? 'w-16 bg-gold-200' : 'w-10 bg-white/15 group-hover:w-14 group-hover:bg-white/35'}`} />
                 </div>
 
-                <section className="ed-glass flex shrink-0 flex-col overflow-hidden rounded-[22px]" style={{ height: timelineHeight }}>
+                <section className="ed-glass flex shrink-0 flex-col overflow-hidden rounded-[20px]" style={{ height: timelineHeight }}>
                   <div className="flex shrink-0 items-center gap-1 border-b border-white/[0.05] px-2.5 py-1.5">
                     <ToolbarButton icon={Scissors} label="Split" title="Split at the playhead (S)" disabled={!canSplit} onClick={() => selected && timelineStore.split(selected.id, playhead_ms)} />
                     <ToolbarButton icon={Trash2} label="Delete" title="Delete (⌫)" disabled={!selected || selectedLocked} onClick={() => selected && timelineStore.removeClip(selected.id)} />
@@ -559,7 +559,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
             <div className="relative z-10 flex min-h-0 flex-1 flex-col">
               <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3 pt-1">
                 {/* The stage is only as tall as the picture (at most about half the screen); the timeline gets the rest. */}
-                <section className="ed-glass ed-glass-lit shrink-0 rounded-[22px] p-2 sm:p-3">
+                <section className="ed-glass shrink-0 rounded-[20px] p-2 sm:p-3">
                   <div style={{ height: `min(44dvh, calc((100vw - ${phone ? 44 : 50}px) * ${frameH / frameW}))` }}>
                     <PreviewPlayer emptyHint={emptyHint} lockedAudioLoader={props.lockedAudioLoader} />
                   </div>
@@ -573,7 +573,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                     />
                   </div>
                 </section>
-                <div className="ed-glass min-h-[170px] flex-1 overflow-hidden rounded-[22px]">
+                <div className="ed-glass min-h-[170px] flex-1 overflow-hidden rounded-[20px]">
                   <TimelinePanel centered={phone} roomy fitSignal={fitSignal} onAdd={addFrom} />
                 </div>
               </div>
@@ -710,7 +710,7 @@ function SaveStatus({ saving, failed, short = false }: { saving: boolean; failed
     ? [short ? 'Retrying save' : 'Not saved yet · retrying', 'bg-amber-300']
     : saving
       ? ['Saving…', 'bg-gold-300 animate-pulse']
-      : [short ? 'Saved' : 'All changes saved', 'bg-[#8fd1b9] shadow-[0_0_6px_#8fd1b9]'];
+      : [short ? 'Saved' : 'All changes saved', 'bg-[#8fd1b9]'];
   return (
     <p className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-faint" aria-live="polite">
       <span className={`size-1.5 rounded-full ${dot}`} aria-hidden /> {label}
@@ -868,7 +868,7 @@ function ToolSheet({ title, onClose, tall, seeThrough = false, children }: {
         animate={{ y: 0 }}
         exit={{ y: '100%' }}
         transition={{ type: 'spring', stiffness: 420, damping: 42 }}
-        className={`ed-glass ed-glass-lit absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-[28px] !bg-obsidian-900/95 ${
+        className={`ed-glass absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-[28px] !bg-obsidian-900/95 ${
           tall ? 'h-[74%]' : seeThrough ? 'max-h-[48%]' : 'max-h-[62%]'
         }`}
       >
@@ -903,11 +903,11 @@ function ShortcutsCard({ onClose }: { onClose: () => void }) {
         transition={spring}
         role="dialog"
         aria-label="Keyboard shortcuts"
-        className="ed-glass ed-glass-lit w-full max-w-sm rounded-3xl !bg-obsidian-900/95 p-6"
+        className="ed-glass w-full max-w-sm rounded-3xl !bg-obsidian-900/95 p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-light text-white">Keyboard <span className="lux-serif text-gold-200">shortcuts</span></h2>
+          <h2 className="text-lg font-light text-white">Keyboard shortcuts</h2>
           <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-quiet hover:bg-white/5"><X size={16} /></button>
         </div>
         <dl className="space-y-2.5">

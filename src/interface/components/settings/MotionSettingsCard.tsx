@@ -31,13 +31,13 @@ export function MotionSettingsCard() {
   }
 
   return (
-    <Card data-reveal="card" className="rounded-2xl border border-line bg-obsidian-900 text-white shadow-[0_20px_38px_-34px_rgba(0,0,0,0.9)]">
-      <CardContent className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
+    <Card data-reveal="card" className="border-0 text-white">
+      <CardContent className="flex flex-col gap-3 px-6 md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-3 text-sm text-white/60">
           <Gauge className="mt-0.5 h-5 w-5 text-white/55" />
           <div>
-            <p className="font-medium text-white/85">Motion Effects</p>
-            <p>Control cinematic transitions and ambient animation intensity.</p>
+            <p className="font-medium text-white/85">Movement</p>
+            <p>Turn page and picture animations down if you prefer a still screen.</p>
           </div>
         </div>
         <Button
@@ -46,7 +46,7 @@ export function MotionSettingsCard() {
           className="rounded-xl border border-line bg-white/5 text-white/80 hover:bg-gold-400/[0.1]"
           onClick={toggle}
         >
-          {motionReduced ? "Enable Motion" : "Reduce Motion"}
+          {motionReduced ? "Turn animations on" : "Reduce animations"}
         </Button>
       </CardContent>
     </Card>

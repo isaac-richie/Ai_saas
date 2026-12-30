@@ -41,11 +41,7 @@ export function LoginForm({ nextPath = '/dashboard' }: { nextPath?: string }) {
   return (
     <>
       <AuthHeading
-        title={
-          <>
-            Welcome <span className="lux-serif text-gold-300">back</span>
-          </>
-        }
+        title="Welcome back"
       />
       <Form {...form}>
         <form
@@ -97,7 +93,7 @@ export function LoginForm({ nextPath = '/dashboard' }: { nextPath?: string }) {
             <PrimaryButton disabled={busy}>{signingIn ? 'Signing in…' : 'Sign in'}</PrimaryButton>
             <QuietButton
               disabled={busy}
-              className="border-transparent text-white/70"
+              className="border-transparent text-quiet"
               onClick={() => {
                 // Only the email matters for a code, so drop any complaint about the password.
                 form.clearErrors();

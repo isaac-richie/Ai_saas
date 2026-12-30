@@ -83,7 +83,7 @@ export function VerifyOtpForm({ email, nextPath, mode }: VerifyOtpFormProps) {
         {error && <AuthNotice tone="error">{error}</AuthNotice>}
         {success && <AuthNotice>{success}</AuthNotice>}
         <label className="block space-y-2">
-          <span className="block text-[14px] text-white/75">Code</span>
+          <span className="block text-[14px] text-quiet">Code</span>
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
@@ -103,7 +103,7 @@ export function VerifyOtpForm({ email, nextPath, mode }: VerifyOtpFormProps) {
           </PrimaryButton>
           <QuietButton
             disabled={pending !== null}
-            className="border-transparent text-white/70"
+            className="border-transparent text-quiet"
             onClick={() => void onResend()}
           >
             {pending === 'resend' ? 'Sending…' : 'Send a new code'}

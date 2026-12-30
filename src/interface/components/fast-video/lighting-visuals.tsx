@@ -218,7 +218,7 @@ function LightingGallery({ open, value, onClose, onPick }: { open: boolean; valu
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
               {LIGHTING_GROUPS.map((group) => (
                 <section key={group.id} className="space-y-2.5">
-                  <h3 className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-gold-200">
+                  <h3 className="flex items-center gap-2 text-[13px] font-medium text-gold-200">
                     {(() => { const Glyph = LIGHTING_GROUP_GLYPHS[group.id]; return Glyph ? <Glyph size={16} /> : null })()}
                     {group.label} <span className="normal-case tracking-normal text-[#7d858f]">· {group.hint}</span>
                   </h3>
@@ -358,7 +358,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
             <span className={`relative grid w-full place-items-center bg-[radial-gradient(80%_80%_at_50%_30%,rgba(227,207,159,0.12),transparent_70%),#0c0d0c] text-gold-200/80 ${wide ? "h-[72px]" : "aspect-[4/5]"}`}>
               <span className="flex flex-col items-center gap-1.5">
                 <LightGlyph size={wide ? 22 : 26} />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8f97a1]">Auto</span>
+                <span className="text-[13px] font-medium text-[#8f97a1]">Auto</span>
               </span>
             </span>
             {!value ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-[#1a160e] shadow"><Check className="size-3" strokeWidth={3} /></span> : null}
@@ -411,7 +411,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
                 <span className="block px-2.5 pb-2.5 pt-2">
                   <span className={`block text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-[#ece6d6]"}`}>{preset.name}</span>
                   <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">{preset.description}</span>
-                  <span className="mt-1 block truncate text-[11px] font-medium uppercase tracking-[0.08em] text-[#D49B35]">{preset.mood}</span>
+                  <span className="mt-1 block truncate text-[12px] font-medium text-[#D49B35] first-letter:uppercase">{preset.mood}</span>
                 </span>
               ) : (
                 <span className="block px-2.5 pb-2 pt-1.5">

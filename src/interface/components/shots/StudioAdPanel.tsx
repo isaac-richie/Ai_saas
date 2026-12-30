@@ -242,7 +242,7 @@ export function StudioAdPanel({
     <div className={rootClassName}>
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
-          <h3 className="flex items-center text-sm font-medium uppercase tracking-wider text-white/55">
+          <h3 className="flex items-center text-sm font-medium text-white/55">
             <WandSparkles className="mr-2 h-4 w-4 text-white/45" />
             Assistant Director
           </h3>
@@ -250,19 +250,18 @@ export function StudioAdPanel({
             {checkingStatus ? (
               <div className="flex items-center gap-1.5 px-1.5 py-0.5 bg-white/5 rounded-md">
                 <Loader2 className="h-2 w-2 animate-spin text-white/40" />
-                <span className="text-[11px] text-white/40 uppercase tracking-tight">Syncing Engines...</span>
+                <span className="text-[13px] text-white/40">Syncing Engines...</span>
               </div>
             ) : providerStatuses.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <div className={`h-1 w-1 rounded-full ${providerStatuses.every(s => s.ok) ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]' : 'bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.5)]'}`} />
-                <span className="text-[11px] text-white/40 font-medium uppercase tracking-tight">
+                <span className="text-[13px] text-white/40 font-medium">
                   {providerStatuses.every(s => s.ok) ? 'All Engines Live' : 'Limited Connectivity'}
                 </span>
               </div>
             )}
           </div>
         </div>
-        <span className="text-[10px] uppercase tracking-[0.16em] text-gold-300/75">Assistant Director</span>
       </div>
 
       <div className="space-y-2.5">
@@ -285,7 +284,7 @@ export function StudioAdPanel({
 
       <div className={embedded ? "mt-3 grid gap-3 grid-cols-1" : "mt-3 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"}>
         <div className="space-y-1.5">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Direction Mode</p>
+          <p className="text-[13px] text-white/45">Direction Mode</p>
           <Select value={mode} onValueChange={(value) => setMode(value as (typeof MODES)[number]['value'])}>
             <SelectTrigger className="studio-field min-w-0 rounded-xl text-white [&>span]:truncate">
               <SelectValue placeholder="Mode" />
@@ -333,7 +332,7 @@ export function StudioAdPanel({
         </summary>
         <div className="grid gap-3 border-t border-gold-400/[0.08] p-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Target Provider</p>
+          <p className="text-[13px] text-white/45">Target Provider</p>
           <Select
             value={providerTarget}
             onValueChange={(value) => { setProviderTarget(value as (typeof PROVIDERS)[number]['value']); onProviderChange?.(value as (typeof PROVIDERS)[number]['value']); }}
@@ -356,7 +355,7 @@ export function StudioAdPanel({
         </div>
 
         <div className="space-y-1.5 ">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Output Type</p>
+          <p className="text-[13px] text-white/45">Output Type</p>
           <Select value={outputType} onValueChange={(value) => { setOutputType(value as 'image' | 'video'); onOutputTypeChange?.(value as 'image' | 'video'); }}>
             <SelectTrigger className="studio-field min-w-0 rounded-xl text-white [&>span]:truncate">
               <SelectValue placeholder="Output" />
@@ -392,7 +391,7 @@ export function StudioAdPanel({
           <div className={blockClassName}>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Production Readiness</p>
+                <p className="text-[13px] text-white/45">Production Readiness</p>
                 <p className="mt-1 text-2xl font-semibold text-gold-300">{packet.score.productionReadiness}%</p>
                 <p className="mt-1 text-xs text-white/60">Strategy: {packet.strategy}</p>
               </div>
@@ -428,7 +427,7 @@ export function StudioAdPanel({
 
           <div className={blockClassName}>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Master Prompt</p>
+              <p className="text-[13px] text-white/45">Master Prompt</p>
               <Button
                 type="button"
                 size="sm"
@@ -459,7 +458,7 @@ export function StudioAdPanel({
 
           <div className={blockClassName}>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Negative Prompt</p>
+              <p className="text-[13px] text-white/45">Negative Prompt</p>
               <Button
                 type="button"
                 size="sm"
@@ -475,7 +474,7 @@ export function StudioAdPanel({
           </div>
 
           <div className={blockClassName}>
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Variants</p>
+            <p className="text-[13px] text-white/45">Variants</p>
             <ul className="mt-2 max-h-56 space-y-2 overflow-y-auto pr-1 text-xs text-white/75">
               {packet.variants.map((variant, index) => (
                 <li key={`${index}-${variant.slice(0, 20)}`} className="rounded-lg border border-line bg-black/20 p-2">
@@ -515,7 +514,7 @@ export function StudioAdPanel({
 
           {packet.suggestions.length > 0 ? (
             <div className={blockClassName}>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Director Notes</p>
+              <p className="text-[13px] text-white/45">Director Notes</p>
               <ul className="mt-2 space-y-1.5 text-xs text-white/75">
                 {packet.suggestions.map((item, index) => (
                   <li key={`${index}-${item.slice(0, 20)}`}>• {item}</li>
@@ -529,7 +528,7 @@ export function StudioAdPanel({
       {showHistory ? (
         <div className="mt-4 rounded-xl border border-line bg-white/5 p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Recent Directs</p>
+            <p className="text-[13px] text-white/45">Recent Directs</p>
             {historyLoading ? <span className="text-[10px] text-white/45">Loading...</span> : null}
           </div>
           {history.length === 0 ? (

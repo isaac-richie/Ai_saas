@@ -368,7 +368,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                   <video ref={preview} key={selected.source.url} src={selected.source.url} controls playsInline preload="metadata" className="absolute inset-0 size-full object-contain"
                     onTimeUpdate={e => setPlayhead(e.currentTarget.currentTime * 1000)} />
                   {working && <div className={styles.developing} aria-hidden />}
-                  <span className="pointer-events-none absolute left-4 top-3 z-[6] rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-white/85">Original · unchanged</span>
+                  <span className="pointer-events-none absolute left-4 top-3 z-[6] rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-medium text-white/85">Original · unchanged</span>
                 </div>
               )}
 
@@ -428,7 +428,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                   <div>
                     <h2 className={"text-xl font-medium text-white"}>Cast &amp; props</h2>
                   </div>
-                  {!loaded.multiSubject && <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wide text-white/50" title="Changing several people or objects in one take is switched off until it has been verified.">Beta · one change per take</span>}
+                  {!loaded.multiSubject && <span className="rounded-full border border-white/10 px-2.5 py-1 text-[12px] text-white/50" title="Changing several people or objects in one take is switched off until it has been verified.">Beta · one change per take</span>}
                 </div>
 
                 {assignments.length === 0 ? (
@@ -489,7 +489,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                     <div>
                       <h2 className={"text-xl font-medium text-white"}>Call sheet</h2>
                     </div>
-                    {planned.ok && <span className="text-right"><span className={`${styles.serif} block text-3xl leading-none text-gold-100`}>{planned.plan.units}</span><span className="text-[10px] uppercase tracking-[0.14em] text-white/45">generation{planned.plan.units === 1 ? "" : "s"}</span></span>}
+                    {planned.ok && <span className="text-right"><span className={`${styles.serif} block text-3xl leading-none text-gold-100`}>{planned.plan.units}</span><span className="text-[13px] text-white/45">generation{planned.plan.units === 1 ? "" : "s"}</span></span>}
                   </div>
                   {planned.ok ? (
                     <>

@@ -84,7 +84,6 @@ export default function ApiKeysPage() {
         <div className="workspace-page max-w-4xl">
             <header className="workspace-heading">
                 <div>
-                    <p className="workspace-eyebrow">PROVIDER ACCESS</p>
                     <h1>API keys</h1>
                     <p className="workspace-description">Connect your AI provider accounts. Keys are encrypted and scoped to you.</p>
                 </div>
@@ -107,7 +106,7 @@ export default function ApiKeysPage() {
                     const userKey = userKeys.find(k => k.provider_id === provider.id)
 
                     return (
-                        <div key={provider.id} style={{ "--i": index } as React.CSSProperties} className="lux-lift lux-spotlight rounded-2xl border border-line bg-obsidian-800 p-5 text-ink-1">
+                        <div key={provider.id} style={{ "--i": index } as React.CSSProperties} className="relative lux-lift rounded-2xl border border-line bg-obsidian-800 p-5 text-ink-1">
                             <div className="relative flex justify-between items-start">
                                 <div className="flex-1">
                                     <div className="flex items-center gap-3">
@@ -161,10 +160,9 @@ export default function ApiKeysPage() {
             {/* Add Key Modal */}
             {showAddModal && (
                 <div className="lux-fade fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-                    <div className="lux-rise lux-hairline w-full max-w-md rounded-3xl [background:linear-gradient(180deg,color-mix(in_srgb,var(--gold-400)_6%,transparent),transparent_40%),var(--ground-1)] p-7 text-ink-1 shadow-[0_40px_90px_-40px_#000]">
-                        <p className="workspace-eyebrow">NEW CONNECTION</p>
-                        <h2 className="mb-5 mt-3 text-2xl font-light tracking-[-0.02em]">
-                            Add API key {selectedProvider && <span className="lux-serif text-gold-300">for {selectedProvider.name}</span>}
+                    <div className="relative lux-rise w-full max-w-md rounded-3xl bg-ground-1 p-7 text-ink-1 shadow-[0_40px_90px_-40px_#000]">
+                        <h2 className="mb-5 text-[22px]">
+                            Add API key {selectedProvider && `for ${selectedProvider.name}`}
                         </h2>
 
                         <div className="space-y-4">

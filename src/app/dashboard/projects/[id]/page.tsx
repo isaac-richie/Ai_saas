@@ -26,13 +26,13 @@ export default async function ProjectPage(props: ProjectPageProps) {
     if (projectRes.error || !projectRes.data) {
         return (
             <div className="mx-auto w-full max-w-3xl py-10">
-                <section className="rounded-3xl lux-glass lux-hairline p-6 text-white">
+                <section className="studio-panel">
                     <h1 className="text-xl font-semibold">Project unavailable</h1>
-                    <p className="mt-2 text-sm text-white/55">
-                        This can happen when the session is still initializing in build mode. Try again from the projects list.
+                    <p className="mt-2 text-[15px] text-quiet">
+                        It may have been deleted, or it didn’t load. Try again from your projects.
                     </p>
                     <div className="mt-4">
-                        <Link href="/dashboard/projects" className="inline-flex rounded-xl border border-line bg-white/10 px-4 py-2 text-sm text-white hover:bg-gold-400/[0.12] hover:text-gold-50">
+                        <Link href="/dashboard/projects" className="workspace-secondary-link">
                             Back to Projects
                         </Link>
                     </div>
@@ -54,7 +54,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
     const assets: MediaAsset[] = [];
 
     const updated = new Date(project.updated_at || project.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-    const tabTrigger = "rounded-full px-4 text-[13px] text-quiet transition-colors duration-300 hover:text-white data-[state=active]:bg-white/[0.08] data-[state=active]:text-white data-[state=active]:shadow-none";
+    const tabTrigger = "studio-step flex-none rounded-none border-0 bg-transparent px-0 font-normal data-[state=active]:bg-transparent";
 
     return (
         <div className="workspace-page">
@@ -65,7 +65,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                 description={project.description || "Your film, scene by scene. Open a scene to build its shots, or add the next one."}
                 actions={
                     <>
-                        <Link href={`/dashboard/gallery?projectId=${project.id}`} className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-[13px] text-ink-1 transition hover:border-line-strong hover:bg-white/[0.03]">
+                        <Link href={`/dashboard/gallery?projectId=${project.id}`} className="workspace-secondary-link">
                             My videos
                         </Link>
                         <CreateSceneDialog projectId={project.id} />
@@ -74,8 +74,8 @@ export default async function ProjectPage(props: ProjectPageProps) {
             />
 
             <Tabs defaultValue="scenes" className="w-full" data-reveal="card">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <TabsList className="h-10 rounded-full border border-line bg-white/[0.02] p-1">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
+                    <TabsList className="h-auto gap-7 rounded-none border-0 bg-transparent p-0">
                         <TabsTrigger value="scenes" className={tabTrigger}>Scenes</TabsTrigger>
                         <TabsTrigger value="assets" className={tabTrigger}>References</TabsTrigger>
                     </TabsList>
@@ -86,8 +86,8 @@ export default async function ProjectPage(props: ProjectPageProps) {
 
                 <TabsContent value="scenes" className="mt-5 space-y-5">
                     {scenes.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center rounded-[22px] border border-line bg-white/[0.015] px-6 py-14 text-center">
-                            <p className="text-xl font-light tracking-[-0.02em] text-ink-1">No scenes yet</p>
+                        <div className="flex flex-col items-center justify-center rounded-[20px] bg-ground-1 px-6 py-14 text-center">
+                            <p className="text-[20px] font-medium text-ink-1">No scenes yet</p>
                             <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-quiet">Add a scene for each place or moment in your story. You&rsquo;ll build its shots inside.</p>
                         </div>
                     ) : (
@@ -115,7 +115,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                             </div>
                         </section>
                         <section>
-                            <h2 className="mb-4 text-[15px] font-medium text-ink-1">Generated media</h2>
+                            <h2 className="mb-4 text-[20px] text-ink-1">Generated media</h2>
                             <MediaGallery assets={assets} />
                         </section>
                     </div>

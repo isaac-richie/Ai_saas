@@ -41,7 +41,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
   return (
     <section aria-label="Shot look" className="space-y-3">
       <div className="flex min-h-8 flex-wrap items-center gap-1.5">
-        <span className="text-[10px] uppercase tracking-[0.2em] text-faint">Your look</span>
+        <span className="text-[13px] text-faint">Your look</span>
         {chosen.length === 0 ? <span className="lux-serif text-[13px] text-gold-300/80">Open: the prompt decides</span> : null}
         {chosen.map(({ category, option }) => (
           <button key={category} type="button" onClick={() => onChange(category, undefined)} title={`Remove ${labels[category].toLowerCase()}`}
@@ -71,7 +71,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
           const current = values[category]
           return (
             <div key={category} className="space-y-1.5">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-faint">{labels[category]}</p>
+              <p className="text-[13px] text-faint">{labels[category]}</p>
               <div role="radiogroup" aria-label={labels[category]} className="flex flex-wrap gap-1.5">
                 <LookChip label="Any" selected={!current} onSelect={() => onChange(category, undefined)} muted />
                 {list.map((option) => (

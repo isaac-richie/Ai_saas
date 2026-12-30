@@ -62,11 +62,7 @@ export function SignupForm() {
   return (
     <>
       <AuthHeading
-        title={
-          <>
-            Create your <span className="lux-serif text-gold-300">studio</span>
-          </>
-        }
+        title="Create your studio"
       />
       <Form {...form}>
         <form
@@ -121,7 +117,7 @@ export function SignupForm() {
             </PrimaryButton>
             <QuietButton
               disabled={busy}
-              className="border-transparent text-white/70"
+              className="border-transparent text-quiet"
               onClick={() => {
                 // Only the email matters for a code, so drop any complaint about the password.
                 form.clearErrors();

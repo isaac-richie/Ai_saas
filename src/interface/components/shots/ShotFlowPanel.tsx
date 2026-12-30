@@ -157,11 +157,11 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
   }
 
   return (
-    <section ref={panelRef} aria-label={`Shot ${shotNumber} progress`} className="studio-card animate-in fade-in-0 slide-in-from-bottom-2 rounded-2xl p-4 text-white duration-500">
+    <section ref={panelRef} aria-label={`Shot ${shotNumber} progress`} className="studio-card animate-in fade-in-0 slide-in-from-bottom-2 p-5 text-white duration-500">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-gold-300/80">Shot {String(shotNumber).padStart(2, "0")} · {shot.name}</p>
-          <h3 className="mt-0.5 font-serif text-xl tracking-tight text-ink-1">{stageTitle[stage]}</h3>
+          <p className="text-[13px] text-quiet">Shot {String(shotNumber).padStart(2, "0")} · {shot.name}</p>
+          <h3 className="mt-0.5 text-[20px] text-ink-1">{stageTitle[stage]}</h3>
         </div>
         <StageDots stage={stage} />
       </header>

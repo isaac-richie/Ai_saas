@@ -35,7 +35,7 @@ export function TransitionTiles({ from, to, options, value, onChange, disabled, 
             onClick={() => onChange(id)}
             data-live={active}
             className={`tr-tile group relative overflow-hidden rounded-xl border text-left transition-all disabled:opacity-40 ${
-              active ? 'border-gold-300/80 shadow-[0_0_0_1px_var(--gold-300),0_10px_24px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'border-white/[0.08] hover:border-white/25'
+              active ? 'border-gold-300/80 shadow-[0_0_0_2px_var(--gold-400)]' : 'border-white/[0.08] hover:border-white/25'
             }`}
           >
             <span className="relative block aspect-video overflow-hidden bg-black">

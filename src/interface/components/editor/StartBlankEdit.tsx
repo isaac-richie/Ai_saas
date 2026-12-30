@@ -25,14 +25,14 @@ export function StartBlankEdit() {
       type="button"
       onClick={start}
       disabled={busy}
-      className="lux-glass group flex w-full items-center gap-3.5 rounded-3xl p-4 text-left transition-colors hover:border-gold-300/40 disabled:opacity-60"
+      className="group flex w-full items-center gap-4 rounded-[20px] bg-ground-1 p-5 text-left transition-colors hover:bg-ground-2 disabled:opacity-60"
     >
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gold-400 text-on-gold">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gold-400 text-on-gold">
         {busy ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium text-white">Edit my own videos</span>
-        <span className="block text-[13px] text-quiet">Start a new edit with clips from your phone or computer (MP4, MOV or WebM).</span>
+        <span className="block text-[16px] font-medium text-ink-1">Edit my own videos</span>
+        <span className="block text-[14px] text-quiet">Start a new edit with clips from your phone or computer (MP4, MOV or WebM).</span>
       </span>
     </button>
   );

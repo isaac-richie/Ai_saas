@@ -6,7 +6,7 @@ import { Badge } from "@/interface/components/ui/badge"
 import { Input } from "@/interface/components/ui/input"
 import Link from "next/link"
 import Image from "next/image"
-import { Clock4, Folder, Layers, Search } from "@/interface/components/ui/icons"
+import { Clock4, Layers, Search } from "@/interface/components/ui/icons"
 import { useMemo, useState } from "react"
 import { ArrowUpRight } from "@/interface/components/ui/icons"
 import { DeleteProjectButton } from "./DeleteProjectButton"
@@ -54,19 +54,16 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
 
     if (projects.length === 0) {
         return (
-            <div className="lux-rise flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_7%,transparent),transparent_60%),var(--ground-1)] text-center text-white">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
-                    <Folder className="h-6 w-6" strokeWidth={1.5} />
-                </div>
-                <h3 className="mt-5 text-xl font-light tracking-tight">Your first <span className="lux-serif text-gold-300">production</span> awaits</h3>
-                <p className="mb-2 mt-2 max-w-sm text-sm text-quiet">Create your first project to start structuring scenes and generating visuals.</p>
+            <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
+                <h3 className="text-[22px] text-ink-1">No projects yet</h3>
+                <p className="mt-2 max-w-sm text-[15px] text-quiet">Start one with New project, then add its scenes.</p>
             </div>
         )
     }
 
     return (
         <div className="space-y-4">
-            {limit ? null : <div className="lux-glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
+            {limit ? null : <div className="flex flex-wrap items-center gap-3">
                 <div className="relative min-w-0 basis-56 flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gold-400/70" />
                     <Input
@@ -78,7 +75,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                     />
                 </div>
                 <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-faint">Sort</span>
+                    <span className="text-[13px] text-faint">Sort</span>
                     <select
                         value={sortBy}
                         aria-label="Sort projects"
@@ -92,13 +89,13 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                         <option value="shots_desc" className="bg-obsidian-900">Most Shots</option>
                     </select>
                 </div>
-                <span className="rounded-full border border-line bg-gold-400/[0.05] px-3 py-1 text-xs text-gold-200/80">
+                <span className="text-[14px] text-quiet">
                     Showing {filteredProjects.length}
                 </span>
             </div>}
 
             {filteredProjects.length === 0 ? (
-                <div className="lux-fade flex h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-ground-1 text-center text-quiet">
+                <div className="lux-fade flex h-40 flex-col items-center justify-center rounded-[20px] bg-ground-1 text-center text-quiet">
                     <p className="text-sm">No projects match this search.</p>
                     <p className="mt-1 text-xs text-white/45">Try another keyword or change sort.</p>
                 </div>
@@ -109,9 +106,9 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                 <div className="absolute right-3 top-3 z-10 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
                     <DeleteProjectButton id={project.id} name={project.name} />
                 </div>
-                <Link href={`/dashboard/projects/${project.id}`} className="block h-full rounded-3xl">
-                    <Card className="lux-lift lux-spotlight h-full gap-3 overflow-hidden rounded-3xl py-0 pb-4 text-white transition-colors group-hover:border-gold-400/35">
-                        <div className="relative aspect-[16/7] overflow-hidden border-b border-line bg-white/[0.02]">
+                <Link href={`/dashboard/projects/${project.id}`} className="block h-full rounded-[20px]">
+                    <Card className="relative lux-lift h-full gap-3 overflow-hidden rounded-[20px] border-0 py-0 pb-4 text-white">
+                        <div className="relative aspect-[16/7] overflow-hidden bg-ground-2">
                             {project.thumbnail_url && !failed.has(project.id) ? (
                                 project.thumbnail_url.endsWith(".mp4") ? (
                                     <video
@@ -142,7 +139,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                             ) : (
                                 <ProjectPoster name={project.name} seed={project.id} />
                             )}
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                            
                             <div className="absolute inset-0 flex items-end justify-between p-4">
                                 <Badge className={project.status === "active" ? "border border-[#b6ddd3]/35 bg-[#b6ddd3]/10 capitalize text-[#d6efe8] backdrop-blur-md" : "border border-line bg-black/40 capitalize text-white/80 backdrop-blur-md"}>
                                     {project.status}
@@ -169,7 +166,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                 </div>
             )}
             {limit && projects.length > limit ? (
-                <Link href="/dashboard/projects" className="mx-auto flex w-fit items-center gap-2 rounded-full border border-gold-400/25 bg-white/[0.03] px-5 py-2.5 text-[13px] text-gold-100 transition hover:border-gold-400/50 hover:bg-gold-400/[0.08]">
+                <Link href="/dashboard/projects" className="mx-auto flex w-fit items-center gap-2 rounded-xl bg-ground-1 px-5 py-3 text-[14px] text-ink-1 transition-colors hover:bg-ground-2">
                     See all {projects.length} projects <ArrowUpRight className="size-4" />
                 </Link>
             ) : null}
@@ -182,7 +179,7 @@ const POSTER_TONES = [
     ["#1a1f33", "#a9b8ff"], ["#2b1d12", "#f0a96b"], ["#14261a", "#9fd9a8"],
 ] as const
 
-/** A project without footage gets its own poster: a tinted gradient keyed to the project and its initials. */
+/** A project without footage gets its own poster: a flat colour keyed to the project and its initials. */
 function ProjectPoster({ name, seed }: { name: string; seed: string }) {
     const hash = [...seed].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7)
     const [deep, glow] = POSTER_TONES[hash % POSTER_TONES.length]
@@ -190,9 +187,9 @@ function ProjectPoster({ name, seed }: { name: string; seed: string }) {
     return (
         <div
             className="absolute inset-0 grid place-items-center transition-transform duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
-            style={{ background: `radial-gradient(70% 90% at ${20 + (hash % 60)}% 10%, ${glow}33, transparent 60%), radial-gradient(60% 80% at 90% 100%, ${glow}1f, transparent 70%), linear-gradient(160deg, ${deep}, #0b0c0b 75%)` }}
+            style={{ background: deep }}
         >
-            <span className="lux-serif select-none text-[64px] leading-none tracking-tight opacity-80" style={{ color: glow, textShadow: `0 0 40px ${glow}55` }}>{initials}</span>
+            <span className="wide select-none text-[56px] font-medium leading-none tracking-tight opacity-80" style={{ color: glow }}>{initials}</span>
         </div>
     )
 }

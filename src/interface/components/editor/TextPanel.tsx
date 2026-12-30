@@ -89,7 +89,7 @@ export function TextPanel({ onAddText, onAutoCaptions }: {
 
       <section className="space-y-2.5">
         <div className="flex items-baseline justify-between">
-          <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">Text style</h4>
+          <h4 className="text-[13px] font-medium text-quiet">Text style</h4>
           <span className="text-[11px] text-faint">{captions.length ? 'Tap to restyle all text' : 'Add text to use a style'}</span>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
@@ -102,7 +102,7 @@ export function TextPanel({ onAddText, onAutoCaptions }: {
                 disabled={captions.length === 0 || captionTrack?.locked}
                 aria-pressed={active}
                 className={`group relative overflow-hidden rounded-xl border text-left transition-all disabled:cursor-default ${
-                  active ? 'border-gold-300/80 shadow-[0_0_0_1px_var(--gold-300),0_10px_30px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'border-white/[0.08] hover:border-white/25'
+                  active ? 'border-gold-300/80 shadow-[0_0_0_2px_var(--gold-400)]' : 'border-white/[0.08] hover:border-white/25'
                 }`}
               >
                 <div className="relative aspect-video overflow-hidden bg-[linear-gradient(135deg,var(--gold-950),#0e0c0a)]" style={{ containerType: 'inline-size' }}>
@@ -163,14 +163,14 @@ export function TextPanel({ onAddText, onAutoCaptions }: {
 
       {captions.length > 0 && (
         <section className="space-y-2">
-          <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">On screen · {spoken.length} caption{spoken.length === 1 ? '' : 's'} · {captions.length - spoken.length} title{captions.length - spoken.length === 1 ? '' : 's'}</h4>
+          <h4 className="text-[13px] font-medium text-quiet">On screen · {spoken.length} caption{spoken.length === 1 ? '' : 's'} · {captions.length - spoken.length} title{captions.length - spoken.length === 1 ? '' : 's'}</h4>
           <ul className="space-y-1">
             {captions.slice(0, 50).map((c) => (
               <li key={c.id}>
                 <button onClick={() => selectClip(c.id)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]">
                   <span className="shrink-0 rounded-md bg-[#c9b6e8]/12 px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[#d9c9f3]">{formatClock(c.start_ms)}</span>
                   <span className="min-w-0 flex-1 truncate text-[13px] text-ink-1">{String((c.metadata as { text?: string })?.text || 'Text')}</span>
-                  <span className="shrink-0 text-[10px] uppercase tracking-wide text-faint">{isSpeechCaption(c.metadata) ? 'Caption' : 'Title'}</span>
+                  <span className="shrink-0 text-[13px] text-faint">{isSpeechCaption(c.metadata) ? 'Caption' : 'Title'}</span>
                 </button>
               </li>
             ))}

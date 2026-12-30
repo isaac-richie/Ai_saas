@@ -273,7 +273,7 @@ export function ProductionDesk() {
         {/* Sibling keys below must differ: React can't remove a keyed child whose key a sibling repeats,
             so a shared key left a stale screening room behind on every update (stacked panels). */}
         {films.filter(job => job.id === selected?.id && view !== "brief").map(job => <article key={job.id} className={styles.production}>
-          <p className="text-xs uppercase tracking-widest text-white/40">{job.status.replaceAll("_", " ")}</p>
+          <p className="text-[13px] text-white/40 first-letter:uppercase">{job.status.replaceAll("_", " ")}</p>
           <h3 className={styles.productionTitle}>{job.plan?.crew?.bible.title || "Your film, in development."}</h3>
           <ReviseProductionSettings key={`settings-${job.id}`} disabled={busy} initial={job.planning_context?.shotSettings || job.plan?.deliverables.map(shot => ({ model: shot.modelFamilyId, durationSeconds: shot.durationSeconds, ...(shot.aspectRatio === "9:16" || shot.aspectRatio === "1:1" ? { aspectRatio: shot.aspectRatio as "9:16" | "1:1" } : {}) })) || emptyShotSettings()} onSubmit={settings => void run(async () => {
             const result = await createProductionRevision({ productionId: job.id, direction: "Use the selected shot models, durations and lighting. Retime all action, dialogue and transitions to fit, relight shots to their chosen setups; preserve the concept.", shotSettings: settings })
@@ -305,7 +305,7 @@ export function ProductionDesk() {
               <p className="mt-2 text-sm text-white/70">{job.plan.crew.bible.world}</p>
               <ul className="mt-3 list-inside list-disc text-sm text-white/60">{job.plan.crew.bible.continuityAnchors.map((anchor, i) => <li key={i}>{anchor}</li>)}</ul>
               {job.plan.crew.bible.continuityLedger && <div className="mt-4 rounded-xl border border-gold-300/15 bg-gold-300/[0.04] p-4">
-                <p className="text-xs uppercase tracking-[0.18em] text-gold-300">Locked continuity contract</p>
+                <p className="text-[13px] text-gold-300">Locked continuity contract</p>
                 <div className="mt-3 grid gap-2 text-xs text-white/65 sm:grid-cols-2">
                   <p><strong className="text-white/85">Identity</strong><br />{job.plan.crew.bible.continuityLedger.subjectIdentity}</p>
                   <p><strong className="text-white/85">Wardrobe</strong><br />{job.plan.crew.bible.continuityLedger.wardrobe}</p>

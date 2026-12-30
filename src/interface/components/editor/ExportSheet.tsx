@@ -63,19 +63,19 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
       aria-label="Export video"
       className="m-0 mt-auto w-full max-w-none bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:m-auto sm:w-[30rem]"
     >
-      <div className="ed-glass ed-glass-lit max-h-[88dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
+      <div className="ed-glass max-h-[88dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold-300/80">Export video</p>
+            <p className="text-[13px] font-medium text-gold-300/80">Export video</p>
             <h2 className="mt-1 text-xl font-light text-white">
               {render.status === 'completed' ? (
-                <>Your video is <span className="lux-serif text-gold-200">ready</span></>
+                <>Your video is ready</>
               ) : busy ? (
-                <>Making your <span className="lux-serif text-gold-200">video</span></>
+                <>Making your video</>
               ) : render.status === 'failed' ? (
                 'That didn’t work'
               ) : (
-                <>Ready to <span className="lux-serif text-gold-200">make it</span>?</>
+                <>Ready to make it?</>
               )}
             </h2>
           </div>

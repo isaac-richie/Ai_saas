@@ -45,7 +45,7 @@ export default async function DashboardPage() {
           <ProjectList projects={projects} limit={6} />
         </section>
       ) : null}
-      <section className="workspace-guide workspace-guide--slim">
+      <section className="workspace-guide">
         <p><span className="text-ink-1">New here?</span> A 30-second tour shows where to create and where your videos land.</p>
         <StartTourButton />
       </section>

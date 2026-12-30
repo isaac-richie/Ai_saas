@@ -3,7 +3,6 @@
 import type * as React from "react"
 
 import { useEffect, useMemo, useState } from "react"
-import { Badge } from "@/interface/components/ui/badge"
 import { Button } from "@/interface/components/ui/button"
 import {
     cancelExportJob,
@@ -21,17 +20,29 @@ interface ExportJobsPanelProps {
 }
 
 const profileLabels: Record<string, string> = {
-    master_16_9: "16:9 Master",
-    social_9_16: "9:16 Social",
-    square_1_1: "1:1 Square",
+    master_16_9: "Widescreen",
+    social_9_16: "Vertical",
+    square_1_1: "Square",
+}
+
+const statusLabels: Record<string, string> = {
+    completed: "Ready",
+    processing: "Being prepared",
+    queued: "Waiting",
+    failed: "Didn't finish",
 }
 
 function statusClass(status: string) {
-    if (status === "completed") return "border-[#b6ddd3]/35 bg-[#b6ddd3]/10 text-[#d6efe8]"
-    if (status === "processing") return "border-gold-400/40 bg-gold-400/12 text-gold-100"
-    if (status === "failed") return "border-red-400/35 bg-red-500/12 text-red-200"
-    return "border-line bg-white/[0.04] text-ink-2"
+    if (status === "completed") return "text-[#b6ddd3]"
+    if (status === "processing") return "text-gold-200"
+    if (status === "failed") return "text-red-200"
+    return "text-quiet"
 }
+
+const shortDate = (value: string) =>
+    new Date(value).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+
+const quietButton = "min-h-10 rounded-xl bg-ground-2 px-4 text-[14px] text-ink-1 hover:bg-white/15"
 
 export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
     const router = useRouter()
@@ -145,11 +156,8 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     if (jobs.length === 0) {
         return (
-            <section className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
-                    <Download className="h-6 w-6" strokeWidth={1.5} />
-                </div>
-                <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">No <span className="lux-serif text-gold-300">downloads</span> yet</h3>
+            <section className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
+                <h3 className="text-[22px] text-ink-1">No downloads yet</h3>
                 <p className="mt-2 max-w-sm text-[15px] text-quiet">In My videos, tap Select, choose a few videos, then Export. Your files get prepared here.</p>
                 <a href="/dashboard/gallery" className="workspace-primary-link mt-6">Go to My videos</a>
             </section>
@@ -158,15 +166,13 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     return (
         <div className="space-y-4">
-            <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-obsidian-900 px-3 py-2">
-                <p className="text-xs text-white/60">
-                    Run queue to process pending exports now.
-                </p>
+            <section className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[14px] text-quiet">Files are prepared one at a time. You can start the next one now.</p>
                 <div className="flex items-center gap-2">
                     <Button
                         size="sm"
                         variant="ghost"
-                        className="rounded-lg border border-line text-white/75 hover:bg-gold-400/[0.08]"
+                        className={quietButton}
                         onClick={() => window.location.reload()}
                     >
                         <RefreshCcw className="h-4 w-4" />
@@ -175,36 +181,24 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                     <Button
                         size="sm"
                         variant="ghost"
-                        className="rounded-lg border border-gold-400/30 bg-gold-500/10 text-gold-100 hover:bg-gold-500/20"
+                        className={quietButton}
                         onClick={() => handleProcessQueue()}
                         disabled={processingQueue}
                     >
-                        {processingQueue ? <Loader2 className="h-4 w-4 animate-spin" /> : "Process Queue"}
+                        {processingQueue ? <Loader2 className="h-4 w-4 animate-spin" /> : "Prepare now"}
                     </Button>
                 </div>
             </section>
 
-            <section className="lux-stagger grid grid-cols-2 gap-3 md:grid-cols-5">
+            <p className="text-[15px] text-quiet">
                 {[
-                    { label: "Total", value: stats.total, tone: "text-[#f3eee2]", dot: "bg-[#8f9086]" },
-                    { label: "Queued", value: stats.queued, tone: "text-gold-100", dot: "bg-gold-200/60" },
-                    { label: "Processing", value: stats.processing, tone: "text-gold-200", dot: "bg-gold-400 shadow-[0_0_8px_rgba(217,192,138,0.9)]" },
-                    { label: "Completed", value: stats.completed, tone: "text-[#d6efe8]", dot: "bg-[#b6ddd3]" },
-                    { label: "Failed", value: stats.failed, tone: "text-red-200", dot: "bg-red-400" },
-                ].map((stat, index) => (
-                    <div
-                        key={stat.label}
-                        style={{ "--i": index } as React.CSSProperties}
-                        className="lux-lift lux-spotlight rounded-2xl border border-line bg-obsidian-900 p-4"
-                    >
-                        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-faint">
-                            <span className={`size-1.5 rounded-full ${stat.dot}`} />
-                            {stat.label}
-                        </div>
-                        <div className={`mt-2 text-3xl font-light tracking-[-0.02em] tabular-nums ${stat.tone}`}>{stat.value}</div>
-                    </div>
-                ))}
-            </section>
+                    `${stats.total} in total`,
+                    stats.processing ? `${stats.processing} being prepared` : "",
+                    stats.queued ? `${stats.queued} waiting` : "",
+                    stats.completed ? `${stats.completed} ready` : "",
+                    stats.failed ? `${stats.failed} failed` : "",
+                ].filter(Boolean).join(" · ")}
+            </p>
 
             <section className="lux-stagger space-y-3">
                 {jobs.map((job, jobIndex) => {
@@ -216,58 +210,50 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                         <article
                             key={job.id}
                             style={{ "--i": Math.min(jobIndex, 10) } as React.CSSProperties}
-                            className="lux-spotlight rounded-2xl border border-line bg-obsidian-900 p-5 text-white transition-[border-color,box-shadow] duration-300 hover:border-gold-400/30"
+                            className="relative rounded-[20px] bg-ground-1 p-5 text-white"
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div className="space-y-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Badge className={`gap-1.5 capitalize ${statusClass(job.status)}`}>
-                                            {job.status === "processing" ? <span className="lux-live-dot !size-1.5" /> : null}
-                                            {job.status}
-                                        </Badge>
-                                        <Badge className="border border-line bg-white/5 text-white/80">
-                                            {profileLabels[job.profile] || job.profile}
-                                        </Badge>
-                                        {projectName ? (
-                                            <Badge className="border border-line bg-white/5 text-white/80">{projectName}</Badge>
-                                        ) : null}
-                                    </div>
-                                    <div className="text-xs text-white/50">
-                                        Created {new Date(job.created_at).toLocaleString()} · Updated {new Date(job.updated_at).toLocaleString()}
-                                    </div>
+                                <div className="min-w-0 space-y-1.5">
+                                    <h2 className="text-[17px] text-ink-1">{projectName || "Your export"}</h2>
+                                    <p className="text-[14px] text-quiet">
+                                        <span className={statusClass(job.status)}>{statusLabels[job.status] || job.status}</span>
+                                        {" · "}{profileLabels[job.profile] || job.profile}{" · "}{shortDate(job.updated_at)}
+                                    </p>
+                                    {job.status === "processing" ? (
                                     <div className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-white/[0.06]">
                                         <div
                                             className="h-full rounded-full bg-gold-400 transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                                             style={{ width: `${Math.max(0, Math.min(100, job.progress || 0))}%` }}
                                         />
                                     </div>
+                                    ) : null}
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        className="rounded-lg border border-line text-white/75 hover:bg-gold-400/[0.08]"
+                                        className={quietButton}
                                         onClick={() => handleToggleItems(job.id)}
                                     >
-                                        {isExpanded ? "Hide Items" : "View Items"}
+                                        {isExpanded ? "Hide clips" : "Show clips"}
                                     </Button>
                                     {(job.status === "queued" || job.status === "processing") && (
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="rounded-lg border border-gold-400/30 bg-gold-500/10 text-gold-100 hover:bg-gold-500/20"
+                                            className={quietButton}
                                             onClick={() => handleProcessQueue(job.id)}
                                             disabled={processingQueue}
                                         >
-                                            {processingQueue ? <Loader2 className="h-4 w-4 animate-spin" /> : "Run Now"}
+                                            {processingQueue ? <Loader2 className="h-4 w-4 animate-spin" /> : "Prepare now"}
                                         </Button>
                                     )}
                                     {job.status === "failed" && (
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-100 hover:bg-amber-500/20"
+                                            className={quietButton}
                                             onClick={() => handleRetry(job.id)}
                                             disabled={isBusy}
                                         >
@@ -278,7 +264,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="rounded-lg border border-red-500/30 bg-red-500/10 text-red-100 hover:bg-red-500/20"
+                                            className={quietButton}
                                             onClick={() => handleCancel(job.id)}
                                             disabled={isBusy}
                                         >
@@ -293,7 +279,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                                     <a
                                         href={`/api/media/proxy?url=${encodeURIComponent(job.output_url)}&filename=${encodeURIComponent(`visiowave-export-${(profileLabels[job.profile] || job.profile).replace(/[^a-zA-Z0-9]/g, "-")}.${job.output_url.endsWith(".json") ? "json" : "mp4"}`)}`}
                                         download
-                                        className="inline-flex items-center rounded-lg border border-gold-400/30 bg-gold-500/10 px-3 py-1.5 text-xs text-gold-100 hover:bg-gold-500/20"
+                                        className="inline-flex min-h-10 items-center rounded-xl bg-gold-400 px-4 text-[14px] font-semibold text-on-gold transition-colors hover:bg-gold-300"
                                     >
                                         <Download className="mr-1.5 h-3.5 w-3.5" />
                                         Download
@@ -302,40 +288,40 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                                         href={job.output_url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex rounded-lg border border-gold-400/20 bg-white/5 px-3 py-1.5 text-xs text-white/80 hover:bg-gold-400/[0.08]"
+                                        className="inline-flex min-h-10 items-center rounded-xl bg-ground-2 px-4 text-[14px] text-ink-1 transition-colors hover:bg-white/15"
                                     >
-                                        Open in New Tab
+                                        Open in a new tab
                                     </a>
                                 </div>
                             )}
 
                             {isExpanded && (
-                                <div className="mt-4 rounded-xl border border-line bg-black/30 p-3">
+                                <div className="mt-4 rounded-xl bg-ground-0 p-3">
                                     {loadingItemsFor === job.id ? (
-                                        <div className="flex items-center gap-2 text-xs text-white/60">
+                                        <div className="flex items-center gap-2 text-[14px] text-quiet">
                                             <Loader2 className="h-4 w-4 animate-spin" />
-                                            Loading export items...
+                                            Loading clips…
                                         </div>
                                     ) : items.length === 0 ? (
-                                        <div className="text-xs text-white/60">No items found for this job.</div>
+                                        <div className="text-[14px] text-quiet">No clips found for this file.</div>
                                     ) : (
                                         <div className="space-y-2">
                                             {items.map((item, index) => (
                                                 <div
                                                     key={item.id}
-                                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white/5 px-3 py-2 text-xs"
+                                                    className="flex flex-wrap items-center justify-between gap-2 px-1 py-1.5 text-[14px]"
                                                 >
                                                     <div className="text-white/75">
-                                                        Item {index + 1} · {item.source_url ? "Source attached" : "Missing source"}
+                                                        Clip {index + 1}{item.source_url ? "" : " · original is missing"}
                                                     </div>
                                                     <div className="flex items-center gap-2">
-                                                        <Badge className={`capitalize ${statusClass(item.status)}`}>{item.status}</Badge>
+                                                        <span className={statusClass(item.status)}>{statusLabels[item.status] || item.status}</span>
                                                         {item.output_url ? (
                                                             <a
                                                                 href={item.output_url}
                                                                 target="_blank"
                                                                 rel="noreferrer"
-                                                                className="rounded-full border border-gold-400/25 px-2 py-0.5 text-white/80 hover:bg-gold-400/[0.08]"
+                                                                className="px-2 py-1 text-gold-200 underline underline-offset-4 hover:text-gold-100"
                                                             >
                                                                 Open
                                                             </a>

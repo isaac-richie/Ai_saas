@@ -4,7 +4,7 @@ import { MotionSettingsCard } from '@/interface/components/settings/MotionSettin
 import { VisioMemoryCard } from '@/interface/components/settings/VisioMemoryCard';
 import { VISIO_ENABLED } from '@/core/config/feature-flags';
 import { BillingPlanCard } from '@/interface/components/settings/BillingPlanCard';
-import { ShieldCheck, ArrowDownRight } from '@/interface/components/ui/icons';
+import { ShieldCheck } from '@/interface/components/ui/icons';
 import { getMyBillingSnapshot } from '@/core/actions/billing';
 import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading';
 
@@ -20,32 +20,31 @@ export default async function SettingsPage() {
     <div className="workspace-page workspace-settings">
       <WorkspaceHeading
         label="SETTINGS"
-        title="Your studio, your way."
-        description="Your plan, your preferences, and optional advanced options."
+        title="Settings"
+        description="Your plan, how the studio feels, and what Visio remembers."
       />
-      <nav className="workspace-settings-nav" aria-label="Settings sections">
+      <nav className="studio-steps" aria-label="Settings sections">
         {billing && (
-          <a href="#membership">
-            Your plan <ArrowDownRight size={14} />
+          <a className="studio-step" href="#membership">
+            Your plan
           </a>
         )}
-        <a href="#preferences">
-          Preferences <ArrowDownRight size={14} />
+        <a className="studio-step" href="#preferences">
+          Preferences
         </a>
         {VISIO_ENABLED && (
-          <a href="#memory">
-            Visio&apos;s memory <ArrowDownRight size={14} />
+          <a className="studio-step" href="#memory">
+            Visio&apos;s memory
           </a>
         )}
-        <a href="#connections">
-          Advanced <ArrowDownRight size={14} />
+        <a className="studio-step" href="#connections">
+          Advanced
         </a>
       </nav>
       {billing && (
         <section id="membership" className="workspace-setting-group">
           <div className="workspace-setting-label">
-            <span className="workspace-eyebrow">YOUR PLAN</span>
-            <h2>What&apos;s included.</h2>
+            <h2>Your plan</h2>
             <p>What you can make, and how much you have left.</p>
           </div>
           <div className="workspace-setting-controls">
@@ -55,8 +54,7 @@ export default async function SettingsPage() {
       )}
       <section id="preferences" className="workspace-setting-group">
         <div className="workspace-setting-label">
-          <span className="workspace-eyebrow">PREFERENCES</span>
-          <h2>How it feels.</h2>
+          <h2>Preferences</h2>
           <p>Pick the AI engine (Auto works for almost everyone) and how much animation you see.</p>
         </div>
         <div className="workspace-setting-controls">
@@ -67,8 +65,7 @@ export default async function SettingsPage() {
       {VISIO_ENABLED && (
         <section id="memory" className="workspace-setting-group">
           <div className="workspace-setting-label">
-            <span className="workspace-eyebrow">VISIO</span>
-            <h2>What Visio remembers.</h2>
+            <h2>Visio&apos;s memory</h2>
             <p>Cast, how to say names, and how new reels start. Change or remove anything here.</p>
           </div>
           <div className="workspace-setting-controls">
@@ -78,8 +75,7 @@ export default async function SettingsPage() {
       )}
       <section id="connections" className="workspace-setting-group">
         <div className="workspace-setting-label">
-          <span className="workspace-eyebrow">ADVANCED</span>
-          <h2>Use your own AI keys.</h2>
+          <h2>Your own AI keys</h2>
           <p>
             Optional. Everything works without this: only add a key if you already pay for an AI
             provider and want to use your own account.

@@ -101,12 +101,12 @@ export function PreferredProviderCard() {
   };
 
   return (
-    <Card data-reveal="card" className="rounded-2xl border border-line bg-obsidian-900 text-white shadow-[0_20px_40px_-35px_rgba(0,0,0,0.9)]">
+    <Card data-reveal="card" className="border-0 text-white">
       <CardHeader>
         <CardTitle className="text-base">AI engine</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-sm text-white/50">
+        <p className="text-[14px] text-quiet">
           Auto picks the best available engine for each job. Choose one only if you have a favourite.
         </p>
 
@@ -128,7 +128,7 @@ export function PreferredProviderCard() {
           {saving ? "Saving…" : "Save"}
         </Button>
 
-        {message && <p className="text-xs text-white/55">{message}</p>}
+        {message && <p className="text-[13px] text-quiet">{message}</p>}
       </CardContent>
     </Card>
   );
