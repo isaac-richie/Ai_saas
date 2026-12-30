@@ -27,7 +27,10 @@ test('Home and Longer film agree on where the idea travels', () => {
   const desk = src('interface/components/fast-video/ProductionDesk.tsx');
   assert.match(desk, /getItem\(FILM_HANDOFF_KEY\)/);
   assert.match(desk, /removeItem\(FILM_HANDOFF_KEY\)/);
-  assert.match(desk, /setBrief\(current => joinBrief\(current, idea\)\)/);
+  assert.match(desk, /setBrief\(current => joinBrief\(current \|\| saved, idea\)\)/);
+  // It must not wait for the saved films, which can take several seconds to load.
+  const load = desk.slice(desk.indexOf('listProductions().then('), desk.indexOf('}).catch(', desk.indexOf('listProductions().then(')));
+  assert.doesNotMatch(load, /setBrief|FILM_HANDOFF_KEY/);
 });
 
 test('the floating mic steps aside only while the page shows its own talk button', () => {

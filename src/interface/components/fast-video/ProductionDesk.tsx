@@ -6,7 +6,7 @@ import { voiceAction } from "../visio/continuation"
 import { productionForm, takeFilmApproval } from "./production-form"
 
 import { toast } from "sonner"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { applyMechanicalPlanRepair, createProductionRevision, listProductions, materializeProduction, replaceProductionReferences, restoreProductionVersion, updateProduction } from "@/core/actions/production"
 import { AdjustDirection } from "./AdjustDirection"
@@ -90,6 +90,24 @@ export function ProductionDesk() {
     setReady(true)
   }
 
+  // The brief is ready to type in at once; the saved films can take several seconds. An idea typed on Home
+  // goes after anything already being written, and nothing typed meanwhile is replaced.
+  const fromHome = useRef(false)
+  useEffect(() => {
+    let saved = ""
+    let idea = ""
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(PRODUCTION_DESK_STORAGE_KEY) || "null") as { brief?: unknown } | null
+      if (typeof raw?.brief === "string") saved = raw.brief
+    } catch { /* a malformed cache: start from an empty brief */ }
+    try {
+      idea = window.sessionStorage.getItem(FILM_HANDOFF_KEY)?.trim() ?? ""
+      window.sessionStorage.removeItem(FILM_HANDOFF_KEY)
+    } catch { /* storage blocked: the brief opens as it was */ }
+    if (idea) fromHome.current = true
+    setBrief(current => joinBrief(current || saved, idea))
+  }, [])
+
   useEffect(() => {
     let active = true
     listProductions().then(result => {
@@ -102,31 +120,23 @@ export function ProductionDesk() {
         let hasSavedSession = false
         try {
           const raw = window.localStorage.getItem(PRODUCTION_DESK_STORAGE_KEY)
-          const saved = raw ? JSON.parse(raw) as { brief?: string; selectedId?: string | null; view?: ProductionView; assets?: unknown; shotSettings?: unknown } : null
+          const saved = raw ? JSON.parse(raw) as { selectedId?: string | null; view?: ProductionView; assets?: unknown; shotSettings?: unknown } : null
           const restoredSettings = productionShotSettingsSchema.safeParse(saved?.shotSettings)
           if (restoredSettings.success) setShotSettings(restoredSettings.data)
           const restoredAssets = productionAssetsSchema.safeParse(saved?.assets)
           if (restoredAssets.success) setAssets(restoredAssets.data)
           hasSavedSession = Boolean(saved)
-          if (typeof saved?.brief === "string") setBrief(saved.brief)
           if (typeof saved?.selectedId === "string") savedId = saved.selectedId
           if (saved?.view === "brief" || saved?.view === "direction" || saved?.view === "takes") savedView = saved.view
         } catch {
           // A malformed browser cache must never hide server-saved productions.
         }
 
-        // An idea typed on Home opens the brief, after anything already being written there.
-        let idea = ""
-        try {
-          idea = window.sessionStorage.getItem(FILM_HANDOFF_KEY)?.trim() ?? ""
-          window.sessionStorage.removeItem(FILM_HANDOFF_KEY)
-        } catch { /* storage blocked: the brief opens as it was */ }
-        if (idea) setBrief(current => joinBrief(current, idea))
         const restored = productions.find(job => job.id === savedId) || productions[0] || null
         setJobs(productions)
         setSelectedId(restored?.id || null)
         const restoredHasShots = restored ? productions.some(other => (other.parent_job_id || other.id) === (restored.parent_job_id || restored.id) && other.project_id) : false
-        setView(restored && !idea ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
+        setView(restored && !fromHome.current ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
         setReady(true)
         setSessionRestored(true)
       }

@@ -72,7 +72,7 @@ test('every style and motion preset has its own visual and a release-ready name'
 
 test('the preset grid keeps None first and selection obvious', () => {
   const picker = read('../src/interface/components/fast-video/PresetPicker.tsx') + read('../src/interface/components/fast-video/PresetCard.tsx')
-  assert.match(picker, /grid grid-cols-2 [^"]*sm:grid-cols-3/)
+  assert.match(picker, /repeat\(auto-fill,minmax\(150px,1fr\)\)/)
   assert.match(picker, /name=\{noneLabel\}[\s\S]{0,140}active=\{!selectedId\}/)
   assert.match(picker, /aria-label=\{`Clear \$\{label\.toLowerCase\(\)\}`\}/, 'a selected preset can be cleared in one click')
   assert.match(picker, /aria-expanded=\{expanded\}/)

@@ -90,7 +90,7 @@ export function PresetPicker({
       <div
         role="radiogroup"
         aria-label={label}
-        className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3"
+        className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3 gap-y-4"
       >
         <PresetCard
           name={noneLabel}
