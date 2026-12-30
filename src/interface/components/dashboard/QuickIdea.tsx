@@ -2,59 +2,92 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight } from '@/interface/components/ui/icons';
-import { FAST_TRACK_HANDOFF_KEY } from '@/core/config/handoff';
+import { FAST_TRACK_HANDOFF_KEY, FILM_HANDOFF_KEY } from '@/core/config/handoff';
+import { TalkButton } from '@/interface/components/visio/TalkButton';
 
 const IDEAS = [
   'A neon car chase in the rain',
   'Waves crashing under a lighthouse',
   'Steam off a black coffee',
 ];
+const KINDS = [
+  { id: 'quick', label: 'Quick video', short: 'Quick' },
+  { id: 'film', label: 'Longer film', short: 'Film' },
+] as const;
 
 /** Type an idea on Home and arrive in Create with it filled in. Nothing is made until they press Generate there. */
 export function QuickIdea() {
   const router = useRouter();
   const [idea, setIdea] = useState('');
-  function go(text: string) {
+  const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('quick');
+  function go() {
+    const film = kind === 'film';
     try {
-      if (text.trim()) sessionStorage.setItem(FAST_TRACK_HANDOFF_KEY, text.trim());
+      if (idea.trim() && film) sessionStorage.setItem(FILM_HANDOFF_KEY, idea.trim());
+      else if (idea.trim()) sessionStorage.setItem(FAST_TRACK_HANDOFF_KEY, idea.trim());
     } catch {
       // Storage blocked: Create opens empty.
     }
-    router.push('/dashboard/fast-video');
+    router.push(film ? '/dashboard/fast-video?mode=film' : '/dashboard/fast-video');
   }
   return (
-    <div className="mt-6 w-full max-w-[560px]">
+    <div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          go(idea);
+          go();
         }}
-        className="focus-within:border-gold-300/70 flex items-center gap-2 rounded-[20px] border border-white/15 bg-black/45 p-1.5 backdrop-blur-md transition-colors"
+        className="focus-within:border-gold-400 rounded-xl border border-transparent bg-ground-1 transition-colors"
       >
-        <input
+        <textarea
           aria-label="Describe your video"
           placeholder="Describe your video…"
           maxLength={2000}
+          rows={2}
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
-          className="h-12 min-w-0 flex-1 !border-0 !bg-transparent px-4 text-base text-white !shadow-none outline-none placeholder:text-white/55"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            go();
+          }}
+          className="block w-full resize-none !border-0 !bg-transparent px-5 pt-5 pb-2 text-[17px] leading-snug text-ink-1 !shadow-none !outline-none placeholder:text-quiet sm:px-6 md:text-[20px]"
         />
-        <button
-          type="submit"
-          className="bg-gold-400 hover:bg-gold-200 flex h-12 shrink-0 items-center gap-2 rounded-2xl px-5 text-[15px] font-medium text-on-gold transition-colors"
-        >
-          Create
-          <ArrowRight className="size-4 max-sm:hidden" />
-        </button>
+        <div className="flex items-center gap-1 p-3">
+          <div role="radiogroup" aria-label="What to make" className="flex gap-1">
+            {KINDS.map(({ id, label, short }) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={kind === id}
+                aria-label={label}
+                onClick={() => setKind(id)}
+                className="min-h-11 rounded-lg px-3 text-[14px] text-quiet transition-colors hover:text-ink-1 aria-checked:bg-ground-2 aria-checked:text-ink-1"
+              >
+                <span className="sm:hidden">{short}</span>
+                <span className="max-sm:hidden">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="ml-auto flex gap-1">
+            <TalkButton />
+            <button
+              type="submit"
+              className="bg-gold-400 hover:bg-gold-300 min-h-11 rounded-lg px-5 text-[15px] font-semibold text-on-gold transition-colors"
+            >
+              Create
+            </button>
+          </div>
+        </div>
       </form>
-      <div className="mt-3 hidden flex-wrap gap-x-5 gap-y-1 md:flex">
+      <div className="mt-3 flex flex-wrap gap-x-6 max-sm:hidden">
         {IDEAS.map((text) => (
           <button
             key={text}
             type="button"
             onClick={() => setIdea(text)}
-            className="hover:text-gold-200 min-h-8 text-left text-[13px] text-white/65 transition-colors"
+            className="min-h-9 text-left text-[14px] text-quiet transition-colors hover:text-ink-1"
           >
             {text}
           </button>

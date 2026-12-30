@@ -14,6 +14,7 @@ import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { announceListening, musicRevisionContext, musicState } from "./music-hooks"
 import { plainProblem } from "./outcome"
+import { offerTalk, talkInView } from "./talk"
 import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } from "./placement"
 import { ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { plainlyAsked, rulesAreEnough, type VisioScreen } from "@/core/services/visio/understand"
@@ -120,6 +121,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const [spot, setSpot] = useState<OrbSpot>("br")
   /** Every spot would cover something, so the mic tucks into the screen edge as a small tab. */
   const [tucked, setTucked] = useState(false)
+  /** The page shows its own talk button, so the floating mic steps aside. */
+  const [aside, setAside] = useState(false)
   const [scrolling, setScrolling] = useState(false)
   // Long-running steps read the latest choice, not the one from when they began.
   const sound = useRef({ muted, voice })
@@ -249,6 +252,9 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     const button = orb.current
     if (!button || opened) return
     const arrange = (margin: number) => {
+      const stepAside = talkInView(innerHeight)
+      setAside(stepAside)
+      if (stepAside) return
       const order: OrbSpot[] = innerWidth < 768 ? ["br", "mr", "bl", "ml"] : ["br", "bl", "mr", "ml"]
       const was = button.dataset.spot as OrbSpot | undefined
       const wasTucked = button.dataset.tucked
@@ -271,9 +277,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     }
     const settle = () => arrange(1)
     settle()
+    const drawn = requestAnimationFrame(settle)
     addEventListener("resize", settle)
     const watch = setInterval(() => arrange(2), 1200)
-    return () => { removeEventListener("resize", settle); clearInterval(watch) }
+    return () => { removeEventListener("resize", settle); cancelAnimationFrame(drawn); clearInterval(watch) }
   }, [opened])
 
   // While the page scrolls, the mic fades back so the words passing under it can be read.
@@ -648,6 +655,16 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     void run(text)
   }
 
+  // A page's own talk button does what the mic does, and never cuts into work already under way.
+  const talkNow = useRef(() => {})
+  useEffect(() => {
+    talkNow.current = () => {
+      if (micStatus === "live") ears.current?.finish()
+      else if (!micStatus && !working && phase !== "confirm" && phase !== "thinking" && phase !== "review") startListening()
+    }
+  })
+  useEffect(() => offerTalk(() => talkNow.current()), [])
+
   if (!mounted) return null
   const open = phase !== "closed"
   const example = `Hey ${name}, ${idea}`
@@ -791,7 +808,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
         </section>
       ) : null}
 
-      <button ref={orb} type="button" className={styles.orb} data-spot={spot} data-tucked={tucked && !opened ? "true" : undefined} data-scrolling={scrolling ? "true" : undefined} data-live={recording ? "true" : undefined} data-hide={working || phase === "confirm" || (!!micStatus && !recording) || phase === "review" ? "true" : undefined}
+      <button ref={orb} type="button" className={styles.orb} data-spot={spot} data-tucked={tucked && !opened ? "true" : undefined} data-scrolling={scrolling ? "true" : undefined} data-live={recording ? "true" : undefined} data-hide={(aside && !opened) || working || phase === "confirm" || (!!micStatus && !recording) || phase === "review" ? "true" : undefined}
         aria-label={recording ? "Finish recording" : `Talk to ${name}`}
         onClick={() => recording ? ears.current?.finish() : startListening()}>
         <Microphone className="size-6" weight="fill" />

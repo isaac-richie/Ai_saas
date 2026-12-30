@@ -3,182 +3,89 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight } from '@/interface/components/ui/icons';
 import { LoopClip } from '@/interface/components/ui/LoopClip';
-import { cn } from '@/core/utils';
 import { QuickIdea } from './QuickIdea';
 
 const ANIME = process.env.NEXT_PUBLIC_ANIME_STUDIO === 'true';
 const MUSIC = process.env.NEXT_PUBLIC_MUSIC_VIDEO === 'true';
-const REELS = ['short_film', 'travel', 'brand_film'];
-const LOOKS = ['shojo', 'shonen', 'cyberpunk'];
 
-const card =
-  'group relative isolate flex min-w-0 overflow-hidden rounded-[28px] border border-white/[0.08] bg-ground-1 transition-colors duration-500 hover:border-gold-400/40';
+type Studio = { href: string; title: string; body: string; shape: number; picture: ReactNode };
 
-/** Home's first question: what do you want to make? The biggest card takes the idea right there. */
+const still = (src: string) => (
+  <Image src={src} alt="" fill sizes="(max-width: 640px) 50vw, 300px" className="object-cover" />
+);
+
+/** Each studio is shown in the shape it makes: a wide film, a square song, an upright story. */
+const STUDIOS: Studio[] = [
+  {
+    href: '/dashboard/fast-video?mode=film',
+    title: 'Longer film',
+    body: 'A few shots that tell one story',
+    shape: 16 / 9,
+    picture: <LoopClip src="/home/film.mp4" poster="/home/film.webp" />,
+  },
+  ...(MUSIC
+    ? [{ href: '/dashboard/music', title: 'Music video', body: 'Bring a song and a face', shape: 1, picture: still('/music/block.webp') }]
+    : []),
+  ...(ANIME
+    ? [{ href: '/dashboard/anime', title: 'Anime', body: 'Your story, animated', shape: 3 / 4, picture: still('/anime/shonen.webp') }]
+    : []),
+  {
+    href: '/dashboard/reels',
+    title: 'Reels',
+    body: 'Ready to post',
+    shape: 9 / 16,
+    picture: <LoopClip src="/reels/motion/travel.mp4" poster="/reels/samples/travel-0.jpg" />,
+  },
+];
+
+const MORE = [
+  { href: '/dashboard/voice', title: 'Voice', body: 'Read a script, or create a voice' },
+  { href: '/dashboard/mimic', title: 'Mimic', body: 'Perform it, then change who is in it' },
+  { href: '/dashboard/edit', title: 'Edit', body: 'Cut your own clips together' },
+  { href: '/dashboard/gallery', title: 'My videos', body: 'Watch, download and share' },
+];
+
+const wide = (studios: Studio[]) => studios.reduce((sum, { shape }) => sum + shape, 0);
+
+/** Home's first question: what do you want to make? The idea box comes first, then the studios. */
 export function StartCards() {
+  const rows = [STUDIOS.slice(0, 2), STUDIOS.slice(2)].filter((row) => row.length);
   return (
-    <section aria-label="Start something" className="grid gap-4 md:gap-5 lg:grid-cols-12">
-      <div className={cn(card, 'min-h-[320px] items-end md:min-h-[420px] lg:col-span-8')}>
-        <LoopClip src="/home/quick.mp4" poster="/home/quick.webp" className="-z-20" />
-        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/60 to-transparent" />
-        <div className="w-full p-5 sm:p-8">
-          <h2 className="text-[32px] leading-none font-light tracking-[-0.02em] text-ink-1 md:text-[42px]">
-            Quick video
-          </h2>
-          <p className="mt-3 text-[15px] text-white/75">
-            Type an idea, get a cinematic clip in minutes.
-          </p>
-          <QuickIdea />
-        </div>
-      </div>
-
-      <Link
-        href="/dashboard/fast-video?mode=film"
-        className={cn(card, 'min-h-[240px] items-end lg:col-span-4')}
-      >
-        <LoopClip src="/home/film.mp4" poster="/home/film.webp" className="-z-20" />
-        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
-        <Words title="Longer film" body="Plan a few shots that tell one story." />
-      </Link>
-
-      <div
-        className={cn(
-          'grid gap-4 sm:grid-cols-2 md:gap-5 lg:col-span-12',
-          ANIME !== MUSIC && 'lg:grid-cols-3',
-          ANIME && MUSIC && 'xl:grid-cols-4'
-        )}
-      >
-        <FanCard
-          href="/dashboard/reels"
-          title="Reels"
-          body="Vertical videos, ready to post."
-          frames={REELS.map((name) => (
-            <LoopClip
-              key={name}
-              src={`/reels/motion/${name}.mp4`}
-              poster={`/reels/samples/${name}-0.jpg`}
-            />
-          ))}
-        />
-        {ANIME && (
-          <FanCard
-            href="/dashboard/anime"
-            title="Anime Studio"
-            body="Turn a story into an animated short."
-            frames={LOOKS.map((name) => (
-              <Image
-                key={name}
-                src={`/anime/${name}.webp`}
-                alt=""
-                fill
-                sizes="140px"
-                className="object-cover"
-              />
-            ))}
-          />
-        )}
-        {MUSIC && (
-          <Link href="/dashboard/music" className={cn(card, 'min-h-[200px] items-end')}>
-            <Image
-              src="/presets/style_anamorphic_flare.jpg"
-              alt=""
-              fill
-              sizes="(max-width: 640px) 100vw, 50vw"
-              className="-z-20 object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
-            />
-            <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
-            <SoundWave />
-            <Words title="Music video" body="Bring a song, get a video that sings it." />
-          </Link>
-        )}
-        <Link
-          href="/dashboard/gallery"
-          className={cn(
-            card,
-            'min-h-[200px] items-end',
-            ANIME !== MUSIC && 'sm:col-span-2 lg:col-span-1'
-          )}
-        >
-          <Image
-            src="/presets/style_golden_hour_film.jpg"
-            alt=""
-            fill
-            sizes="(max-width: 640px) 100vw, 50vw"
-            className="-z-20 object-cover object-[50%_30%] transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
-          />
-          <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
-          <Words title="My videos" body="Watch, download and share." />
-        </Link>
-      </div>
-    </section>
-  );
-}
-
-const WAVE = [30, 52, 38, 74, 46, 90, 62, 100, 70, 84, 48, 66, 36, 58, 28, 44];
-
-/** A song's loudness, drawn across the picture. */
-function SoundWave() {
-  return (
-    <span aria-hidden="true" className="absolute inset-x-5 top-8 flex h-14 items-center gap-[5px] sm:inset-x-7">
-      {WAVE.map((height, i) => (
-        <span
-          key={i}
-          className="bg-gold-300/80 w-[3px] rounded-full transition-transform duration-500 ease-out group-hover:scale-y-110 motion-reduce:transition-none"
-          style={{ height: `${height}%` }}
-        />
-      ))}
-    </span>
-  );
-}
-
-function Words({ title, body, className }: { title: string; body: string; className?: string }) {
-  return (
-    <span className={cn('flex w-full items-end justify-between gap-4 p-5 sm:p-7', className)}>
-      <span className="min-w-0">
-        <span className="block text-[24px] leading-tight font-light tracking-[-0.02em] text-ink-1">
-          {title}
-        </span>
-        <span className="mt-1.5 block text-[14px] leading-snug text-white/70">{body}</span>
-      </span>
-      <ArrowRight className="text-gold-200 mb-1 size-5 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
-    </span>
-  );
-}
-
-/** Three upright frames fanned like prints on a table; they spread a little when pointed at. */
-function FanCard({
-  href,
-  title,
-  body,
-  frames,
-}: {
-  href: string;
-  title: string;
-  body: string;
-  frames: ReactNode[];
-}) {
-  return (
-    <Link href={href} className={cn(card, 'min-h-[200px] flex-col')}>
-      <span aria-hidden="true" className="relative mx-auto mt-6 h-[150px] w-[270px] max-w-full">
-        {frames.map((frame, i) => (
-          <span
+    <section aria-label="Start something">
+      <QuickIdea />
+      {/* Pictures in a row share one height because each is as wide as its shape. Phones get two rows. */}
+      <div className="mt-10 flex gap-3.5 max-sm:mt-8 max-sm:flex-col max-sm:gap-6">
+        {rows.map((row, i) => (
+          <div
             key={i}
-            className={cn(
-              'absolute top-0 left-1/2 h-[190px] w-[108px] overflow-hidden rounded-2xl bg-ground-2 shadow-[0_18px_40px_-12px_#000] transition-transform duration-500 ease-out',
-              [
-                '-translate-x-[112%] translate-y-4 -rotate-6 group-hover:-translate-x-[120%]',
-                'z-10 -translate-x-1/2 group-hover:-translate-y-1.5',
-                'translate-x-[12%] translate-y-4 rotate-6 group-hover:translate-x-[20%]',
-              ][i]
-            )}
+            className="flex min-w-0 gap-3.5 max-sm:flex-none!"
+            style={{ flex: `${wide(row)} 1 ${(row.length - 1) * 14}px` }}
           >
-            {frame}
-          </span>
+            {row.map(({ href, title, body, shape, picture }) => (
+              <Link key={href} href={href} className="group min-w-0" style={{ flex: `${shape} 1 0px` }}>
+                <span className="relative block overflow-hidden rounded-lg bg-ground-1" style={{ aspectRatio: shape }}>
+                  <span className="absolute inset-0 transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] motion-reduce:transition-none">
+                    {picture}
+                  </span>
+                </span>
+                <span className="mt-3 block text-[15px] font-semibold text-ink-1">{title}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-quiet max-sm:hidden">{body}</span>
+              </Link>
+            ))}
+          </div>
         ))}
-      </span>
-      <span className="relative z-20 mt-auto block w-full bg-gradient-to-t from-ground-1 from-60% to-transparent pt-8">
-        <Words title={title} body={body} />
-      </span>
-    </Link>
+      </div>
+      <ul className="mt-10 border-t border-white/10">
+        {MORE.map(({ href, title, body }) => (
+          <li key={href} className="border-b border-white/10">
+            <Link href={href} className="group flex min-h-14 items-center gap-4 text-[15px]">
+              <span className="w-24 shrink-0 font-semibold text-ink-1 sm:w-40">{title}</span>
+              <span className="min-w-0 flex-1 text-quiet">{body}</span>
+              <ArrowRight className="group-hover:text-gold-400 size-4 shrink-0 text-quiet transition-colors" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

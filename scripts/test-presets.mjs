@@ -46,7 +46,7 @@ test('ordering never mutates the source presets', () => {
 
 test('every preset family offers a "none" choice so presets are never mandatory', () => {
   const studio = read('../src/interface/components/fast-video/FastVideoStudio.tsx') + read('../src/interface/components/fast-video/ShotLookSection.tsx')
-  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx')
+  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx') + read('../src/interface/components/fast-video/PresetCard.tsx')
   assert.match(picker, /active=\{!selectedId\}[\s\S]{0,40}onSelect=\{\(\) => onSelect\(""\)\}/, 'None card selects an empty preset')
   assert.match(studio, /noneLabel="No style"/)
   assert.match(studio, /noneLabel="No motion"/)
@@ -55,7 +55,7 @@ test('every preset family offers a "none" choice so presets are never mandatory'
 })
 
 test('preset pickers are accessible radio groups', () => {
-  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx')
+  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx') + read('../src/interface/components/fast-video/PresetCard.tsx')
   assert.equal((picker.match(/role="radiogroup"/g) || []).length, 2)
   assert.match(picker, /role="radio"\s+aria-checked=\{active\}/)
   assert.match(picker, /aria-label=\{pinned \? `Unpin \$\{name\}` : `Pin \$\{name\}`\}/)
@@ -70,9 +70,9 @@ test('every style and motion preset has its own visual and a release-ready name'
   for (const [, name] of presets.matchAll(/name: "([^"]+)"/g)) assert.doesNotMatch(name, /\bWIP\b|TODO|TBD/i, `"${name}" is not release-ready`)
 })
 
-test('the preset rail and grid both keep None first and selection obvious', () => {
-  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx')
-  assert.match(picker, /preset-rail[^"]*snap-x/)
+test('the preset grid keeps None first and selection obvious', () => {
+  const picker = read('../src/interface/components/fast-video/PresetPicker.tsx') + read('../src/interface/components/fast-video/PresetCard.tsx')
+  assert.match(picker, /grid grid-cols-2 [^"]*sm:grid-cols-3/)
   assert.match(picker, /name=\{noneLabel\}[\s\S]{0,140}active=\{!selectedId\}/)
   assert.match(picker, /aria-label=\{`Clear \$\{label\.toLowerCase\(\)\}`\}/, 'a selected preset can be cleared in one click')
   assert.match(picker, /aria-expanded=\{expanded\}/)
