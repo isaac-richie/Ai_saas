@@ -29,8 +29,27 @@ test('Home and Longer film agree on where the idea travels', () => {
   assert.match(desk, /removeItem\(FILM_HANDOFF_KEY\)/);
   assert.match(desk, /setBrief\(current => joinBrief\(current \|\| saved, idea\)\)/);
   // It must not wait for the saved films, which can take several seconds to load.
-  const load = desk.slice(desk.indexOf('listProductions().then('), desk.indexOf('}).catch(', desk.indexOf('listProductions().then(')));
+  const load = desk.slice(desk.indexOf('savedFilms().then('), desk.indexOf('}).catch(', desk.indexOf('savedFilms().then(')));
   assert.doesNotMatch(load, /setBrief|FILM_HANDOFF_KEY/);
+});
+
+test('saved films load by themselves, close to the database', async () => {
+  const desk = src('interface/components/fast-video/ProductionDesk.tsx');
+  assert.match(desk, /fetch\("\/api\/production\/list", \{ cache: "no-store" \}\)/);
+  assert.doesNotMatch(desk, /listProductions/, 'a server action would wait for the ones before it');
+  let answer = async () => ({ data: [{ id: 'a' }] });
+  const { GET } = load('app/api/production/list/route.ts', {
+    'next/server': { NextResponse: { json: (body, init) => ({ body, ...init }) } },
+    '@/core/actions/production': { listProductions: () => answer() },
+  });
+  const ok = await GET();
+  assert.deepEqual([ok.status, ok.body, ok.headers['Cache-Control']], [200, { data: [{ id: 'a' }] }, 'private, no-store']);
+  answer = async () => ({ error: 'Please sign in.' });
+  assert.deepEqual([(await GET()).status, (await GET()).body], [503, { error: 'Please sign in.' }]);
+  answer = async () => { throw new Error('secret'); };
+  assert.doesNotMatch(JSON.stringify(await GET()), /secret/);
+  // The database is in Ireland, so the site runs in Dublin.
+  assert.deepEqual(JSON.parse(readFileSync('vercel.json', 'utf8')).regions, ['dub1']);
 });
 
 test('the floating mic steps aside only while the page shows its own talk button', () => {

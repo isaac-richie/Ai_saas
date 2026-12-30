@@ -8,7 +8,7 @@ import { productionForm, takeFilmApproval } from "./production-form"
 import { toast } from "sonner"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { applyMechanicalPlanRepair, createProductionRevision, listProductions, materializeProduction, replaceProductionReferences, restoreProductionVersion, updateProduction } from "@/core/actions/production"
+import { applyMechanicalPlanRepair, createProductionRevision, materializeProduction, replaceProductionReferences, restoreProductionVersion, updateProduction } from "@/core/actions/production"
 import { AdjustDirection } from "./AdjustDirection"
 import { blockingFindings, canApproveProduction, findingsRepairUsed, type ProductionPlan } from "@/core/validation/production-crew"
 import { ProductionRunPanel } from "./ProductionRunPanel"
@@ -43,6 +43,11 @@ type Production = { planning_context?: { shotSettings?: ShotSettingDraft[]; find
 type ProductionView = "brief" | "direction" | "takes"
 
 const PRODUCTION_DESK_STORAGE_KEY = "aisas.production-desk.v1"
+
+/** A plain request, so the films load beside the page's server actions instead of after them. */
+async function savedFilms(): Promise<{ data?: unknown; error?: string }> {
+  return (await fetch("/api/production/list", { cache: "no-store" })).json()
+}
 
 export function ProductionDesk() {
   const [jobs, setJobs] = useState<Production[]>([])
@@ -84,7 +89,7 @@ export function ProductionDesk() {
   const filmLocks = useFilmLocks(selected?.plan ? selected.id : null, view === "direction")
 
   async function refresh() {
-    const result = await listProductions()
+    const result = await savedFilms()
     if (result.error) throw new Error(result.error)
     setJobs(result.data as Production[])
     setReady(true)
@@ -110,7 +115,7 @@ export function ProductionDesk() {
 
   useEffect(() => {
     let active = true
-    listProductions().then(result => {
+    savedFilms().then(result => {
       if (!active) return
       if (result.error) setError("Saved productions are temporarily unavailable.")
       else {
@@ -140,9 +145,8 @@ export function ProductionDesk() {
         setReady(true)
         setSessionRestored(true)
       }
-    }).catch(cause => {
-      if (!active || recoverFromStaleServerAction(cause)) return
-      setError(isStaleServerActionError(cause) ? "The studio was updated. Reload once to continue your saved production." : "Could not load productions. Please reload.")
+    }).catch(() => {
+      if (active) setError("Could not load productions. Please reload.")
     })
     return () => { active = false }
   }, [])
@@ -189,7 +193,7 @@ export function ProductionDesk() {
       setCrewStatus(result.message || "Finalizing production plan")
       await refresh()
       if (result.complete) {
-        const refreshed = await listProductions()
+        const refreshed = await savedFilms()
         if (refreshed.error) throw new Error(refreshed.error)
         setJobs(refreshed.data as Production[])
         setCrewStatus("")
