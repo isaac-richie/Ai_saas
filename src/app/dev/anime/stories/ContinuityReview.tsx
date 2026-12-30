@@ -156,7 +156,7 @@ export default function ContinuityReview({
       </div>
       <p role="status">{message}</p>
       {issues.map((issue, i) => (
-        <p className="text-amber-200" key={i}>
+        <p className="text-gold-200" key={i}>
           {issue}
         </p>
       ))}

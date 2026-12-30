@@ -20,11 +20,11 @@ import { castApi, type CastApi } from './api';
 
 const PENDING = 'visiowave.anime.art.v1';
 const field =
-  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-amber-200 focus:ring-2 focus:ring-amber-200/15 focus:outline-none disabled:opacity-70';
+  'mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-gold-200 focus:ring-2 focus:ring-gold-200/15 focus:outline-none disabled:opacity-70';
 const button =
-  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-100 disabled:opacity-40 disabled:hover:border-white/20';
+  'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-gold-100 disabled:opacity-40 disabled:hover:border-white/20';
 const primary =
-  'min-h-11 rounded-xl bg-[#f1ce94] px-5 py-3 font-semibold text-black enabled:hover:bg-[#ffdfaa] disabled:opacity-50';
+  'min-h-11 rounded-xl bg-gold-400 px-5 py-3 font-semibold text-on-gold enabled:hover:bg-gold-300 disabled:opacity-50';
 const VIEWS: { view: ArtView; label: string }[] = [
   { view: 'face', label: 'Face' },
   { view: 'body', label: 'Full body' },
@@ -183,7 +183,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
   const someHidden = cast?.some((c) => c.archived);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] pb-24 text-[#f7f4eb]">
+    <main className="mx-auto w-full max-w-[1280px] pb-24 text-ink-1">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My cast</h1>
@@ -228,7 +228,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
                 <li key={c.id}>
                   <button
                     aria-pressed={open === c.id}
-                    className="flex w-full items-center gap-3 py-3 text-left hover:text-amber-100 aria-pressed:text-amber-200"
+                    className="flex w-full items-center gap-3 py-3 text-left hover:text-gold-100 aria-pressed:text-gold-200"
                     onClick={() => {
                       setOpen(c.id);
                       setMessage('');
@@ -329,7 +329,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
           )}
           {!open && cast !== null && (
             <div className={shown.length ? 'hidden md:block' : ''}>
-              <div className="grid min-h-[360px] place-content-center justify-items-center rounded-3xl border border-white/10 bg-[#151517] p-8 text-center">
+              <div className="grid min-h-[360px] place-content-center justify-items-center rounded-3xl border border-white/10 bg-ground-1 p-8 text-center">
                 <div aria-hidden="true" className="flex -space-x-5">
                   {['shojo', 'shonen', 'cyberpunk'].map((look) => (
                     <Image
@@ -338,7 +338,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
                       alt=""
                       width={96}
                       height={96}
-                      className="size-20 rounded-full object-cover object-top ring-4 ring-[#151517] sm:size-24"
+                      className="size-20 rounded-full object-cover object-top ring-4 ring-ground-1 sm:size-24"
                     />
                   ))}
                 </div>
@@ -361,7 +361,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
 
 function Portrait({ src, name }: { src: string | null; name: string }) {
   return (
-    <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-[#1a1b1d]">
+    <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-ground-1">
       {src ? (
         <Image src={src} alt="" fill unoptimized className="object-cover" />
       ) : (
@@ -504,7 +504,7 @@ function Editor({
           const waiting = drawing === view;
           return (
             <div key={view} className="min-w-0">
-              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#1a1b1d]">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-ground-1">
                 {src && (
                   <Image
                     src={src}
@@ -561,7 +561,7 @@ function Editor({
                     <label
                       className={
                         button +
-                        ' grid w-full cursor-pointer place-items-center text-center focus-within:border-amber-200' +
+                        ' grid w-full cursor-pointer place-items-center text-center focus-within:border-gold-200' +
                         (locked ? ' pointer-events-none opacity-40' : '')
                       }
                     >
@@ -588,7 +588,7 @@ function Editor({
       </div>
       {(v.extra || (draft && mine && v.face)) && (
         <div data-testid="extra-picture" className="flex flex-wrap items-center gap-4">
-          <div className="relative h-28 w-21 shrink-0 overflow-hidden rounded-xl bg-[#1a1b1d]">
+          <div className="relative h-28 w-21 shrink-0 overflow-hidden rounded-xl bg-ground-1">
             {v.extra && (
               <Image src={v.extra} alt={`${v.name}, another view`} fill unoptimized className="object-contain" />
             )}
@@ -606,7 +606,7 @@ function Editor({
                   <label
                     className={
                       button +
-                      ' grid cursor-pointer place-items-center focus-within:border-amber-200' +
+                      ' grid cursor-pointer place-items-center focus-within:border-gold-200' +
                       (locked ? ' pointer-events-none opacity-40' : '')
                     }
                   >
@@ -639,7 +639,7 @@ function Editor({
           <label className="flex min-h-11 items-center gap-3 text-sm text-white/80">
             <input
               type="checkbox"
-              className="size-5 accent-amber-200"
+              className="size-5 accent-gold-400"
               checked={mine}
               onChange={(e) => setMine(e.target.checked)}
             />

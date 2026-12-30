@@ -176,7 +176,7 @@ export default function ReferenceStudy({
                     ? 'h-2 bg-white/40'
                     : b.motion === 'move'
                       ? 'h-5 bg-sky-300'
-                      : 'h-9 bg-amber-300')
+                      : 'h-9 bg-gold-400')
                 }
               />
             ))}
@@ -237,7 +237,7 @@ export default function ReferenceStudy({
           ))}
           <button
             disabled={busy}
-            className="mt-2 text-amber-200"
+            className="mt-2 text-gold-200"
             onClick={() => {
               job.current?.abort();
               reading(false);

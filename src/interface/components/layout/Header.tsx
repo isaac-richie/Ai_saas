@@ -36,6 +36,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
 
     const title = useMemo(() => {
         if (pathname.includes("/settings")) return "Settings"
+        if (pathname.startsWith("/dashboard/edit")) return "Edit"
         if (pathname.includes("/fast-video")) return "Create"
         if (pathname.includes("/mimic")) return "Mimic"
         if (pathname.startsWith("/dev/anime")) return "Anime Studio"

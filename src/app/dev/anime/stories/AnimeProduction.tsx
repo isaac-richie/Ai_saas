@@ -58,7 +58,7 @@ export default function AnimeProduction(props: Props) {
 }
 
 const button =
-  'min-h-11 rounded-xl border border-white/20 px-3 text-sm hover:border-amber-200 disabled:opacity-50';
+  'min-h-11 rounded-xl border border-white/20 px-3 text-sm hover:border-gold-200 disabled:opacity-50';
 function Production({ story, mine, user, rhythm }: Props & { user: string }) {
   const shots = productionShots(story, mine);
   const keys = shots.map((s) => 'anime.take.v1.' + user + '.' + s.key);
@@ -302,7 +302,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                 className={
                   'min-w-0 rounded-xl border py-2 text-xs ' +
                   (mode === m
-                    ? 'border-amber-200 bg-amber-200/10 text-amber-100'
+                    ? 'border-gold-200 bg-gold-200/10 text-gold-100'
                     : 'border-white/15 text-white/75')
                 }
               >
@@ -332,7 +332,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                   aria-pressed={high.includes(i)}
                   className={
                     'min-h-11 rounded-lg border px-3 text-xs ' +
-                    (high.includes(i) ? 'border-amber-200 text-amber-100' : 'border-white/15')
+                    (high.includes(i) ? 'border-gold-200 text-gold-100' : 'border-white/15')
                   }
                   onClick={() =>
                     choose(mode, high.includes(i) ? high.filter((n) => n !== i) : [...high, i])
@@ -345,7 +345,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           )}
         </fieldset>
         <details className="rounded-xl border border-white/15 p-3 text-sm">
-          <summary className="cursor-pointer text-amber-100">
+          <summary className="cursor-pointer text-gold-100">
             Budget · ~{estimateTakes(takes, mode, high, model)} Kie credits to finish
           </summary>
           <p className="my-2">
@@ -382,7 +382,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           </p>
         </details>
         {notice && (
-          <p role="alert" className="text-amber-200">
+          <p role="alert" className="text-gold-200">
             {notice}
           </p>
         )}
@@ -404,10 +404,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           return (
             <article
               key={s.key}
-              className="flex flex-wrap items-start gap-3 rounded-2xl border border-white/10 bg-[#151517] p-4"
+              className="flex flex-wrap items-start gap-3 rounded-2xl border border-white/10 bg-ground-1 p-4"
             >
               <button
-                className="flex w-full items-center gap-3 text-left text-sm text-amber-100 hover:text-white"
+                className="flex w-full items-center gap-3 text-left text-sm text-gold-100 hover:text-white"
                 onClick={() => {
                   setJump({ index: i });
                   preview.current?.scrollIntoView({ block: 'nearest' });
@@ -443,17 +443,17 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
               <div className="w-full min-w-0 space-y-3 text-sm leading-relaxed text-white/80">
                 <p>{story.shots[i].action}</p>
                 <details>
-                  <summary className="cursor-pointer text-xs text-amber-100">
+                  <summary className="cursor-pointer text-xs text-gold-100">
                     Cast, gear & choreography
                   </summary>
                   <p className="whitespace-pre-line">{continuityNotes(story, i)}</p>
                   <p>Start · {story.shots[i].openingPose || 'Check the opening drawing'}</p>
                   <p>Finish · {story.shots[i].closingPose || 'Check the ending drawing'}</p>
                 </details>
-                {blocked && <p className="text-amber-200">{blocked}</p>}
+                {blocked && <p className="text-gold-200">{blocked}</p>}
                 {!blocked && changed && !t.job && (
                   <div className="space-y-2">
-                    <p className="text-sm text-amber-200">
+                    <p className="text-sm text-gold-200">
                       Character reference changed. Compare face, outfit and proportions before
                       keeping this shot.
                     </p>
@@ -490,7 +490,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                     open={!t.stillApproved || !!(t.end && !t.endApproved)}
                     className="rounded-lg bg-black/25 p-2"
                   >
-                    <summary className="cursor-pointer text-xs text-amber-100">
+                    <summary className="cursor-pointer text-xs text-gold-100">
                       Compare identity & poses
                     </summary>
                     <div className="mt-2 grid grid-cols-2 gap-2">
@@ -648,7 +648,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
       {output && starting === null && (
         <div className="space-y-3 @3xl:col-span-2">
           {unvoiced.length > 0 && (
-            <p role="status" className="text-sm text-amber-200">
+            <p role="status" className="text-sm text-gold-200">
               {unvoiced.length > 1 ? `Shots ${unvoiced.join(', ')} were` : `Shot ${unvoiced[0]} was`} filmed without speech and{' '}
               {unvoiced.length > 1 ? 'have' : 'has'} no voice yet. Add {unvoiced.length > 1 ? 'the voices' : 'the voice'} above, or export without.
             </p>

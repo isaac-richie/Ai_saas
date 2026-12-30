@@ -71,7 +71,7 @@ export default function SavedPilot({
   return (
     <section className="mt-8 border-t border-white/15 pt-6">
       <h2 className="font-serif text-2xl">Saved pilot</h2>
-      <p className="my-3 text-sm text-slate-300">
+      <p className="my-3 text-sm text-ink-2">
         Save a version to an existing project and simulate video jobs. No videos or real charges are
         created.
       </p>
@@ -82,7 +82,7 @@ export default function SavedPilot({
           </button>
         ) : (
           <select
-            className="rounded-lg bg-[#202b30] p-2"
+            className="rounded-lg bg-ground-2 p-2"
             aria-label="Pilot project"
             value={id}
             onChange={(e) => {
@@ -176,7 +176,7 @@ export default function SavedPilot({
           </div>
         )}
       </fieldset>
-      <p role="status" className="mt-3 text-sm text-amber-200">
+      <p role="status" className="mt-3 text-sm text-gold-200">
         {busy ? 'Checking project…' : message}
       </p>
     </section>

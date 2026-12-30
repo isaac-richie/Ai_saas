@@ -16,7 +16,7 @@ type Props = {
 };
 type Edit = { projectId: string; timelineId: string; jobId?: string };
 const endpoint = '/api/timeline/render';
-const button = 'rounded-xl bg-amber-200 px-4 py-3 font-semibold text-black disabled:opacity-60';
+const button = 'rounded-xl bg-gold-400 px-4 py-3 font-semibold text-on-gold disabled:opacity-60';
 
 export function AnimeExport(props: Props) {
   const timing = animeExportTiming(props.durationsMs);
@@ -173,7 +173,7 @@ function ExportPanel({
       <div className="flex flex-wrap items-center gap-3">
         <select
           aria-label="Export resolution"
-          className="rounded-xl bg-zinc-900 p-3"
+          className="rounded-xl bg-ground-2 p-3"
           disabled={busy || running}
           value={resolution}
           onChange={(e) => setResolution(e.target.value)}
@@ -215,7 +215,7 @@ function ExportPanel({
       )}
       <p role="status">{stage}</p>
       {error && (
-        <p role="alert" className="text-amber-200">
+        <p role="alert" className="text-gold-200">
           {error}
         </p>
       )}
