@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import type * as React from "react"
-import { Check, Play, Search, Star, X } from "@/interface/components/ui/icons"
+import { Search, X } from "@/interface/components/ui/icons"
+import { PresetCard } from "./PresetCard"
 import { NoneTile } from "./preset-visuals"
 
 export type PresetOption = {
@@ -35,9 +36,9 @@ type PresetPickerProps = {
 }
 
 /**
- * Visual preset chooser shared by every Fast Track preset family. Collapsed it
- * is a snap-scrolling rail; expanded it is a browsable grid. "None" is always
- * first, so presets are never mandatory.
+ * Visual preset chooser shared by every Fast Track preset family: big pictures
+ * in a grid. Collapsed it shows the first few plus the current pick; expanded it
+ * shows them all. "None" is always first, so presets are never mandatory.
  */
 export function PresetPicker({
   label, noneLabel, noneDescription, options, selectedId, onSelect, search, onSearch,
@@ -47,7 +48,7 @@ export function PresetPicker({
   const selected = options.find((option) => option.id === selectedId)
   const showSearch = searchOpen || Boolean(search)
   return (
-    <section className="space-y-2" aria-label={label}>
+    <section className="space-y-3" aria-label={label}>
       <header className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-[13px]">
           <span className={hideLabel ? "sr-only" : "font-medium text-ink-1"}>{label}</span>
@@ -89,25 +90,18 @@ export function PresetPicker({
       <div
         role="radiogroup"
         aria-label={label}
-        className={expanded
-          ? "lux-stagger grid grid-cols-2 gap-2 sm:grid-cols-3"
-          : "preset-rail -mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1"}
+        className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3"
       >
         <PresetCard
-          index={0}
-          compact={!expanded}
           name={noneLabel}
           description={noneDescription}
           visual={<NoneTile />}
-          none
           active={!selectedId}
           onSelect={() => onSelect("")}
         />
-        {options.map((option, index) => (
+        {options.map((option) => (
           <PresetCard
             key={option.id}
-            index={index + 1}
-            compact={!expanded}
             name={option.name}
             description={option.description}
             detail={option.detail}
@@ -127,91 +121,6 @@ export function PresetPicker({
         </p>
       )}
     </section>
-  )
-}
-
-function PresetCard({ index, compact, name, description, detail, visual, previewVideo, none, active, onSelect, pinned, recent, onTogglePin }: {
-  index: number
-  compact: boolean
-  name: string
-  description?: string
-  detail?: string
-  visual?: React.ReactNode
-  previewVideo?: string
-  none?: boolean
-  active: boolean
-  onSelect: () => void
-  pinned?: boolean
-  recent?: boolean
-  onTogglePin?: () => void
-}) {
-  const [playing, setPlaying] = useState(false)
-  // Rail cards share one fixed size so the rail stays aligned; titles and badges wrap instead of clipping.
-  // Chrome floors fractional borders, so the active card's half-pixel ring tops its 1px border up to 1.5px.
-  return (
-    <div
-      data-active={active}
-      style={{ "--i": Math.min(index, 10) } as React.CSSProperties}
-      className={`preset-card group relative overflow-hidden rounded-xl transition-all duration-300 ${compact ? "flex h-[188px] w-[140px] shrink-0 snap-start flex-col" : ""} ${
-        active
-          ? "border border-solid border-gold-400 bg-gold-400/[0.07]"
-          : `border ${none ? "border-dashed border-line-strong" : "border-line"} bg-white/[0.02] hover:-translate-y-0.5 hover:border-gold-400/40`
-      }`}
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={active}
-        title={description}
-        onClick={onSelect}
-        className={`block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold-400/60 ${compact ? "flex-1" : ""}`}
-      >
-        <span className={`relative block overflow-hidden rounded-t-[11px] bg-obsidian-900 ${compact ? "h-[72px]" : "aspect-video"}`}>
-          {playing && previewVideo
-            ? <video src={previewVideo} autoPlay loop muted playsInline className="absolute inset-0 h-full w-full object-cover" />
-            : visual}
-          <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-        </span>
-        <span className="block px-2.5 pb-2.5 pt-2">
-          <span className="flex items-start gap-1.5">
-            <span className={`line-clamp-2 text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-ink-1"}`}>{name}</span>
-            {recent && !active ? <span className="mt-1.5 size-1 shrink-0 rounded-full bg-gold-400/70" title="Recently used" aria-label="Recently used" /> : null}
-          </span>
-          {description ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-quiet">{description}</span> : null}
-          {detail ? <span className="mt-1 line-clamp-2 text-[11px] font-medium uppercase leading-[1.3] tracking-[0.08em] text-[#D49B35]">{detail}</span> : null}
-        </span>
-      </button>
-      {previewVideo ? (
-        <button
-          type="button"
-          onClick={() => setPlaying((value) => !value)}
-          aria-pressed={playing}
-          aria-label={playing ? `Stop ${name} preview` : `Play ${name} preview`}
-          title={playing ? "Stop preview" : "Play preview"}
-          className={`absolute top-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white/90 backdrop-blur-sm transition hover:bg-black/65 hover:text-gold-100 ${active || onTogglePin ? "right-8" : "right-1.5"}`}
-        >
-          {playing ? <span className="size-2 rounded-[1px] bg-current" /> : <Play className="ml-px h-3 w-3" fill="currentColor" />}
-        </button>
-      ) : null}
-      {active ? (
-        <span className="pointer-events-none absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold">
-          <Check className="h-3 w-3" strokeWidth={3} />
-        </span>
-      ) : onTogglePin ? (
-        <button
-          type="button"
-          onClick={onTogglePin}
-          aria-pressed={pinned}
-          aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
-          title={pinned ? "Unpin" : "Pin to front"}
-          className={`absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/40 backdrop-blur-sm transition ${
-            pinned ? "text-gold-300" : "text-white/70 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-gold-200"
-          }`}
-        >
-          <Star className="h-3 w-3" fill={pinned ? "currentColor" : "none"} />
-        </button>
-      ) : null}
-    </div>
   )
 }
 

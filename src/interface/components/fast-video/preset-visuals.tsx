@@ -38,7 +38,7 @@ export function StyleSwatch({ id, name }: { id: string; name?: string }) {
   if (preview) {
     return (
       <span className="preset-swatch relative block h-full w-full" style={{ "--sw-a": a, "--sw-b": b, "--sw-c": c } as React.CSSProperties}>
-        <Image src={preview} alt={name ? `Example of the ${name} style` : ""} fill sizes="(max-width: 640px) 50vw, 220px" className="preset-image object-cover" />
+        <Image src={preview} alt={name ? `Example of the ${name} style` : ""} fill sizes="(max-width: 640px) 50vw, 240px" className="preset-image object-cover" />
       </span>
     )
   }

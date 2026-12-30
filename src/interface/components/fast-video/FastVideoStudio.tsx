@@ -100,6 +100,7 @@ import { AspectGlyph, SegmentedPreset } from "./PresetPicker"
 import { orderPresets } from "./preset-order"
 import { TemplateGallery } from "./StudioPickers"
 import { ShotLookSection } from "./ShotLookSection"
+import { TalkButton } from "@/interface/components/visio/TalkButton"
 import { VideoModelPicker } from "../video-model/VideoModelPicker"
 import { PROMPT_TEMPLATES, type PromptTemplate } from "@/core/config/fast-video-templates"
 import { ShotFramesPanel } from "./ShotFramesPanel"
@@ -360,13 +361,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
   const styleChipList = useMemo(() => orderPresets(filteredStyles, {
     pinnedIds: favoriteStyleIds, recentIds: recentStyleIds, selectedId: stylePresetId,
-    expanded: true, searching: Boolean(styleSearch.trim()),
-  }), [favoriteStyleIds, filteredStyles, recentStyleIds, styleSearch, stylePresetId])
+    expanded: showAllStyleChips, searching: Boolean(styleSearch.trim()),
+  }), [favoriteStyleIds, filteredStyles, recentStyleIds, styleSearch, stylePresetId, showAllStyleChips])
 
   const motionChipList = useMemo(() => orderPresets(filteredMotions, {
     pinnedIds: favoriteMotionIds, recentIds: recentMotionIds, selectedId: motionPresetId,
-    expanded: true, searching: Boolean(motionSearch.trim()),
-  }), [favoriteMotionIds, filteredMotions, recentMotionIds, motionSearch, motionPresetId])
+    expanded: showAllMotionChips, searching: Boolean(motionSearch.trim()),
+  }), [favoriteMotionIds, filteredMotions, recentMotionIds, motionSearch, motionPresetId, showAllMotionChips])
 
 
   const handleLoadClip = (clip: SavedFastClip) => {
@@ -2655,6 +2656,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 placeholder="e.g. A skateboarder glides through neon Tokyo at night, slow motion. Type @ to use a reference."
                 className="studio-field min-h-32 resize-none rounded-xl text-[15px] text-white placeholder:text-white/40 leading-relaxed md:text-sm"
               />
+              <TalkButton className="-ml-3" />
             </div>
             <details className="group/helper -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
               <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">

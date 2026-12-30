@@ -1,5 +1,6 @@
 "use client"
 
+import { FILM_HANDOFF_KEY, joinBrief } from "@/core/config/handoff"
 import { useStepBack } from "@/interface/components/layout/step-back"
 import { voiceAction } from "../visio/continuation"
 import { productionForm, takeFilmApproval } from "./production-form"
@@ -114,11 +115,18 @@ export function ProductionDesk() {
           // A malformed browser cache must never hide server-saved productions.
         }
 
+        // An idea typed on Home opens the brief, after anything already being written there.
+        let idea = ""
+        try {
+          idea = window.sessionStorage.getItem(FILM_HANDOFF_KEY)?.trim() ?? ""
+          window.sessionStorage.removeItem(FILM_HANDOFF_KEY)
+        } catch { /* storage blocked: the brief opens as it was */ }
+        if (idea) setBrief(current => joinBrief(current, idea))
         const restored = productions.find(job => job.id === savedId) || productions[0] || null
         setJobs(productions)
         setSelectedId(restored?.id || null)
         const restoredHasShots = restored ? productions.some(other => (other.parent_job_id || other.id) === (restored.parent_job_id || restored.id) && other.project_id) : false
-        setView(restored ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
+        setView(restored && !idea ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
         setReady(true)
         setSessionRestored(true)
       }

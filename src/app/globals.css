@@ -1126,6 +1126,8 @@
 }
 .preset-rail::-webkit-scrollbar { display: none; }
 .preset-image {
+  /* Trims the thin black edge some of the pictures carry. */
+  transform: scale(1.04);
   transition: transform 1.4s var(--ease-lux), filter 0.6s ease;
   filter: saturate(0.92) contrast(1.02);
 }
