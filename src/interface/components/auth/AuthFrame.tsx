@@ -33,8 +33,8 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       <aside className="absolute inset-x-0 top-0 h-[42svh] overflow-hidden lg:sticky lg:inset-auto lg:top-0 lg:h-svh lg:p-4">
         <div className="relative size-full overflow-hidden lg:rounded-[28px]">
           <LoopClip src="/home/film.mp4" poster="/home/film.webp" className="object-[50%_30%]" />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0b0c0b]/55 via-[#0b0c0b]/60 to-[#0b0c0b] lg:from-transparent lg:via-transparent lg:to-[#0b0c0b]/80" />
-          <p className="absolute right-10 bottom-10 left-10 hidden text-[clamp(30px,3vw,46px)] leading-[1.12] font-light tracking-[-0.035em] text-balance text-[#f6f1e5] lg:block">
+          <div className="absolute inset-0 bg-gradient-to-b from-ground-0/55 via-ground-0/60 to-ground-0 lg:from-transparent lg:via-transparent lg:to-ground-0/80" />
+          <p className="absolute right-10 bottom-10 left-10 hidden text-[clamp(30px,3vw,46px)] leading-[1.12] font-light tracking-[-0.02em] text-balance text-ink-1 lg:block">
             Every story needs a <span className="lux-serif text-gold-200">first frame.</span>
           </p>
         </div>

@@ -10,7 +10,7 @@ export type LegalSection = {
 
 export function LegalPage({ title, intro, sections }: { title: string; intro: string; sections: LegalSection[] }) {
   return (
-    <main className="min-h-screen bg-[#050505] px-4 py-14 text-white sm:px-8 sm:py-20">
+    <main className="min-h-screen bg-ground-0 px-4 py-14 text-white sm:px-8 sm:py-20">
       <article className="mx-auto w-full max-w-3xl">
         <Link href="/" className="text-xs uppercase tracking-[0.2em] text-white/50 hover:text-white">
           ← Visiowave Studios

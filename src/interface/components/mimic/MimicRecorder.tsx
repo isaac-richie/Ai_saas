@@ -282,7 +282,7 @@ export function MimicRecorder({ onUse, onUploadInstead, disabled }: { onUse: (fi
               className={styles.recordButton} aria-label={phase === "recording" ? "Stop recording" : "Start recording"}>
               <svg className={styles.ring} viewBox="0 0 76 76" width="76" height="76" aria-hidden>
                 <circle cx="38" cy="38" r="35" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="3" />
-                <circle cx="38" cy="38" r="35" fill="none" stroke={phase === "recording" ? "#f87171" : "#e3cf9f"} strokeWidth="3" strokeLinecap="round"
+                <circle cx="38" cy="38" r="35" fill="none" stroke={phase === "recording" ? "#f87171" : "var(--gold-300)"} strokeWidth="3" strokeLinecap="round"
                   strokeDasharray={RING} strokeDashoffset={phase === "recording" ? RING * (1 - remaining) : 0} style={{ transition: "stroke-dashoffset 0.1s linear" }} />
               </svg>
               <span className={`${styles.recordCore} ${phase === "recording" ? styles.recordCoreStop : ""}`} />

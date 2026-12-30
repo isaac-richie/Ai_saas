@@ -164,11 +164,11 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
     <div role="tabpanel" id={`${id}-editor`} aria-labelledby={`${id}-shot-${selected}`} className={styles.editor}>
       <div className={styles.editorTitle}><strong>Shot {selected + 1}</strong><span>Set the look and timing.</span></div>
       <div className="col-span-full"><VideoModelPicker value={shot.auto ? "auto" : shot.model as VideoModelChoice} onChange={setModel} needs={{ seconds: shot.durationSeconds }} disabled={disabled} />
-        {shot.model === "muse" && <p className="mt-2 text-[12.5px] leading-snug text-[#9aa1ab]">Muse opens close to the last frame of the shot before, but small details can shift. For a seamless join, choose Auto.</p>}
+        {shot.model === "muse" && <p className="mt-2 text-[12.5px] leading-snug text-quiet">Muse opens close to the last frame of the shot before, but small details can shift. For a seamless join, choose Auto.</p>}
       </div>
       <div className={styles.durationControl}><span className={styles.label} id={`${id}-duration`}>Duration</span>
         {durations.length
-          ? <div className="flex min-h-11 items-center gap-4"><input type="range" aria-labelledby={`${id}-duration`} aria-valuetext={`${shot.durationSeconds} seconds`} min={durations[0]} max={durations[durations.length - 1]} step={1} value={shot.durationSeconds} onChange={event => setDuration(Number(event.target.value))} className="h-2 min-w-0 flex-1 cursor-pointer accent-[#d9c08a]" /><output className="w-12 text-right text-[13px] tabular-nums text-gold-100">{shot.durationSeconds} s</output></div>
+          ? <div className="flex min-h-11 items-center gap-4"><input type="range" aria-labelledby={`${id}-duration`} aria-valuetext={`${shot.durationSeconds} seconds`} min={durations[0]} max={durations[durations.length - 1]} step={1} value={shot.durationSeconds} onChange={event => setDuration(Number(event.target.value))} className="h-2 min-w-0 flex-1 cursor-pointer accent-gold-400" /><output className="w-12 text-right text-[13px] tabular-nums text-gold-100">{shot.durationSeconds} s</output></div>
           : <small>Select a model first</small>}
       </div>
       <div className="col-span-full border-t border-white/[0.06] pt-4">

@@ -24,7 +24,7 @@ export function TakeMedia({ url, videoSrc, fit = "cover", controls = true, autoP
     return (
       <div role="img" aria-label="Preview unavailable" className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-black/40 p-4 text-center ${className}`}>
         <span className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-white/50"><ImageOff className="size-4" /></span>
-        <p className="text-[12px] text-[#9aa1ab]">{url ? "Preview unavailable. The file may have expired; generate again." : "Still rendering"}</p>
+        <p className="text-[12px] text-quiet">{url ? "Preview unavailable. The file may have expired; generate again." : "Still rendering"}</p>
       </div>
     )
   }

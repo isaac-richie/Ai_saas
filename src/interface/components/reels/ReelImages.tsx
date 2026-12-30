@@ -74,7 +74,7 @@ export function ReelImages({ images, pending, note, busy, rights, onRights, onFi
 
       {images.length > 0 && (
         <label className="mt-3 flex min-h-11 max-w-[60ch] cursor-pointer items-center gap-3 text-[13px] text-white/65">
-          <input type="checkbox" data-reel-rights checked={rights} onChange={(e) => onRights(e.target.checked)} className="size-5 shrink-0 accent-[#d9c08a]" />
+          <input type="checkbox" data-reel-rights checked={rights} onChange={(e) => onRights(e.target.checked)} className="size-5 shrink-0 accent-gold-400" />
           I have permission to use these pictures, including anyone shown in them.
         </label>
       )}

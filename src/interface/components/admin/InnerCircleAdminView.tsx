@@ -17,8 +17,8 @@ function joinedLabel(iso: string, now: number) {
 }
 
 const MEDALS = [
-  'border-[#e3cf9f] bg-[radial-gradient(circle_at_30%_25%,#f6eedc,#c8a76a)] text-[#2a2112]',
-  'border-[#cfd3d8] bg-[radial-gradient(circle_at_30%_25%,#f2f4f6,#9aa1ab)] text-[#1d2024]',
+  'border-gold-300 bg-[radial-gradient(circle_at_30%_25%,var(--gold-100),var(--gold-500))] text-[#2a2112]',
+  'border-ink-2 bg-[radial-gradient(circle_at_30%_25%,#f2f4f6,var(--quiet))] text-ground-2',
   'border-[#c99673] bg-[radial-gradient(circle_at_30%_25%,#f1d2bc,#9a6440)] text-[#241509]',
 ];
 
@@ -48,15 +48,15 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 pb-10">
-      <header className="relative overflow-hidden rounded-[28px] border border-gold-400/[0.14] bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,rgba(217,192,138,0.14),transparent_60%),linear-gradient(180deg,#151512,#0e0f0d)] p-5 sm:p-8">
-        <div aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(243,229,192,0.55),transparent)]" />
+      <header className="relative overflow-hidden rounded-[28px] border border-gold-400/[0.14] bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,color-mix(in_srgb,var(--gold-400)_14%,transparent),transparent_60%),linear-gradient(180deg,var(--ground-1),var(--ground-0))] p-5 sm:p-8">
+        <div aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,var(--gold-200)_55%,transparent),transparent)]" />
         <div className="flex flex-col gap-6 2xl:flex-row 2xl:items-end 2xl:justify-between">
           <div>
             <p className="text-[11px] uppercase tracking-[0.26em] text-gold-400">Inner Circle · Admin</p>
-            <h1 className="mt-3 text-[34px] font-medium leading-none tracking-[-0.02em] text-[#f1ece0] sm:text-[44px]">
+            <h1 className="mt-3 text-[34px] font-medium leading-none tracking-[-0.02em] text-ink-1 sm:text-[44px]">
               Your <span className="lux-serif text-gold-200">waitlist.</span>
             </h1>
-            <p className="mt-3 max-w-lg text-[14.5px] leading-relaxed text-[#b0b8c4]">
+            <p className="mt-3 max-w-lg text-[14.5px] leading-relaxed text-quiet">
               See who&apos;s joining, who brought them, and what they want from AI video. Nobody gets into the studio until you grant access.
             </p>
           </div>
@@ -68,7 +68,7 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
                 href="/inner-circle"
                 target="_blank"
                 rel="noopener"
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-gold-400/20 px-3 text-[12.5px] text-[#ece6d6] transition hover:border-gold-300/60"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-gold-400/20 px-3 text-[12.5px] text-ink-1 transition hover:border-gold-300/60"
               >
                 Open page <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </a>
@@ -79,11 +79,11 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
         <dl className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {tiles.map(({ label, value, note, icon: Icon }) => (
             <div key={label} className="rounded-2xl border border-white/[0.07] bg-black/25 p-4">
-              <dt className="flex items-start justify-between gap-2 text-[12.5px] leading-snug text-[#b0b8c4]">
+              <dt className="flex items-start justify-between gap-2 text-[12.5px] leading-snug text-quiet">
                 {label}
                 <Icon className="size-4 shrink-0 text-gold-400/70" aria-hidden="true" />
               </dt>
-              <dd className="mt-3 text-[32px] font-medium leading-none tabular-nums tracking-[-0.02em] text-[#f6eedc]">{value.toLocaleString('en')}</dd>
+              <dd className="mt-3 text-[32px] font-medium leading-none tabular-nums tracking-[-0.02em] text-gold-100">{value.toLocaleString('en')}</dd>
               <dd className="mt-2 text-[12.5px] text-white/50">{note}</dd>
             </div>
           ))}
@@ -91,15 +91,15 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
       </header>
 
       <div className="grid gap-6 2xl:grid-cols-[1.15fr_0.85fr]">
-        <section aria-labelledby="inviters-title" className="min-w-0 rounded-[28px] border border-gold-400/[0.12] bg-[#111210] p-4 sm:p-6">
+        <section aria-labelledby="inviters-title" className="min-w-0 rounded-[28px] border border-gold-400/[0.12] bg-ground-1 p-4 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="inviters-title" className="text-[18px] font-medium text-[#f1ece0]">Top inviters</h2>
-            <span className="text-[12.5px] text-[#b0b8c4]">People who joined through their link</span>
+            <h2 id="inviters-title" className="text-[18px] font-medium text-ink-1">Top inviters</h2>
+            <span className="text-[12.5px] text-quiet">People who joined through their link</span>
           </div>
           {leaderboard.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-dashed border-white/10 p-8 text-center">
-              <p className="text-[14.5px] text-[#d6d0c0]">No one has joined through an invite yet.</p>
-              <p className="mt-1 text-[13px] text-[#b0b8c4]">Every member gets a personal link on the success screen. Their friends show up here.</p>
+              <p className="text-[14.5px] text-ink-2">No one has joined through an invite yet.</p>
+              <p className="mt-1 text-[13px] text-quiet">Every member gets a personal link on the success screen. Their friends show up here.</p>
             </div>
           ) : (
             <ol className="mt-5 space-y-3">
@@ -108,19 +108,19 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
                   <details className="group rounded-2xl border border-white/[0.07] bg-black/20 open:border-gold-400/25 open:bg-gold-300/[0.03]">
                     <summary className="flex cursor-pointer list-none items-center gap-3 p-3 sm:p-4 [&::-webkit-details-marker]:hidden">
                       <span
-                        className={`grid size-8 shrink-0 place-items-center rounded-full border text-[12px] font-semibold tabular-nums ${MEDALS[index] ?? 'border-white/15 bg-white/[0.04] text-[#d6d0c0]'}`}
+                        className={`grid size-8 shrink-0 place-items-center rounded-full border text-[12px] font-semibold tabular-nums ${MEDALS[index] ?? 'border-white/15 bg-white/[0.04] text-ink-2'}`}
                         aria-label={`Rank ${index + 1}`}
                       >
                         {index + 1}
                       </span>
                       <Monogram name={member.name} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium text-[#f1ece0]">{member.name}</span>
-                        <span className="block truncate text-[12.5px] text-[#b0b8c4]">{member.email}</span>
+                        <span className="block truncate text-[15px] font-medium text-ink-1">{member.name}</span>
+                        <span className="block truncate text-[12.5px] text-quiet">{member.email}</span>
                       </span>
                       <span className="text-right">
                         <span className="block text-[22px] font-medium leading-none tabular-nums text-gold-100">{member.invitees.length}</span>
-                        <span className="text-[11.5px] text-[#b0b8c4]">{member.invitees.length === 1 ? 'person' : 'people'}</span>
+                        <span className="text-[11.5px] text-quiet">{member.invitees.length === 1 ? 'person' : 'people'}</span>
                       </span>
                       <ChevronDown className="size-4 shrink-0 text-white/40 transition-transform group-open:rotate-180" aria-hidden="true" />
                     </summary>
@@ -129,8 +129,8 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
                         {member.invitees.map((invitee) => (
                           <li key={invitee.id} className="flex items-center gap-2.5 text-[13.5px]">
                             <Monogram name={invitee.name} size="sm" />
-                            <span className="min-w-0 flex-1 truncate text-[#ece6d6]">{invitee.name}</span>
-                            <time dateTime={invitee.joinedAt} className="text-[12px] text-[#b0b8c4]">{joinedLabel(invitee.joinedAt, now)}</time>
+                            <span className="min-w-0 flex-1 truncate text-ink-1">{invitee.name}</span>
+                            <time dateTime={invitee.joinedAt} className="text-[12px] text-quiet">{joinedLabel(invitee.joinedAt, now)}</time>
                             <span className={`text-[12px] ${invitee.hasAccess ? 'text-[#b6ddd3]' : 'text-white/45'}`}>{invitee.hasAccess ? 'Has access' : 'Waiting'}</span>
                           </li>
                         ))}
@@ -150,21 +150,21 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
           )}
         </section>
 
-        <section aria-labelledby="wants-title" className="min-w-0 rounded-[28px] border border-gold-400/[0.12] bg-[#111210] p-4 sm:p-6">
-          <h2 id="wants-title" className="text-[18px] font-medium text-[#f1ece0]">What creators want fixed</h2>
-          <p className="mt-1 text-[12.5px] text-[#b0b8c4]">
+        <section aria-labelledby="wants-title" className="min-w-0 rounded-[28px] border border-gold-400/[0.12] bg-ground-1 p-4 sm:p-6">
+          <h2 id="wants-title" className="text-[18px] font-medium text-ink-1">What creators want fixed</h2>
+          <p className="mt-1 text-[12.5px] text-quiet">
             Members who picked each problem · {stats.answered} of {stats.total} answered
           </p>
           <ul className="mt-5 space-y-3.5">
             {problems.map((problem) => (
               <li key={problem.label} title={`${problem.label}: ${problem.count} ${problem.count === 1 ? 'member' : 'members'}`}>
                 <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-                  <span className="text-[#ece6d6]">{problem.label}</span>
-                  <span className="tabular-nums text-[#d6d0c0]">{problem.count}</span>
+                  <span className="text-ink-1">{problem.label}</span>
+                  <span className="tabular-nums text-ink-2">{problem.count}</span>
                 </div>
                 <div className="mt-1.5 h-2 rounded-full bg-white/[0.05]">
                   <div
-                    className="h-2 rounded-full bg-[#ad8b51]"
+                    className="h-2 rounded-full bg-gold-600"
                     style={{ width: problem.count ? `${Math.max(3, (problem.count / topProblemCount) * 100)}%` : '0%' }}
                   />
                 </div>
@@ -174,13 +174,13 @@ export function InnerCircleAdminView({ rows: waitlist, now, siteBaseUrl, allowan
 
           <h3 className="mt-8 text-[13px] uppercase tracking-[0.18em] text-gold-400">In their own words</h3>
           {quotes.length === 0 ? (
-            <p className="mt-3 text-[13.5px] text-[#b0b8c4]">Written answers will appear here.</p>
+            <p className="mt-3 text-[13.5px] text-quiet">Written answers will appear here.</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {quotes.slice(0, 4).map((quote) => (
                 <li key={quote.id} className="rounded-2xl border border-white/[0.06] bg-black/20 p-4">
-                  <p className="lux-serif text-[15.5px] leading-relaxed text-[#ece6d6]">&ldquo;{quote.text}&rdquo;</p>
-                  <p className="mt-2 text-[12px] text-[#b0b8c4]">{quote.name} · {joinedLabel(quote.joinedAt, now)}</p>
+                  <p className="lux-serif text-[15.5px] leading-relaxed text-ink-1">&ldquo;{quote.text}&rdquo;</p>
+                  <p className="mt-2 text-[12px] text-quiet">{quote.name} · {joinedLabel(quote.joinedAt, now)}</p>
                 </li>
               ))}
             </ul>

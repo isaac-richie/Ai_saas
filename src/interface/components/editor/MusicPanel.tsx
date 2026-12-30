@@ -40,7 +40,7 @@ function SongWave({ song }: { song: TimelineClip }) {
       const bar = Math.max(1.5, v * (h - 10));
       ctx.fillRect(px, (h - bar) / 2, 2, bar);
     }
-    ctx.fillStyle = '#e3cf9f';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--gold-300');
     for (const b of Array.isArray(beats) ? beats : []) {
       if (typeof b !== 'number') continue;
       const x = ((b - startSec) / spanSec) * w;
@@ -55,10 +55,10 @@ function SongWave({ song }: { song: TimelineClip }) {
 function BeatArt() {
   return (
     <svg viewBox="0 0 120 30" className="h-7 w-full" aria-hidden>
-      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <rect key={i} x={6 + i * 15} y="25" width="1.6" height="5" rx="0.8" fill="#e3cf9f" />)}
-      <rect x="6.8" y="5" width="29" height="15" rx="3" fill="rgba(227,207,159,0.18)" stroke="rgba(227,207,159,0.5)" />
-      <rect x="36.8" y="5" width="44" height="15" rx="3" fill="rgba(227,207,159,0.12)" stroke="rgba(227,207,159,0.4)" />
-      <rect x="81.8" y="5" width="29" height="15" rx="3" fill="rgba(227,207,159,0.18)" stroke="rgba(227,207,159,0.5)" />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <rect key={i} x={6 + i * 15} y="25" width="1.6" height="5" rx="0.8" fill="var(--gold-300)" />)}
+      <rect x="6.8" y="5" width="29" height="15" rx="3" fill="color-mix(in srgb, var(--gold-300) 18%, transparent)" stroke="color-mix(in srgb, var(--gold-300) 50%, transparent)" />
+      <rect x="36.8" y="5" width="44" height="15" rx="3" fill="color-mix(in srgb, var(--gold-300) 12%, transparent)" stroke="color-mix(in srgb, var(--gold-300) 40%, transparent)" />
+      <rect x="81.8" y="5" width="29" height="15" rx="3" fill="color-mix(in srgb, var(--gold-300) 18%, transparent)" stroke="color-mix(in srgb, var(--gold-300) 50%, transparent)" />
     </svg>
   );
 }
@@ -103,12 +103,12 @@ export function MusicPanel({ onUpload, onSyncToBeat }: { onUpload: (file: File) 
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#b6ddd3]/15 text-[#b6ddd3]"><MusicGlyph size={20} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-medium text-white">{meta.name || 'Music'}</span>
-                <span className="block text-[12.5px] text-[#9aa3ad]">{formatTime(song.end_ms - song.start_ms)} in your video</span>
+                <span className="block text-[12.5px] text-quiet">{formatTime(song.end_ms - song.start_ms)} in your video</span>
               </span>
               {meta.bpm ? (
                 <span className="text-right">
                   <span className="block font-mono text-[20px] leading-none tabular-nums text-gold-100">{Math.round(meta.bpm)}</span>
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#7d858f]">BPM</span>
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-faint">BPM</span>
                 </span>
               ) : null}
             </div>
@@ -117,7 +117,7 @@ export function MusicPanel({ onUpload, onSyncToBeat }: { onUpload: (file: File) 
 
           <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5">
             <BeatArt />
-            <p className="mt-2 text-[13px] text-[#cfc9b9]">Every cut moves to the nearest beat. Undo anytime.</p>
+            <p className="mt-2 text-[13px] text-ink-2">Every cut moves to the nearest beat. Undo anytime.</p>
             <button onClick={onSyncToBeat} disabled={!meta.bpm} className="ed-gold mt-3 h-10 w-full rounded-xl text-sm font-semibold disabled:opacity-40">
               Cut my shots to the beat
             </button>
@@ -141,16 +141,16 @@ export function MusicPanel({ onUpload, onSyncToBeat }: { onUpload: (file: File) 
                 return <rect key={i} x={4 + i * 6.8} y={24 - h / 2} width="3" height={h} rx="1.5" style={{ animationDelay: `${(i % 6) * 0.12}s`, transformOrigin: `${5.5 + i * 6.8}px 24px` }} />;
               })}
             </g>
-            {[2, 7, 12, 17, 22].map((i) => <circle key={i} cx={5.5 + i * 6.8} cy="46" r="1.6" fill="#e3cf9f" />)}
+            {[2, 7, 12, 17, 22].map((i) => <circle key={i} cx={5.5 + i * 6.8} cy="46" r="1.6" fill="var(--gold-300)" />)}
           </svg>
         )}
         <span className="flex items-center justify-center gap-2 text-sm font-medium text-gold-100">
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
           {busy ? 'Finding the beat…' : song ? 'Use a different song' : 'Add a song'}
         </span>
-        {!song && <span className="mt-1 block text-[12.5px] text-[#9aa3ad]">Drop a file here. We find its beat so cuts can land on it.</span>}
+        {!song && <span className="mt-1 block text-[12.5px] text-quiet">Drop a file here. We find its beat so cuts can land on it.</span>}
       </button>
-      <p className="text-xs text-[#7d858f]">MP3, M4A, WAV or OGG up to {MAX_MUSIC_MB} MB. Only use music you have the rights to.</p>
+      <p className="text-xs text-faint">MP3, M4A, WAV or OGG up to {MAX_MUSIC_MB} MB. Only use music you have the rights to.</p>
       {error && <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">{error}</p>}
     </div>
   );

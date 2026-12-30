@@ -116,7 +116,7 @@ export function Audition({
           <button
             type="button"
             disabled={busy || text.trim().length < 3}
-            className="rounded-xl bg-[#e9c682] px-3 py-3 text-sm font-semibold text-black disabled:opacity-40"
+            className="rounded-xl bg-gold-400 px-3 py-3 text-sm font-semibold text-black disabled:opacity-40"
             onClick={() => void generate('full')}
           >
             Create MP3
@@ -175,7 +175,7 @@ export function Audition({
   );
 }
 const tab =
-  'min-h-11 shrink-0 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-[#e9c682] aria-selected:text-white motion-safe:transition-colors sm:text-base';
+  'min-h-11 shrink-0 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-gold-300 aria-selected:text-white motion-safe:transition-colors sm:text-base';
 
 const TABS = [
   { id: 'choose', label: 'One voice' },
@@ -223,7 +223,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
       type="button"
       aria-pressed={voice === id}
       onClick={() => pick(id)}
-      className="block min-h-14 w-full min-w-0 rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-white/35 aria-pressed:border-[#e9c682] aria-pressed:bg-[#e9c682]/10 motion-safe:transition-colors md:p-4 md:text-base"
+      className="block min-h-14 w-full min-w-0 rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-white/35 aria-pressed:border-gold-300 aria-pressed:bg-gold-300/10 motion-safe:transition-colors md:p-4 md:text-base"
     >
       <span className="block break-words">{title}</span>
       <span className="line-clamp-2 text-xs text-white/60 md:mt-1 md:text-sm">{hint}</span>
@@ -231,7 +231,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
   );
   return (
     <main className="mx-auto max-w-5xl px-1 pt-4 pb-28 text-white sm:px-5 sm:pt-10">
-      <p className="text-xs tracking-[.26em] text-[#e9c682] uppercase">Visiowave · Narration</p>
+      <p className="text-xs tracking-[.26em] text-gold-300 uppercase">Visiowave · Narration</p>
       <h1 className="my-2 font-serif text-3xl sm:my-4 sm:text-5xl">Voice Studio</h1>
       <p className="mb-4 text-sm text-white/65 sm:text-base">
         Read a script in one voice, give every scene its own, or create a voice.

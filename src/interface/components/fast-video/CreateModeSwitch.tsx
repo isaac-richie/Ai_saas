@@ -39,16 +39,16 @@ export function CreateModeSwitch({ initialMode, quick, film }: { initialMode: Cr
               }}
               className={`flex min-h-[56px] items-center gap-2.5 rounded-xl px-3 py-2 text-left sm:gap-3 sm:px-3.5 transition-all duration-300 ${
                 active
-                  ? "bg-[linear-gradient(135deg,rgba(243,229,192,0.16),rgba(217,192,138,0.08))] text-gold-50 shadow-[inset_0_0_0_1px_rgba(229,169,60,0.55),0_10px_26px_-16px_rgba(217,192,138,0.9)]"
-                  : "text-[#c9c5b8] hover:bg-white/[0.04]"
+                  ? "bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-200)_16%,transparent),color-mix(in_srgb,var(--gold-400)_8%,transparent))] text-gold-50"
+                  : "text-ink-2 hover:bg-white/[0.04]"
               }`}
             >
-              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${active ? "bg-gold-300 text-[#1a160e]" : "bg-white/[0.06] text-gold-300/80"}`}>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${active ? "bg-gold-400 text-on-gold" : "bg-white/[0.06] text-gold-300/80"}`}>
                 <Icon className="size-4" strokeWidth={1.8} />
               </span>
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold leading-tight">{label}</span>
-                <span className="block text-[11.5px] leading-snug text-[#B0B8C4]">{hint}</span>
+                <span className="block text-[11.5px] leading-snug text-quiet">{hint}</span>
               </span>
             </button>
           )

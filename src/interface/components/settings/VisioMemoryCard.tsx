@@ -90,7 +90,7 @@ export function VisioMemoryCard() {
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={memory.captions !== false} disabled={busy}
                 onChange={(e) => { const captions = e.target.checked; setBusy(true); void rememberPreference({ captions }).then((r) => { setBusy(false); if (r.ok) setMemory({ ...memory, captions }); else setProblem(r.error ?? "Couldn't save that.") }, () => { setBusy(false); setProblem("Couldn't save that.") }) }}
-                className="size-4 accent-[#d9c08a]" />
+                className="size-4 accent-gold-400" />
               Captions on
             </label>
           </div>

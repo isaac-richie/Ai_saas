@@ -601,8 +601,8 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
         <div className="flex flex-col gap-6 min-w-0 2xl:gap-8">
             <Card ref={composerRef} className="studio-card scroll-mt-24 rounded-2xl text-white">
                 <CardHeader className="pb-2">
-                    <p className="text-[12.5px] text-[#9aa1ab]">Shot {shots.length + 1}</p>
-                    <CardTitle className="text-[22px] font-light tracking-[-0.025em] text-[#f6f1e4]">What do you want to see?</CardTitle>
+                    <p className="text-[12.5px] text-quiet">Shot {shots.length + 1}</p>
+                    <CardTitle className="text-[22px] font-light tracking-[-0.025em] text-ink-1">What do you want to see?</CardTitle>
                     <p className="text-xs text-white/40">Describe it, generate images, choose one, then animate it or add it to your sequence.</p>
                 </CardHeader>
                 <CardContent className="pt-0">
@@ -672,7 +672,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
                             {selectedProvider === "openai" && (selectedElementIds.size > 0 || continuation) ? (
                                 <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-3 py-2 text-[12px] text-amber-100">
                                     <span className="min-w-0 flex-1">OpenAI images can&apos;t use your reference images, so the character and place may not match.</span>
-                                    <button type="button" onClick={() => form.setValue("providerSlug", "auto", { shouldDirty: true })} className="rounded-full bg-amber-200 px-3 py-0.5 text-[11.5px] font-semibold text-[#1a160e] hover:bg-amber-100">Switch to Auto</button>
+                                    <button type="button" onClick={() => form.setValue("providerSlug", "auto", { shouldDirty: true })} className="rounded-full bg-amber-200 px-3 py-0.5 text-[11.5px] font-semibold text-on-gold hover:bg-amber-100">Switch to Auto</button>
                                 </div>
                             ) : null}
 
@@ -722,7 +722,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
                                                 aria-pressed={applied}
                                                 data-active={applied}
                                                 onClick={() => { applyQuickStyle(style.id); setAppliedQuickStyle(style.id) }}
-                                                className={`preset-card group relative overflow-hidden rounded-xl border text-left transition-all duration-300 ${applied ? "border-gold-300/70 shadow-[0_14px_30px_-20px_rgba(217,192,138,0.8)]" : "border-line hover:-translate-y-0.5 hover:border-gold-400/45"}`}
+                                                className={`preset-card group relative overflow-hidden rounded-xl border text-left transition-all duration-300 ${applied ? "border-gold-300/70" : "border-line hover:-translate-y-0.5 hover:border-gold-400/45"}`}
                                             >
                                                 <span className="relative block h-16 overflow-hidden bg-obsidian-900">
                                                     {preview ? <StyleSwatch id={preview} name={style.name} /> : (
@@ -1011,8 +1011,8 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
             <details className="group/tools studio-card rounded-2xl text-white">
                 <summary className="flex cursor-pointer select-none list-none items-center justify-between px-5 py-4 [&::-webkit-details-marker]:hidden">
                     <span>
-                        <span className="block text-[14px] font-medium text-[#ece6d6]">Prompt and looks</span>
-                        <span className="block text-[12.5px] text-[#9aa1ab]">Assistant Director variants, the full prompt, and saved looks.</span>
+                        <span className="block text-[14px] font-medium text-ink-1">Prompt and looks</span>
+                        <span className="block text-[12.5px] text-quiet">Assistant Director variants, the full prompt, and saved looks.</span>
                     </span>
                     <ChevronDown className="h-4 w-4 text-white/50 transition group-open/tools:rotate-180" />
                 </summary>

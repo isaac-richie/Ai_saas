@@ -82,12 +82,12 @@ export function StoryboardExportPanel({ storyboardItems, projectId }: Storyboard
         href={`/dashboard/editor?project=${encodeURIComponent(projectId)}`}
         className="lux-glass group flex items-center gap-3.5 rounded-3xl p-4 transition-colors hover:border-gold-300/40"
       >
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[#1a160e]">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gold-400 text-on-gold">
           <Wand2 className="size-5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-white">Edit video</span>
-          <span className="block text-[13px] text-[#b0b8c4]">Add music, text and a look, trim your shots, or let AI edit it for you.</span>
+          <span className="block text-[13px] text-quiet">Add music, text and a look, trim your shots, or let AI edit it for you.</span>
         </span>
         <span aria-hidden className="text-gold-200 transition-transform group-hover:translate-x-0.5">→</span>
       </Link>

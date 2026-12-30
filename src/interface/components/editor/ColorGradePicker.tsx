@@ -22,7 +22,7 @@ export function ColorGradePicker({ selectedId, onSelect, row = false }: {
 
   return (
     <div className="space-y-3 p-4">
-      <p className="text-sm text-[#b0b8c4]">{row ? 'Swipe through looks; the preview changes as you tap.' : 'Pick a look for the whole video. The preview changes right away.'}</p>
+      <p className="text-sm text-quiet">{row ? 'Swipe through looks; the preview changes as you tap.' : 'Pick a look for the whole video. The preview changes right away.'}</p>
       <div
         className={
           row
@@ -38,7 +38,7 @@ export function ColorGradePicker({ selectedId, onSelect, row = false }: {
               onClick={() => onSelect(grade.id)}
               aria-pressed={active}
               className={`group relative overflow-hidden rounded-xl border text-left transition-all ${
-                active ? 'border-gold-300/80 shadow-[0_0_0_1px_#e3cf9f,0_10px_30px_-14px_rgba(217,192,138,0.8)]' : 'border-line hover:border-white/25'
+                active ? 'border-gold-300/80 shadow-[0_0_0_1px_var(--gold-300),0_10px_30px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'border-line hover:border-white/25'
               }`}
             >
               <div className="relative aspect-video overflow-hidden bg-black">
@@ -59,10 +59,10 @@ export function ColorGradePicker({ selectedId, onSelect, row = false }: {
               </div>
               <div className="px-2.5 py-2">
                 <p className="text-sm font-medium text-white">{grade.name}</p>
-                <p className="line-clamp-1 text-xs text-[#b0b8c4]">{grade.description}</p>
+                <p className="line-clamp-1 text-xs text-quiet">{grade.description}</p>
               </div>
               {active && (
-                <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-gold-300 text-[#1a160e] shadow">
+                <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-gold-400 text-on-gold shadow">
                   <Check size={14} strokeWidth={3} />
                 </span>
               )}

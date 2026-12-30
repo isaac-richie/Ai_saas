@@ -242,7 +242,7 @@ export function ProductionDesk() {
           settings: shotSettings, setSettings: (value) => setShotSettings(value as ShotSettingDraft[]),
           fit: (wanted) => fitFilmSettings(shotSettings, wanted),
           action: `Save a new film brief and ask the crew to plan ${shotSettings.length} shots, ${shotSettings.reduce((sum, shot) => sum + shot.durationSeconds, 0)} seconds in all, ${filmAspectRatio(shotSettings)}`,
-        })} disabled={busy || !ready || uploading} className="mt-3 h-12 w-full rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-6 text-sm sm:h-11 sm:w-auto font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40">{busy ? "Working..." : "Save film brief"}</button>
+        })} disabled={busy || !ready || uploading} className="mt-3 h-12 w-full rounded-full bg-gold-400 px-6 text-sm sm:h-11 sm:w-auto font-medium text-black transition-all duration-300 hover:-translate-y-px disabled:opacity-40">{busy ? "Working..." : "Save film brief"}</button>
       </form></div>}
       {error && <p role="alert" className="mt-4 text-sm text-amber-200">{error}</p>}
       {busy && <div role="status" className={styles.progress}><span />{crewStatus || "Working on your production..."}<small>Completed stages are saved.</small></div>}
@@ -343,7 +343,7 @@ export function ProductionDesk() {
             <p className="text-gold-200">The crew flagged {blockingFindings(job.plan).length === 1 ? "1 continuity note" : `${blockingFindings(job.plan).length} continuity notes`}. They are advisory — your call.</p>
             <ul className="mt-2 list-disc space-y-2 pl-5 text-white/75">{blockingFindings(job.plan).map((finding, index) => <li key={index}><strong>Shot {finding.shotNumber}:</strong> {finding.evidence}<p className="mt-1 text-white/55">Suggested fix: {finding.correction}</p></li>)}</ul>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {!findingsRepairUsed(job.planning_context) && <button disabled={busy} className="rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40" onClick={() => void run(async () => {
+              {!findingsRepairUsed(job.planning_context) && <button disabled={busy} className="rounded-full bg-gold-400 px-4 py-2 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-px disabled:opacity-40" onClick={() => void run(async () => {
                 const result = await createProductionRevision({ productionId: job.id, direction: "Repair the plan using the crew's flagged continuity notes.", repair: true })
                 if (result.error || !result.data) throw new Error(result.error || "Could not create a repair revision.")
                 const repaired = result.data as Production
@@ -374,7 +374,7 @@ export function ProductionDesk() {
             if (result.error || !result.data) throw new Error(result.error || "Could not apply the automatic repair.")
             keep(result.data as Production)
           })}>Apply automatic prompt repair</button>}
-          {job.status === "awaiting_approval" && !canApproveProduction(job.plan) && <button disabled={busy} className="mt-3 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40" onClick={() => void run(async () => {
+          {job.status === "awaiting_approval" && !canApproveProduction(job.plan) && <button disabled={busy} className="mt-3 rounded-full bg-gold-400 px-4 py-2 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-px disabled:opacity-40" onClick={() => void run(async () => {
             const result = await createProductionRevision({ productionId: job.id, direction: "Repair the blocked plan using all saved reviewer findings.", repair: true })
             if (result.error || !result.data) throw new Error(result.error || "Could not create a repair revision.")
             const repaired = result.data as Production
@@ -382,14 +382,14 @@ export function ProductionDesk() {
             await developWithCrew(repaired.id)
           })}>Repair plan with crew</button>}
           {view === "direction" && job.status === "approved" && <p className="mt-4 text-sm text-gold-300">Direction approved. {job.project_id ? "Continue to Takes & review to direct your production." : hasShotWorkspace(job) ? "Apply it to your shots: each shot gets its new direction, and its Takes, approved take and locked images stay." : "Create the workspace to begin generating your shots."}</p>}
-          {view === "direction" && job.project_id && <button {...voiceAction("film_takes", "Open the takes for this film?", [job.id, job.project_id])} className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-5 py-2.5 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)]" onClick={() => setView("takes")}>Continue to takes</button>}
-          {job.status === "approved" && !job.project_id && <button {...voiceAction("film_workspace", "Create a new shot workspace for the approved film?", [job.id, job.plan], !hasShotWorkspace(job))} disabled={busy} className="mt-4 rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)] disabled:opacity-40" onClick={() => void run(async () => {
+          {view === "direction" && job.project_id && <button {...voiceAction("film_takes", "Open the takes for this film?", [job.id, job.project_id])} className="mt-4 rounded-full bg-gold-400 px-5 py-2.5 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-px" onClick={() => setView("takes")}>Continue to takes</button>}
+          {job.status === "approved" && !job.project_id && <button {...voiceAction("film_workspace", "Create a new shot workspace for the approved film?", [job.id, job.plan], !hasShotWorkspace(job))} disabled={busy} className="mt-4 rounded-full bg-gold-400 px-4 py-2 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-px disabled:opacity-40" onClick={() => void run(async () => {
             const result = await materializeProduction(job.id)
             if (result.error || !result.data) throw new Error(result.error || "Could not create workspace.")
             keep({ ...job, project_id: result.data.projectId, scene_id: result.data.sceneId, sequence_id: result.data.sequenceId })
           })}>{hasShotWorkspace(job) ? "Apply to my shots" : "Create production workspace"}</button>}
           {job.project_id && job.scene_id && <div className="mt-4 flex flex-wrap gap-3">
-            <Link className="rounded-full bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-4 py-2 text-sm font-medium text-black shadow-[0_10px_24px_-14px_rgba(217,192,138,0.9)] transition-all duration-300 hover:-translate-y-px hover:shadow-[0_14px_30px_-12px_rgba(217,192,138,0.95)]" href={`/dashboard/projects/${job.project_id}/scenes/${job.scene_id}`}>Open shot workspace</Link>
+            <Link className="rounded-full bg-gold-400 px-4 py-2 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-px" href={`/dashboard/projects/${job.project_id}/scenes/${job.scene_id}`}>Open shot workspace</Link>
             {job.sequence_id && <Link className="rounded-full border border-gold-400/25 px-4 py-2 text-sm text-white" href={`/dashboard/sequences/${job.sequence_id}`}>Open first cut</Link>}
           </div>}
           {view === "takes" && workspaceOf(job) && workspaceOf(job)!.id !== job.id && job.status !== "approved" && <p role="status" className="mt-4 rounded-lg border border-gold-300/20 bg-gold-300/[0.04] p-3 text-xs text-white/70">A new plan is in progress in Creative direction. These are your current shots and Takes; they stay as they are until you apply the new plan.</p>}

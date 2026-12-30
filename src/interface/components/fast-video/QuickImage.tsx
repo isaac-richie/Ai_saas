@@ -77,8 +77,8 @@ export function QuickImageCard({ state, animating, animated = false, onAnimate, 
     <section aria-label="Your image" aria-live="polite" className="workspace-preview-panel studio-card relative overflow-hidden rounded-2xl p-6 text-white">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-light tracking-[-0.03em]">Your <span className="lux-serif text-gold-300">image</span></h2>
-          <p className="mt-1.5 text-sm text-[#B0B8C4]">
+          <h2 className="text-2xl font-light tracking-[-0.02em]">Your <span className="lux-serif text-gold-300">image</span></h2>
+          <p className="mt-1.5 text-sm text-quiet">
             {state.phase === "generating" ? "Usually under a minute." : state.phase === "ready" ? (animated ? "Approved. It's the first frame of your video." : "Happy with it? Approve it and it becomes your video's first frame.") : "Nothing was made."}
           </p>
         </div>
@@ -140,7 +140,7 @@ export function QuickFlowSteps({ step, done }: { step: QuickFlowStep; done: bool
             <span className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] ${complete ? "border-gold-400/60 bg-gold-400/20 text-gold-100" : current ? "border-gold-300 text-gold-100" : "border-white/15 text-white/40"}`}>
               {complete ? <Check className="size-3" /> : number}
             </span>
-            <span className={`truncate ${current ? "text-gold-100" : complete ? "text-[#c9c2b0]" : "text-white/40"}`}>{label}</span>
+            <span className={`truncate ${current ? "text-gold-100" : complete ? "text-ink-2" : "text-white/40"}`}>{label}</span>
           </li>
         )
       })}

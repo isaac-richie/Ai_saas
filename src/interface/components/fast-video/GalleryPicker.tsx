@@ -30,12 +30,12 @@ export function GalleryPicker({ open, title, description = "Pick an image, or a 
     <Dialog open={open} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent className="max-w-2xl text-white">
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="text-[#a3a59a]">{description}</DialogDescription>
+        <DialogDescription className="text-quiet">{description}</DialogDescription>
         {selected?.type === "video" ? (
           <div className="space-y-3">
             <video ref={videoRef} src={sameOriginMediaUrl(selected.url)} controls playsInline className="aspect-video w-full rounded-xl bg-black" onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)} onSeeked={(event) => setTime(event.currentTarget.currentTime)} />
             <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={() => setSelected(null)} className="text-xs text-[#a3a59a] hover:text-gold-100">← Back to gallery</button>
+              <button type="button" onClick={() => setSelected(null)} className="text-xs text-quiet hover:text-gold-100">← Back to gallery</button>
               <button type="button" onClick={() => onPick(selected, time)} className="workspace-primary-link">
                 <Film size={14} /> Use frame at {time.toFixed(1)}s
               </button>
@@ -44,7 +44,7 @@ export function GalleryPicker({ open, title, description = "Pick an image, or a 
         ) : assets === null ? (
           <div className="grid grid-cols-3 gap-2">{Array.from({ length: 6 }, (_, index) => <div key={index} className="lux-shimmer aspect-video rounded-lg" />)}</div>
         ) : assets.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-gold-400/20 py-8 text-center text-sm text-[#8f9086]">{imagesOnly ? "No images in your gallery yet." : "Your gallery is empty. Generate or save a clip first."}</p>
+          <p className="rounded-xl border border-dashed border-gold-400/20 py-8 text-center text-sm text-faint">{imagesOnly ? "No images in your gallery yet." : "Your gallery is empty. Generate or save a clip first."}</p>
         ) : (
           <div className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
             {assets.map((asset) => (

@@ -153,7 +153,7 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <Clapperboard className="size-9 text-gold-300/50" strokeWidth={1.4} />
-            <div className="text-sm text-[#d6d0c0]">{videoClips.length ? 'Move the playhead over a shot' : emptyHint ?? 'Your shots will play here'}</div>
+            <div className="text-sm text-ink-2">{videoClips.length ? 'Move the playhead over a shot' : emptyHint ?? 'Your shots will play here'}</div>
           </div>
         )}
         {grade === 'cinematic-vignette' && current && (

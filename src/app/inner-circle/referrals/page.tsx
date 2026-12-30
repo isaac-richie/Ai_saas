@@ -44,7 +44,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
   return (
     <InnerCircleShell eyebrow="My referrals" title={`Hi ${person.first_name || 'there'}.`} wide>
       {!person.email_confirmed_at ? (
-        <p className="rounded-xl border border-[var(--ic-line)] bg-[rgba(217,192,138,0.06)] px-4 py-3">
+        <p className="rounded-xl border border-[var(--ic-line)] bg-[color-mix(in_srgb,var(--gold-400)_6%,transparent)] px-4 py-3">
           Please confirm your email from the message we sent you. Until then your sign-up isn&apos;t complete.
         </p>
       ) : null}

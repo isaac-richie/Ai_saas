@@ -134,7 +134,7 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
       <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white/[0.02] p-4 text-left hover:border-gold-300/40">
         <span>
           <span className="block text-sm font-medium text-white">Prepare a post</span>
-          <span className="mt-0.5 block text-sm text-[#b0b8c4]">A hook and captions for Instagram, TikTok and LinkedIn. You post it yourself.</span>
+          <span className="mt-0.5 block text-sm text-quiet">A hook and captions for Instagram, TikTok and LinkedIn. You post it yourself.</span>
         </span>
         <Sparkles size={18} className="shrink-0 text-gold-200" />
       </button>
@@ -146,26 +146,26 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-white">Prepare a post</p>
-          <p className="mt-0.5 text-[13px] text-[#b0b8c4]" role="status" aria-live="polite">{status} · Not posted from Visiowave</p>
+          <p className="mt-0.5 text-[13px] text-quiet" role="status" aria-live="polite">{status} · Not posted from Visiowave</p>
         </div>
-        <button type="button" onClick={() => setOpen(false)} className="text-[13px] text-[#9aa3ad] hover:text-white">Close</button>
+        <button type="button" onClick={() => setOpen(false)} className="text-[13px] text-quiet hover:text-white">Close</button>
       </div>
 
       {!loaded ? (
-        <div className="grid place-items-center py-6 text-[#9aa3ad]"><Loader2 className="animate-spin" /><span className="sr-only">Loading your draft</span></div>
+        <div className="grid place-items-center py-6 text-quiet"><Loader2 className="animate-spin" /><span className="sr-only">Loading your draft</span></div>
       ) : (
         <>
           <fieldset>
             <legend className="text-[13px] text-white/80">What is this post for?</legend>
             <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="What is this post for?">
               {POST_GOALS.map((g) => (
-                <button key={g} type="button" role="radio" aria-checked={goal === g} onClick={() => setGoal(g)} className={`rounded-full border px-3 py-1.5 text-[13px] ${goal === g ? 'border-gold-300/70 bg-gold-400/10 text-gold-50' : 'border-white/15 text-[#ece6d6] hover:border-white/30'}`}>{GOAL_LABELS[g]}</button>
+                <button key={g} type="button" role="radio" aria-checked={goal === g} onClick={() => setGoal(g)} className={`rounded-full border px-3 py-1.5 text-[13px] ${goal === g ? 'border-gold-300/70 bg-gold-400/10 text-gold-50' : 'border-white/15 text-ink-1 hover:border-white/30'}`}>{GOAL_LABELS[g]}</button>
               ))}
             </div>
           </fieldset>
 
           <details className="rounded-xl border border-white/[0.08] p-3 text-[13px]" open={!draft && !profile.business}>
-            <summary className="cursor-pointer text-white/80">Your business &amp; brand <span className="text-[#9aa3ad]">(optional, used for every post)</span></summary>
+            <summary className="cursor-pointer text-white/80">Your business &amp; brand <span className="text-quiet">(optional, used for every post)</span></summary>
             <div className="mt-3 grid gap-2">
               {([['business', 'What do you do or sell?', 'e.g. Handmade loose-leaf tea, shipped across the UK', 400], ['audience', 'Who is it for?', 'e.g. Busy professionals who want a calmer morning', 300], ['tone', 'How should it sound?', 'e.g. Warm, simple, a little playful', 200]] as const).map(([field, label, hint, max]) => (
                 <label key={field} className="grid gap-1">
@@ -173,21 +173,21 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
                   <input value={profile[field]} maxLength={max} onChange={(e) => setProfile((p) => ({ ...p, [field]: e.target.value }))} placeholder={hint} className="rounded-lg border border-line bg-black/30 px-3 py-2 text-white placeholder:text-white/30" />
                 </label>
               ))}
-              <p className="text-[12px] text-[#9aa3ad]">Posts only state what you write here or what is said in the video. Anything else is flagged for you to check.</p>
+              <p className="text-[12px] text-quiet">Posts only state what you write here or what is said in the video. Anything else is flagged for you to check.</p>
             </div>
           </details>
 
           <button type="button" onClick={() => void write()} disabled={!goal || writing} className={draft
-            ? 'flex h-10 w-full items-center justify-center gap-2 rounded-2xl border border-white/15 text-[13.5px] font-medium text-[#ece6d6] hover:border-gold-300/50 disabled:opacity-50'
+            ? 'flex h-10 w-full items-center justify-center gap-2 rounded-2xl border border-white/15 text-[13.5px] font-medium text-ink-1 hover:border-gold-300/50 disabled:opacity-50'
             : 'ed-gold flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-[14px] font-semibold disabled:opacity-50'}>
             {writing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {writing ? 'Writing your post…' : draft ? 'Write it again' : 'Write my post'}
           </button>
-          {!goal && <p className="text-[12px] text-[#9aa3ad]">Choose what the post is for first.</p>}
+          {!goal && <p className="text-[12px] text-quiet">Choose what the post is for first.</p>}
 
           {draft && (
             <>
-              <p className="text-[12px] text-[#9aa3ad]">{draft.sources}</p>
+              <p className="text-[12px] text-quiet">{draft.sources}</p>
 
               {draft.hooks.length > 0 && (
                 <div>
@@ -197,7 +197,7 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
                       <li key={i} className="rounded-xl border border-white/[0.08] p-3">
                         <p className="text-[11px] uppercase tracking-[0.12em] text-gold-300/80">{HOOK_LABELS[hook.family as keyof typeof HOOK_LABELS] ?? 'Hook'}</p>
                         <p className="mt-1 text-sm text-white">{hook.text}</p>
-                        <p className="mt-1 text-[12px] text-[#9aa3ad]">{hook.why}</p>
+                        <p className="mt-1 text-[12px] text-quiet">{hook.why}</p>
                         <button type="button" onClick={() => applyHook(hook.text)} className="mt-2 text-[12px] text-gold-200 underline decoration-gold-400/40 underline-offset-4">Use as the first line of the {PLATFORM_RULES[platform].label}</button>
                       </li>
                     ))}
@@ -208,7 +208,7 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
               <div>
                 <div role="tablist" aria-label="Platform" className="flex flex-wrap gap-1 rounded-xl border border-line p-1 text-[13px]">
                   {POST_PLATFORMS.map((p) => (
-                    <button key={p} type="button" role="tab" aria-selected={platform === p} onClick={() => setPlatform(p)} className={`rounded-lg px-3 py-1.5 ${platform === p ? 'bg-white/10 text-white' : 'text-[#9aa3ad] hover:text-white'}`}>
+                    <button key={p} type="button" role="tab" aria-selected={platform === p} onClick={() => setPlatform(p)} className={`rounded-lg px-3 py-1.5 ${platform === p ? 'bg-white/10 text-white' : 'text-quiet hover:text-white'}`}>
                       {PLATFORM_RULES[p].label}{variants[p]?.postedAt ? ' ✓' : ''}
                     </button>
                   ))}
@@ -220,8 +220,8 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
                   className="mt-2 min-h-40 w-full rounded-xl border border-line bg-black/30 p-3 text-sm leading-relaxed text-white"
                 />
                 <div className="mt-1 flex flex-wrap justify-between gap-2 text-[12px]">
-                  <span className={issues.length ? 'text-amber-200' : 'text-[#9aa3ad]'}>{issues[0] ?? 'Ready to paste.'}</span>
-                  <span className={`tabular-nums ${[...current].length > PLATFORM_RULES[platform].maxChars ? 'text-amber-200' : 'text-[#9aa3ad]'}`}>{[...current].length} / {PLATFORM_RULES[platform].maxChars}</span>
+                  <span className={issues.length ? 'text-amber-200' : 'text-quiet'}>{issues[0] ?? 'Ready to paste.'}</span>
+                  <span className={`tabular-nums ${[...current].length > PLATFORM_RULES[platform].maxChars ? 'text-amber-200' : 'text-quiet'}`}>{[...current].length} / {PLATFORM_RULES[platform].maxChars}</span>
                 </div>
               </div>
 
@@ -241,12 +241,12 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
                   <button type="button" disabled={!rights || issues.length > 0} onClick={() => void copy(platform)} className="inline-flex items-center gap-2 rounded-xl border border-gold-400/50 px-3.5 py-2 text-sm text-gold-100 hover:bg-gold-500/10 disabled:opacity-40">
                     {copied === platform ? <Check size={15} /> : <Copy size={15} />} {copied === platform ? 'Copied' : 'Copy caption'}
                   </button>
-                  <button type="button" disabled={!rights} onClick={() => void togglePosted(platform)} aria-pressed={Boolean(postedAt)} className="rounded-xl border border-white/15 px-3.5 py-2 text-sm text-[#ece6d6] hover:border-white/30 disabled:opacity-40">
+                  <button type="button" disabled={!rights} onClick={() => void togglePosted(platform)} aria-pressed={Boolean(postedAt)} className="rounded-xl border border-white/15 px-3.5 py-2 text-sm text-ink-1 hover:border-white/30 disabled:opacity-40">
                     {postedAt ? 'Marked as posted · undo' : 'I posted it'}
                   </button>
                 </div>
-                {!rights && <p className="text-[12px] text-[#9aa3ad]">Tick the box above to copy the caption or mark it as posted.</p>}
-                <p className="text-[12px] text-[#9aa3ad]">
+                {!rights && <p className="text-[12px] text-quiet">Tick the box above to copy the caption or mark it as posted.</p>}
+                <p className="text-[12px] text-quiet">
                   {postedAt
                     ? `You marked this as posted on ${PLATFORM_RULES[platform].label.replace(' version', '')} (${new Date(postedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}). Visiowave can't see the platform, so this is your note, not a confirmation.`
                     : `To post: download the video above, open ${PLATFORM_RULES[platform].label.replace(' version', '')}, and paste the caption. Visiowave doesn't post for you yet.`}

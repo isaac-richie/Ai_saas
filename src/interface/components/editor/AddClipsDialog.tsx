@@ -57,14 +57,14 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
           aria-modal="true"
           aria-label="Add clips"
           onClick={(e) => e.stopPropagation()}
-          className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-line bg-[#0f110f] md:rounded-3xl"
+          className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-line bg-ground-1 md:rounded-3xl"
         >
           <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <div>
               <h2 className="text-base font-medium text-white">Add clips</h2>
-              <p className="text-[13px] text-[#9aa3ad]">From your device, or from anything else you&apos;ve made.</p>
+              <p className="text-[13px] text-quiet">From your device, or from anything else you&apos;ve made.</p>
             </div>
-            <button onClick={onClose} className="grid size-9 place-items-center rounded-full text-[#b0b8c4] hover:bg-white/5 hover:text-white" aria-label="Close"><X size={18} /></button>
+            <button onClick={onClose} className="grid size-9 place-items-center rounded-full text-quiet hover:bg-white/5 hover:text-white" aria-label="Close"><X size={18} /></button>
           </header>
 
           <div className="space-y-4 overflow-y-auto p-5">
@@ -73,20 +73,20 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
               disabled={busy}
               className="flex w-full items-center gap-3 rounded-2xl border border-gold-400/40 bg-gold-500/5 p-4 text-left hover:bg-gold-500/10 disabled:opacity-50"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[#1a160e]">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold-400 text-on-gold">
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
               </span>
               <span>
                 <span className="block text-[15px] text-white">From my phone or computer</span>
-                <span className="block text-[13px] text-[#b0b8c4]">MP4, MOV or WebM, up to 50 MB each</span>
+                <span className="block text-[13px] text-quiet">MP4, MOV or WebM, up to 50 MB each</span>
               </span>
             </button>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#9aa3ad]">From my work</p>
+              <p className="text-xs font-medium uppercase tracking-[0.14em] text-quiet">From my work</p>
               <div role="radiogroup" aria-label="Which clips" className="flex gap-1 rounded-xl border border-line p-1 text-xs">
                 {([['this', 'This project'], ['all', 'All my videos'], ['other', 'Other projects']] as const).map(([id, label]) => (
-                  <button key={id} role="radio" aria-checked={source === id} onClick={() => setSource(id)} className={`rounded-lg px-2.5 py-1.5 ${source === id ? 'bg-white/10 text-white' : 'text-[#9aa3ad] hover:text-white'}`}>{label}</button>
+                  <button key={id} role="radio" aria-checked={source === id} onClick={() => setSource(id)} className={`rounded-lg px-2.5 py-1.5 ${source === id ? 'bg-white/10 text-white' : 'text-quiet hover:text-white'}`}>{label}</button>
                 ))}
               </div>
             </div>
@@ -97,12 +97,12 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
                 <button onClick={retry} className="rounded-xl border border-amber-200/40 px-3 py-1.5 text-sm text-amber-50 hover:bg-amber-200/10">Retry</button>
               </div>
             ) : !clips ? (
-              <div className="grid place-items-center py-10 text-[#9aa3ad]" aria-live="polite"><Loader2 className="animate-spin" /><span className="sr-only">Loading your clips</span></div>
+              <div className="grid place-items-center py-10 text-quiet" aria-live="polite"><Loader2 className="animate-spin" /><span className="sr-only">Loading your clips</span></div>
             ) : shown.length === 0 ? (
-              <div className="py-6 text-center text-sm text-[#9aa3ad]">
+              <div className="py-6 text-center text-sm text-quiet">
                 <p>{clips.length === 0 ? 'No finished videos yet.' : source === 'this' ? 'No finished videos in this project yet.' : 'No finished videos in your other projects yet.'}</p>
                 {clips.length > 0 && source !== 'all' && <button onClick={() => setSource('all')} className="mt-2 text-gold-200 underline decoration-gold-400/40 underline-offset-4">Show all my videos</button>}
-                <p className="mt-2 text-[12px] text-[#7f8792]">A video that is only on your computer? Add it with From my phone or computer above.</p>
+                <p className="mt-2 text-[12px] text-faint">A video that is only on your computer? Add it with From my phone or computer above.</p>
               </div>
             ) : (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -117,12 +117,12 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
                       >
                         <span className="relative block aspect-video bg-black/50">
                           <video src={`${clip.url}#t=0.5`} muted playsInline preload="metadata" className="size-full object-cover" />
-                          {order >= 0 && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-gold-200 text-xs font-semibold text-[#1a160e]">{order + 1}</span>}
+                          {order >= 0 && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-gold-400 text-xs font-semibold text-on-gold">{order + 1}</span>}
                           <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] tabular-nums text-white">{Math.round(clip.durationMs / 1000)}s</span>
                         </span>
                         <span className="block px-2.5 py-2">
                           <span className="block truncate text-[13px] text-white">{clip.title}</span>
-                          <span className="block truncate text-[11px] text-[#9aa3ad]">{clip.source}</span>
+                          <span className="block truncate text-[11px] text-quiet">{clip.source}</span>
                         </span>
                       </button>
                     </li>
@@ -133,11 +133,11 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
           </div>
 
           <footer className="flex items-center justify-between gap-3 border-t border-line px-5 py-4">
-            <span className="text-sm text-[#9aa3ad]">{picked.length ? `${picked.length} selected` : 'Tap clips to choose them'}</span>
+            <span className="text-sm text-quiet">{picked.length ? `${picked.length} selected` : 'Tap clips to choose them'}</span>
             <button
               onClick={async () => { if (await onAddClips(picked)) onClose(); }}
               disabled={!picked.length || busy}
-              className="inline-flex items-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] px-4 py-2.5 text-sm font-semibold text-[#1a160e] disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-semibold text-on-gold disabled:opacity-40"
             >
               {busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Add {picked.length || ''} to the end
             </button>

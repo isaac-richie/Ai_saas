@@ -13,7 +13,7 @@ const STATUS: Record<ShareStatus, { label: string; tone: string }> = {
 };
 
 const gold =
-  'bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[#1a160e] shadow-[0_10px_30px_-12px_rgba(217,192,138,0.8)]';
+  'bg-gold-400 text-on-gold';
 
 /** The page a client or teammate opens from a review link: watch, pin notes to moments, approve. */
 export function ReviewClient({ token, initial }: { token: string; initial: GuestShare }) {
@@ -106,7 +106,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
   const status = STATUS[share.status];
 
   return (
-    <div className="h-full overflow-y-auto bg-[radial-gradient(ellipse_at_top,rgba(217,192,138,0.08),transparent_55%)]">
+    <div className="h-full overflow-y-auto bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_55%)]">
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 md:px-8 md:pt-8">
         <header className="flex flex-wrap items-center gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-300/80">
@@ -137,7 +137,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                 <div role="alert" className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center">
                   <div>
                     <p className="text-sm text-white">This video couldn&apos;t load.</p>
-                    <p className="mt-1 text-[13px] text-[#9aa3ad]">Check your connection and reload the page. If it keeps happening, ask whoever sent the link to share it again.</p>
+                    <p className="mt-1 text-[13px] text-quiet">Check your connection and reload the page. If it keeps happening, ask whoever sent the link to share it again.</p>
                     <button type="button" onClick={() => { setVideoFailed(false); video.current?.load(); }} className="mt-3 rounded-lg border border-white/20 px-3 py-1.5 text-[13px] text-white hover:border-gold-300/50">Try again</button>
                   </div>
                 </div>
@@ -160,7 +160,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
             )}
 
             {share.allow_comments && (
-              <div className="rounded-2xl border border-line bg-[#0c0d0c]/85 p-4">
+              <div className="rounded-2xl border border-line bg-ground-0/85 p-4">
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <input
                     value={name}
@@ -168,7 +168,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                     placeholder="Your name"
                     aria-label="Your name"
                     autoComplete="name"
-                    className="rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-[#8f97a1] focus:border-gold-400/50 focus:outline-none sm:w-44"
+                    className="rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-faint focus:border-gold-400/50 focus:outline-none sm:w-44"
                   />
                   <textarea
                     value={body}
@@ -181,14 +181,14 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                     rows={2}
                     placeholder="What should change? Notes are pinned to the moment you're watching."
                     aria-label="Your note"
-                    className="min-h-[2.75rem] flex-1 resize-none rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-[#8f97a1] focus:border-gold-400/50 focus:outline-none"
+                    className="min-h-[2.75rem] flex-1 resize-none rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-faint focus:border-gold-400/50 focus:outline-none"
                   />
                 </div>
                 {/* Hidden from people; only bots fill it. */}
                 <input ref={trap} name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-sm text-[#b0b8c4]">
-                    <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="accent-[#d9c08a]" />
+                  <label className="flex items-center gap-2 text-sm text-quiet">
+                    <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="accent-gold-400" />
                     <Clock size={14} /> At {noteTime(Math.round((pinnedAt ?? now) * 1000))}
                   </label>
                   <button
@@ -206,9 +206,9 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
 
           <aside className="space-y-4">
             {share.allow_comments && (
-              <div className="rounded-2xl border border-line bg-[#0c0d0c]/85 p-4">
+              <div className="rounded-2xl border border-line bg-ground-0/85 p-4">
                 <p className="text-sm font-medium text-white">Your decision</p>
-                <p className="mt-0.5 text-sm text-[#b0b8c4]">Tell the team if this is ready to go out.</p>
+                <p className="mt-0.5 text-sm text-quiet">Tell the team if this is ready to go out.</p>
                 {asking ? (
                   <div className="mt-3 space-y-2">
                     <textarea
@@ -218,10 +218,10 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                       autoFocus
                       placeholder="What needs to change? (optional)"
                       aria-label="What needs to change"
-                      className="w-full resize-none rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-[#8f97a1] focus:border-gold-400/50 focus:outline-none"
+                      className="w-full resize-none rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-faint focus:border-gold-400/50 focus:outline-none"
                     />
                     <div className="flex gap-2">
-                      <button onClick={() => setAsking(false)} className="flex-1 rounded-xl border border-line py-2.5 text-sm text-[#d6d0c0] hover:bg-white/5">Cancel</button>
+                      <button onClick={() => setAsking(false)} className="flex-1 rounded-xl border border-line py-2.5 text-sm text-ink-2 hover:bg-white/5">Cancel</button>
                       <button
                         onClick={() => void send('changes_requested')}
                         disabled={busy !== null}
@@ -242,7 +242,7 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                     </button>
                     <button
                       onClick={() => setAsking(true)}
-                      className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm text-[#e8e2d2] hover:bg-white/5"
+                      className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm text-ink-1 hover:bg-white/5"
                     >
                       <RotateCcw size={15} /> Ask for changes
                     </button>
@@ -251,12 +251,12 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
               </div>
             )}
 
-            <div className="rounded-2xl border border-line bg-[#0c0d0c]/85">
+            <div className="rounded-2xl border border-line bg-ground-0/85">
               <p className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-medium text-white">
-                <MessageSquare size={15} className="text-gold-300" /> Notes <span className="text-[#9aa3ad]">{notes.length}</span>
+                <MessageSquare size={15} className="text-gold-300" /> Notes <span className="text-quiet">{notes.length}</span>
               </p>
               {notes.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-[#9aa3ad]">No notes yet. Pause anywhere and add the first one.</p>
+                <p className="px-4 py-6 text-center text-sm text-quiet">No notes yet. Pause anywhere and add the first one.</p>
               ) : (
                 <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto">
                   {notes.map((n) => (
@@ -277,14 +277,14 @@ export function ReviewClient({ token, initial }: { token: string; initial: Guest
                           {n.kind === 'approved' ? 'Approved the video' : 'Asked for changes'}
                         </p>
                       )}
-                      {n.body && <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#e8e2d2]">{n.body}</p>}
-                      {n.resolved && <p className="mt-1 text-xs text-[#9aa3ad]">Done</p>}
+                      {n.body && <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-1">{n.body}</p>}
+                      {n.resolved && <p className="mt-1 text-xs text-quiet">Done</p>}
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <p className="px-1 text-xs leading-relaxed text-[#8f97a1]">Anyone with this link can watch and leave notes. Made with VisioWave.</p>
+            <p className="px-1 text-xs leading-relaxed text-faint">Anyone with this link can watch and leave notes. Made with VisioWave.</p>
           </aside>
         </div>
       </div>

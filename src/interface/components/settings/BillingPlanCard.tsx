@@ -52,7 +52,7 @@ export function BillingPlanCard({
                 </p>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#f3e5c0] to-[#d9c08a] transition-[width] duration-300"
+                    className="h-full rounded-full bg-gold-400 transition-[width] duration-300"
                     style={{ width: `${billing.beta.unitsGiven ? Math.round((billing.beta.unitsLeft / billing.beta.unitsGiven) * 100) : 0}%` }}
                   />
                 </div>
@@ -96,7 +96,7 @@ export function BillingPlanCard({
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#f3e5c0] to-[#d9c08a] transition-[width] duration-300"
+                className="h-full rounded-full bg-gold-400 transition-[width] duration-300"
                 style={{ width: `${usagePercent(billing.studioGenerationsUsed, billing.maxStudioGenerations)}%` }}
               />
             </div>
@@ -109,7 +109,7 @@ export function BillingPlanCard({
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-white/10">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#f3e5c0] to-[#d9c08a] transition-[width] duration-300"
+                  className="h-full rounded-full bg-gold-400 transition-[width] duration-300"
                   style={{ width: `${usagePercent(billing.fastVideoGenerationsUsed, billing.maxFastVideoGenerations)}%` }}
                 />
               </div>
@@ -128,7 +128,7 @@ export function BillingPlanCard({
                 href={checkoutUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-lg bg-gradient-to-r from-[#f3e5c0] via-[#d9c08a] to-[#b08d52] px-3 py-1.5 text-xs font-semibold text-black"
+                className="rounded-lg bg-gold-400 px-3 py-1.5 text-xs font-semibold text-black"
               >
                 Upgrade
               </Link>

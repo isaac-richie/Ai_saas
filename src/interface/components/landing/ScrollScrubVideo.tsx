@@ -104,7 +104,7 @@ function ScrubInner() {
               style={{ opacity: overlayOpacity }}
               className="pointer-events-none absolute inset-0 bg-gradient-to-t from-obsidian-950 via-transparent to-transparent"
             />
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(243,229,192,0.12),transparent_50%),radial-gradient(circle_at_75%_55%,rgba(255,138,31,0.14),transparent_50%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,color-mix(in_srgb,var(--gold-200)_12%,transparent),transparent_50%),radial-gradient(circle_at_75%_55%,rgba(255,138,31,0.14),transparent_50%)]" />
 
             {/* Viewfinder HUD */}
             <div className="pointer-events-none absolute left-4 top-4 hidden items-center gap-2 rounded-full border border-white/15 bg-black/40 px-3 py-1 text-[10px] uppercase tracking-[0.16em] text-white/70 backdrop-blur-sm md:inline-flex">

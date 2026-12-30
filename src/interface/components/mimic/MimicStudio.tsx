@@ -532,7 +532,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                     </div>
                   )}
                   <label className="flex items-start gap-2.5 text-xs leading-relaxed text-white/65">
-                    <input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} className="mt-0.5 accent-[#e3cf9f]" />
+                    <input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} className="mt-0.5 accent-gold-300" />
                     I have the right to use this footage, the people in it and these reference images, and I understand they are sent to an external video model to make the result.
                   </label>
                   {/* On phones the same button also rides in the bar at the bottom of the screen. */}

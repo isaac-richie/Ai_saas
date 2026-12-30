@@ -7,6 +7,7 @@ import { ArrowLeft, Menu, HelpCircle } from "@/interface/components/ui/icons"
 import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
+import { LookSwitch } from "./LookSwitch"
 import { CommandPalette } from "./CommandPalette"
 import { wayBack, seePage, useBackStep } from "./step-back"
 
@@ -54,7 +55,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
     return (
         <header className="workspace-topbar sticky top-0 z-30 flex h-16 w-full items-center border-b px-3 sm:px-4 md:px-8">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                <Button aria-label="Toggle sidebar" variant="ghost" size="icon" onClick={toggleSidebar} className="hidden rounded-xl border border-transparent text-[#c9c5b8] hover:border-gold-400/20 md:inline-flex">
+                <Button aria-label="Toggle sidebar" variant="ghost" size="icon" onClick={toggleSidebar} className="hidden rounded-xl border border-transparent text-ink-2 hover:border-gold-400/20 md:inline-flex">
                     <Menu className="size-4" />
                 </Button>
                 {home && !step ? (
@@ -63,7 +64,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
                     </Link>
                 ) : (
                     <button type="button" data-back={step ? "step" : "page"} onClick={goBack} disabled={step?.off} aria-label={step ? `Back to ${step.to}` : "Back to the page before"} title={step ? `Back to ${step.to}` : "Back"}
-                        className="-ml-1 inline-flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 text-[13px] text-[#c9c5b8] transition-colors duration-200 enabled:hover:text-gold-100 disabled:opacity-50 md:ml-0">
+                        className="-ml-1 inline-flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 text-[13px] text-ink-2 transition-colors duration-200 enabled:hover:text-gold-100 disabled:opacity-50 md:ml-0">
                         <ArrowLeft className="size-4 shrink-0" aria-hidden />
                         <span>Back{step && <span className="hidden md:inline"> to {step.to}</span>}</span>
                     </button>
@@ -76,7 +77,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -8 }}
                             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                            className="workspace-topbar-title truncate whitespace-nowrap text-[#f3eee2]"
+                            className="workspace-topbar-title truncate whitespace-nowrap text-ink-1"
                         >
                             {title}
                         </motion.p>
@@ -84,6 +85,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
                 </div>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <LookSwitch />
                 <CommandPalette />
                 <Button
                     type="button"

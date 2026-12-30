@@ -54,7 +54,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
     const assets: MediaAsset[] = [];
 
     const updated = new Date(project.updated_at || project.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-    const tabTrigger = "rounded-full px-4 text-[13px] text-[#9aa1ab] transition-colors duration-300 hover:text-white data-[state=active]:bg-white/[0.08] data-[state=active]:text-white data-[state=active]:shadow-none";
+    const tabTrigger = "rounded-full px-4 text-[13px] text-quiet transition-colors duration-300 hover:text-white data-[state=active]:bg-white/[0.08] data-[state=active]:text-white data-[state=active]:shadow-none";
 
     return (
         <div className="workspace-page">
@@ -65,7 +65,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                 description={project.description || "Your film, scene by scene. Open a scene to build its shots, or add the next one."}
                 actions={
                     <>
-                        <Link href={`/dashboard/gallery?projectId=${project.id}`} className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-[13px] text-[#ece6d6] transition hover:border-line-strong hover:bg-white/[0.03]">
+                        <Link href={`/dashboard/gallery?projectId=${project.id}`} className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-[13px] text-ink-1 transition hover:border-line-strong hover:bg-white/[0.03]">
                             My videos
                         </Link>
                         <CreateSceneDialog projectId={project.id} />
@@ -79,7 +79,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                         <TabsTrigger value="scenes" className={tabTrigger}>Scenes</TabsTrigger>
                         <TabsTrigger value="assets" className={tabTrigger}>References</TabsTrigger>
                     </TabsList>
-                    <p className="text-[13px] text-[#9aa1ab]">
+                    <p className="text-[13px] text-quiet">
                         {sceneCount} scene{sceneCount === 1 ? "" : "s"} · {shotCount} shot{shotCount === 1 ? "" : "s"} · Updated {updated}
                     </p>
                 </div>
@@ -87,8 +87,8 @@ export default async function ProjectPage(props: ProjectPageProps) {
                 <TabsContent value="scenes" className="mt-5 space-y-5">
                     {scenes.length === 0 ? (
                         <div className="flex flex-col items-center justify-center rounded-[22px] border border-line bg-white/[0.015] px-6 py-14 text-center">
-                            <p className="text-xl font-light tracking-[-0.03em] text-[#f6f1e4]">No scenes yet</p>
-                            <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-[#9aa1ab]">Add a scene for each place or moment in your story. You&rsquo;ll build its shots inside.</p>
+                            <p className="text-xl font-light tracking-[-0.02em] text-ink-1">No scenes yet</p>
+                            <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-quiet">Add a scene for each place or moment in your story. You&rsquo;ll build its shots inside.</p>
                         </div>
                     ) : (
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
@@ -115,7 +115,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                             </div>
                         </section>
                         <section>
-                            <h2 className="mb-4 text-[15px] font-medium text-[#f3eee2]">Generated media</h2>
+                            <h2 className="mb-4 text-[15px] font-medium text-ink-1">Generated media</h2>
                             <MediaGallery assets={assets} />
                         </section>
                     </div>

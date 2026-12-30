@@ -154,10 +154,10 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><Clapperboard className="size-4" /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px] font-medium text-[#ece6d6]">Make a motion ad</span>
-          <span className="block text-[12.5px] text-[#9aa1ab]">Motion · Turn your images and voice into an animated ad</span>
+          <span className="block text-[13.5px] font-medium text-ink-1">Make a motion ad</span>
+          <span className="block text-[12.5px] text-quiet">Motion · Turn your images and voice into an animated ad</span>
         </span>
-        <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/motion:rotate-180" />
+        <ChevronDown className="size-4 shrink-0 text-quiet transition-transform duration-300 group-open/motion:rotate-180" />
       </summary>
 
       <div className="space-y-4 px-2 pb-3 pt-1">
@@ -165,7 +165,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
 
         {/* Brief and settings */}
         <div className="space-y-2">
-          <label htmlFor="motion-brief" className="text-[12px] font-medium text-[#B0B8C4]">Your product or brief</label>
+          <label htmlFor="motion-brief" className="text-[12px] font-medium text-quiet">Your product or brief</label>
           <textarea id="motion-brief" value={brief} disabled={!editable} onChange={(e) => setBrief(e.target.value)} maxLength={2000}
             placeholder="What are you advertising, who is it for, where will it be seen, and what should viewers do next?"
             className={`${field} min-h-20 resize-none p-3`} />
@@ -173,10 +173,10 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
             <div role="radiogroup" aria-label="Length" className="flex gap-1 rounded-xl border border-line p-1 text-[12px]">
               {([10, 15, 20] as const).map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={lengthS === s} disabled={!editable} onClick={() => setLengthS(s)}
-                  className={`rounded-lg px-3 py-1.5 ${lengthS === s ? "bg-white/10 text-white" : "text-[#9aa3ad] hover:text-white"}`}>{s}s</button>
+                  className={`rounded-lg px-3 py-1.5 ${lengthS === s ? "bg-white/10 text-white" : "text-quiet hover:text-white"}`}>{s}s</button>
               ))}
             </div>
-            <details className="text-[12px] text-[#9aa1ab]">
+            <details className="text-[12px] text-quiet">
               <summary className="cursor-pointer select-none">Advanced · {resolution === "4k" ? "4K" : "1080p"} · {aspect}</summary>
               <div className="mt-2 flex flex-wrap gap-2">
                 {(["1080p", "4k"] as const).map((r) => <button key={r} type="button" disabled={!editable} aria-pressed={resolution === r} onClick={() => setResolution(r)} className={`${chip} ${resolution === r ? "border-gold-300/60 text-gold-50" : "border-white/15"}`}>{r === "4k" ? "4K" : r}</button>)}
@@ -184,7 +184,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
               </div>
             </details>
           </div>
-          {ad?.voice && <p className="text-[12px] text-[#9aa1ab]">Length follows your voice file: {ad.voice.durationS.toFixed(1)} s.</p>}
+          {ad?.voice && <p className="text-[12px] text-quiet">Length follows your voice file: {ad.voice.durationS.toFixed(1)} s.</p>}
           <button type="button" data-plan="motion_ad"
             ref={productionForm({
               brief, write: setBrief, available: restored && !ad && !busy,
@@ -195,12 +195,12 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
             })}
             onClick={() => void plan()} disabled={Boolean(busy) || !editable || brief.trim().length < 8}
             className={planReady
-              ? "flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/15 text-[13px] font-medium text-[#ece6d6] hover:border-gold-300/50 disabled:opacity-45"
-              : "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[13.5px] font-semibold text-[#1a160e] disabled:opacity-45"}>
+              ? "flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/15 text-[13px] font-medium text-ink-1 hover:border-gold-300/50 disabled:opacity-45"
+              : "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 text-[13.5px] font-semibold text-on-gold disabled:opacity-45"}>
             {busy === "plan" || ad?.state === "planning" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {busy === "plan" || ad?.state === "planning" ? "Planning your storyboard…" : planReady ? "Plan the storyboard again" : "Plan storyboard"}
           </button>
-          {!planReady && <p className="text-[12px] text-[#7f8792]">You can plan before adding any images. Nothing is rendered until you approve the storyboard.</p>}
+          {!planReady && <p className="text-[12px] text-faint">You can plan before adding any images. Nothing is rendered until you approve the storyboard.</p>}
         </div>
 
         {ad?.notice && <p role="status" className="rounded-xl border border-gold-300/25 bg-gold-300/[0.05] p-3 text-[12.5px] text-gold-100">{ad.notice}</p>}
@@ -220,7 +220,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                   <li key={shot.idx} className="rounded-xl border border-line bg-white/[0.02] p-2.5">
                     <div className="flex gap-3">
                       <button type="button" disabled={Boolean(busy) || !editable} onClick={() => pick("image", tag)} aria-label={image ? `Replace image for shot ${shot.idx}` : `Add image for shot ${shot.idx}`}
-                        className={`relative grid aspect-video w-28 shrink-0 self-start place-items-center overflow-hidden rounded-lg border ${image ? "border-line" : "border-dashed border-white/20"} bg-black/30 text-[#9aa1ab] enabled:hover:border-gold-300/50 disabled:cursor-default`}>
+                        className={`relative grid aspect-video w-28 shrink-0 self-start place-items-center overflow-hidden rounded-lg border ${image ? "border-line" : "border-dashed border-white/20"} bg-black/30 text-quiet enabled:hover:border-gold-300/50 disabled:cursor-default`}>
                         {image
                           // eslint-disable-next-line @next/next/no-img-element
                           ? <img src={image.url} alt="" className="size-full object-cover" />
@@ -230,14 +230,14 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                       <div className="min-w-0 flex-1 space-y-1 text-[12px]">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-medium text-white">{String(shot.idx).padStart(2, "0")} {shot.name}</span>
-                          <span className="tabular-nums text-[#9aa1ab]">{clock(shot.start_s)}–{clock(shot.end_s)}</span>
+                          <span className="tabular-nums text-quiet">{clock(shot.start_s)}–{clock(shot.end_s)}</span>
                           <span className={`${chip} border-gold-300/30 text-gold-200`}>{last ? "End card" : `Turns into ${shot.turns_into}`}</span>
                         </div>
-                        {shot.on_screen && <p className="font-serif text-[14px] text-[#f3eee2]">{shot.on_screen}</p>}
-                        <p className="text-[#9aa1ab]">{shot.motion}</p>
+                        {shot.on_screen && <p className="font-serif text-[14px] text-ink-1">{shot.on_screen}</p>}
+                        <p className="text-quiet">{shot.motion}</p>
                         {warn && <p className={`${chip} inline-block border-amber-300/40 text-amber-100`} title={warn.message}>Image too small for {resolution === "4k" ? "4K" : "this size"}. Suits {warn.maxResolution}.</p>}
                         {!image && prompt && (
-                          <div className="rounded-lg bg-black/25 p-2 text-[11.5px] text-[#b0b8c4]">
+                          <div className="rounded-lg bg-black/25 p-2 text-[11.5px] text-quiet">
                             <p>Make this in Quick Show (Output type: Image), then add it here:</p>
                             <p className="mt-1 text-white/85">{prompt}</p>
                             <button type="button" onClick={() => void copy(prompt, tag)} className="mt-1.5 inline-flex items-center gap-1 text-gold-200">{copied === tag ? <Check className="size-3" /> : <Copy className="size-3" />}{copied === tag ? "Copied" : "Copy prompt"}</button>
@@ -255,17 +255,17 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium text-white">Voiceover</p>
-                  <p className="mt-1 text-[#d9d4c7]">“{ad.plan.voiceover.script}”</p>
-                  <p className="mt-1 text-[#9aa1ab]">Delivery: {ad.plan.voiceover.delivery}. Make it in ElevenLabs, then add the file. Its length sets the ad&apos;s length.</p>
+                  <p className="mt-1 text-ink-2">“{ad.plan.voiceover.script}”</p>
+                  <p className="mt-1 text-quiet">Delivery: {ad.plan.voiceover.delivery}. Make it in ElevenLabs, then add the file. Its length sets the ad&apos;s length.</p>
                   <button type="button" onClick={() => void copy(ad.plan!.voiceover.script, "script")} className="mt-1.5 inline-flex items-center gap-1 text-gold-200">{copied === "script" ? <Check className="size-3" /> : <Copy className="size-3" />}{copied === "script" ? "Copied" : "Copy script"}</button>
                 </div>
-                <button type="button" disabled={Boolean(busy) || !editable} onClick={() => pick("voice")} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[#ece6d6] enabled:hover:border-gold-300/50 disabled:opacity-40">
+                <button type="button" disabled={Boolean(busy) || !editable} onClick={() => pick("voice")} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-ink-1 enabled:hover:border-gold-300/50 disabled:opacity-40">
                   {busy === "upload-voice" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}{ad.voice ? `Voice · ${ad.voice.durationS.toFixed(1)} s` : "Add voice file"}
                 </button>
               </div>
               <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-2">
-                <p className="text-white">Logo <span className="text-[#9aa1ab]">· the real file, shown on the end card</span></p>
-                <button type="button" disabled={Boolean(busy) || !editable} onClick={() => pick("logo")} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[#ece6d6] enabled:hover:border-gold-300/50 disabled:opacity-40">
+                <p className="text-white">Logo <span className="text-quiet">· the real file, shown on the end card</span></p>
+                <button type="button" disabled={Boolean(busy) || !editable} onClick={() => pick("logo")} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-ink-1 enabled:hover:border-gold-300/50 disabled:opacity-40">
                   {busy === "upload-logo" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}{ad.logo ? "Replace logo" : "Add logo"}
                 </button>
               </div>
@@ -280,10 +280,10 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                 </label>
                 {rightsBanner && <p role="alert" className="rounded-lg border border-amber-300/50 bg-amber-300/[0.1] p-2 text-[12px] text-amber-100">Confirm you have the right to use these assets.</p>}
                 <button type="button" {...voiceAction("motion_preview", "Approve this storyboard and build its preview?", [ad, rights], rights)} onClick={approve} disabled={Boolean(busy) || ad.state !== "awaiting_approval"}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[13.5px] font-semibold text-[#1a160e] disabled:opacity-45">
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 text-[13.5px] font-semibold text-on-gold disabled:opacity-45">
                   {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}Approve storyboard
                 </button>
-                {ad.state === "awaiting_assets" && <p className="text-[12px] text-[#9aa1ab]">{ad.plan.shots.filter((x) => !ad.images.some((i) => i.tag === `@image${x.idx}`)).length} of {ad.plan.shots.length} shots still need an image before you can approve.</p>}
+                {ad.state === "awaiting_assets" && <p className="text-[12px] text-quiet">{ad.plan.shots.filter((x) => !ad.images.some((i) => i.tag === `@image${x.idx}`)).length} of {ad.plan.shots.length} shots still need an image before you can approve.</p>}
               </div>
             )}
           </section>
@@ -291,7 +291,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
 
         {/* Building, preview, final */}
         {ad && (ad.state === "building" || ad.state === "final_rendering") && (
-          <p role="status" className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.03] p-3 text-[12.5px] text-[#d9d4c7]">
+          <p role="status" className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.03] p-3 text-[12.5px] text-ink-2">
             <Loader2 className="size-4 animate-spin text-gold-200" />
             {ad.state === "building" ? "Building your preview… You can leave this page; it keeps going." : `Rendering the final ${ad.resolution === "4k" ? "4K" : "1080p"} file… You can leave this page.`}
             {ad.job && ad.job.attempt > 1 ? " Retrying once." : ""}
@@ -301,35 +301,35 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
           <section aria-label="Preview" className="space-y-2">
             <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-gold-300/80">{ad.state === "done" && latest.finalUrl ? "Final" : "Preview"} · version {latest.n}</p>
             <video src={ad.state === "done" && latest.finalUrl ? latest.finalUrl : latest.previewUrl} controls playsInline className="w-full rounded-xl bg-black" />
-            <p className="text-[11.5px] text-[#7f8792]">Watch and listen at full speed before you publish: checks can&apos;t hear a mix.</p>
+            <p className="text-[11.5px] text-faint">Watch and listen at full speed before you publish: checks can&apos;t hear a mix.</p>
             {ad.state === "preview_ready" && (
               confirmFinal ? (
                 <div className="space-y-2 rounded-xl border border-gold-300/30 bg-gold-300/[0.05] p-3 text-[12.5px] text-gold-100">
                   <p>The final {resolution === "4k" ? "4K" : "1080p"} render uses <strong>{units} generations</strong>.{isFree ? " Free-tier exports carry the Visiowave watermark." : ""}</p>
                   <div className="flex gap-2">
-                    <button type="button" {...voiceAction("motion_final", `Render this ${resolution} ad for ${units} generations?`, [ad, resolution, units], units > 0)} autoFocus disabled={Boolean(busy)} onClick={() => void run("final", async () => { setConfirmFinal(false); return actions.final({ id: ad.id, resolution, shownUnits: units, idempotencyKey: key() }) })} className="rounded-lg bg-gold-200 px-3 py-1.5 font-semibold text-[#1a160e]">Confirm · {units} generations</button>
+                    <button type="button" {...voiceAction("motion_final", `Render this ${resolution} ad for ${units} generations?`, [ad, resolution, units], units > 0)} autoFocus disabled={Boolean(busy)} onClick={() => void run("final", async () => { setConfirmFinal(false); return actions.final({ id: ad.id, resolution, shownUnits: units, idempotencyKey: key() }) })} className="rounded-lg bg-gold-400 px-3 py-1.5 font-semibold text-on-gold">Confirm · {units} generations</button>
                     <button type="button" onClick={() => setConfirmFinal(false)} className="rounded-lg px-3 py-1.5 text-white/60">Cancel</button>
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                  {(["1080p", "4k"] as const).map((r) => <button key={r} type="button" aria-pressed={resolution === r} onClick={() => setResolution(r)} className={`${chip} ${resolution === r ? "border-gold-300/60 text-gold-50" : "border-white/15 text-[#9aa1ab]"}`}>{r === "4k" ? "4K" : r} · {ad.finalUnits[r]} generations</button>)}
-                  <button type="button" onClick={() => setConfirmFinal(true)} className="ml-auto rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] px-4 py-2 text-[13px] font-semibold text-[#1a160e]">Final render</button>
+                  {(["1080p", "4k"] as const).map((r) => <button key={r} type="button" aria-pressed={resolution === r} onClick={() => setResolution(r)} className={`${chip} ${resolution === r ? "border-gold-300/60 text-gold-50" : "border-white/15 text-quiet"}`}>{r === "4k" ? "4K" : r} · {ad.finalUnits[r]} generations</button>)}
+                  <button type="button" onClick={() => setConfirmFinal(true)} className="ml-auto rounded-xl bg-gold-400 px-4 py-2 text-[13px] font-semibold text-on-gold">Final render</button>
                 </div>
               )
             )}
             {ad.state === "done" && latest.finalUrl && (
               <div className="flex flex-wrap gap-2 text-[12.5px]">
                 <a href={`${latest.finalUrl}?download=motion-ad-v${latest.n}.mp4`} className="rounded-lg border border-gold-300/50 px-3 py-1.5 text-gold-100">Download MP4</a>
-                {latest.silentUrl && <a href={`${latest.silentUrl}?download=motion-ad-v${latest.n}-silent.mp4`} className="rounded-lg border border-white/15 px-3 py-1.5 text-[#ece6d6]">Silent master</a>}
-                {latest.stemUrl && <a href={`${latest.stemUrl}?download=motion-ad-v${latest.n}-voice.${latest.stemUrl.split(".").pop()}`} className="rounded-lg border border-white/15 px-3 py-1.5 text-[#ece6d6]">Audio stem</a>}
+                {latest.silentUrl && <a href={`${latest.silentUrl}?download=motion-ad-v${latest.n}-silent.mp4`} className="rounded-lg border border-white/15 px-3 py-1.5 text-ink-1">Silent master</a>}
+                {latest.stemUrl && <a href={`${latest.stemUrl}?download=motion-ad-v${latest.n}-voice.${latest.stemUrl.split(".").pop()}`} className="rounded-lg border border-white/15 px-3 py-1.5 text-ink-1">Audio stem</a>}
               </div>
             )}
           </section>
         )}
 
         {ad?.state === "failed" && (
-          <button type="button" disabled={Boolean(busy)} onClick={() => void run("retry", () => actions.retry({ id: ad.id, idempotencyKey: key() }))} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-[#ece6d6]">
+          <button type="button" disabled={Boolean(busy)} onClick={() => void run("retry", () => actions.retry({ id: ad.id, idempotencyKey: key() }))} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-ink-1">
             <RotateCcw className="size-3.5" /> Try again
           </button>
         )}
@@ -345,7 +345,7 @@ export function MotionAdCard({ actions = DEFAULT_ACTIONS, isFree = true }: { act
                 <button type="button" onClick={() => setConfirmDelete(false)} className="text-white/60">Keep</button>
               </span>
             ) : (
-              <button type="button" disabled={Boolean(busy) || WORKING.has(ad.state)} onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1 text-[#9aa1ab] enabled:hover:text-rose-200 disabled:opacity-40"><Trash2 className="size-3.5" /> Delete</button>
+              <button type="button" disabled={Boolean(busy) || WORKING.has(ad.state)} onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1 text-quiet enabled:hover:text-rose-200 disabled:opacity-40"><Trash2 className="size-3.5" /> Delete</button>
             )}
           </div>
         )}

@@ -147,7 +147,7 @@ export function SequenceBuilder({ sequence, items }: SequenceBuilderProps) {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <Badge className="mb-3 rounded-full border border-gold-400/25 bg-gold-400/[0.07] px-3 text-[10px] font-medium uppercase tracking-[0.22em] text-gold-200">Sequence Builder</Badge>
-                        <h1 className="text-3xl font-light tracking-[-0.04em] text-[#f6f1e4] md:text-[42px] md:leading-[1.08]">{sequence.name}</h1>
+                        <h1 className="text-3xl font-light tracking-[-0.02em] text-ink-1 md:text-[42px] md:leading-[1.08]">{sequence.name}</h1>
                         <p className="mt-2 max-w-2xl text-sm text-white/55">
                             Reorder shots, adjust durations, and stitch a final clip.
                         </p>
@@ -191,7 +191,7 @@ export function SequenceBuilder({ sequence, items }: SequenceBuilderProps) {
 
             <section className="rounded-3xl border border-line bg-obsidian-950 p-6 text-white">
                 <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-semibold">Finishing room</h2><p className="mt-1 text-sm text-white/50">Save picture, sound, caption, and delivery intent before rendering. Edit version {sequence.edit_version || 1}.</p></div>
-                <Button className="rounded-xl bg-gold-300 text-black hover:bg-gold-200" onClick={async () => { const result = await updateSequenceFinishing({ sequenceId: sequence.id, ...finishing }); if (result.error) toast.error(result.error); else toast.success("Finishing settings saved") }}>Save finishing</Button></div>
+                <Button className="rounded-xl bg-gold-400 text-black hover:bg-gold-200" onClick={async () => { const result = await updateSequenceFinishing({ sequenceId: sequence.id, ...finishing }); if (result.error) toast.error(result.error); else toast.success("Finishing settings saved") }}>Save finishing</Button></div>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <label className="text-xs text-white/55">Color<select value={finishing.color} onChange={e => setFinishing(v => ({ ...v, color: e.target.value }))} className="mt-2 w-full rounded-lg border border-line bg-black/40 p-2 text-white"><option value="cinematic-neutral">Cinematic neutral</option><option value="warm-film">Warm film</option><option value="cool-noir">Cool noir</option><option value="high-contrast">High contrast</option></select></label>
                     <label className="text-xs text-white/55">Audio<select value={finishing.audio} onChange={e => setFinishing(v => ({ ...v, audio: e.target.value }))} className="mt-2 w-full rounded-lg border border-line bg-black/40 p-2 text-white"><option value="preserve">Preserve</option><option value="normalize">Normalize</option><option value="mute">Mute</option></select></label>

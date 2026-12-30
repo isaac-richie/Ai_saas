@@ -10,7 +10,7 @@ import { cn } from '@/core/utils';
 /** The pieces every sign-in page shares, so all six read as one calm place. */
 
 export const authField =
-  'h-[52px] rounded-2xl border-white/10 bg-white/[0.035] px-4 text-base text-[#f3efe6] shadow-none transition-colors placeholder:text-white/35 hover:border-white/20 focus-visible:border-gold-400/70 focus-visible:ring-[3px] focus-visible:ring-gold-400/15 aria-invalid:border-[#f3b7a9]/60 autofill:shadow-[inset_0_0_0_1000px_#141514] autofill:[-webkit-text-fill-color:#f3efe6] md:text-base';
+  'h-[52px] rounded-2xl border-white/10 bg-white/[0.035] px-4 text-base text-ink-1 shadow-none transition-colors placeholder:text-white/35 hover:border-white/20 focus-visible:border-gold-400/70 focus-visible:ring-[3px] focus-visible:ring-gold-400/15 aria-invalid:border-[#f3b7a9]/60 autofill:shadow-[inset_0_0_0_1000px_var(--ground-1)] autofill:[-webkit-text-fill-color:var(--ink-1)] md:text-base';
 
 export const authLink =
   'rounded text-gold-200 underline decoration-gold-400/40 underline-offset-4 transition-colors hover:text-gold-100 hover:decoration-gold-300';
@@ -21,7 +21,7 @@ const base =
 export function AuthHeading({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-8">
-      <h1 className="text-[34px] leading-[1.1] font-light tracking-[-0.035em] text-balance text-[#f6f1e5] sm:text-[40px]">
+      <h1 className="text-[34px] leading-[1.1] font-light tracking-[-0.02em] text-balance text-ink-1 sm:text-[40px]">
         {title}
       </h1>
       {children && (
@@ -58,7 +58,7 @@ export function PrimaryButton({ className, ...props }: ComponentProps<'button'>)
     <button
       type="submit"
       {...props}
-      className={cn(base, 'bg-gold-300 enabled:hover:bg-gold-200 text-[#1a160e]', className)}
+      className={cn(base, 'bg-gold-400 enabled:hover:bg-gold-200 text-on-gold', className)}
     />
   );
 }
@@ -70,7 +70,7 @@ export function QuietButton({ className, ...props }: ComponentProps<'button'>) {
       {...props}
       className={cn(
         base,
-        'border border-white/12 text-[#f3efe6] enabled:hover:border-white/25 enabled:hover:bg-white/[0.04]',
+        'border border-white/12 text-ink-1 enabled:hover:border-white/25 enabled:hover:bg-white/[0.04]',
         className
       )}
     />

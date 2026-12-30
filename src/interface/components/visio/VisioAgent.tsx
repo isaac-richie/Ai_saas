@@ -656,7 +656,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const tapsDone = tapToFinish && !handsFree
   const recording = micStatus === "live" || micStatus === "opening"
   const micLabel = micStatus === "opening" ? "Connecting microphone…" : micStatus === "reading" ? "Transcribing…" : micStatus === "retry" ? "Reconnecting…" : following ? "Listening for a follow-up…" : "Listening…"
-  const iconButton = "grid size-10 shrink-0 place-items-center rounded-full text-[#cfc9b8] transition-colors hover:bg-white/[0.07] hover:text-white"
+  const iconButton = "grid size-10 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-white/[0.07] hover:text-white"
 
   return createPortal(
     <div ref={root} data-visio className={styles.root}>
@@ -694,7 +694,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             </div>
           ) : null}
           {heard && !micStatus ? <p ref={transcript} className={styles.heard}>“{heard}”</p> : null}
-          <p role="status" aria-live="polite" className="mt-1 text-[14.5px] leading-snug text-[#f3eee0]">{paused ? "Paused. You have the page." : line}</p>
+          <p role="status" aria-live="polite" className="mt-1 text-[14.5px] leading-snug text-ink-1">{paused ? "Paused. You have the page." : line}</p>
 
           {paused ? <button type="button" className={styles.primary} onClick={() => pause(false)}>Carry on</button> : null}
 
@@ -735,7 +735,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
           {phase === "done" && result ? (
             <figure className="mt-3">
               <video src={result.video} autoPlay muted loop playsInline controls className={styles.video} />
-              <figcaption className="mt-2 text-[12.5px] leading-snug text-[#a9aba3]">{result.note}</figcaption>
+              <figcaption className="mt-2 text-[12.5px] leading-snug text-quiet">{result.note}</figcaption>
             </figure>
           ) : null}
 
@@ -799,7 +799,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
 
       {cursor.visible ? (
         <div aria-hidden className={styles.cursor} data-press={cursor.pressing ? "true" : undefined} style={{ transform: `translate3d(${cursor.x}px, ${cursor.y}px, 0)` }}>
-          <svg width="26" height="30" viewBox="0 0 26 30"><path d="M2 2l20 14.2-9 1.5L8.200 26z" fill="#d9c08a" stroke="#0a0b0a" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+          <svg width="26" height="30" viewBox="0 0 26 30"><path d="M2 2l20 14.2-9 1.5L8.200 26z" fill="var(--gold-400)" stroke="var(--ground-0)" strokeWidth="1.8" strokeLinejoin="round" /></svg>
           <span>{name}</span>
         </div>
       ) : null}

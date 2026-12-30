@@ -76,7 +76,7 @@ export function SceneCard({ scene, projectId, coverUrl, isFirst, isLast }: Scene
     return (
         <Link href={`/dashboard/projects/${projectId}/scenes/${scene.id}`} className="group block h-full" data-reveal="card">
             <Card className="lux-lift lux-spotlight h-full gap-4 overflow-hidden rounded-2xl text-white">
-                <div className="relative aspect-video w-full overflow-hidden border-b border-line [background:radial-gradient(80%_100%_at_30%_0%,rgba(217,192,138,0.1),transparent_60%),#0e100e] p-4">
+                <div className="relative aspect-video w-full overflow-hidden border-b border-line [background:radial-gradient(80%_100%_at_30%_0%,color-mix(in_srgb,var(--gold-400)_10%,transparent),transparent_60%),var(--ground-0)] p-4">
                     <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1">
                         <button
                             type="button"
@@ -138,8 +138,8 @@ export function SceneCard({ scene, projectId, coverUrl, isFirst, isLast }: Scene
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    {scene.description ? <p className="line-clamp-2 text-[13px] text-[#9aa1ab]">{scene.description}</p> : null}
-                    <p className="mt-2 text-[12px] text-[#9aa1ab]">
+                    {scene.description ? <p className="line-clamp-2 text-[13px] text-quiet">{scene.description}</p> : null}
+                    <p className="mt-2 text-[12px] text-quiet">
                         Updated {new Date(scene.updated_at || scene.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                     </p>
                 </CardContent>

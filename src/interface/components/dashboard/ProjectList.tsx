@@ -54,12 +54,12 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
 
     if (projects.length === 0) {
         return (
-            <div className="lux-rise flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,rgba(217,192,138,0.07),transparent_60%),#0f110f] text-center text-white">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300 shadow-[0_0_40px_-12px_rgba(217,192,138,0.6)]">
+            <div className="lux-rise flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_7%,transparent),transparent_60%),var(--ground-1)] text-center text-white">
+                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
                     <Folder className="h-6 w-6" strokeWidth={1.5} />
                 </div>
                 <h3 className="mt-5 text-xl font-light tracking-tight">Your first <span className="lux-serif text-gold-300">production</span> awaits</h3>
-                <p className="mb-2 mt-2 max-w-sm text-sm text-[#a3a59a]">Create your first project to start structuring scenes and generating visuals.</p>
+                <p className="mb-2 mt-2 max-w-sm text-sm text-quiet">Create your first project to start structuring scenes and generating visuals.</p>
             </div>
         )
     }
@@ -78,7 +78,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                     />
                 </div>
                 <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#8f9086]">Sort</span>
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-faint">Sort</span>
                     <select
                         value={sortBy}
                         aria-label="Sort projects"
@@ -98,7 +98,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
             </div>}
 
             {filteredProjects.length === 0 ? (
-                <div className="lux-fade flex h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-[#0f110f] text-center text-[#a3a59a]">
+                <div className="lux-fade flex h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-ground-1 text-center text-quiet">
                     <p className="text-sm">No projects match this search.</p>
                     <p className="mt-1 text-xs text-white/45">Try another keyword or change sort.</p>
                 </div>
@@ -153,11 +153,11 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
                             <CardTitle className="line-clamp-1 text-lg font-normal transition-colors duration-300 group-hover:text-gold-100">{project.name}</CardTitle>
                         </CardHeader>
                         <CardContent className="pb-4">
-                            <p className="line-clamp-2 text-sm leading-relaxed text-[#a3a59a]">
+                            <p className="line-clamp-2 text-sm leading-relaxed text-quiet">
                                 {project.description || `${project.scene_count ? `${project.scene_count} scene${project.scene_count === 1 ? "" : "s"}` : "Empty so far"}. Open it to ${project.shot_count ? "keep building" : project.scene_count ? "add your first shot" : "add your first scene"}.`}
                             </p>
                         </CardContent>
-                        <CardFooter className="flex items-center gap-1.5 text-[12px] text-[#a3aab4]">
+                        <CardFooter className="flex items-center gap-1.5 text-[12px] text-quiet">
                             <Layers className="h-3.5 w-3.5 text-gold-300/70" />
                             {project.scene_count ?? 0} scene{project.scene_count === 1 ? "" : "s"} · {project.shot_count ?? 0} shot{project.shot_count === 1 ? "" : "s"}
                             <span className="ml-auto inline-flex items-center gap-1"><Clock4 className="h-3.5 w-3.5" />{new Date(project.updated_at || project.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
@@ -178,7 +178,7 @@ export function ProjectList({ projects, limit }: ProjectListProps) {
 }
 
 const POSTER_TONES = [
-    ["#3a2a14", "#d9c08a"], ["#13252a", "#8fd3d0"], ["#2a1424", "#e3a1c4"],
+    ["#3a2a14", "var(--gold-400)"], ["#13252a", "#8fd3d0"], ["#2a1424", "#e3a1c4"],
     ["#1a1f33", "#a9b8ff"], ["#2b1d12", "#f0a96b"], ["#14261a", "#9fd9a8"],
 ] as const
 

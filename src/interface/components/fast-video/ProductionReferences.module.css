@@ -1,20 +1,20 @@
-.drawer { margin-top: 20px; border: 1px solid #e3cf9f26; border-radius: 16px; padding: 16px; background: linear-gradient(135deg,#e3cf9f08,transparent); min-width: 0; }
-.drawer summary { display: flex; justify-content: space-between; cursor: pointer; color: #e3cf9f; font-size: 14px; }
+.drawer { margin-top: 20px; border: 1px solid color-mix(in srgb, var(--gold-300) 14.9%, transparent); border-radius: 16px; padding: 16px; background: linear-gradient(135deg,color-mix(in srgb, var(--gold-300) 3.1%, transparent),transparent); min-width: 0; }
+.drawer summary { display: flex; justify-content: space-between; cursor: pointer; color: var(--gold-300); font-size: 14px; }
 .drawer summary span { display: flex; gap: 9px; align-items: center; }
 .drawer small { color: #ffffff70; }
 .help { font-size: 12px; line-height: 1.6; color: #ffffff80; margin: 12px 0; }
 .controls { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
 .controls label { flex: 1; min-width: 140px; font-size: 12px; color: #ffffff99; }
-.controls select { display: block; width: 100%; margin-top: 6px; background: #151715; border: 1px solid #ffffff26; border-radius: 9px; padding: 11px; color: white; text-transform: capitalize; }
-.controls button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; background: #e3cf9f; color: #1a160e; padding: 10px 16px; font-size: 13px; }
+.controls select { display: block; width: 100%; margin-top: 6px; background: var(--ground-1); border: 1px solid #ffffff26; border-radius: 9px; padding: 11px; color: white; text-transform: capitalize; }
+.controls button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; background: var(--gold-300); color: var(--on-gold); padding: 10px 16px; font-size: 13px; }
 .drawer button:disabled { opacity: .45; cursor: not-allowed; }
-.drawer :focus-visible { outline: 2px solid #e3cf9f; outline-offset: 3px; }
+.drawer :focus-visible { outline: 2px solid var(--gold-300); outline-offset: 3px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 12px; margin-top: 16px; }
-.grid figure { margin: 0; min-width: 0; position: relative; border: 1px solid #ffffff1a; border-radius: 12px; overflow: hidden; background: #101210; }
-.grid img { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #090a09; }
-.grid video { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #090a09; }
+.grid figure { margin: 0; min-width: 0; position: relative; border: 1px solid #ffffff1a; border-radius: 12px; overflow: hidden; background: var(--ground-1); }
+.grid img { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--ground-0); }
+.grid video { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--ground-0); }
 .grid figcaption { padding: 10px; display: grid; gap: 4px; font-size: 11px; }
-.grid strong { color: #e3cf9f; text-transform: capitalize; }
+.grid strong { color: var(--gold-300); text-transform: capitalize; }
 .grid figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ffffff80; }
 .assetActions { position: absolute; right: 6px; top: 6px; display: flex; gap: 6px; opacity: 0; transition: opacity .16s ease; }
 .grid figure:hover .assetActions, .grid figure:focus-within .assetActions { opacity: 1; }
@@ -24,20 +24,20 @@
 
 /* ── Luxury motion layer ─────────────────────────────────────── */
 .drawer { transition: border-color .3s; }
-.drawer:hover { border-color: #e3cf9f40; }
-.controls button { transition: transform .3s cubic-bezier(.22, 1, .36, 1), box-shadow .35s; box-shadow: inset 0 1px 0 #ffffff80, 0 10px 26px -14px #d9c08a99; background: linear-gradient(135deg, #f3e5c0, #d9c08a 55%, #c3a265); }
-.controls button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 1px 0 #ffffffa0, 0 16px 34px -14px #d9c08ab3; }
+.drawer:hover { border-color: color-mix(in srgb, var(--gold-300) 25.1%, transparent); }
+.controls button { transition: transform .3s cubic-bezier(.22, 1, .36, 1), box-shadow .35s; box-shadow: inset 0 1px 0 #ffffff80; background: var(--gold-400); }
+.controls button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 1px 0 #ffffffa0; }
 .grid figure { transition: transform .45s cubic-bezier(.22, 1, .36, 1), border-color .3s, box-shadow .45s; }
-.grid figure:hover { transform: translateY(-3px); border-color: #d9c08a4d; box-shadow: 0 20px 40px -26px #d9c08a59; }
-.replace, .remove { backdrop-filter: blur(8px); border: 1px solid #d9c08a33; transition: transform .25s, background .25s; }
-.replace:hover, .remove:hover { transform: scale(1.08); background: #1a160ecc; }
+.grid figure:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--gold-400) 30.2%, transparent); box-shadow: none; }
+.replace, .remove { backdrop-filter: blur(8px); border: 1px solid color-mix(in srgb, var(--gold-400) 20%, transparent); transition: transform .25s, background .25s; }
+.replace:hover, .remove:hover { transform: scale(1.08); background: color-mix(in srgb, var(--on-gold) 80%, transparent); }
 
 
-.tag { display:inline-block; margin-right:6px; padding:1px 6px; border-radius:999px; background:#d9c08a26; color:#f3e5c0; font-size:10px; font-weight:600; text-transform:none; letter-spacing:.02em; }
+.tag { display:inline-block; margin-right:6px; padding:1px 6px; border-radius:999px; background:color-mix(in srgb, var(--gold-400) 14.9%, transparent); color:var(--gold-200); font-size:10px; font-weight:600; text-transform:none; letter-spacing:.02em; }
 
 /* ── Calm pass: adding a reference is a secondary action ── */
 .drawer { border-color: rgba(255, 255, 255, .08); background: rgba(255, 255, 255, .015); }
 .drawer:hover { border-color: rgba(255, 255, 255, .14); }
-.controls button { background: rgba(255, 255, 255, .06); color: #f3eee2; border: 1px solid rgba(255, 255, 255, .14); box-shadow: none; }
+.controls button { background: rgba(255, 255, 255, .06); color: var(--ink-1); border: 1px solid rgba(255, 255, 255, .14); box-shadow: none; }
 .controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .1); box-shadow: none; }
-.help { color: #9aa1ab; font-size: 13px; }
+.help { color: var(--quiet); font-size: 13px; }

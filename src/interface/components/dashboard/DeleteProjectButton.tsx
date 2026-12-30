@@ -28,7 +28,7 @@ export function DeleteProjectButton({ id, name }: { id: string; name: string }) 
         <DialogContent className="border-line bg-obsidian-900 text-white sm:max-w-[420px]" onClick={(event) => event.stopPropagation()}>
           <DialogHeader>
             <DialogTitle>Delete “{name}”?</DialogTitle>
-            <DialogDescription className="text-[#B0B8C4]">
+            <DialogDescription className="text-quiet">
               This removes the project with all its scenes and shots. It can&rsquo;t be undone.
             </DialogDescription>
           </DialogHeader>

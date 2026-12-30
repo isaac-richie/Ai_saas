@@ -14,7 +14,7 @@ function FramePreview({ frame, w, h, fit, box, active }: { frame: string | null;
   const size = w >= h ? { width: box, height: (box * h) / w } : { height: box, width: (box * w) / h };
   return (
     <span
-      className={`relative block overflow-hidden rounded-[6px] bg-black ring-1 transition-shadow ${active ? 'ring-gold-200 shadow-[0_8px_22px_-10px_rgba(217,192,138,0.8)]' : 'ring-white/20'}`}
+      className={`relative block overflow-hidden rounded-[6px] bg-black ring-1 transition-shadow ${active ? 'ring-gold-200' : 'ring-white/20'}`}
       style={size}
     >
       {frame ? (
@@ -27,7 +27,7 @@ function FramePreview({ frame, w, h, fit, box, active }: { frame: string | null;
           <img src={frame} alt="" className={`absolute inset-0 h-full w-full ${fit === 'fill' ? 'object-cover' : 'object-contain'}`} />
         </>
       ) : (
-        <span className="absolute inset-0 bg-[linear-gradient(135deg,#5a4a2e,#1c1712)]" />
+        <span className="absolute inset-0 bg-[linear-gradient(135deg,var(--gold-800),#1c1712)]" />
       )}
     </span>
   );
@@ -50,7 +50,7 @@ export function FormatPanel() {
   return (
     <div className="space-y-6 p-4">
       <section className="space-y-2.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#b0b8c4]">Where will people watch it?</h4>
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">Where will people watch it?</h4>
         <div className="grid grid-cols-2 gap-2.5">
           {VIDEO_FORMATS.map((format) => {
             const active = format.id === current.id;
@@ -69,12 +69,12 @@ export function FormatPanel() {
                 </span>
                 <span>
                   <span className="block text-sm font-medium text-white">
-                    {format.label} <span className="text-[#9aa3ad]">{format.ratio}</span>
+                    {format.label} <span className="text-quiet">{format.ratio}</span>
                   </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-[#9aa3ad]">{format.hint}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-quiet">{format.hint}</span>
                 </span>
                 {active && (
-                  <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-gold-200 text-[#1a160e]">
+                  <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold">
                     <Check size={12} strokeWidth={3} />
                   </span>
                 )}
@@ -85,7 +85,7 @@ export function FormatPanel() {
       </section>
 
       <section className="space-y-2.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#b0b8c4]">When a shot is a different shape</h4>
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">When a shot is a different shape</h4>
         <div className="grid grid-cols-3 gap-2">
           {FRAME_FITS.map((option) => {
             const active = option.id === fit;
@@ -103,13 +103,13 @@ export function FormatPanel() {
                   <FramePreview frame={frame} w={cw} h={ch} fit={option.id} box={64} active={active} />
                 </span>
                 <span className="block text-[12px] font-medium leading-tight text-white">{option.label}</span>
-                <span className="block text-[10.5px] leading-snug text-[#9aa3ad]">{option.hint}</span>
+                <span className="block text-[10.5px] leading-snug text-quiet">{option.hint}</span>
               </button>
             );
           })}
         </div>
       </section>
-      <p className="text-xs leading-relaxed text-[#7d858f]">The preview above shows the new shape right away. Export the video again to get a file in this shape.</p>
+      <p className="text-xs leading-relaxed text-faint">The preview above shows the new shape right away. Export the video again to get a file in this shape.</p>
     </div>
   );
 }

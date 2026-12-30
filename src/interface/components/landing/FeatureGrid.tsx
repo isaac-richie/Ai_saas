@@ -65,7 +65,7 @@ export function FeatureGrid() {
         const glowColor =
           feature.accent === "orange"
             ? "group-hover:border-orange-400/25 group-hover:shadow-[0_0_30px_-12px_rgba(255,138,31,0.15)]"
-            : "group-hover:border-gold-400/25 group-hover:shadow-[0_0_30px_-12px_rgba(217,192,138,0.15)]"
+            : "group-hover:border-gold-400/25"
 
         return (
           <motion.article

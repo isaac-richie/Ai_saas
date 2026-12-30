@@ -13,7 +13,7 @@ export default function AuthCodeErrorPage() {
       <div className="flex flex-wrap items-center gap-6 text-[15px]">
         <Link
           href="/login"
-          className="flex min-h-[52px] items-center rounded-2xl bg-gold-300 px-6 font-medium text-[#1a160e] transition-colors hover:bg-gold-200"
+          className="flex min-h-[52px] items-center rounded-2xl bg-gold-400 px-6 font-medium text-on-gold transition-colors hover:bg-gold-200"
         >
           Sign in
         </Link>

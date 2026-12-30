@@ -12,7 +12,7 @@ const REELS = ['short_film', 'travel', 'brand_film'];
 const LOOKS = ['shojo', 'shonen', 'cyberpunk'];
 
 const card =
-  'group relative isolate flex min-w-0 overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#111311] transition-colors duration-500 hover:border-gold-400/40';
+  'group relative isolate flex min-w-0 overflow-hidden rounded-[28px] border border-white/[0.08] bg-ground-1 transition-colors duration-500 hover:border-gold-400/40';
 
 /** Home's first question: what do you want to make? The biggest card takes the idea right there. */
 export function StartCards() {
@@ -20,9 +20,9 @@ export function StartCards() {
     <section aria-label="Start something" className="grid gap-4 md:gap-5 lg:grid-cols-12">
       <div className={cn(card, 'min-h-[320px] items-end md:min-h-[420px] lg:col-span-8')}>
         <LoopClip src="/home/quick.mp4" poster="/home/quick.webp" className="-z-20" />
-        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/60 to-transparent" />
+        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/60 to-transparent" />
         <div className="w-full p-5 sm:p-8">
-          <h2 className="text-[32px] leading-none font-light tracking-[-0.035em] text-[#f6f1e5] md:text-[42px]">
+          <h2 className="text-[32px] leading-none font-light tracking-[-0.02em] text-ink-1 md:text-[42px]">
             Quick video
           </h2>
           <p className="mt-3 text-[15px] text-white/75">
@@ -37,7 +37,7 @@ export function StartCards() {
         className={cn(card, 'min-h-[240px] items-end lg:col-span-4')}
       >
         <LoopClip src="/home/film.mp4" poster="/home/film.webp" className="-z-20" />
-        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+        <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
         <Words title="Longer film" body="Plan a few shots that tell one story." />
       </Link>
 
@@ -86,7 +86,7 @@ export function StartCards() {
               sizes="(max-width: 640px) 100vw, 50vw"
               className="-z-20 object-cover transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
             />
-            <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+            <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
             <SoundWave />
             <Words title="Music video" body="Bring a song, get a video that sings it." />
           </Link>
@@ -106,7 +106,7 @@ export function StartCards() {
             sizes="(max-width: 640px) 100vw, 50vw"
             className="-z-20 object-cover object-[50%_30%] transition-transform duration-[1.4s] ease-out group-hover:scale-[1.03]"
           />
-          <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080908] via-[#080908]/45 to-transparent" />
+          <span className="absolute inset-0 -z-10 bg-gradient-to-t from-ground-0 via-ground-0/45 to-transparent" />
           <Words title="My videos" body="Watch, download and share." />
         </Link>
       </div>
@@ -135,7 +135,7 @@ function Words({ title, body, className }: { title: string; body: string; classN
   return (
     <span className={cn('flex w-full items-end justify-between gap-4 p-5 sm:p-7', className)}>
       <span className="min-w-0">
-        <span className="block text-[24px] leading-tight font-light tracking-[-0.03em] text-[#f6f1e5]">
+        <span className="block text-[24px] leading-tight font-light tracking-[-0.02em] text-ink-1">
           {title}
         </span>
         <span className="mt-1.5 block text-[14px] leading-snug text-white/70">{body}</span>
@@ -164,7 +164,7 @@ function FanCard({
           <span
             key={i}
             className={cn(
-              'absolute top-0 left-1/2 h-[190px] w-[108px] overflow-hidden rounded-2xl bg-[#1a1c19] shadow-[0_18px_40px_-12px_#000] transition-transform duration-500 ease-out',
+              'absolute top-0 left-1/2 h-[190px] w-[108px] overflow-hidden rounded-2xl bg-ground-2 shadow-[0_18px_40px_-12px_#000] transition-transform duration-500 ease-out',
               [
                 '-translate-x-[112%] translate-y-4 -rotate-6 group-hover:-translate-x-[120%]',
                 'z-10 -translate-x-1/2 group-hover:-translate-y-1.5',
@@ -176,7 +176,7 @@ function FanCard({
           </span>
         ))}
       </span>
-      <span className="relative z-20 mt-auto block w-full bg-gradient-to-t from-[#111311] from-60% to-transparent pt-8">
+      <span className="relative z-20 mt-auto block w-full bg-gradient-to-t from-ground-1 from-60% to-transparent pt-8">
         <Words title={title} body={body} />
       </span>
     </Link>

@@ -49,7 +49,7 @@ export function CreateProjectDialog() {
                 <form action={onSubmit} autoComplete="off">
                     <DialogHeader>
                         <DialogTitle>New project</DialogTitle>
-                        <DialogDescription className="text-[#B0B8C4]">
+                        <DialogDescription className="text-quiet">
                             A project holds the scenes and shots of one film. You can rename it later.
                         </DialogDescription>
                     </DialogHeader>

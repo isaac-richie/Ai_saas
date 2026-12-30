@@ -157,18 +157,18 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                 <span className="absolute inset-0 rounded-full bg-gold-300/20 blur-xl" aria-hidden />
                 <span className="ed-orb block size-9" aria-hidden />
               </span>
-              <p className="text-[13.5px] leading-relaxed text-[#cfc9b9]">
+              <p className="text-[13.5px] leading-relaxed text-ink-2">
                 <span className="font-medium text-white">I work from the shots on your timeline.</span> Let me cut the whole video, or ask for a change to a shot or the whole edit. Nothing is final; undo anything.
               </p>
             </motion.div>
 
             {onAutoEdit && (
-              <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="relative overflow-hidden rounded-[20px] border border-gold-300/15 bg-[linear-gradient(160deg,rgba(227,207,159,0.09),rgba(255,255,255,0.015)_45%)] p-4">
+              <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="relative overflow-hidden rounded-[20px] border border-gold-300/15 bg-[linear-gradient(160deg,color-mix(in_srgb,var(--gold-300)_9%,transparent),rgba(255,255,255,0.015)_45%)] p-4">
                 <div className="mb-3 flex items-baseline justify-between gap-2">
                   <p className="text-[15px] font-medium text-white">Edit it for me</p>
                   <span className="text-[11px] uppercase tracking-[0.14em] text-gold-300/80">One tap</span>
                 </div>
-                <p className="-mt-2 mb-3 text-[12.5px] text-[#9aa3ad]">
+                <p className="-mt-2 mb-3 text-[12.5px] text-quiet">
                   {hasShots ? 'A complete first cut. Tweak anything after.' : 'Brings in your storyboard shots and cuts them.'}
                 </p>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Style">
@@ -185,20 +185,20 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                         {active && (
                           <motion.span
                             layoutId="style-active"
-                            className="absolute inset-0 rounded-2xl border border-gold-300/70 bg-[linear-gradient(160deg,rgba(227,207,159,0.18),rgba(227,207,159,0.04))] shadow-[0_12px_30px_-16px_rgba(217,192,138,0.9)]"
+                            className="absolute inset-0 rounded-2xl border border-gold-300/70 bg-[linear-gradient(160deg,color-mix(in_srgb,var(--gold-300)_18%,transparent),color-mix(in_srgb,var(--gold-300)_4%,transparent))]"
                             transition={{ type: 'spring', stiffness: 480, damping: 38 }}
                           />
                         )}
                         <span className="relative block">
                           <Rhythm style={s.id} active={active} />
                           <span className={`mt-2 block text-[13.5px] font-medium ${active ? 'text-gold-50' : 'text-white'}`}>{s.label}</span>
-                          <span className="block text-[11.5px] leading-snug text-[#8f97a1]">{s.hint}</span>
+                          <span className="block text-[11.5px] leading-snug text-faint">{s.hint}</span>
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl px-1 py-1 text-[12.5px] text-[#b0b8c4]">
+                <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl px-1 py-1 text-[12.5px] text-quiet">
                   Open with the project name as a title
                   <span className="relative inline-flex">
                     <input type="checkbox" checked={withTitle} onChange={(e) => setWithTitle(e.target.checked)} className="peer sr-only" />
@@ -217,14 +217,14 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             )}
 
             <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}>
-              <p className="px-1 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-[#7d858f]">Or ask for something</p>
+              <p className="px-1 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-faint">Or ask for something</p>
               <div className="grid gap-1.5">
                 {SUGGESTIONS.map(({ text, icon: Icon }) => (
                   <button
                     key={text}
                     onClick={() => send(text)}
                     disabled={busy}
-                    className="group flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left text-[13px] text-[#e8e2d2] transition-all hover:border-gold-400/35 hover:bg-gold-500/[0.07] disabled:opacity-50"
+                    className="group flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left text-[13px] text-ink-1 transition-all hover:border-gold-400/35 hover:bg-gold-500/[0.07] disabled:opacity-50"
                   >
                     <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300 transition-colors group-hover:bg-gold-400/15"><Icon size={14} /></span>
                     <span className="flex-1">{text}</span>
@@ -242,23 +242,23 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             <div
               className={`max-w-[86%] rounded-[18px] px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
                 m.role === 'user'
-                  ? 'rounded-br-md bg-[linear-gradient(135deg,rgba(243,229,192,0.22),rgba(200,167,106,0.14))] text-gold-50 ring-1 ring-inset ring-gold-300/20'
+                  ? 'rounded-br-md bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-200)_22%,transparent),color-mix(in_srgb,var(--gold-500)_14%,transparent))] text-gold-50 ring-1 ring-inset ring-gold-300/20'
                   : m.tone === 'error'
                     ? 'rounded-tl-md border border-red-400/30 bg-red-500/10 text-red-100'
                     : m.tone === 'warning'
                       ? 'rounded-tl-md border border-amber-400/30 bg-amber-500/10 text-amber-50'
-                      : 'rounded-tl-md border border-white/[0.07] bg-white/[0.04] text-[#ece7da]'
+                      : 'rounded-tl-md border border-white/[0.07] bg-white/[0.04] text-ink-1'
               }`}
             >
               <span data-agent-text>{m.text}</span>
               {m.changes && m.changes.length > 0 && (
-                <ul className="mt-2.5 space-y-1.5 border-t border-white/[0.08] pt-2.5 text-[12.5px] text-[#d6d0c0]">
+                <ul className="mt-2.5 space-y-1.5 border-t border-white/[0.08] pt-2.5 text-[12.5px] text-ink-2">
                   {m.changes.map((c, j) => (
                     <motion.li key={j} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.08 * j }} className="flex gap-2">
                       <Check size={13} className="mt-[3px] shrink-0 text-gold-300" />{c}
                     </motion.li>
                   ))}
-                  <li className="pt-1 text-[11px] text-[#7d858f]">Uses your existing footage. No new generation.</li>
+                  <li className="pt-1 text-[11px] text-faint">Uses your existing footage. No new generation.</li>
                 </ul>
               )}
               {m.undoAt !== undefined && !m.reviewed && m.undoAt === historyLength && (
@@ -271,7 +271,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                       undo();
                       review(i, 'undone');
                     }}
-                    className="flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3.5 text-xs text-[#e8e2d2] transition-colors hover:bg-white/5"
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3.5 text-xs text-ink-1 transition-colors hover:bg-white/5"
                   >
                     <Undo2 size={13} /> Undo
                   </button>
@@ -282,13 +282,13 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                   onClick={async () => {
                     if (await onRestoreVersion(m.revisionId!)) review(i, 'restored');
                   }}
-                  className="mt-2.5 flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3 text-xs text-[#e8e2d2] hover:bg-white/5"
+                  className="mt-2.5 flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3 text-xs text-ink-1 hover:bg-white/5"
                 >
                   <History size={13} /> Go back to before this edit
                 </button>
               )}
               {m.reviewed && (
-                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-[#8f97a1]">
+                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-faint">
                   <span className={`size-1.5 rounded-full ${m.reviewed === 'kept' ? 'bg-[#8fd1b9]' : 'bg-white/40'}`} />
                   {m.reviewed === 'kept' ? 'Kept.' : m.reviewed === 'undone' ? 'Undone.' : 'Restored the version from before this edit.'}
                 </p>
@@ -301,10 +301,10 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                   </p>
                   {n.clip_id && onNewTake ? (
                     m.started?.includes(n.clip_id) ? (
-                      <p className="mt-1.5 text-xs text-[#b0b8c4]">Making it now. It drops in when ready; the old take is kept.</p>
+                      <p className="mt-1.5 text-xs text-quiet">Making it now. It drops in when ready; the old take is kept.</p>
                     ) : (
                       <>
-                        <p className="mt-1 text-xs text-[#b0b8c4]">Uses one of your Generations. Nothing starts until you tap.</p>
+                        <p className="mt-1 text-xs text-quiet">Uses one of your Generations. Nothing starts until you tap.</p>
                         <button
                           onClick={() => {
                             onNewTake(n.clip_id!, n.what);
@@ -317,7 +317,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                       </>
                     )
                   ) : (
-                    <p className="mt-1 text-xs text-[#b0b8c4]">Add it to your storyboard and generate it, then bring it in with the + at the end of your shots.</p>
+                    <p className="mt-1 text-xs text-quiet">Add it to your storyboard and generate it, then bring it in with the + at the end of your shots.</p>
                   )}
                 </div>
               ))}
@@ -354,7 +354,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                 key={text}
                 onClick={() => send(text)}
                 disabled={busy}
-                className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11.5px] text-[#cfc9b9] transition-colors hover:border-gold-300/40 hover:text-gold-50 disabled:opacity-40"
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11.5px] text-ink-2 transition-colors hover:border-gold-300/40 hover:text-gold-50 disabled:opacity-40"
               >
                 <Icon size={12} className="text-gold-300" /> {short}
               </button>
@@ -381,7 +381,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             rows={1}
             placeholder="Describe your edit…"
             aria-label="Describe your edit"
-            className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2.5 py-2 text-[14px] text-white placeholder:text-[#6f7782] focus:outline-none"
+            className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2.5 py-2 text-[14px] text-white placeholder:text-faint focus:outline-none"
           />
           <motion.button
             type="submit"
@@ -393,7 +393,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             <ArrowUp size={18} strokeWidth={2.4} />
           </motion.button>
         </form>
-        <p className="mt-1.5 px-2 text-[10.5px] text-[#6f7782]">Enter to send · AI edits only use footage you have</p>
+        <p className="mt-1.5 px-2 text-[10.5px] text-faint">Enter to send · AI edits only use footage you have</p>
       </div>
     </div>
   );

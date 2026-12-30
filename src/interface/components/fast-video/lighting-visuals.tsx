@@ -231,10 +231,10 @@ function LightingGallery({ open, value, onClose, onPick }: { open: boolean; valu
                           type="button"
                           onClick={() => onPick(active ? "" : preset.id)}
                           aria-pressed={active}
-                          className={`lt-card relative overflow-hidden rounded-xl border text-left transition-all duration-300 ${active ? "border-[1.5px] border-[#E5A93C]" : "border-white/[0.08] hover:-translate-y-0.5 hover:border-gold-400/40"}`}
+                          className={`lt-card relative overflow-hidden rounded-xl border text-left transition-all duration-300 ${active ? "border-[1.5px] border-gold-400" : "border-white/[0.08] hover:-translate-y-0.5 hover:border-gold-400/40"}`}
                         >
                           <LightingPhoto id={preset.id} live={active} className="aspect-[4/5] w-full" />
-                          {active ? <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-[#E5A93C] text-[#1a160e]"><Check className="size-3.5" strokeWidth={3} /></span> : null}
+                          {active ? <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-gold-400 text-[#1a160e]"><Check className="size-3.5" strokeWidth={3} /></span> : null}
                           <span className="block p-2.5">
                             <span className="block truncate text-[13px] font-semibold text-[#ece6d6]">{preset.name}</span>
                             <span className="block truncate text-[11px] text-[#9aa1ab]">{preset.mood}</span>
@@ -353,7 +353,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
             onClick={() => onChange("")}
             className={`relative flex shrink-0 snap-start flex-col overflow-hidden rounded-xl border text-left transition-all duration-300 disabled:opacity-50 ${
               wide ? "h-[188px] w-[140px]" : compact ? "w-[112px]" : "w-[124px]"
-            } ${!value ? "border-[1.5px] border-[#E5A93C] bg-gold-400/[0.07]" : "border-dashed border-line-strong bg-white/[0.02] hover:border-gold-400/40"}`}
+            } ${!value ? "border-[1.5px] border-gold-400 bg-gold-400/[0.07]" : "border-dashed border-line-strong bg-white/[0.02] hover:border-gold-400/40"}`}
           >
             <span className={`relative grid w-full place-items-center bg-[radial-gradient(80%_80%_at_50%_30%,rgba(227,207,159,0.12),transparent_70%),#0c0d0c] text-gold-200/80 ${wide ? "h-[72px]" : "aspect-[4/5]"}`}>
               <span className="flex flex-col items-center gap-1.5">
@@ -361,7 +361,7 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8f97a1]">Auto</span>
               </span>
             </span>
-            {!value ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-[#E5A93C] text-[#1a160e] shadow"><Check className="size-3" strokeWidth={3} /></span> : null}
+            {!value ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-[#1a160e] shadow"><Check className="size-3" strokeWidth={3} /></span> : null}
             <span className="block px-2.5 pb-2.5 pt-2">
               <span className={`block text-[12.5px] font-semibold ${!value ? "text-gold-50" : "text-[#ece6d6]"}`}>{noneLabel}</span>
               {wide ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">The light comes from your words and references.</span> : null}
@@ -397,13 +397,13 @@ export function LightingPicker({ value, onChange, label = "Lighting", noneLabel 
               onContextMenu={(e) => e.preventDefault()}
               className={`lt-card group/lt relative shrink-0 snap-start overflow-hidden rounded-xl border text-left transition-all duration-300 disabled:opacity-50 ${wide ? "flex h-[188px] w-[140px] flex-col" : compact ? "w-[112px]" : "w-[124px]"} ${
                 active
-                  ? "border-[1.5px] border-[#E5A93C] bg-gold-400/[0.07] shadow-[0_12px_28px_-18px_rgba(229,169,60,0.8)]"
+                  ? "border-[1.5px] border-gold-400 bg-gold-400/[0.07]"
                   : "border-line bg-white/[0.02] hover:-translate-y-0.5 hover:border-gold-400/35"
               }`}
             >
               <LightingPhoto id={preset.id} live={active} focus={wide ? "50% 28%" : "50% 50%"} className={wide ? "h-[72px] w-full shrink-0" : "aspect-[4/5] w-full"} />
               {active && (
-                <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-[#E5A93C] text-[#1a160e] shadow">
+                <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-[#1a160e] shadow">
                   <Check className="size-3" strokeWidth={3} />
                 </span>
               )}

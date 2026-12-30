@@ -271,7 +271,7 @@ export function LockedMediaEditor({ productionId, shotNumber, shotCount, shotTit
           <div role="tablist" aria-label="Apply to" className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 text-sm">
             {(["shot", "scene"] as const).map(id => (
               <button key={id} type="button" role="tab" aria-selected={scope === id} onClick={() => { setScope(id); setExpanded(false); setConfirmScene(false); setMessage(null) }}
-                className={`rounded-lg px-3 py-2 transition-colors ${scope === id ? "bg-gold-200 font-medium text-[#1a160e]" : "text-white/70 hover:text-white"}`}>
+                className={`rounded-lg px-3 py-2 transition-colors ${scope === id ? "bg-gold-400 font-medium text-on-gold" : "text-white/70 hover:text-white"}`}>
                 {id === "shot" ? `This shot (${imageCount(shotRows) + (videoOn ? videoCount(shotVideos) : 0)})` : `Entire scene (${imageCount(sceneRows) + (videoOn ? videoCount(sceneVideos) : 0)})`}
               </button>
             ))}
@@ -369,7 +369,7 @@ export function LockedMediaEditor({ productionId, shotNumber, shotCount, shotTit
           {confirmScene && <p className="mb-2 text-xs text-amber-100">Scene references apply to all {shotCount} shots in this film and can&apos;t be removed per shot. Save again to confirm.</p>}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-white/15 py-2.5 text-sm text-white/80 hover:bg-white/5">Close</button>
-            <button type="button" onClick={() => void save()} disabled={saving || !(dirty[scope] || videoDirty[scope]) || (videoDirty[scope] && !videosValid)} className="flex-[2] rounded-xl bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 py-2.5 text-sm font-medium text-black disabled:opacity-40">
+            <button type="button" onClick={() => void save()} disabled={saving || !(dirty[scope] || videoDirty[scope]) || (videoDirty[scope] && !videosValid)} className="flex-[2] rounded-xl bg-gold-400 py-2.5 text-sm font-medium text-black disabled:opacity-40">
               {saving ? (videoDirty[scope] ? "Saving and processing…" : "Saving…") : confirmScene ? `Confirm: apply to all ${shotCount} shots` : "Save media references"}
             </button>
           </div>
@@ -433,7 +433,7 @@ function LibraryPicker({ library, onClose, onAdd }: { library: ProductionAsset[]
                     className={`relative block w-full overflow-hidden rounded-xl border text-left transition-colors ${on ? "border-gold-300" : "border-white/10 hover:border-white/30"}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={asset.url} alt="" className="aspect-square w-full object-cover" />
-                    {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-200 text-[#1a160e]"><Check size={12} strokeWidth={3} /></span>}
+                    {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold"><Check size={12} strokeWidth={3} /></span>}
                     <span className="block truncate px-2 py-1 text-[11px] text-white/80">{asset.label} · {asset.name}</span>
                   </button>
                 </li>
@@ -444,7 +444,7 @@ function LibraryPicker({ library, onClose, onAdd }: { library: ProductionAsset[]
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-white/[0.06] p-4">
         <span className="text-sm text-white/70">{selected.size} selected</span>
-        <button type="button" disabled={!selected.size} onClick={() => onAdd(library.filter(a => selected.has(a.id)))} className="ml-auto rounded-xl bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-5 py-2.5 text-sm font-medium text-black disabled:opacity-40">
+        <button type="button" disabled={!selected.size} onClick={() => onAdd(library.filter(a => selected.has(a.id)))} className="ml-auto rounded-xl bg-gold-400 px-5 py-2.5 text-sm font-medium text-black disabled:opacity-40">
           Add {selected.size || ""} image{selected.size === 1 ? "" : "s"}
         </button>
       </div>

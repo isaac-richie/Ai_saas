@@ -93,7 +93,7 @@ export function CommandPalette() {
         className="workspace-topbar-pill hidden w-56 justify-start lg:flex"
       >
         <Command className="h-3.5 w-3.5 text-gold-400" />
-        <span className="text-[#8f9086]">Search the studio…</span>
+        <span className="text-faint">Search the studio…</span>
         <span className="lux-kbd ml-auto">⌘K</span>
       </Button>
 
@@ -108,7 +108,7 @@ export function CommandPalette() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Jump to pages, actions, and tools..."
-                className="h-14 border-0 bg-transparent px-0 text-[15px] text-white shadow-none placeholder:text-[#77796f] focus-visible:ring-0 dark:bg-transparent"
+                className="h-14 border-0 bg-transparent px-0 text-[15px] text-white shadow-none placeholder:text-faint focus-visible:ring-0 dark:bg-transparent"
               />
               <span className="lux-kbd">esc</span>
             </div>
@@ -118,7 +118,7 @@ export function CommandPalette() {
                   key={item.id}
                   type="button"
                   style={{ "--i": index } as React.CSSProperties}
-                  className="group flex w-full items-center justify-between rounded-xl border border-transparent px-3 py-2.5 text-left text-sm text-[#d4cfc0] transition-all duration-300 hover:border-gold-400/20 hover:bg-gold-400/[0.07] hover:pl-4 hover:text-gold-100 focus-visible:border-gold-400/30 focus-visible:bg-gold-400/[0.07] focus-visible:outline-none"
+                  className="group flex w-full items-center justify-between rounded-xl border border-transparent px-3 py-2.5 text-left text-sm text-ink-2 transition-all duration-300 hover:border-gold-400/20 hover:bg-gold-400/[0.07] hover:pl-4 hover:text-gold-100 focus-visible:border-gold-400/30 focus-visible:bg-gold-400/[0.07] focus-visible:outline-none"
                   onClick={() => {
                     item.run()
                     setOpen(false)
@@ -127,18 +127,18 @@ export function CommandPalette() {
                 >
                   <span>{item.label}</span>
                   <span className="flex items-center gap-2">
-                    {item.hint ? <span className="text-xs text-[#8f9086]">{item.hint}</span> : null}
+                    {item.hint ? <span className="text-xs text-faint">{item.hint}</span> : null}
                     <span className="text-gold-400 opacity-0 transition-opacity group-hover:opacity-100">↵</span>
                   </span>
                 </button>
               ))}
               {filtered.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-line bg-white/[0.02] px-3 py-8 text-center text-xs text-[#8f9086]">
+                <div className="rounded-xl border border-dashed border-line bg-white/[0.02] px-3 py-8 text-center text-xs text-faint">
                   No matches. Try &quot;studio&quot;, &quot;gallery&quot;, or &quot;tour&quot;.
                 </div>
               ) : null}
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-line bg-black/20 px-4 py-3 text-[11px] text-[#8f9086]">
+            <div className="flex flex-wrap items-center gap-2 border-t border-line bg-black/20 px-4 py-3 text-[11px] text-faint">
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-gold-400/[0.03] px-2 py-1"><FolderKanban className="h-3 w-3" /> Projects</span>
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-gold-400/[0.03] px-2 py-1"><Film className="h-3 w-3" /> Scene Studio</span>
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-gold-400/[0.03] px-2 py-1"><GalleryHorizontalEnd className="h-3 w-3" /> My videos</span>

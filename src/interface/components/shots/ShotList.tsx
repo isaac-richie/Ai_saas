@@ -395,19 +395,19 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
 
     if (shots.length === 0) {
         return (
-            <div className="relative overflow-hidden rounded-[22px] border border-line bg-[radial-gradient(120%_90%_at_50%_0%,rgba(217,192,138,0.08),transparent_60%),linear-gradient(180deg,rgba(255,255,255,0.025),rgba(255,255,255,0.008))] px-5 py-10 text-center sm:py-14">
+            <div className="relative overflow-hidden rounded-[22px] border border-line bg-[radial-gradient(120%_90%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),linear-gradient(180deg,rgba(255,255,255,0.025),rgba(255,255,255,0.008))] px-5 py-10 text-center sm:py-14">
                 <div className="mx-auto mb-5 flex w-fit items-end gap-2" aria-hidden>
                     {[0, 1, 2].map((frame) => (
                         <span
                             key={frame}
-                            className={`grid aspect-video place-items-center rounded-lg border border-gold-400/20 bg-black/40 ${frame === 1 ? "w-24 -translate-y-1 border-gold-300/40 shadow-[0_18px_40px_-20px_rgba(217,192,138,0.7)]" : "w-16 opacity-60"}`}
+                            className={`grid aspect-video place-items-center rounded-lg border border-gold-400/20 bg-black/40 ${frame === 1 ? "w-24 -translate-y-1 border-gold-300/40" : "w-16 opacity-60"}`}
                         >
                             {frame === 1 ? <Camera className="size-5 text-gold-200" /> : null}
                         </span>
                     ))}
                 </div>
-                <h3 className="text-xl font-light tracking-[-0.03em] text-[#f6f1e4] sm:text-2xl">No shots yet</h3>
-                <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-[#B0B8C4]">
+                <h3 className="text-xl font-light tracking-[-0.02em] text-ink-1 sm:text-2xl">No shots yet</h3>
+                <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-quiet">
                     Describe your first shot in the panel above. Each one lands here, ready to preview and generate.
                 </p>
             </div>
@@ -728,7 +728,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                                 ) : (
                                                     <div className="absolute inset-0 overflow-hidden">
                                                         <div className="absolute inset-0 lux-shimmer" />
-                                                        <div className="absolute -inset-[45%] bg-[conic-gradient(from_180deg,rgba(217,192,138,0.12),rgba(251,146,60,0.12),rgba(255,255,255,0),rgba(217,192,138,0.12))] animate-[spin_9s_linear_infinite]" />
+                                                        <div className="absolute -inset-[45%] bg-[conic-gradient(from_180deg,color-mix(in_srgb,var(--gold-400)_12%,transparent),rgba(251,146,60,0.12),rgba(255,255,255,0),color-mix(in_srgb,var(--gold-400)_12%,transparent))] animate-[spin_9s_linear_infinite]" />
                                                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-white/70">
                                                             {opt.status === 'processing' ? (
                                                                 <>
@@ -854,7 +854,7 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
                                     {isGeneratingShot ? (
                                         <div className="relative overflow-hidden rounded-xl border border-line bg-black/40 p-5 text-center">
                                             <div className="absolute inset-0 lux-shimmer" />
-                                            <div className="absolute -inset-[45%] bg-[conic-gradient(from_180deg,rgba(217,192,138,0.15),rgba(251,146,60,0.14),rgba(255,255,255,0),rgba(217,192,138,0.15))] animate-[spin_10s_linear_infinite]" />
+                                            <div className="absolute -inset-[45%] bg-[conic-gradient(from_180deg,color-mix(in_srgb,var(--gold-400)_15%,transparent),rgba(251,146,60,0.14),rgba(255,255,255,0),color-mix(in_srgb,var(--gold-400)_15%,transparent))] animate-[spin_10s_linear_infinite]" />
                                             <div className="relative z-10">
                                                 <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-white/80" />
                                                 <p className="text-xs uppercase tracking-[0.2em] text-white/65">Generating frame...</p>

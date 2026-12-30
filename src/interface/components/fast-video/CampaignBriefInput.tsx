@@ -99,10 +99,10 @@ export const CampaignBriefInput = forwardRef<CampaignBriefInputHandle, {
               // mousedown keeps the textarea's caret, which blur would otherwise lose.
               onMouseDown={(event) => { event.preventDefault(); apply(option.tag, query!.start) }}
               onMouseEnter={() => setActive(index)}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] ${index === active ? "bg-gold-400/15 text-gold-50" : "text-[#c8c3b3]"}`}>
+              className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] ${index === active ? "bg-gold-400/15 text-gold-50" : "text-ink-2"}`}>
               {option.type === "character" ? <UserRound className="h-3 w-3 text-gold-300" /> : <Package className="h-3 w-3 text-gold-300" />}
               <span className="font-medium">{option.tag}</span>
-              <span className="truncate text-[11px] text-[#8f9086]">{option.name === option.label ? "" : option.name}</span>
+              <span className="truncate text-[11px] text-faint">{option.name === option.label ? "" : option.name}</span>
             </li>
           ))}
         </ul>
@@ -112,12 +112,12 @@ export const CampaignBriefInput = forwardRef<CampaignBriefInputHandle, {
           {missing.join(" and ")} {missing.length === 1 ? "has" : "have"} no image yet. Add {missing.length === 1 ? "it" : "them"} below or remove the tag.
         </p>
       ) : mentioned.length ? (
-        <p className="mt-1.5 text-[11px] text-[#8f9086]">Linked: {mentioned.map((label) => {
+        <p className="mt-1.5 text-[11px] text-faint">Linked: {mentioned.map((label) => {
           const ref = options.find((option) => option.label === label)
           return ref && ref.name !== label ? `${label} (${ref.name})` : label
         }).join(", ")}</p>
       ) : options.length ? (
-        <p className="mt-1.5 text-[11px] text-[#8f9086]">Type @ to tag a reference, or click its picture below.</p>
+        <p className="mt-1.5 text-[11px] text-faint">Type @ to tag a reference, or click its picture below.</p>
       ) : null}
     </div>
   )

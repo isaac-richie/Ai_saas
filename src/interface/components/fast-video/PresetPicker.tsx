@@ -50,18 +50,18 @@ export function PresetPicker({
     <section className="space-y-2" aria-label={label}>
       <header className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-[13px]">
-          <span className={hideLabel ? "sr-only" : "font-medium text-[#ece6d6]"}>{label}</span>
-          <span className={selected ? "text-gold-200" : "text-[#9aa1ab]"}>{hideLabel ? "" : " · "}{selected ? selected.name : noneLabel}</span>
+          <span className={hideLabel ? "sr-only" : "font-medium text-ink-1"}>{label}</span>
+          <span className={selected ? "text-gold-200" : "text-quiet"}>{hideLabel ? "" : " · "}{selected ? selected.name : noneLabel}</span>
         </p>
         {selectedId ? (
-          <button type="button" onClick={() => onSelect("")} aria-label={`Clear ${label.toLowerCase()}`} title="Clear" className="grid size-8 place-items-center rounded-full border border-line text-[#9aa1ab] transition hover:border-line-strong hover:text-white">
+          <button type="button" onClick={() => onSelect("")} aria-label={`Clear ${label.toLowerCase()}`} title="Clear" className="grid size-8 place-items-center rounded-full border border-line text-quiet transition hover:border-line-strong hover:text-white">
             <X className="h-3 w-3" />
           </button>
         ) : null}
-        <button type="button" onClick={() => setSearchOpen((open) => !open)} aria-pressed={showSearch} aria-label={`Search ${label.toLowerCase()}`} className={`grid size-8 place-items-center rounded-full border transition ${showSearch ? "border-gold-400/45 bg-gold-400/10 text-gold-100" : "border-line text-[#9aa1ab] hover:border-line-strong hover:text-white"}`}>
+        <button type="button" onClick={() => setSearchOpen((open) => !open)} aria-pressed={showSearch} aria-label={`Search ${label.toLowerCase()}`} className={`grid size-8 place-items-center rounded-full border transition ${showSearch ? "border-gold-400/45 bg-gold-400/10 text-gold-100" : "border-line text-quiet hover:border-line-strong hover:text-white"}`}>
           <Search className="h-3 w-3" />
         </button>
-        <button type="button" onClick={onToggleExpanded} aria-expanded={expanded} className="h-8 shrink-0 rounded-full border border-line px-3 text-[12px] text-[#c9cdd3] transition hover:border-line-strong hover:text-white">
+        <button type="button" onClick={onToggleExpanded} aria-expanded={expanded} className="h-8 shrink-0 rounded-full border border-line px-3 text-[12px] text-ink-2 transition hover:border-line-strong hover:text-white">
           {expanded ? "Show less" : `See all ${totalCount}`}
         </button>
       </header>
@@ -79,7 +79,7 @@ export function PresetPicker({
             className="h-9 w-full rounded-xl border pl-8 pr-8 text-[12px]"
           />
           {search && (
-            <button type="button" aria-label="Clear search" onClick={() => onSearch("")} className="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full text-[#8f9086] hover:text-gold-100">
+            <button type="button" aria-label="Clear search" onClick={() => onSearch("")} className="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full text-faint hover:text-gold-100">
               <X className="h-3 w-3" />
             </button>
           )}
@@ -122,7 +122,7 @@ export function PresetPicker({
         ))}
       </div>
       {options.length === 0 && (
-        <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[11px] text-[#8f9086]">
+        <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[11px] text-faint">
           No {label.toLowerCase()} match “{search}”.
         </p>
       )}
@@ -154,7 +154,7 @@ function PresetCard({ index, compact, name, description, detail, visual, preview
       style={{ "--i": Math.min(index, 10) } as React.CSSProperties}
       className={`preset-card group relative overflow-hidden rounded-xl transition-all duration-300 ${compact ? "flex h-[188px] w-[140px] shrink-0 snap-start flex-col" : ""} ${
         active
-          ? "border border-solid border-[#E5A93C] bg-gold-400/[0.07] shadow-[0_0_0_0.5px_#E5A93C,0_16px_32px_-20px_rgba(229,169,60,0.8)]"
+          ? "border border-solid border-gold-400 bg-gold-400/[0.07]"
           : `border ${none ? "border-dashed border-line-strong" : "border-line"} bg-white/[0.02] hover:-translate-y-0.5 hover:border-gold-400/40`
       }`}
     >
@@ -174,10 +174,10 @@ function PresetCard({ index, compact, name, description, detail, visual, preview
         </span>
         <span className="block px-2.5 pb-2.5 pt-2">
           <span className="flex items-start gap-1.5">
-            <span className={`line-clamp-2 text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-[#ece6d6]"}`}>{name}</span>
+            <span className={`line-clamp-2 text-[12.5px] font-semibold leading-[1.25] ${active ? "text-gold-50" : "text-ink-1"}`}>{name}</span>
             {recent && !active ? <span className="mt-1.5 size-1 shrink-0 rounded-full bg-gold-400/70" title="Recently used" aria-label="Recently used" /> : null}
           </span>
-          {description ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#B0B8C4]">{description}</span> : null}
+          {description ? <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-quiet">{description}</span> : null}
           {detail ? <span className="mt-1 line-clamp-2 text-[11px] font-medium uppercase leading-[1.3] tracking-[0.08em] text-[#D49B35]">{detail}</span> : null}
         </span>
       </button>
@@ -194,7 +194,7 @@ function PresetCard({ index, compact, name, description, detail, visual, preview
         </button>
       ) : null}
       {active ? (
-        <span className="pointer-events-none absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-[#E5A93C] text-[#1a160e] shadow-[0_0_10px_rgba(229,169,60,0.8)]">
+        <span className="pointer-events-none absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold">
           <Check className="h-3 w-3" strokeWidth={3} />
         </span>
       ) : onTogglePin ? (
@@ -225,7 +225,7 @@ export function SegmentedPreset<T extends string>({ label, options, value, onCha
 }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[13px] font-medium text-[#ece6d6]">{label}</p>
+      <p className="text-[13px] font-medium text-ink-1">{label}</p>
       <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-black/20 p-1">
         {options.map((option) => {
           const active = option === value
@@ -238,8 +238,8 @@ export function SegmentedPreset<T extends string>({ label, options, value, onCha
               onClick={() => onChange(option)}
               className={`flex min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] capitalize transition-all duration-300 ${
                 active
-                  ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e] shadow-[0_6px_18px_-10px_rgba(217,192,138,0.9)]"
-                  : "text-[#a3a59a] hover:bg-gold-400/[0.08] hover:text-gold-100"
+                  ? "bg-gold-400 font-semibold text-on-gold"
+                  : "text-quiet hover:bg-gold-400/[0.08] hover:text-gold-100"
               }`}
             >
               {render ? render(option, active) : option}
@@ -258,7 +258,7 @@ export function AspectGlyph({ ratio, active }: { ratio: string; active: boolean 
   return (
     <span
       aria-hidden
-      className={`inline-block rounded-[2px] border ${active ? "border-[#1a160e]/70" : "border-current opacity-70"}`}
+      className={`inline-block rounded-[2px] border ${active ? "border-on-gold/70" : "border-current opacity-70"}`}
       style={{ width: Math.max(5, w * scale), height: Math.max(5, h * scale) }}
     />
   )

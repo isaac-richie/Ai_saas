@@ -159,12 +159,12 @@ export function MentionTextarea({ value, onChange, references, emptyHint, classN
           role="listbox"
           aria-label="Your references"
           style={{ left: anchor.left, ...(anchor.above ? { bottom: `calc(100% - ${anchor.top - 8}px)` } : { top: anchor.top }) }}
-          className="absolute z-50 w-[min(260px,100%)] overflow-hidden rounded-xl border border-gold-400/25 max-h-64 overflow-y-auto bg-[#121412]/98 p-1 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+          className="absolute z-50 w-[min(260px,100%)] overflow-hidden rounded-xl border border-gold-400/25 max-h-64 overflow-y-auto bg-ground-1/98 p-1 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl"
         >
           {references.length === 0 ? (
-            <p className="px-3 py-2.5 text-[12.5px] leading-snug text-[#B0B8C4]">{emptyHint ?? "No references added yet. Upload in the Media panel under More options."}</p>
+            <p className="px-3 py-2.5 text-[12.5px] leading-snug text-quiet">{emptyHint ?? "No references added yet. Upload in the Media panel under More options."}</p>
           ) : options.length === 0 ? (
-            <p className="px-3 py-2.5 text-[12.5px] text-[#B0B8C4]">No reference matches “{mention?.query}”.</p>
+            <p className="px-3 py-2.5 text-[12.5px] text-quiet">No reference matches “{mention?.query}”.</p>
           ) : options.map((item, index) => (
             <button
               key={item.id}
@@ -178,13 +178,13 @@ export function MentionTextarea({ value, onChange, references, emptyHint, classN
             >
               <MentionThumb reference={item} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-[#f3eee2]">
+                <span className="block text-[13px] font-medium text-ink-1">
                   {item.title ?? `${item.mediaType[0].toUpperCase() + item.mediaType.slice(1)} ${item.label?.replace(/\D/g, "") ?? ""}`}
                   <span className="ml-1.5 text-[11px] font-normal text-gold-300/80">{item.label}</span>
                 </span>
                 {item.detail
-                  ? <span className="block truncate text-[11.5px] text-[#B0B8C4]">{item.detail}</span>
-                  : <span className="block truncate text-[11.5px] capitalize text-[#B0B8C4]">{referenceRoles(item).join(" · ")}{item.applied ? "" : " · not applied"}</span>}
+                  ? <span className="block truncate text-[11.5px] text-quiet">{item.detail}</span>
+                  : <span className="block truncate text-[11.5px] capitalize text-quiet">{referenceRoles(item).join(" · ")}{item.applied ? "" : " · not applied"}</span>}
               </span>
             </button>
           ))}

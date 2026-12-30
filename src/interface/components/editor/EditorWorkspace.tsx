@@ -103,11 +103,11 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 const iconButton =
-  'grid size-9 place-items-center rounded-full text-[#cfc9b9] transition-all hover:bg-white/[0.07] hover:text-white active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent';
+  'grid size-9 place-items-center rounded-full text-ink-2 transition-all hover:bg-white/[0.07] hover:text-white active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent';
 // Phones and tablets: tools float in a glass dock above the safe area.
 const dockClass = 'ed-glass ed-glass-lit mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-2 flex shrink-0 items-center gap-1 rounded-[22px] p-1.5';
 const chip =
-  'inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-xs text-[#cfc9b9] transition-colors hover:border-gold-300/40 hover:text-gold-50';
+  'inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-xs text-ink-2 transition-colors hover:border-gold-300/40 hover:text-gold-50';
 
 const TIMELINE_HEIGHT_KEY = 'visiowave.editor.timeline-height';
 const PANEL_OPEN_KEY = 'visiowave.editor.panel-open';
@@ -305,7 +305,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
     <div className="space-y-4">
       <div>
         <p className="text-[17px] font-light tracking-tight text-white">Start your edit</p>
-        <p className="mt-1 text-[13px] text-[#9aa3ad]">Bring in your generated shots, or videos from your phone or computer.</p>
+        <p className="mt-1 text-[13px] text-quiet">Bring in your generated shots, or videos from your phone or computer.</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         {/* Opens the picker (this project, or all your videos) so a fresh edit can still reach shots made elsewhere. */}
@@ -317,7 +317,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         </button>
       </div>
       {props.onAutoEdit && (
-        <button onClick={() => (desktop ? openTool('ai') : setSheet('ai'))} className="mx-auto flex items-center gap-2 text-[13px] text-[#b0b8c4] transition-colors hover:text-gold-100">
+        <button onClick={() => (desktop ? openTool('ai') : setSheet('ai'))} className="mx-auto flex items-center gap-2 text-[13px] text-quiet transition-colors hover:text-gold-100">
           <Wand2 size={14} /> Or let AI cut it for you
         </button>
       )}
@@ -339,7 +339,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const header = (
     <header className="relative z-20 grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 md:h-16 md:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2">
-        <Link href={props.backHref} className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[#d6d0c0] transition-all hover:border-white/20 hover:text-white active:scale-90" aria-label="Back">
+        <Link href={props.backHref} className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.08] bg-white/[0.03] text-ink-2 transition-all hover:border-white/20 hover:text-white active:scale-90" aria-label="Back">
           <ArrowLeft size={17} />
         </Link>
         <span aria-hidden className="ed-gold hidden size-9 shrink-0 place-items-center rounded-xl md:grid">
@@ -356,11 +356,11 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 
       {desktop && (
         <div className="ed-glass flex items-center gap-1 rounded-full p-1 pl-3.5">
-          <span className="flex items-center gap-2 pr-2 text-xs text-[#9aa3ad]">
-            <span className="text-[#e8e2d2]">{format.label}</span>
-            <span className="text-[#6f7782]">{format.ratio}</span>
+          <span className="flex items-center gap-2 pr-2 text-xs text-quiet">
+            <span className="text-ink-1">{format.label}</span>
+            <span className="text-faint">{format.ratio}</span>
             <span className="size-1 rounded-full bg-white/20" />
-            <span className="tabular-nums text-[#e8e2d2]">{formatClock(endMs)}</span>
+            <span className="tabular-nums text-ink-1">{formatClock(endMs)}</span>
             <span className="size-1 rounded-full bg-white/20" />
             <span>{shots.length} shot{shots.length === 1 ? '' : 's'}</span>
           </span>
@@ -386,7 +386,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         <button
           onClick={() => (props.onAddLibraryClips ? setAddingClips(true) : pickVideos())}
           disabled={props.importing}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 text-[13px] text-[#ece6d6] transition-colors hover:border-gold-300/45 hover:text-gold-50 disabled:opacity-50 sm:px-3.5"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 text-[13px] text-ink-1 transition-colors hover:border-gold-300/45 hover:text-gold-50 disabled:opacity-50 sm:px-3.5"
           aria-label="Add clips"
           title="Add clips from your device or your other work"
         >
@@ -396,7 +396,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         {(props.reviews?.length ?? 0) > 0 && (
           <button
             onClick={() => setReviewsOpen(true)}
-            className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors hover:bg-white/5 ${openNotes > 0 ? 'border-gold-300/50 text-gold-100' : 'border-white/[0.1] text-[#d6d0c0]'}`}
+            className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors hover:bg-white/5 ${openNotes > 0 ? 'border-gold-300/50 text-gold-100' : 'border-white/[0.1] text-ink-2'}`}
             title="Review notes"
           >
             <MessageSquare size={14} /> {openNotes > 0 ? `${openNotes}${phone ? '' : ` note${openNotes === 1 ? '' : 's'}`}` : phone ? '' : 'Notes'}
@@ -425,11 +425,6 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
     <EditorModeContext.Provider value={mode}>
       <MotionConfig reducedMotion="user">
         <div className={`ed-backdrop relative isolate flex h-full flex-col overflow-clip ${resizing ? 'cursor-row-resize select-none' : ''}`}>
-          {/* Decorative light, in its own clipped layer so it can never make the editor scroll. */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-            <span className="ed-aurora -left-40 -top-40 size-[520px] bg-gold-400/[0.07]" />
-            <span className="ed-aurora -right-32 top-1/3 size-[420px] bg-[#b6ddd3]/[0.05] [animation-delay:-8s]" />
-          </div>
 
           {header}
           <Toasts error={props.error} notice={props.notice} onDismissError={props.onDismissError} />
@@ -468,10 +463,10 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                             <h2 className="text-[17px] font-medium tracking-tight text-white">
                               {tab === 'ai' ? <>AI <span className="lux-serif text-gold-200">Editor</span></> : activeTab.title}
                             </h2>
-                            <p className="mt-0.5 text-xs text-[#8f97a1]">{activeTab.blurb}</p>
+                            <p className="mt-0.5 text-xs text-faint">{activeTab.blurb}</p>
                           </motion.div>
                         </AnimatePresence>
-                        <button onClick={togglePanel} className="grid size-8 shrink-0 place-items-center rounded-full text-[#8f97a1] transition-colors hover:bg-white/[0.06] hover:text-white" aria-label="Hide panel" title="Hide panel (\)">
+                        <button onClick={togglePanel} className="grid size-8 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-white/[0.06] hover:text-white" aria-label="Hide panel" title="Hide panel (\)">
                           <PanelLeftClose size={16} />
                         </button>
                       </div>
@@ -506,7 +501,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                       right={
                         <div className="flex items-center gap-1.5">
                           <button onClick={() => openTool('look')} className={chip} title="Change the look">
-                            <span className="size-2 rounded-full bg-[conic-gradient(#e3cf9f,#b6ddd3,#c9b6e8,#e3cf9f)]" /> {gradeName}
+                            <span className="size-2 rounded-full bg-[conic-gradient(var(--gold-300),#b6ddd3,#c9b6e8,var(--gold-300))]" /> {gradeName}
                           </button>
                           <button onClick={() => openTool('format')} className={chip} title="Change the video format">
                             {format.ratio} · {timeline?.fps || 24} fps
@@ -526,7 +521,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                   className="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
                   title="Drag to resize · double-click to reset"
                 >
-                  <span className={`h-1 rounded-full transition-all duration-200 ${resizing ? 'w-16 bg-gold-200 shadow-[0_0_10px_rgba(243,229,192,0.8)]' : 'w-10 bg-white/15 group-hover:w-14 group-hover:bg-white/35'}`} />
+                  <span className={`h-1 rounded-full transition-all duration-200 ${resizing ? 'w-16 bg-gold-200' : 'w-10 bg-white/15 group-hover:w-14 group-hover:bg-white/35'}`} />
                 </div>
 
                 <section className="ed-glass flex shrink-0 flex-col overflow-hidden rounded-[22px]" style={{ height: timelineHeight }}>
@@ -540,16 +535,16 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                     <div className="ml-auto flex items-center gap-1">
                       {pro && (
                         <div className="flex items-center gap-1 rounded-full border border-white/[0.06] bg-black/20 px-1">
-                          <button onClick={() => zoomTo(pixels_per_ms / 1.4)} className="grid size-7 place-items-center rounded-full text-[#9aa3ad] hover:text-white" aria-label="Zoom out"><ZoomOut size={14} /></button>
+                          <button onClick={() => zoomTo(pixels_per_ms / 1.4)} className="grid size-7 place-items-center rounded-full text-quiet hover:text-white" aria-label="Zoom out"><ZoomOut size={14} /></button>
                           <input
                             type="range" min={0} max={100} value={zoomValue} aria-label="Timeline zoom"
                             onChange={(e) => zoomTo(ZOOM_LIMITS.MIN_PPMS * Math.exp((Number(e.target.value) / 100) * zoomRange))}
-                            className="w-24 accent-[#d9c08a]"
+                            className="w-24 accent-gold-400"
                           />
-                          <button onClick={() => zoomTo(pixels_per_ms * 1.4)} className="grid size-7 place-items-center rounded-full text-[#9aa3ad] hover:text-white" aria-label="Zoom in"><ZoomIn size={14} /></button>
+                          <button onClick={() => zoomTo(pixels_per_ms * 1.4)} className="grid size-7 place-items-center rounded-full text-quiet hover:text-white" aria-label="Zoom in"><ZoomIn size={14} /></button>
                         </div>
                       )}
-                      <button onClick={() => setFitSignal((n) => n + 1)} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-[#9aa3ad] transition-colors hover:bg-white/[0.05] hover:text-white" title="Fit the whole video">
+                      <button onClick={() => setFitSignal((n) => n + 1)} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-quiet transition-colors hover:bg-white/[0.05] hover:text-white" title="Fit the whole video">
                         <Maximize size={13} /> Fit
                       </button>
                     </div>
@@ -601,8 +596,8 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                 ) : (
                   <motion.nav key="dock" initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 16, opacity: 0 }} transition={spring} aria-label="Editing tools" className={dockClass}>
                     {TABS.filter((t) => t.id !== 'clip').map(({ id, label, icon: Icon }) => (
-                      <button key={id} data-editor-tool={id} onClick={() => setSheet(id)} className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-[#c9c3b4] active:scale-95">
-                        <span className={`grid size-9 place-items-center rounded-xl transition-colors group-hover:bg-white/[0.06] ${id === 'ai' ? 'bg-gold-500/15' : 'text-[#e8e2d2]'}`}>
+                      <button key={id} data-editor-tool={id} onClick={() => setSheet(id)} className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-ink-2 active:scale-95">
+                        <span className={`grid size-9 place-items-center rounded-xl transition-colors group-hover:bg-white/[0.06] ${id === 'ai' ? 'bg-gold-500/15' : 'text-ink-1'}`}>
                           {id === 'ai' ? <span className="ed-orb block size-5" aria-hidden /> : <Icon size={19} strokeWidth={1.7} />}
                         </span>
                         {label}
@@ -684,7 +679,7 @@ function ModeSwitch({ mode, onChange, compact }: { mode: EditorMode; onChange: (
         aria-label="Pro tools"
         onClick={() => onChange(mode === 'pro' ? 'simple' : 'pro')}
         className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-          mode === 'pro' ? 'border-gold-300/70 bg-gold-200 text-[#1a160e]' : 'border-white/[0.1] text-[#b0b8c4]'
+          mode === 'pro' ? 'border-gold-300/70 bg-gold-400 text-on-gold' : 'border-white/[0.1] text-quiet'
         }`}
       >
         Pro
@@ -700,9 +695,9 @@ function ModeSwitch({ mode, onChange, compact }: { mode: EditorMode; onChange: (
           aria-checked={mode === m}
           onClick={() => onChange(m)}
           title={m === 'pro' ? 'Pro: frame timecode, zoom, row controls, exact lengths and shortcuts' : 'Simple: just what you need'}
-          className={`relative rounded-full px-3 py-1 font-medium transition-colors ${mode === m ? 'text-[#1a160e]' : 'text-[#b0b8c4] hover:text-white'}`}
+          className={`relative rounded-full px-3 py-1 font-medium transition-colors ${mode === m ? 'text-on-gold' : 'text-quiet hover:text-white'}`}
         >
-          {mode === m && <motion.span layoutId="mode-pill" className="absolute inset-0 rounded-full bg-gold-200 shadow-[0_6px_16px_-8px_rgba(227,207,159,0.9)]" transition={spring} />}
+          {mode === m && <motion.span layoutId="mode-pill" className="absolute inset-0 rounded-full bg-gold-200" transition={spring} />}
           <span className="relative">{m === 'pro' ? 'Pro' : 'Simple'}</span>
         </button>
       ))}
@@ -717,7 +712,7 @@ function SaveStatus({ saving, failed, short = false }: { saving: boolean; failed
       ? ['Saving…', 'bg-gold-300 animate-pulse']
       : [short ? 'Saved' : 'All changes saved', 'bg-[#8fd1b9] shadow-[0_0_6px_#8fd1b9]'];
   return (
-    <p className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-[#8f97a1]" aria-live="polite">
+    <p className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-faint" aria-live="polite">
       <span className={`size-1.5 rounded-full ${dot}`} aria-hidden /> {label}
     </p>
   );
@@ -730,7 +725,7 @@ function RenderPill({ render, onClick }: { render: RenderState; onClick: () => v
       ? 'border-red-400/40 text-red-100'
       : render.status === 'completed'
         ? 'border-gold-300/50 text-gold-100'
-        : 'border-white/[0.12] text-[#e8e2d2]';
+        : 'border-white/[0.12] text-ink-1';
   const r = 7;
   const c = 2 * Math.PI * r;
   return (
@@ -745,7 +740,7 @@ function RenderPill({ render, onClick }: { render: RenderState; onClick: () => v
         <>
           <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
             <circle cx="9" cy="9" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.2" />
-            <circle cx="9" cy="9" r={r} fill="none" stroke="#e3cf9f" strokeWidth="2.2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0.04, render.progress / 100))} className="transition-[stroke-dashoffset] duration-500" />
+            <circle cx="9" cy="9" r={r} fill="none" stroke="var(--gold-300)" strokeWidth="2.2" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0.04, render.progress / 100))} className="transition-[stroke-dashoffset] duration-500" />
           </svg>
           <span className="tabular-nums">{render.progress}%</span>
         </>
@@ -803,7 +798,7 @@ function ToolbarButton({ icon: Icon, label, title, disabled, onClick, accent = f
       disabled={disabled}
       title={title ?? label}
       className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] transition-all active:scale-95 disabled:opacity-30 disabled:hover:bg-transparent ${
-        accent ? 'text-gold-100 hover:bg-gold-500/15' : 'text-[#d6d0c0] hover:bg-white/[0.06] hover:text-white'
+        accent ? 'text-gold-100 hover:bg-gold-500/15' : 'text-ink-2 hover:bg-white/[0.06] hover:text-white'
       }`}
     >
       <Icon size={14} /> {label}
@@ -817,7 +812,7 @@ function ContextBar({ kind, locked, canSplit, position, shotCount, onDone, onSpl
   onDone: () => void; onSplit: () => void; onDelete: () => void; onMove: (dir: -1 | 1) => void; onSettings: () => void;
 }) {
   const item = (Icon: typeof Scissors, label: string, onClick: () => void, disabled = false, danger = false) => (
-    <button key={label} onClick={onClick} disabled={disabled || locked} className={`group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium active:scale-95 disabled:opacity-30 ${danger ? 'text-red-200' : 'text-[#e8e2d2]'}`}>
+    <button key={label} onClick={onClick} disabled={disabled || locked} className={`group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium active:scale-95 disabled:opacity-30 ${danger ? 'text-red-200' : 'text-ink-1'}`}>
       <span className="grid size-9 place-items-center rounded-xl group-hover:bg-white/[0.06]"><Icon size={19} strokeWidth={1.7} /></span>
       {label}
     </button>
@@ -882,7 +877,7 @@ function ToolSheet({ title, onClose, tall, seeThrough = false, children }: {
         </div>
         <div className="flex shrink-0 items-center justify-between px-4 pb-1">
           <h2 className="text-base font-medium text-white">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-[#b0b8c4] hover:bg-white/5">
+          <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-quiet hover:bg-white/5">
             <X size={18} />
           </button>
         </div>
@@ -913,17 +908,17 @@ function ShortcutsCard({ onClose }: { onClose: () => void }) {
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-light text-white">Keyboard <span className="lux-serif text-gold-200">shortcuts</span></h2>
-          <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-[#b0b8c4] hover:bg-white/5"><X size={16} /></button>
+          <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-quiet hover:bg-white/5"><X size={16} /></button>
         </div>
         <dl className="space-y-2.5">
           {SHORTCUTS.map(([key, what]) => (
             <div key={key} className="flex items-center justify-between gap-4 text-sm">
-              <dt className="text-[#d6d0c0]">{what}</dt>
+              <dt className="text-ink-2">{what}</dt>
               <dd className="lux-kbd shrink-0">{key}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-4 text-xs leading-relaxed text-[#9aa3ad]">Drag shots to reorder; drag their edges to trim. Edges snap to the playhead, cuts and beats.</p>
+        <p className="mt-4 text-xs leading-relaxed text-quiet">Drag shots to reorder; drag their edges to trim. Edges snap to the playhead, cuts and beats.</p>
       </motion.div>
     </motion.div>
   );

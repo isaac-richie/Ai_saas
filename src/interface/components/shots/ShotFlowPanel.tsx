@@ -161,7 +161,7 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-[0.2em] text-gold-300/80">Shot {String(shotNumber).padStart(2, "0")} · {shot.name}</p>
-          <h3 className="mt-0.5 font-serif text-xl tracking-tight text-[#f1ece0]">{stageTitle[stage]}</h3>
+          <h3 className="mt-0.5 font-serif text-xl tracking-tight text-ink-1">{stageTitle[stage]}</h3>
         </div>
         <StageDots stage={stage} />
       </header>
@@ -199,9 +199,9 @@ export function ShotFlowPanel({ shot, shotNumber, projectId, sceneId, sequences,
               const selected = selectedId === opt.id
               return (
                 <button key={opt.id} type="button" role="radio" aria-checked={selected} onClick={() => setSelectedId(opt.id)}
-                  className={`group relative overflow-hidden rounded-xl border-2 text-left transition ${selected ? "border-gold-300 shadow-[0_14px_30px_-18px_rgba(217,192,138,0.9)]" : "border-transparent hover:border-gold-400/40"}`}>
+                  className={`group relative overflow-hidden rounded-xl border-2 text-left transition ${selected ? "border-gold-300" : "border-transparent hover:border-gold-400/40"}`}>
                   <img src={opt.output_url!} alt={`Option ${String.fromCharCode(65 + index)}`} className="aspect-video w-full object-cover" />
-                  <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10.5px] backdrop-blur ${selected ? "bg-gold-300 font-semibold text-[#1a160e]" : "bg-black/60 text-white/85"}`}>
+                  <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10.5px] backdrop-blur ${selected ? "bg-gold-400 font-semibold text-on-gold" : "bg-black/60 text-white/85"}`}>
                     {selected ? <Check className="mr-0.5 inline h-3 w-3" strokeWidth={3} /> : null}Option {String.fromCharCode(65 + index)}
                   </span>
                 </button>

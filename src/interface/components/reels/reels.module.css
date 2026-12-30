@@ -1,13 +1,13 @@
 /* Reels: flat obsidian, one champagne accent, thin rules instead of panels, a serif for what matters. */
 
 .root {
-  --accent: #d9c08a;
-  --accent-ink: #15120b;
+  --accent: var(--gold-400);
+  --accent-ink: var(--on-gold);
   --rule: rgba(255, 255, 255, 0.07);
 }
 
 .display {
-  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-family: inherit;
   font-weight: 400;
   letter-spacing: -0.01em;
 }
@@ -24,11 +24,11 @@
 .composer {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
-  background: #0b0c0b;
+  background: var(--ground-0);
   transition: border-color 250ms ease;
 }
 .composer:focus-within {
-  border-color: rgba(217, 192, 138, 0.45);
+  border-color: color-mix(in srgb, var(--gold-400) 45%, transparent);
 }
 
 .primary {
@@ -44,7 +44,7 @@
   transition: background-color 200ms ease, opacity 200ms ease;
 }
 .primary:hover:not(:disabled) {
-  background: #ead7aa;
+  background: var(--gold-300);
 }
 .primary:disabled {
   cursor: not-allowed;
@@ -93,7 +93,7 @@
   aspect-ratio: 9 / 16;
   overflow: hidden;
   border-radius: 10px;
-  background: #0d0e0d;
+  background: var(--ground-0);
   outline: 1px solid transparent;
   outline-offset: 3px;
   transition: outline-color 200ms ease;
@@ -111,7 +111,7 @@
   aspect-ratio: 9 / 16;
   overflow: hidden;
   border-radius: 32px;
-  background: #080908;
+  background: var(--ground-0);
   border: 1px solid rgba(255, 255, 255, 0.09);
   container-type: inline-size;
 }
@@ -133,7 +133,7 @@
 .shimmer {
   position: absolute;
   inset: 0;
-  background: #151615;
+  background: var(--ground-1);
   animation: breathe 1.6s ease-in-out infinite;
 }
 .pulse {
@@ -183,7 +183,7 @@
   transition: border-color 200ms ease, color 200ms ease;
 }
 .dropTile:hover:not(:disabled) {
-  border-color: rgba(217, 192, 138, 0.55);
+  border-color: color-mix(in srgb, var(--gold-400) 55%, transparent);
   color: #fff;
 }
 
@@ -198,13 +198,13 @@
   background: rgba(255, 255, 255, 0.05);
 }
 button.imageTile:hover {
-  outline: 1px solid rgba(217, 192, 138, 0.55);
+  outline: 1px solid color-mix(in srgb, var(--gold-400) 55%, transparent);
 }
 .imageProgress {
   position: absolute;
   inset: auto 0 0;
   height: 2px;
-  background: #d9c08a;
+  background: var(--gold-400);
   transform-origin: left;
   transition: transform 200ms ease;
 }
@@ -219,14 +219,14 @@ button.imageTile:hover {
   place-items: center;
   border: 5px solid transparent;
   border-radius: 999px;
-  background: #0b0c0b padding-box;
+  background: var(--ground-0) padding-box;
   color: rgba(255, 255, 255, 0.8);
 }
 .imageRemove:hover {
   color: #fff;
 }
 .dropping {
-  outline: 1px dashed rgba(217, 192, 138, 0.7);
+  outline: 1px dashed color-mix(in srgb, var(--gold-400) 70%, transparent);
   outline-offset: 12px;
   border-radius: 8px;
 }
@@ -246,8 +246,8 @@ button.imageTile:hover {
 .pillOn,
 .pillOn:hover {
   border-color: var(--accent);
-  background: rgba(217, 192, 138, 0.1);
-  color: #f3e5c0;
+  background: color-mix(in srgb, var(--gold-400) 10%, transparent);
+  color: var(--gold-200);
 }
 
 /* Example reels fanned like a hand of cards; the front one is the one you clicked. */

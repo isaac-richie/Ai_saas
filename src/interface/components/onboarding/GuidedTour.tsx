@@ -139,7 +139,7 @@ export function GuidedTour() {
       <div className="pointer-events-auto absolute inset-x-3 bottom-28 max-h-[68vh] overflow-y-auto rounded-2xl border border-gold-400/20 bg-obsidian-950 p-3 text-white shadow-2xl md:bottom-6 md:left-auto md:right-6 md:max-h-none md:w-[min(28rem,calc(100%-2rem))] md:overflow-visible md:p-4">
         <div className="text-[10px] uppercase tracking-[0.2em] text-gold-300/80 md:text-xs">Quick tour</div>
         <h3 className="mt-1 text-sm font-semibold md:text-base">{step.title}</h3>
-        <p className="mt-1 text-[13px] leading-relaxed text-[#B0B8C4] md:text-sm">{step.description}</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-quiet md:text-sm">{step.description}</p>
         <div className="mt-3 flex items-center justify-between text-[11px] text-white/45 md:text-xs">
           <span>
             Step {stepIndex + 1} of {STEPS.length}
