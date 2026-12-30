@@ -47,11 +47,11 @@ export function MimicCastCard({ assignment: a, index, held, uploading, onChange,
       {held && <p className="mt-2 text-[11px] text-white/50" title="This beta sends one change per take.">Saved · not sent in this beta (one change per take)</p>}
 
       <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,0.8fr)] sm:items-end">
-        <label className="block min-w-0 text-[10px] uppercase tracking-[0.14em] text-white/45">In your take
+        <label className="block min-w-0 text-[13px] text-quiet">In your take
           <input className={`${field} mt-1 normal-case tracking-normal`} placeholder={person ? "the man on the left, grey hoodie" : "the bottle on the table"} value={a.target} maxLength={MAX_MIMIC_TARGET_CHARS} onChange={e => onChange({ target: e.target.value })} />
         </label>
         <span className="hidden pb-2 text-lg leading-none sm:block" style={{ color: colour }} aria-hidden>→</span>
-        <label className="block min-w-0 text-[10px] uppercase tracking-[0.14em] text-white/45">Becomes
+        <label className="block min-w-0 text-[13px] text-quiet">Becomes
           <input className={`${field} mt-1 normal-case tracking-normal`} placeholder={person ? "Sam" : "My product"} value={a.label} maxLength={60} onChange={e => onChange({ label: e.target.value })} />
         </label>
       </div>

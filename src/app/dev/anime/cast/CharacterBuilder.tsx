@@ -24,7 +24,7 @@ export default function CharacterBuilder({
     if (next !== null) onChange(next);
   }
   return (
-    <div className="rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
+    <div className="studio-panel">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-semibold">Build your character</h3>
         <button

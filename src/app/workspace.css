@@ -405,6 +405,56 @@
   line-height: 1.08;
   text-wrap: balance;
 }
+/* A title can be the creator's own words: a story, a reel, a song. */
+.workspace-heading > div:first-child { min-width: 0; }
+.workspace-heading h1 { overflow-wrap: anywhere; }
+
+/* ─── Studios: one line of steps or tabs under the title, and flat panels ─── */
+.workspace-heading:has(+ :is(.studio-steps, .studio-top), + * > .studio-steps:first-child) {
+  margin-bottom: 16px;
+  padding-bottom: 0;
+}
+.studio-steps {
+  display: flex;
+  gap: clamp(20px, 3vw, 36px);
+  overflow-x: auto;
+  margin-bottom: 32px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+  scrollbar-width: none;
+}
+.studio-steps::-webkit-scrollbar { display: none; }
+.studio-step {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 46px;
+  color: var(--quiet);
+  font-size: 15px;
+  white-space: nowrap;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color 200ms ease, box-shadow 200ms ease;
+}
+button.studio-step:hover:not(:disabled) { color: var(--ink-1); }
+.studio-step:disabled { cursor: default; opacity: 0.5; }
+.studio-step:is([aria-current='step'], [aria-selected='true']) {
+  color: var(--ink-1);
+  box-shadow: inset 0 -2px 0 var(--gold-400);
+}
+button.studio-step:focus-visible {
+  outline: 2px solid var(--gold-200);
+  outline-offset: -4px;
+}
+.studio-panel {
+  border-radius: 20px;
+  background: var(--ground-1);
+  padding: clamp(16px, 2vw, 24px);
+}
+@media (max-width: 767px) {
+  .studio-steps { margin-bottom: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-step { transition: none; }
+}
 .workspace-description {
   color: var(--ws-muted);
   font-size: 15px;

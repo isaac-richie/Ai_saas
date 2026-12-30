@@ -9,7 +9,6 @@ export const metadata = { title: 'Reels' };
 export default function ReelsPage() {
   return (
     <div className="workspace-page">
-      <h1 className="sr-only">Reels</h1>
       <ReelStudio />
     </div>
   );

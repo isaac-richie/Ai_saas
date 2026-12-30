@@ -1,4 +1,4 @@
-/* Reels: flat obsidian, one champagne accent, thin rules instead of panels, a serif for what matters. */
+/* Reels: flat colour, one accent, thin rules instead of panels. */
 
 .root {
   --accent: var(--gold-400);
@@ -14,10 +14,13 @@
 
 .label {
   margin-top: 2.5rem;
-  font: 500 11px/1 var(--font-mono);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.35);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink-1);
+}
+
+.label:first-child {
+  margin-top: 0;
 }
 
 /* The one input that needs an edge: the brief. */
@@ -35,7 +38,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--accent);
   color: var(--accent-ink);
   padding: 0.65rem 1.25rem;
@@ -276,7 +279,6 @@ button.imageTile:hover {
   .fanCard { transition: none; }
 }
 
-/* Genre picker: small reels in a row; the chosen one gets the accent ring. */
 /* Genre picker: picture cards with the name on a dark band; the chosen one gets the accent ring. */
 .genre {
   width: 148px;

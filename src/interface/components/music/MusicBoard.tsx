@@ -184,7 +184,6 @@ export function MusicBoard({ view, api, busy, ask, onError, step, onStep }: { vi
 
   return (
     <div className={reels.enter} data-shape={view.shape} data-step={step ?? undefined}>
-      <h2 className={`mb-6 text-center text-[clamp(30px,4vw,54px)] font-normal leading-[1.05] tracking-[-0.02em] text-balance text-ink-1 [overflow-wrap:anywhere] lg:mb-9 ${step === "preview" ? "" : "lg:text-left"}`}>{view.title}</h2>
       {view.songUrl && <audio ref={song} src={view.songUrl} preload="auto" />}
       {advanced && view.vocalsUrl && <audio ref={voice} src={view.vocalsUrl} preload="none" />}
       <div className={`grid items-start gap-x-14 gap-y-5 ${step === "preview" ? "mx-auto max-w-[860px]" : view.shape === "9:16" ? "lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"}`}>

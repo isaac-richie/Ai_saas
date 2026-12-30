@@ -34,8 +34,8 @@ export function ModeSwitch({ advanced, set }: { advanced: boolean; set(on: boole
 
 export function StepBar({ step, open, onPick }: { step: MusicStep; open: readonly MusicStep[]; onPick(step: MusicStep): void }) {
   return (
-    <nav aria-label="Steps" className={music.steps}>
-      {MUSIC_STEPS.map((s) => <button key={s.id} type="button" data-music-tab={s.id} disabled={!open.includes(s.id)} aria-current={s.id === step ? "step" : undefined} onClick={() => onPick(s.id)} className={music.step}>{s.label}</button>)}
+    <nav aria-label="Steps" className="studio-steps">
+      {MUSIC_STEPS.map((s) => <button key={s.id} type="button" data-music-tab={s.id} disabled={!open.includes(s.id)} aria-current={s.id === step ? "step" : undefined} onClick={() => onPick(s.id)} className="studio-step">{s.label}</button>)}
     </nav>
   )
 }

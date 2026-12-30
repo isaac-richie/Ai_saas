@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading';
 import { QUICK_IMAGE_POLL_MS, QUICK_IMAGE_TIME_LIMIT_MS } from '@/core/config/quick-image';
 import {
   approvedOf,
@@ -183,30 +184,29 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
   const someHidden = cast?.some((c) => c.archived);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] pb-24 text-ink-1">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My cast</h1>
-          <p className="mt-2 text-sm text-white/60">
-            Design a character once, then use them in any story.
-          </p>
-        </div>
-        <Link
-          className={button + ' inline-flex items-center'}
-          href={owner ? '/dashboard/anime' : '/dev/anime/stories'}
-        >
-          Back to my story
-        </Link>
-      </header>
+    <main className="workspace-page !pb-24 text-ink-1">
+      <WorkspaceHeading
+        label="Anime Studio"
+        title="My cast"
+        description="Design a character once, then use them in any story."
+        actions={
+          <Link
+            className={button + ' inline-flex items-center'}
+            href={owner ? '/dashboard/anime' : '/dev/anime/stories'}
+          >
+            Back to my story
+          </Link>
+        }
+      />
       {message && (
         <p
           role="alert"
-          className="sticky top-20 z-10 mt-5 rounded-xl bg-[#2a1a20] px-4 py-3 text-rose-100"
+          className="sticky top-20 z-10 mb-5 rounded-xl bg-[#2a1a20] px-4 py-3 text-rose-100"
         >
           {message}
         </p>
       )}
-      <div className="mt-8 grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className={open ? 'hidden md:block' : ''}>
           <button
             className={primary + ' w-full'}
@@ -329,7 +329,7 @@ export default function MyCast({ api = castApi, owner }: { api?: CastApi; owner?
           )}
           {!open && cast !== null && (
             <div className={shown.length ? 'hidden md:block' : ''}>
-              <div className="grid min-h-[360px] place-content-center justify-items-center rounded-3xl border border-white/10 bg-ground-1 p-8 text-center">
+              <div className="grid min-h-[360px] place-content-center justify-items-center studio-panel text-center">
                 <div aria-hidden="true" className="flex -space-x-5">
                   {['shojo', 'shonen', 'cyberpunk'].map((look) => (
                     <Image

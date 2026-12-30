@@ -5,6 +5,7 @@ import ReferenceStudy from './ReferenceStudy';
 import DirectionControls from './DirectionControls';
 import { markersForShot, rhythmSchema, type Rhythm } from '@/core/services/anime/direction';
 import Link from 'next/link';
+import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading';
 import { UsersThree, ArrowRight, Check, PlayCircle } from '@phosphor-icons/react';
 import { planAnimeStory } from '@/core/actions/anime-story';
 import { FPS, reviewAnime, STORY_LENGTHS } from '@/core/services/anime/preflight';
@@ -60,7 +61,7 @@ const button =
   'min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-gold-100 disabled:opacity-40 disabled:hover:border-white/20';
 const primary =
   'min-h-11 rounded-xl bg-gold-400 px-5 py-3 font-semibold text-on-gold enabled:hover:bg-gold-300 disabled:opacity-50';
-const small = 'text-xs uppercase tracking-[.17em] text-gold-400';
+const small = 'text-[15px] font-medium text-ink-1';
 
 type Saved = StoryFormat & {
   rhythm?: Rhythm;
@@ -345,65 +346,51 @@ export default function StoryStudio({
   return (
     <main
       ref={studio}
-      className="@container mx-auto w-full max-w-[1280px] scroll-mt-24 pb-24 text-ink-1"
+      className="@container workspace-page scroll-mt-24 !pb-24 text-ink-1"
     >
-      <header className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight break-words @2xl:text-3xl">
-            {story?.title || 'Create your anime'}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-5">
-          {!unsaved && (
-            <span className="hidden items-center gap-1.5 text-xs text-white/60 @2xl:flex">
-              <Check aria-hidden size={14} />
-              Saved in this browser
-            </span>
-          )}
-          <Link
-            className={button + ' inline-flex items-center gap-2'}
-            href={owner ? '/dashboard/anime/cast' : '/dev/anime/cast'}
-          >
-            <UsersThree size={18} aria-hidden />
-            My cast
-          </Link>
-        </div>
-      </header>
+      <WorkspaceHeading
+        label="Anime Studio"
+        title={story?.title || 'Create your anime'}
+        description="Tell the story, pick a look and approve every shot."
+        actions={
+          <>
+            {!unsaved && (
+              <span className="mr-3 hidden items-center gap-1.5 text-xs text-white/60 @2xl:flex">
+                <Check aria-hidden size={14} />
+                Saved in this browser
+              </span>
+            )}
+            <Link
+              className={button + ' inline-flex items-center gap-2'}
+              href={owner ? '/dashboard/anime/cast' : '/dev/anime/cast'}
+            >
+              <UsersThree size={18} aria-hidden />
+              My cast
+            </Link>
+          </>
+        }
+      />
       {unsaved && (
-        <p role="alert" className="mt-2 text-sm text-rose-200">
+        <p role="alert" className="mb-4 text-sm text-rose-200">
           This browser couldn’t save your story. Keep this tab open.
         </p>
       )}
-      <nav aria-label="Steps" className="mt-4 mb-6 flex border-b border-white/10">
+      <nav aria-label="Steps" className="studio-steps">
         {steps.map((name, i) => (
           <button
             key={name}
             disabled={i > 0 && !story}
             aria-current={step === i ? 'step' : undefined}
-            className={
-              'flex min-h-12 flex-1 items-center justify-center gap-2 border-b-2 text-xs font-medium disabled:opacity-55 @lg:text-sm ' +
-              (step === i
-                ? 'border-gold-300 text-gold-300'
-                : 'border-transparent text-white/80 enabled:hover:bg-white/5')
-            }
+            className="studio-step"
             onClick={() => setStep(i)}
           >
-            <span
-              aria-hidden
-              className={
-                'hidden size-6 place-items-center rounded-full text-xs @lg:grid ' +
-                (step === i ? 'bg-gold-400 text-on-gold' : 'bg-white/10')
-              }
-            >
-              {i + 1}
-            </span>
             {name}
           </button>
         ))}
       </nav>
       {step === 0 && (
-        <section className="grid items-stretch gap-5 @3xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
-          <div className="min-w-0 space-y-5 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
+        <section className="grid items-start gap-x-14 gap-y-8 @3xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
+          <div className="min-w-0 space-y-6">
             <div>
               <label htmlFor="anime-idea" className="font-semibold">
                 What happens?
@@ -504,7 +491,7 @@ export default function StoryStudio({
               </label>
             </fieldset>
           </div>
-          <div className="min-w-0 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
+          <div className="min-w-0">
             <LookPicker
               value={saved.look}
               empty="Leave it empty and the Director will choose."
@@ -622,7 +609,7 @@ export default function StoryStudio({
 
           {step === 1 && (
             <section className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-              <div className="min-w-0 space-y-6 rounded-3xl border border-white/10 bg-ground-1 p-4 sm:p-6">
+              <div className="studio-panel min-w-0 space-y-6">
                 {story.notes.length > 0 && (
                   <div className="text-sm text-white/70">
                     <h2 className={small}>From the Director</h2>

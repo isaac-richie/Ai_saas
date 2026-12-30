@@ -253,7 +253,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
   }
 
   if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/60"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Mimic…</p>
-  if (!loaded.available) return <p className="lux-glass rounded-3xl p-6 text-sm text-white/70">Mimic needs a database update (migration 0055) before takes can be saved.</p>
+  if (!loaded.available) return <p className="studio-panel text-sm text-white/70">Mimic needs a database update (migration 0055) before takes can be saved.</p>
 
   // Where the creator is: perform, cast, review, result.
   const step = !selected ? 0 : working || selected.status === "completed" || selected.status === "unknown" ? 3 : planned?.ok ? 2 : 1
@@ -263,16 +263,8 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 
   return (
     <div ref={top} className="scroll-mt-20 space-y-6 pb-28 lg:pb-0" data-testid="mimic-studio">
-      {/* Where you are in the three steps, plus the result. */}
-      <ol className="grid grid-cols-4 gap-2 sm:gap-3" aria-label="Steps">
-        {["Perform", "Cast", "Review", "Result"].map((name, i) => (
-          <li key={name} aria-current={i === step ? "step" : undefined} className="min-w-0">
-            <span className={`block h-[2px] rounded-full transition-colors duration-500 ${i < step ? "bg-gold-300/60" : i === step ? "bg-gold-200" : "bg-white/10"}`} aria-hidden />
-            <span className={`mt-2 flex items-baseline gap-1.5 truncate text-[12px] ${i === step ? "text-white" : i < step ? "text-white/60" : "text-white/35"}`}>
-              <span className="font-mono text-[10px] tabular-nums text-white/35">0{i + 1}</span>{name}
-            </span>
-          </li>
-        ))}
+      <ol className="studio-steps" aria-label="Steps">
+        {["Perform", "Cast", "Review", "Result"].map((name, i) => <li key={name} aria-current={i === step ? "step" : undefined} className="studio-step">{name}</li>)}
       </ol>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)]">
@@ -280,7 +272,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
         <section aria-label="Your take" className="min-w-0 space-y-4">
           {!selected ? (
             <div
-              className={`lux-glass space-y-4 rounded-[28px] p-4 sm:p-5 ${dropping ? styles.drop : ""}`}
+              className={`studio-panel space-y-4  ${dropping ? styles.drop : ""}`}
               onDragOver={e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDropping(true) } }}
               onDragLeave={() => setDropping(false)}
               onDrop={e => {
@@ -292,8 +284,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
             >
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 1</p>
-                  <h2 className={`${styles.serif} text-2xl text-white`}>Your <em className="text-gold-100">performance</em></h2>
+                  <h2 className={"text-xl font-medium text-white"}>Your performance</h2>
                 </div>
                 <p className="hidden text-xs text-white/45 md:block">Or drop a video anywhere here</p>
               </div>
@@ -353,11 +344,11 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
               <p className="text-xs leading-relaxed text-white/40">Recording and uploading never generate anything or use your Generations. Your take is sent to an external video model only when you approve it.</p>
             </div>
           ) : (
-            <div className="lux-glass space-y-4 rounded-[28px] p-4 sm:p-5">
+            <div className="studio-panel space-y-4 ">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className={`${styles.serif} truncate text-2xl text-white`}>{selected.title}</h2>
+                    <h2 className={"truncate text-xl font-medium text-white"}>{selected.title}</h2>
                     <StatusPill status={selected.status} />
                   </div>
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/45">
@@ -383,7 +374,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 
               {editable && draft && (
                 <div className="rounded-2xl border border-white/[0.06] bg-black/20 p-3">
-                  <p className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-white/45"><span>Part to transform</span><span className="normal-case tracking-normal">Drag the handles</span></p>
+                  <p className="mb-2 flex items-center justify-between text-[13px] text-quiet"><span>Part to transform</span><span className="normal-case tracking-normal">Drag the handles</span></p>
                   <MimicTrimmer src={selected.source.url} durationMs={selected.source.durationMs} startMs={draft.trimStartMs} endMs={draft.trimEndMs}
                     minMs={MIMIC_CAPABILITY.minClipMs} maxMs={MIMIC_CAPABILITY.maxClipMs} playheadMs={playhead}
                     onChange={(start, end) => { change({ trimStartMs: start, trimEndMs: end }); if (preview.current) preview.current.currentTime = start / 1000 }} />
@@ -407,9 +398,9 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 
               {selected.status === "completed" && selected.resultUrl && (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void run(() => actions.saveToVideos({ taskId: selected.id }), undefined, "Saved to My videos as a new clip.")} className={`${styles.goldButton} flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium`}>Save to My videos</button>
-                  <a href={selected.resultUrl} download className="rounded-full border border-white/15 px-4 py-2.5 text-sm text-white/85 hover:bg-white/5">Download</a>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void run(() => actions.duplicate({ taskId: selected.id }), data => { put(data as MimicTaskView); select(data as MimicTaskView) })} className="rounded-full border border-white/15 px-4 py-2.5 text-sm text-white/85 hover:bg-white/5 disabled:opacity-40">Change and regenerate</button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void run(() => actions.saveToVideos({ taskId: selected.id }), undefined, "Saved to My videos as a new clip.")} className={`${styles.goldButton} flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium`}>Save to My videos</button>
+                  <a href={selected.resultUrl} download className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-white/85 hover:bg-white/5">Download</a>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void run(() => actions.duplicate({ taskId: selected.id }), data => { put(data as MimicTaskView); select(data as MimicTaskView) })} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-white/85 hover:bg-white/5 disabled:opacity-40">Change and regenerate</button>
                 </div>
               )}
               {!working && selected.status !== "unknown" && (
@@ -422,9 +413,8 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
         {/* ───────── Cast, direction and call sheet ───────── */}
         <section aria-label="What changes" className="min-w-0 space-y-4 lg:sticky lg:top-20">
           {!selected || !draft ? (
-            <div className="lux-glass rounded-[28px] p-5">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Then</p>
-              <h2 className={`${styles.serif} text-2xl text-white`}>Cast it, <em className="text-gold-100">approve it</em></h2>
+            <div className="studio-panel">
+              <h2 className={"text-xl font-medium text-white"}>Cast it, approve it</h2>
               <ol className="mt-4 space-y-3 text-sm text-white/65">
                 {[["Who or what changes", "Point at a person or object in your take and give it a reference image."], ["Review the call sheet", "See exactly what changes, what stays, the sound and the cost."], ["Generate", "Your movement and timing stay; the look changes. Your recording is never altered."]].map(([title, body], i) => (
                   <li key={title} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full border border-gold-300/30 text-[11px] text-gold-200">{i + 2}</span><span><span className="block text-white/90">{title}</span>{body}</span></li>
@@ -433,11 +423,10 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
             </div>
           ) : (
             <>
-              <fieldset disabled={!editable || Boolean(busy)} className="lux-glass min-w-0 space-y-4 rounded-[28px] p-4 sm:p-5 disabled:opacity-75">
+              <fieldset disabled={!editable || Boolean(busy)} className="studio-panel min-w-0 space-y-4  disabled:opacity-75">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 2</p>
-                    <h2 className={`${styles.serif} text-2xl text-white`}>Cast <em className="text-gold-100">&amp; props</em></h2>
+                    <h2 className={"text-xl font-medium text-white"}>Cast &amp; props</h2>
                   </div>
                   {!loaded.multiSubject && <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wide text-white/50" title="Changing several people or objects in one take is switched off until it has been verified.">Beta · one change per take</span>}
                 </div>
@@ -466,13 +455,13 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                 </div>
 
                 <div className="space-y-3 border-t border-white/[0.06] pt-4">
-                  <label className="block text-[10px] uppercase tracking-[0.16em] text-white/45">Direction <span className="normal-case tracking-normal text-white/35">(optional)</span>
+                  <label className="block text-[13px] text-quiet">Direction <span className="normal-case tracking-normal text-white/35">(optional)</span>
                     <textarea key={selected.id} data-mimic-direction={selected.id} value={draft.instructions} maxLength={MAX_MIMIC_INSTRUCTION_CHARS} rows={2} placeholder="Anything else to change or keep, in your own words" onChange={e => change({ instructions: e.target.value })}
                       className="mt-1.5 w-full resize-none rounded-xl border border-white/10 bg-black/40 p-3 text-[13px] normal-case tracking-normal text-white placeholder:text-white/30 focus:border-white/25 focus:outline-none" />
                   </label>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Sound</p>
+                      <p className="text-[13px] text-quiet">Sound</p>
                       <div role="radiogroup" aria-label="Sound" className="mt-1.5 flex rounded-full border border-white/10 bg-black/30 p-0.5 text-xs">
                         {([["keep_source", "Keep sound"], ["mute", "Silent"]] as const).map(([value, text]) => (
                           <button key={value} type="button" role="radio" aria-checked={draft.audioPolicy === value} onClick={() => change({ audioPolicy: value })}
@@ -481,7 +470,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                       </div>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.16em] text-white/45">Quality</p>
+                      <p className="text-[13px] text-quiet">Quality</p>
                       <div role="radiogroup" aria-label="Quality" className="mt-1.5 flex rounded-full border border-white/10 bg-black/30 p-0.5 text-xs">
                         {MIMIC_CAPABILITY.resolutions.map(r => (
                           <button key={r} type="button" role="radio" aria-checked={draft.resolution === r} onClick={() => change({ resolution: r })}
@@ -498,8 +487,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
                 <div id="mimic-call-sheet" className={`${styles.callSheet} scroll-mt-20 space-y-4 p-4 sm:p-5`} data-testid="mimic-approval">
                   <div className="flex items-end justify-between gap-2">
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-gold-300/80">Step 3</p>
-                      <h2 className={`${styles.serif} text-2xl text-white`}>Call <em className="text-gold-100">sheet</em></h2>
+                      <h2 className={"text-xl font-medium text-white"}>Call sheet</h2>
                     </div>
                     {planned.ok && <span className="text-right"><span className={`${styles.serif} block text-3xl leading-none text-gold-100`}>{planned.plan.units}</span><span className="text-[10px] uppercase tracking-[0.14em] text-white/45">generation{planned.plan.units === 1 ? "" : "s"}</span></span>}
                   </div>
@@ -564,7 +552,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
       {tasks.length > 0 && (
         <section aria-label="Your Mimic takes" className="space-y-3">
           <div className="flex items-end justify-between">
-            <h2 className={`${styles.serif} text-xl text-white`}>Your <em className="text-gold-100">takes</em></h2>
+            <h2 className={"text-xl font-medium text-white"}>Your takes</h2>
             <span className="text-xs text-white/45">{tasks.length} take{tasks.length === 1 ? "" : "s"}</span>
           </div>
           <ul className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
@@ -590,7 +578,7 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
 function GenerateButton({ context, uploading, planned, rights, busy, onGenerate, compact }: { context: unknown; uploading: boolean; planned: ReturnType<typeof planMimicRequest>; rights: boolean; busy: string | null; onGenerate: () => void; compact?: boolean }) {
   return (
     <button type="button" {...voiceAction("mimic_generate", planned.ok ? `Save these settings and generate the selected Mimic take for ${planned.plan.units} ${planned.plan.units === 1 ? "unit" : "units"}?` : "", context, planned.ok && rights && !uploading)} disabled={!planned.ok || !rights || Boolean(busy) || uploading} onClick={onGenerate}
-      className={`${styles.goldButton} flex items-center justify-center gap-2 rounded-full font-medium ${compact ? "px-5 py-2.5 text-sm" : "flex-1 px-5 py-3 text-[15px]"}`}>
+      className={`${styles.goldButton} flex items-center justify-center gap-2 rounded-xl font-medium ${compact ? "px-5 py-2.5 text-sm" : "flex-1 px-5 py-3 text-[15px]"}`}>
       {busy === "generate" && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {busy === "generate" ? "Submitting…" : planned.ok ? `Generate · ${planned.plan.units}` : "Generate"}
     </button>
@@ -599,7 +587,7 @@ function GenerateButton({ context, uploading, planned, rights, busy, onGenerate,
 
 function SaveButton({ dirty, busy, onSave }: { dirty: boolean; busy: string | null; onSave: () => void }) {
   return (
-    <button type="button" disabled={!dirty || Boolean(busy)} onClick={onSave} className="rounded-full border border-white/15 px-4 py-3 text-sm text-white/80 hover:bg-white/5 disabled:opacity-40">
+    <button type="button" disabled={!dirty || Boolean(busy)} onClick={onSave} className="rounded-xl border border-white/15 px-4 py-3 text-sm text-white/80 hover:bg-white/5 disabled:opacity-40">
       {busy === "save" ? "Saving…" : dirty ? "Save draft" : "Saved"}
     </button>
   )

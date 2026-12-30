@@ -309,17 +309,11 @@
 
 /* Call sheet: the approval summary. */
 .callSheet {
-  border-radius: 18px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--gold-200) 5%, transparent), color-mix(in srgb, var(--gold-200) 1%, transparent)),
-    rgba(10, 11, 10, 0.6);
-  border: 1px solid color-mix(in srgb, var(--gold-400) 20%, transparent);
+  border-radius: 20px;
+  background: var(--ground-1);
 }
 .callSheet dt {
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--gold-300) 70%, transparent);
+  color: var(--quiet);
 }
 
 .serif {
@@ -328,13 +322,12 @@
 }
 
 .goldButton {
-  background: var(--gold-200);
+  background: var(--gold-400);
   color: var(--on-gold);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s, opacity 0.2s;
 }
 .goldButton:not(:disabled):hover {
-  background: var(--gold-100);
+  background: var(--gold-300);
 }
 .goldButton:disabled {
   opacity: 0.38;
@@ -347,7 +340,7 @@
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.005));
+  background: var(--ground-1);
   transition: border-color 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s;
 }
 .tile:hover:not(:disabled) {
