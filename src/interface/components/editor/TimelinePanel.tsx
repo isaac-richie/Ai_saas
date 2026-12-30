@@ -455,7 +455,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
             ))}
 
             {snapAt !== null && (
-              <div className="pointer-events-none absolute bottom-0 top-7 z-30 w-px bg-[#b6ddd3] shadow-[0_0_6px_#b6ddd3]" style={{ left: x(snapAt) }} />
+              <div className="pointer-events-none absolute bottom-0 top-7 z-30 w-px bg-[#b6ddd3]" style={{ left: x(snapAt) }} />
             )}
 
             {!centered && <Playhead left={x(playhead_ms)} ms={playhead_ms} playing={is_playing} />}
@@ -473,7 +473,7 @@ function Playhead({ left, ms, playing }: { left: number | string; ms: number; pl
   const edge = typeof left === 'number' && left < 28;
   return (
     <div className="pointer-events-none absolute bottom-0 top-0 z-40 -translate-x-1/2" style={{ left }}>
-      <div data-playing={playing} className="ed-playhead-glow absolute bottom-0 top-0 left-1/2 w-[2px] -translate-x-1/2 bg-[linear-gradient(180deg,#fbf3dc,#e3cf9f_40%,rgba(227,207,159,0.55))]" />
+      <div data-playing={playing} className="absolute bottom-0 top-0 left-1/2 w-[2px] -translate-x-1/2 bg-[linear-gradient(180deg,#fbf3dc,#e3cf9f_40%,rgba(227,207,159,0.55))]" />
       <div
         className={`absolute top-0.5 rounded-md bg-gold-400 px-1.5 py-[3px] font-mono text-[9.5px] font-semibold tabular-nums leading-none text-on-gold ${edge ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}
       >
@@ -530,7 +530,7 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
       onContextMenu={onMenu}
       onPointerDown={(e) => { if (e.button === 0) onDown(e); }}
       className={`group absolute inset-y-[5px] overflow-hidden rounded-[10px] border shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_14px_-8px_rgba(0,0,0,0.9)] transition-[border-color,box-shadow,filter] duration-200 ${tone} ${
-        selected ? 'z-10 !border-gold-200 shadow-[0_0_0_1px_var(--gold-300),0_0_26px_-4px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'hover:border-white/25 hover:brightness-110'
+        selected ? 'z-10 !border-gold-200 shadow-[0_0_0_2px_var(--gold-400)]' : 'hover:border-white/25 hover:brightness-110'
       } ${dragDx !== null ? 'z-20 scale-[1.02] opacity-90 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.95)]' : ''} ${track.locked || isClipLocked(clip) ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
       style={{ left, width, transform: dragDx !== null ? `translateX(${dragDx}px)` : undefined }}
     >

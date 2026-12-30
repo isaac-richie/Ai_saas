@@ -75,8 +75,8 @@ export function SceneCard({ scene, projectId, coverUrl, isFirst, isLast }: Scene
 
     return (
         <Link href={`/dashboard/projects/${projectId}/scenes/${scene.id}`} className="group block h-full" data-reveal="card">
-            <Card className="lux-lift lux-spotlight h-full gap-4 overflow-hidden rounded-2xl text-white">
-                <div className="relative aspect-video w-full overflow-hidden border-b border-line [background:radial-gradient(80%_100%_at_30%_0%,color-mix(in_srgb,var(--gold-400)_10%,transparent),transparent_60%),var(--ground-0)] p-4">
+            <Card className="relative lux-lift h-full gap-3 overflow-hidden rounded-[20px] border-0 py-0 pb-5 text-white">
+                <div className="relative aspect-video w-full overflow-hidden bg-ground-2 p-4">
                     <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1">
                         <button
                             type="button"
@@ -124,16 +124,16 @@ export function SceneCard({ scene, projectId, coverUrl, isFirst, isLast }: Scene
                         </>
                     ) : null}
                     <div className={`relative flex h-full items-center justify-center ${coverUrl ? "hidden" : ""}`}>
-                        <Clapperboard className="h-9 w-9 text-gold-400/45 transition-all duration-500 group-hover:-rotate-6 group-hover:scale-110 group-hover:text-gold-300" strokeWidth={1.4} />
+                        <Clapperboard className="h-9 w-9 text-faint" strokeWidth={1.4} />
                     </div>
-                    <Badge className="absolute bottom-2.5 right-2.5 border border-line bg-black/40 text-[10px] text-gold-100 backdrop-blur-md">
+                    <Badge className="absolute bottom-2.5 right-2.5 border border-line bg-black/40 text-[12px] text-gold-100 backdrop-blur-md">
                         <Film className="mr-1 h-3 w-3" />
                         {shotCount} shot{shotCount === 1 ? "" : "s"}
                     </Badge>
                 </div>
                 <CardHeader className="pb-1">
                     <CardTitle className="line-clamp-1 text-base">
-                        <span className="lux-serif mr-2 text-gold-400/70">#{scene.sequence_order}</span>
+                        <span className="mr-2 text-quiet">{scene.sequence_order}</span>
                         {scene.name}
                     </CardTitle>
                 </CardHeader>

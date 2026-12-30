@@ -34,7 +34,7 @@ export function NewUserChecklist({ projectCount, hasGeneratedAsset }: NewUserChe
     <section data-reveal="card" className="rounded-2xl border border-line bg-obsidian-900 p-4 text-white">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.16em] text-white/45">Onboarding</p>
+          <p className="text-[13px] text-white/45">Onboarding</p>
           <h3 className="mt-1 text-base font-semibold">Your first shot</h3>
         </div>
         <span className="rounded-full border border-line bg-white/5 px-2.5 py-1 text-xs text-white/60">

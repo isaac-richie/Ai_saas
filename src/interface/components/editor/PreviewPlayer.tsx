@@ -124,7 +124,7 @@ export function PreviewPlayer({ emptyHint, lockedAudioLoader }: { emptyHint?: Re
       <AmbientGlow clip={current} playheadMs={playhead_ms} grade={grade} style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }} />
       <div
         ref={frameRef}
-        className="@container group/stage relative overflow-hidden rounded-2xl bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_50px_100px_-40px_rgba(0,0,0,1)] [grid-area:1/1]"
+        className="@container group/stage relative overflow-hidden rounded-2xl bg-black [grid-area:1/1]"
         style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }}
       >
         {current?.asset_url && fit === 'blur' && (

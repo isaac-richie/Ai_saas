@@ -44,7 +44,7 @@ export default async function ScenePage(props: ScenePageProps) {
     ];
     const currentStep = steps.findIndex((step) => !step.done);
 
-    const panel = "rounded-2xl border border-line bg-white/[0.02] p-5 text-white";
+    const panel = "studio-panel";
 
     return (
         <div className="workspace-page">

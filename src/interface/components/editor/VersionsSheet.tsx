@@ -38,11 +38,11 @@ export function VersionsSheet({ open, onClose, onList, onRestore }: {
       aria-label="Versions"
       className="m-0 mt-auto w-full max-w-none bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:m-auto sm:w-[28rem]"
     >
-      <div className="ed-glass ed-glass-lit max-h-[80dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
+      <div className="ed-glass max-h-[80dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold-300/80">History</p>
-            <h2 className="mt-1 text-xl font-light text-white">Saved <span className="lux-serif text-gold-200">versions</span></h2>
+            <p className="text-[13px] font-medium text-gold-300/80">History</p>
+            <h2 className="mt-1 text-xl font-light text-white">Saved versions</h2>
             <p className="mt-1 text-sm text-quiet">A version is saved before every AI edit. Putting one back saves your current cut first.</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-full text-quiet hover:bg-white/5 hover:text-white">

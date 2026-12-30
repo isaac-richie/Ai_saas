@@ -5,7 +5,7 @@ import { Card } from "@/interface/components/ui/card"
 import { Input } from "@/interface/components/ui/input"
 import { Dialog, DialogContent, DialogTitle } from "@/interface/components/ui/dialog"
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden"
-import { Check, CheckSquare, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, FolderInput, ImageOff, Loader2, Play, Search, Share2, Trash2, X } from "@/interface/components/ui/icons"
+import { Check, CheckSquare, ChevronLeft, ChevronRight, Copy, Download, FolderInput, ImageOff, Loader2, Play, Search, Share2, Trash2, X } from "@/interface/components/ui/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/interface/components/ui/button"
 import { deleteGalleryAssets, moveGalleryAssetsToProject, pollPendingGalleryAssets } from "@/core/actions/gallery"
@@ -360,11 +360,8 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
             )
         }
         return (
-            <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
-                    <Clapperboard className="h-6 w-6" strokeWidth={1.5} />
-                </div>
-                <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
+            <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
+                <h3 className="text-[22px] text-ink-1">Your videos live here</h3>
                 <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
                 <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
             </div>
@@ -382,7 +379,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
 
     return (
         <div className="workspace-media space-y-5 pb-28">
-            <div className="workspace-gallery-toolbar lux-glass flex flex-wrap items-center gap-2.5 rounded-2xl px-3 py-2.5">
+            <div className="workspace-gallery-toolbar flex flex-wrap items-center gap-x-6 gap-y-3">
                 <label className="relative flex min-w-0 basis-64 flex-1 items-center">
                     <Search className="pointer-events-none absolute left-3 z-10 h-3.5 w-3.5 text-gold-400/70" aria-hidden />
                     <Input
@@ -391,13 +388,13 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder="Search your videos"
-                        className="h-10 rounded-xl pl-9 pr-10 text-sm"
+                        className="h-11 rounded-xl pl-9 pr-10 text-[15px]"
                     />
                     {query ? (
                         <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 text-faint hover:text-gold-100"><X className="h-3.5 w-3.5" /></button>
                     ) : <span className="lux-kbd pointer-events-none absolute right-3">/</span>}
                 </label>
-                <div role="radiogroup" aria-label="Filter by type" className="flex rounded-xl border border-line bg-black/20 p-1">
+                <div role="radiogroup" aria-label="Filter by type" className="flex gap-5">
                     {([["all", "All", counts.total], ["video", "Videos", counts.videos], ["image", "Images", counts.images]] as const).map(([type, label, count]) => (
                         <button
                             key={type}
@@ -405,16 +402,14 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                             role="radio"
                             aria-checked={filter === type}
                             onClick={() => setFilter(type)}
-                            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-all duration-300 ${
-                                filter === type ? "bg-gold-400 font-semibold text-on-gold" : "text-quiet hover:text-gold-100"
-                            }`}
+                            className="studio-step gap-1.5"
                         >
-                            {label}<span className={`tabular-nums ${filter === type ? "text-on-gold/70" : "text-faint"}`}>{count}</span>
+                            {label}<span className="tabular-nums text-faint">{count}</span>
                         </button>
                     ))}
                 </div>
                 {pendingIds.length > 0 && (
-                    <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/25 bg-gold-500/10 px-3 py-1.5 text-xs text-gold-100">
+                    <span className="inline-flex items-center gap-2 text-[14px] text-gold-200">
                         <span className="lux-live-dot !size-1.5" />
                         {pendingIds.length} generating
                     </span>
@@ -423,8 +418,8 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                     type="button"
                     aria-pressed={selecting}
                     onClick={() => { if (selecting) { setSelectMode(false); setSelectedIds(new Set()) } else setSelectMode(true) }}
-                    className={`ml-auto inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs transition-all duration-300 ${
-                        selecting ? "border-gold-300/60 bg-gold-400/10 text-gold-50" : "border-gold-400/[0.15] text-ink-2 hover:border-gold-400/45 hover:text-gold-100"
+                    className={`ml-auto inline-flex h-11 items-center gap-2 rounded-xl px-4 text-[14px] transition-colors duration-200 ${
+                        selecting ? "bg-gold-400/15 text-gold-100" : "bg-ground-1 text-ink-2 hover:bg-ground-2 hover:text-ink-1"
                     }`}
                 >
                     <CheckSquare className="h-3.5 w-3.5" />{selecting ? "Done" : "Select"}
@@ -432,16 +427,13 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
             </div>
 
             {items.length === 0 ? (
-                <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
-                    <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
-                        <Clapperboard className="h-6 w-6" strokeWidth={1.5} />
-                    </div>
-                    <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
+                <div className="lux-rise studio-panel flex flex-col items-start py-10 md:p-10">
+                    <h3 className="text-[22px] text-ink-1">Your videos live here</h3>
                     <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
                     <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
                 </div>
             ) : filteredAssets.length === 0 ? (
-                <div className="lux-fade flex flex-col items-center justify-center rounded-2xl border border-dashed border-gold-400/20 bg-ground-1 py-14 text-center">
+                <div className="lux-fade flex flex-col items-center justify-center rounded-[20px] bg-ground-1 py-14 text-center">
                     <Search className="h-6 w-6 text-gold-400/50" />
                     <h3 className="mt-3 text-sm font-medium text-ink-1">Nothing matches {query ? `"${query}"` : "this filter"}</h3>
                     <button type="button" onClick={() => { setQuery(""); setFilter("all") }} className="workspace-text-link mt-2">Clear search and filters</button>
@@ -460,18 +452,18 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                     aria-pressed={selecting ? selected : undefined}
                                     onClick={() => selecting ? toggleSelect(asset.id) : setActiveId(asset.id)}
                                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (selecting) toggleSelect(asset.id); else setActiveId(asset.id) } }}
-                                    className={`workspace-media-card lux-spotlight gallery-card group relative min-w-0 cursor-pointer overflow-hidden border bg-obsidian-900 duration-500 ${selected ? "!border-gold-300/80 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold-400)_40%,transparent),0_20px_40px_-24px_color-mix(in_srgb,var(--gold-400)_70%,transparent)]" : "border-line"}`}
+                                    className={`workspace-media-card gallery-card group relative min-w-0 cursor-pointer overflow-hidden border bg-obsidian-900 duration-500 ${selected ? "!border-gold-300/80 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold-400)_40%,transparent),0_20px_40px_-24px_color-mix(in_srgb,var(--gold-400)_70%,transparent)]" : "border-line"}`}
                                 >
                                     <div className={asset.type === "video" ? "relative aspect-video w-full bg-black" : "relative aspect-[4/5] w-full"}>
                                         <AssetMedia key={previewUrl} asset={asset} previewUrl={previewUrl} variant="thumb" />
                                         <div className="gallery-card__caption pointer-events-none absolute inset-0 flex items-end bg-gradient-to-t from-black/85 via-black/10 to-transparent p-3">
                                             <div className="min-w-0">
                                                 <p className="line-clamp-1 text-[13px] font-medium text-white">{asset.shotName}</p>
-                                                <p className="line-clamp-1 text-[10.5px] text-white/60">{[asset.sceneName, asset.projectName].filter(Boolean).join(" · ")}</p>
+                                                <p className="line-clamp-1 text-[12px] text-white/70">{[asset.sceneName, asset.projectName].filter(Boolean).join(" · ")}</p>
                                             </div>
                                         </div>
                                         {asset.type === "video" ? (
-                                            <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/85 backdrop-blur-md"><Play className="h-2.5 w-2.5 fill-current" /> Video</span>
+                                            <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[12px] text-white/85 backdrop-blur-md"><Play className="h-2.5 w-2.5 fill-current" /> Video</span>
                                         ) : null}
                                         <span
                                             aria-hidden
@@ -522,7 +514,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                             <div className="flex min-h-0 flex-col border-t border-line bg-ground-1 lg:border-l lg:border-t-0">
                                 <div className="flex items-start justify-between gap-3 border-b border-line p-5">
                                     <div className="min-w-0">
-                                        <p className="text-[10px] uppercase tracking-[0.22em] text-gold-300/80">{activeAsset.type === "video" ? "Video" : "Image"}{activeAsset.shotType ? ` · ${activeAsset.shotType}` : ""}</p>
+                                        <p className="text-[13px] text-quiet">{activeAsset.type === "video" ? "Video" : "Image"}{activeAsset.shotType ? ` · ${activeAsset.shotType}` : ""}</p>
                                         <h3 className="mt-1.5 truncate text-xl font-light tracking-tight text-ink-1">{activeAsset.shotName}</h3>
                                     </div>
                                     <button type="button" aria-label="Close" onClick={() => setActiveId(null)} className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-quiet transition hover:rotate-90 hover:border-gold-400/40 hover:text-gold-100"><X className="h-4 w-4" /></button>
@@ -540,20 +532,20 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
 
                                     <div>
                                         <div className="flex items-center justify-between">
-                                            <p className="text-[10px] uppercase tracking-[0.2em] text-faint">Prompt</p>
+                                            <p className="text-[13px] text-faint">Prompt</p>
                                             <div className="flex gap-3 text-[11px]">
                                                 <button type="button" onClick={() => setExpandedPrompts((prev) => ({ ...prev, [activeAsset.id]: !prev[activeAsset.id] }))} className="text-gold-300 hover:text-gold-100">{expandedPrompts[activeAsset.id] ? "Less" : "More"}</button>
                                                 <button type="button" onClick={() => copyPrompt(activeAsset.prompt)} className="inline-flex items-center gap-1 text-quiet hover:text-gold-100"><Copy className="h-3 w-3" />Copy</button>
                                             </div>
                                         </div>
-                                        <p className={`mt-2 rounded-xl border border-line bg-black/20 p-3 text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap [overflow-wrap:anywhere] ${expandedPrompts[activeAsset.id] ? "max-h-72 overflow-y-auto" : "line-clamp-4"}`}>
+                                        <p className={`mt-2 rounded-xl bg-ground-0 p-3 text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap [overflow-wrap:anywhere] ${expandedPrompts[activeAsset.id] ? "max-h-72 overflow-y-auto" : "line-clamp-4"}`}>
                                             {activeAsset.prompt || "No prompt recorded."}
                                         </p>
                                     </div>
 
                                     {activeAsset.projectId && (
                                         <div className="space-y-2">
-                                            <p className="text-[10px] uppercase tracking-[0.2em] text-faint">Add to a sequence</p>
+                                            <p className="text-[13px] text-faint">Add to a sequence</p>
                                             <div className="flex flex-wrap items-center gap-2 text-xs">
                                                 <select
                                                     aria-label="Sequence"
@@ -601,7 +593,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                             <Trash2 className="mr-1.5 h-3.5 w-3.5" />{deletingIds.has(activeAsset.id) ? "Deleting…" : "Delete"}
                                         </Button>
                                     </div>
-                                    <p className="hidden text-center text-[10px] text-faint md:block"><span className="lux-kbd">←</span> <span className="lux-kbd">→</span> to browse · <span className="lux-kbd">esc</span> to close</p>
+                                    <p className="hidden text-center text-[12px] text-faint md:block"><span className="lux-kbd">←</span> <span className="lux-kbd">→</span> to browse · <span className="lux-kbd">esc</span> to close</p>
                                 </div>
                             </div>
                         </div>
@@ -618,7 +610,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                         role="toolbar"
                         aria-label="Selection actions"
-                        className="lux-glass lux-hairline fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-40 md:bottom-5 flex w-[min(960px,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)] md:left-[calc(50%+9rem)]"
+                        className="lux-glass fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-40 md:bottom-5 flex w-[min(960px,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)] md:left-[calc(50%+9rem)]"
                     >
                         <span className="flex items-center gap-2 pl-1 text-sm text-ink-1">
                             <span className="grid size-6 place-items-center rounded-full bg-gold-400 text-[11px] font-semibold tabular-nums text-on-gold">{selectedIds.size}</span>
@@ -662,7 +654,7 @@ function BrokenMedia() {
     return (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/[0.03] text-white/40">
             <ImageOff className="h-6 w-6" />
-            <span className="px-4 text-center text-[10px] uppercase tracking-[0.16em]">Media unavailable</span>
+            <span className="px-4 text-center text-[13px]">Media unavailable</span>
         </div>
     )
 }

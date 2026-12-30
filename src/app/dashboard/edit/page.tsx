@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import { Clapperboard, Film, LayoutGrid, Scissors } from '@/interface/components/ui/icons';
-import { MaskHappy } from '@phosphor-icons/react/dist/ssr';
+import { ArrowRight, Clapperboard, Film, LayoutGrid, Scissors } from '@/interface/components/ui/icons';
 import { MIMIC_ENABLED } from '@/core/config/feature-flags';
 import { listEditableWork, type EditableWork } from '@/core/actions/editor-hub';
 import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading';
@@ -31,29 +30,27 @@ export default async function EditHubPage() {
       <StartBlankEdit />
 
       {MIMIC_ENABLED && (
-        <Link href="/dashboard/mimic" className="lux-glass flex items-center justify-between gap-3 rounded-3xl p-5 hover:border-gold-300/40">
-          <span>
-            <span className="block text-[15px] text-white">Mimic <span className="ml-1 rounded-full border border-gold-300/40 px-1.5 py-px text-[10px] uppercase tracking-wide text-gold-200">Beta</span></span>
-            <span className="mt-1 block text-sm text-quiet">Record a performance and change who or what is in it.</span>
-          </span>
-          <MaskHappy className="size-6 shrink-0 text-gold-200" weight="duotone" />
+        <Link href="/dashboard/mimic" className="group flex min-h-14 items-center gap-4 border-y border-white/10 py-3 text-[15px]">
+          <span className="shrink-0 font-semibold text-ink-1">Mimic</span>
+          <span className="min-w-0 flex-1 text-quiet">Record a performance and change who or what is in it</span>
+          <ArrowRight className="size-4 shrink-0 text-quiet transition-colors group-hover:text-gold-400" />
         </Link>
       )}
 
       {result.error ? (
         <ErrorStatePanel title="Could not load your work" description={result.error} />
       ) : work.length === 0 ? (
-        <div className="lux-glass rounded-3xl p-6 text-center">
-          <p className="text-[15px] text-white">Nothing to edit yet.</p>
-          <p className="mt-1 text-sm text-quiet">Add videos from your device above, or make your first shots in Create.</p>
-          <Link href="/dashboard/fast-video" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-gold-400/50 px-4 py-2.5 text-sm text-gold-100 hover:bg-gold-500/10">
+        <div className="studio-panel">
+          <p className="text-[18px] font-medium text-ink-1">Nothing to edit yet.</p>
+          <p className="mt-1 text-[15px] text-quiet">Add videos from your device above, or make your first shots in Create.</p>
+          <Link href="/dashboard/fast-video" className="mt-4 inline-flex items-center gap-2 min-h-11 rounded-xl bg-ground-2 px-4 text-[14px] text-ink-1">
             <Clapperboard className="size-4" /> Go to Create
           </Link>
         </div>
       ) : (
-        <section aria-label="My edits" className="space-y-3">
-          <h2 className="text-xs font-medium uppercase tracking-[0.18em] text-quiet">My edits</h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-label="My edits" className="space-y-5 pt-4">
+          <h2 className="text-[22px] text-ink-1">My edits</h2>
+          <ul className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
             {work.map((item) => <WorkCard key={item.projectId} item={item} />)}
           </ul>
         </section>
@@ -67,21 +64,18 @@ function WorkCard({ item }: { item: EditableWork }) {
   const Icon = kind.icon;
   return (
     <li className="min-w-0">
-      <Link href={`/dashboard/editor?project=${item.projectId}`} className="lux-glass group block overflow-hidden rounded-3xl transition-colors hover:border-gold-300/40">
-        <div className="relative aspect-video bg-black/40">
+      <Link href={`/dashboard/editor?project=${item.projectId}`} className="group block">
+        <div className="relative aspect-video overflow-hidden rounded-xl bg-ground-1 transition-colors group-hover:bg-ground-2">
           {item.previewUrl ? (
             <video src={`${item.previewUrl}#t=0.5`} muted playsInline preload="metadata" className="size-full object-cover" />
           ) : (
             <div className="grid size-full place-items-center text-faint"><Icon className="size-8" strokeWidth={1.4} /></div>
           )}
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-gold-100 backdrop-blur">
-            <Icon className="size-3.5" /> {kind.label}
-          </span>
         </div>
-        <div className="p-4">
-          <p className="truncate text-[15px] font-medium text-white">{item.title}</p>
-          <p className="mt-0.5 text-[13px] text-quiet">
-            {item.clipCount ? `${item.clipCount} finished shot${item.clipCount === 1 ? '' : 's'} · ` : ''}Open in editor
+        <div className="pt-3">
+          <p className="truncate text-[15px] font-semibold text-ink-1">{item.title}</p>
+          <p className="mt-0.5 text-[14px] text-quiet">
+            {kind.label}{item.clipCount ? ` · ${item.clipCount} finished shot${item.clipCount === 1 ? '' : 's'}` : ''}
           </p>
         </div>
       </Link>

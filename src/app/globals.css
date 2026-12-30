@@ -41,12 +41,12 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
   --radius-4xl: calc(var(--radius) + 16px);
 
   /* The studio's one accent. Named "gold" throughout; look.css decides its colour. */
@@ -224,50 +224,39 @@
   }
 
   .studio-card {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01)),
-      rgba(12, 14, 18, 0.9);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 24px 52px -38px rgba(0, 0, 0, 0.95);
-    backdrop-filter: blur(10px);
+    border: 1px solid transparent;
+    border-radius: 20px;
+    background: var(--ground-1);
   }
 
   .studio-subcard {
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.015));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+    background: var(--ground-2);
   }
 
   .studio-field {
     border: 1px solid rgba(255, 255, 255, 0.11);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.02));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    transition: border-color 180ms ease, box-shadow 220ms ease, background-color 220ms ease;
+    background: var(--ground-0);
+    transition: border-color 180ms ease;
   }
 
   .studio-field:hover {
-    border-color: color-mix(in srgb, var(--gold-400) 28%, transparent);
+    border-color: rgba(255, 255, 255, 0.24);
   }
 
   .studio-field:focus-visible {
-    border-color: color-mix(in srgb, var(--gold-400) 52%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold-400) 20%, transparent);
+    border-color: var(--gold-400);
   }
 
   .studio-chip {
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
-    color: rgba(255, 255, 255, 0.78);
-    transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+    border: 1px solid transparent;
+    background: var(--ground-2);
+    color: var(--ink-2);
+    transition: color 180ms ease;
   }
 
   .studio-chip:hover {
-    transform: translateY(-1px);
-    border-color: color-mix(in srgb, var(--gold-400) 34%, transparent);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--gold-400) 13%, transparent), rgba(173, 139, 81, 0.06));
-    color: rgba(255, 255, 255, 0.96);
+    color: var(--ink-1);
   }
 
   .data-grid-bg {
@@ -317,164 +306,29 @@
     animation: beamFlow 2.4s linear infinite;
   }
 
-  /* ═══════════════════════════════════════════
-     LIQUID METAL BUTTON SYSTEM
-  ═══════════════════════════════════════════ */
-  .liquid-metal {
-    position: relative;
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background:
-      linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 40%, rgba(255,255,255,0.08) 100%),
-      linear-gradient(180deg, rgba(20,20,24,0.95), rgba(12,12,16,0.98));
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.18),
-      inset 0 -1px 0 rgba(0,0,0,0.4),
-      0 6px 20px -8px rgba(0,0,0,0.7),
-      0 0 0 0.5px rgba(255,255,255,0.08);
-    transition: transform 200ms ease, box-shadow 280ms ease, border-color 280ms ease;
-  }
-
-  .liquid-metal::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(
-      115deg,
-      transparent 20%,
-      rgba(255,255,255,0.15) 40%,
-      rgba(255,255,255,0.04) 60%,
-      transparent 80%
-    );
-    background-size: 250% 100%;
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    animation: liquidSheen 3.5s ease-in-out infinite;
-  }
-
-  .liquid-metal:hover {
-    transform: translateY(-1px);
-    border-color: rgba(255, 255, 255, 0.25);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.22),
-      inset 0 -1px 0 rgba(0,0,0,0.5),
-      0 10px 30px -10px rgba(0,0,0,0.8),
-      0 0 0 0.5px rgba(255,255,255,0.12);
-  }
-
-  .liquid-metal:hover::before {
-    opacity: 1;
-  }
-
-  .liquid-metal:active {
-    transform: translateY(0.5px);
-    box-shadow:
-      inset 0 2px 4px rgba(0,0,0,0.3),
-      0 2px 8px -4px rgba(0,0,0,0.6);
-  }
-
-  /* Liquid metal with cyan accent */
+  /* Second-choice buttons: a flat fill that lightens under the pointer. */
+  .liquid-metal,
   .liquid-metal-cyan {
-    position: relative;
-    overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--gold-400) 25%, transparent);
-    background:
-      linear-gradient(135deg, color-mix(in srgb, var(--gold-400) 8%, transparent) 0%, color-mix(in srgb, var(--gold-400) 4%, transparent) 50%, color-mix(in srgb, var(--gold-400) 6%, transparent) 100%),
-      linear-gradient(180deg, rgba(16,20,26,0.97), rgba(10,14,20,0.99));
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--gold-400) 20%, transparent),
-      inset 0 -1px 0 rgba(0,0,0,0.4),
-      0 0 0 0.5px color-mix(in srgb, var(--gold-400) 10%, transparent);
-    transition: transform 200ms ease, box-shadow 280ms ease, border-color 280ms ease;
+    border: 1px solid transparent;
+    background: var(--ground-2);
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
   }
-
-  .liquid-metal-cyan::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(
-      115deg,
-      transparent 20%,
-      color-mix(in srgb, var(--gold-400) 18%, transparent) 40%,
-      color-mix(in srgb, var(--gold-400) 6%, transparent) 60%,
-      transparent 80%
-    );
-    background-size: 250% 100%;
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    animation: liquidSheen 3.5s ease-in-out infinite;
-  }
-
+  .liquid-metal:hover,
   .liquid-metal-cyan:hover {
-    transform: translateY(-1px);
-    border-color: color-mix(in srgb, var(--gold-400) 40%, transparent);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--gold-400) 28%, transparent),
-      inset 0 -1px 0 rgba(0,0,0,0.5),
-      0 0 0 0.5px color-mix(in srgb, var(--gold-400) 15%, transparent);
+    background: color-mix(in srgb, var(--ground-2) 88%, #fff);
+    color: var(--ink-1);
   }
 
-  .liquid-metal-cyan:hover::before {
-    opacity: 1;
-  }
-
-  .liquid-metal-cyan:active {
-    transform: translateY(0.5px);
-    box-shadow:
-      inset 0 2px 4px rgba(0,0,0,0.3);
-  }
-
-  /* Liquid metal primary (gradient fill) */
+  /* The main button. */
   .liquid-metal-primary {
-    position: relative;
-    overflow: hidden;
     border: none;
-    background:
-      var(--gold-400);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.35),
-      inset 0 -2px 0 rgba(0,0,0,0.15),
-      0 2px 6px -2px rgba(0,0,0,0.2);
-    transition: transform 200ms ease, box-shadow 280ms ease, filter 280ms ease;
+    background: var(--gold-400);
+    transition: background-color 200ms ease;
   }
-
-  .liquid-metal-primary::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(
-      115deg,
-      transparent 15%,
-      rgba(255,255,255,0.35) 35%,
-      rgba(255,255,255,0.08) 55%,
-      transparent 75%
-    );
-    background-size: 300% 100%;
-    opacity: 0.4;
-    animation: liquidSheen 3s ease-in-out infinite;
-  }
-
   .liquid-metal-primary:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.4),
-      inset 0 -2px 0 rgba(0,0,0,0.2),
-      0 4px 12px -4px rgba(182, 221, 211, 0.2);
-    filter: brightness(1.05);
-  }
-
-  .liquid-metal-primary:hover::before {
-    opacity: 0.7;
-  }
-
-  .liquid-metal-primary:active {
-    transform: translateY(0.5px);
-    filter: brightness(0.95);
-    box-shadow:
-      inset 0 2px 6px rgba(0,0,0,0.25);
+    background: var(--gold-300);
   }
 
   .film-grain {
@@ -604,17 +458,6 @@
   }
 }
 
-@keyframes liquidSheen {
-  0% {
-    background-position: 200% 50%;
-  }
-  50% {
-    background-position: -50% 50%;
-  }
-  100% {
-    background-position: 200% 50%;
-  }
-}
 
 @keyframes grainShift {
   0% { transform: translate3d(0,0,0); }
@@ -768,99 +611,20 @@
 ═══════════════════════════════════════════════════════════════ */
 @layer utilities {
   /* Frosted obsidian glass */
+  /* A flat panel. */
   .lux-glass {
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008) 40%),
-      rgba(16, 18, 16, 0.72);
-    border: 1px solid color-mix(in srgb, var(--gold-400) 12%, transparent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 30px 60px -40px rgba(0, 0, 0, 0.9);
-    backdrop-filter: blur(18px) saturate(130%);
+    background: var(--ground-1);
+    border: 1px solid transparent;
   }
 
-  /* Gradient gold hairline drawn on a pseudo element so the fill stays free */
-  .lux-hairline {
-    isolation: isolate;
-  }
-  .lux-hairline::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    border-radius: inherit;
-    padding: 1px;
-    pointer-events: none;
-    background: linear-gradient(
-      140deg,
-      color-mix(in srgb, var(--gold-200) 42%, transparent),
-      color-mix(in srgb, var(--gold-400) 8%, transparent) 32%,
-      color-mix(in srgb, var(--gold-400) 2%, transparent) 60%,
-      rgba(182, 221, 211, 0.22)
-    );
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-
-  /* Diagonal sheen that sweeps across on hover */
-  .lux-sheen {
-    overflow: hidden;
-  }
-  .lux-sheen::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: 1;
-    pointer-events: none;
-    background: linear-gradient(
-      105deg,
-      transparent 35%,
-      rgba(255, 246, 222, 0.16) 48%,
-      rgba(255, 246, 222, 0.04) 54%,
-      transparent 64%
-    );
-    transform: translateX(-120%);
-    transition: transform 0.9s var(--ease-lux);
-  }
-  .lux-sheen:hover::before,
-  .lux-sheen:focus-visible::before {
-    transform: translateX(120%);
-  }
-
-  /* Cursor-following spotlight; AppShell feeds --mx / --my */
-  .lux-spotlight::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.4s ease;
-    background: radial-gradient(
-      420px circle at var(--mx, 50%) var(--my, 50%),
-      color-mix(in srgb, var(--gold-400) 9%, transparent),
-      transparent 42%
-    );
-  }
-  .lux-spotlight:hover::before {
-    opacity: 1;
-  }
-
-  /* Gentle elevation with a champagne halo */
+  /* Cards answer the pointer with a lighter fill, not by moving. */
   .lux-lift {
     transition:
-      transform 0.45s var(--ease-lux),
-      box-shadow 0.45s var(--ease-lux),
-      border-color 0.35s ease;
+      background-color 0.2s ease,
+      border-color 0.2s ease;
   }
   .lux-lift:hover {
-    transform: translate3d(0, -4px, 0);
-    border-color: color-mix(in srgb, var(--gold-400) 32%, transparent);
-    box-shadow:
-      0 28px 60px -34px rgba(0, 0, 0, 0.95),
-      0 0 0 1px color-mix(in srgb, var(--gold-400) 8%, transparent);
+    background-color: var(--ground-2);
   }
 
   .lux-text-gold {
@@ -974,9 +738,6 @@
 
 /* Base-layer positioning so Tailwind's absolute/fixed utilities always win. */
 @layer base {
-  .lux-hairline,
-  .lux-sheen,
-  .lux-spotlight,
   .lux-shimmer,
   .lux-ring-glow {
     position: relative;
@@ -1168,64 +929,20 @@
   background: var(--ground-1);
   border: 1px solid transparent;
 }
-/* A hairline of gold along the top edge. */
-.ed-glass-lit::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-300) 28%, transparent), color-mix(in srgb, var(--gold-300) 0%, transparent) 38%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
 .ed-gold {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
   color: var(--on-gold);
   background: var(--gold-400);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(90, 66, 30, 0.35);
-  transition: transform 0.2s var(--ease-lux, ease), box-shadow 0.3s ease, filter 0.2s ease;
+  transition: background-color 0.2s ease;
 }
-.ed-gold::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.65) 50%, transparent 70%);
-  transform: translateX(-120%);
-  animation: edSheen 4.5s ease-in-out infinite;
-}
-.ed-gold:hover:not(:disabled) {
-  filter: brightness(1.05);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(90, 66, 30, 0.35);
-}
-.ed-gold:active:not(:disabled) { transform: scale(0.97); }
-.ed-gold:disabled::after { animation: none; }
+.ed-gold:hover:not(:disabled) { background: var(--gold-300); }
 
 /* The AI Editor's orb. */
 .ed-orb {
   position: relative;
   border-radius: 9999px;
-  background: conic-gradient(from 0deg, var(--gold-200), #b6ddd3, #c9b6e8, var(--gold-300), var(--gold-200));
+  background: conic-gradient(from 0deg, var(--gold-200), var(--gold-400), var(--gold-200));
   animation: edSpin 6s linear infinite;
   box-shadow: none;
-}
-.ed-orb::after {
-  content: "";
-  position: absolute;
-  inset: 22%;
-  border-radius: inherit;
-  background: radial-gradient(circle at 35% 30%, #fffaf0, var(--gold-200) 40%, rgba(233, 220, 184, 0) 75%);
-  filter: blur(1px);
 }
 .ed-orb[data-busy="true"] { animation-duration: 1.4s; box-shadow: none; }
 
@@ -1241,11 +958,8 @@
 .ed-focus-ring { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
 .ed-focus-ring:focus-within {
   border-color: color-mix(in srgb, var(--gold-300) 45%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold-400) 8%, transparent);
 }
 
-.ed-playhead-glow { box-shadow: 0 0 12px rgba(243, 229, 192, 0.85), 0 0 2px rgba(243, 229, 192, 1); }
-.ed-playhead-glow[data-playing="true"] { animation: edPulse 1.6s ease-in-out infinite; }
 
 .ed-rhythm span {
   transform-origin: bottom;
@@ -1257,10 +971,8 @@
 .ed-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 9999px; border: 2px solid transparent; background-clip: content-box; }
 }
 
-@keyframes edSheen { 0%, 55% { transform: translateX(-120%); } 80%, 100% { transform: translateX(120%); } }
 @keyframes edSpin { to { transform: rotate(360deg); } }
 @keyframes edShimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@keyframes edPulse { 0%, 100% { box-shadow: none; } 50% { box-shadow: none; } }
 @keyframes edBar { 0%, 100% { transform: scaleY(0.55); opacity: 0.7; } 50% { transform: scaleY(1); opacity: 1; } }
 @keyframes edAurora {
   0% { transform: translate3d(0, 0, 0) scale(1); }
@@ -1268,7 +980,7 @@
   100% { transform: translate3d(-3%, -2%, 0) scale(0.96); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ed-gold::after, .ed-orb, .ed-shimmer-text, .ed-rhythm span, .ed-aurora, .ed-backdrop::after, .ed-playhead-glow[data-playing="true"] { animation: none !important; }
+  .ed-orb, .ed-shimmer-text, .ed-rhythm span, .ed-aurora, .ed-backdrop::after { animation: none !important; }
 }
 
 /* Lighting swatches: effects run on hover and on the chosen card only. */

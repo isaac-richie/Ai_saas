@@ -159,7 +159,7 @@ export function VideoReferences({ productionId, view, scope, rows, sceneRows, se
 
   return (
     <section aria-label="Video references" className="space-y-2 border-t border-white/[0.06] pt-4" data-testid="video-references">
-      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-white/50"><Film className="size-3.5" aria-hidden /> Video references</h3>
+      <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-white/50"><Film className="size-3.5" aria-hidden /> Video references</h3>
       <p className="text-xs leading-relaxed text-white/55">Use a video to guide movement, camera work, composition or style. Your reference clip is not automatically included in the finished film. Results may vary.</p>
       <p className="text-xs leading-relaxed text-white/45">Reference-video audio is not used or exported in this version. Add approved audio separately in Audio.</p>
 

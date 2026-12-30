@@ -5,19 +5,22 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import {
-  ArrowDown,
   ArrowUpRight,
   Volume2,
   VolumeX,
   Menu,
   X,
-  Aperture,
-  Film,
-  Layers,
-  WandSparkles,
 } from '@/interface/components/ui/icons';
 import { enabledVideoModels } from '@/core/config/kie-video-models';
 import { AnimatedBrandMark } from '@/interface/components/branding/AnimatedBrandMark';
+
+/** What people make here, shown rather than described. The two beta studios appear only where they are switched on. */
+const MAKES = [
+  { title: 'Films', picture: '/home/film.webp' },
+  ...(process.env.NEXT_PUBLIC_MUSIC_VIDEO === 'true' ? [{ title: 'Music videos', picture: '/music/block.webp' }] : []),
+  ...(process.env.NEXT_PUBLIC_ANIME_STUDIO === 'true' ? [{ title: 'Anime', picture: '/anime/shonen.webp' }] : []),
+  { title: 'Reels', picture: '/reels/samples/travel-0.jpg' },
+];
 
 export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -119,7 +122,7 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
           <Link href="/" className="cinema-brand">
             <AnimatedBrandMark />
             <span>
-              VISIOWAVE<small>STUDIOS</small>
+              Visiowave
             </span>
           </Link>
           <nav aria-label="Main navigation" className="cinema-desktop-nav">
@@ -159,19 +162,10 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
         )}
         <main id="cinema-content">
           <section className="cinema-hero cinema-wrap">
-            <div className="cinema-eyebrow">
-              <span className="cinema-dot" /> AN INDEPENDENT VISION. AN ENTIRE STUDIO.
-            </div>
             <h1 className="cinema-title">
               Your imagination.
               <br />
-              <em>In motion.</em>
-              <span className="cinema-title-star" aria-hidden="true">
-                {/* Drawn, not the ✳ character: Safari and iOS render that as a green emoji. */}
-                <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round">
-                  <path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3 5.3 18.7" />
-                </svg>
-              </span>
+              In motion.
             </h1>
             <div className="cinema-hero-bottom">
               <p>
@@ -179,12 +173,9 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
                 <br className="cinema-desktop-break" /> Direct the feeling. Shape the frame. Make
                 your film.
               </p>
-            </div>
-            <div className="cinema-reel-heading">
-              <span>VISIOWAVE / MOTION STUDY 001</span>
-              <a href="#film">
-                SCROLL TO EXPLORE <ArrowDown size={13} />
-              </a>
+              <Link href={destination} prefetch className="cinema-button cinema-primary">
+                Start creating
+              </Link>
             </div>
           </section>
           <section
@@ -236,11 +227,10 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
               </video>
               {!playing && (
                 <div className="cinema-reel-caption">
-                  <span className="cinema-eyebrow">A WORLD BEYOND THE PROMPT</span>
                   <p>
                     Every frame starts
                     <br />
-                    with a <em>feeling.</em>
+                    with a feeling.
                   </p>
                 </div>
               )}
@@ -253,52 +243,46 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
                 {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
                 <span>{muted ? 'Turn sound on' : 'Sound on'}</span>
               </button>
-              <span className="cinema-frame-label">01 / AFTER HOURS</span>
-            </div>
-            <div className="cinema-reel-footer">
-              <span>IMAGINATION, GIVEN FORM.</span>
-              <span>TEXT TO VIDEO / IMAGE TO VIDEO</span>
             </div>
           </section>
           <section id="craft" className="cinema-craft cinema-wrap">
             <div className="cinema-section-heading">
-              <span className="cinema-eyebrow">01 / THE CRAFT</span>
               <h2>
                 You bring the vision.
                 <br />
-                We bring <em>the possibilities.</em>
+                We bring the possibilities.
               </h2>
               <p>
                 Turn a simple idea into a carefully directed shot. Create in a workspace that works
                 the way you think.
               </p>
             </div>
+            <ul className="cinema-makes">
+              {MAKES.map(({ title, picture }) => (
+                <li key={title}>
+                  <div>
+                    <Image src={picture} alt="" fill sizes="(max-width: 760px) 50vw, 300px" />
+                  </div>
+                  <span>{title}</span>
+                </li>
+              ))}
+            </ul>
             <div className="cinema-features">
               {[
                 {
-                  icon: WandSparkles,
                   title: 'Direct every detail.',
                   body: 'Turn an idea into a detailed shot with help from your Assistant Director. Set the subject, lighting and camera movement.',
-                  number: '01',
                 },
                 {
-                  icon: Aperture,
                   title: 'Shape every detail.',
                   body: 'Choose the lens, framing, style and motion. Start with a sentence or a reference image, then shape the shot your way.',
-                  number: '02',
                 },
                 {
-                  icon: Layers,
                   title: 'Room to find the right cut.',
                   body: 'Create variations, save your favourites and bring your shots together. Keep everything in one place.',
-                  number: '03',
                 },
-              ].map(({ icon: Icon, title, body, number }) => (
-                <article key={number}>
-                  <div>
-                    <Icon strokeWidth={1} size={29} />
-                    <span>{number}</span>
-                  </div>
+              ].map(({ title, body }) => (
+                <article key={title}>
                   <h3>{title}</h3>
                   <p>{body}</p>
                 </article>
@@ -315,11 +299,10 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
               />
             </div>
             <div className="cinema-editorial-copy">
-              <span className="cinema-eyebrow">MADE FOR THE DIRECTOR IN YOU</span>
               <h2>
                 Less friction.
                 <br />
-                <em>More instinct.</em>
+                More instinct.
               </h2>
               <p>
                 The magic is in your point of view. Quick video gives you a focused space to explore
@@ -329,27 +312,22 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
                 Try Quick video
                 <ArrowUpRight size={20} />
               </Link>
-              <div className="cinema-editorial-note">
-                <Film size={17} /> FROM FIRST IDEA TO FINAL TAKE
-              </div>
             </div>
           </section>
           <section id="models" className="cinema-models cinema-wrap">
             <div className="cinema-section-heading">
-              <span className="cinema-eyebrow">02 / YOUR CREATIVE TOOLKIT</span>
               <h2>
                 The right model.
                 <br />
-                <em>Your signature.</em>
+                Your signature.
               </h2>
               <p>
                 Leave it on Auto and we pick the right one for each shot, or choose the model yourself.
               </p>
             </div>
             <div className="cinema-model-list">
-              {enabledVideoModels().map((model, i) => (
+              {enabledVideoModels().map((model) => (
                 <div className="cinema-model-row" key={model.id}>
-                  <span className="cinema-model-index">0{i + 1}</span>
                   <div>
                     <h3>{model.label}</h3>
                     <p className="cinema-model-type">{model.bestFor}</p>
@@ -360,11 +338,10 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
             </div>
           </section>
           <section className="cinema-invitation cinema-wrap">
-            <span className="cinema-eyebrow">THE NEXT FRAME IS YOURS</span>
             <h2>
               Make something
               <br />
-              <em>worth feeling.</em>
+              worth feeling.
             </h2>
             <Link href={destination} prefetch className="cinema-button cinema-primary">
               Enter the studio
@@ -377,7 +354,7 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
             <Link href="/" className="cinema-brand">
               <AnimatedBrandMark />
               <span>
-                VISIOWAVE<small>STUDIOS</small>
+                Visiowave
               </span>
             </Link>
             <p>
@@ -411,7 +388,7 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
             <span>
               <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
             </span>
-            <span>IMAGINE. DIRECT. CREATE.</span>
+            
           </div>
         </footer>
       </div>

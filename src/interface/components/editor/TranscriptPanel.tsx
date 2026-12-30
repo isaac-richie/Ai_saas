@@ -192,7 +192,7 @@ export function TranscriptPanel({ transcripts, ready, onTranscribe, onCorrect, o
       <div ref={body} className="ed-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         {groups.map(({ head, items: list }) => (
           <section key={head.clipId} aria-label={`Shot ${head.index + 1}`}>
-            <button onClick={() => setPlayhead(head.atMs)} className="mb-1 flex items-center gap-2 text-[10.5px] uppercase tracking-[0.12em] text-faint hover:text-ink-2">
+            <button onClick={() => setPlayhead(head.atMs)} className="mb-1 flex items-center gap-2 text-[13px] text-faint hover:text-ink-2">
               <span>Shot {head.index + 1}</span>
               <span className="font-mono normal-case tracking-normal tabular-nums">{formatClock(head.atMs)}</span>
               {head.state === 'missing' && <span className="normal-case tracking-normal text-amber-200/80">not transcribed yet</span>}

@@ -11,9 +11,9 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         studio:
-          "rounded-[7px] bg-gold-400 font-semibold text-on-gold hover:bg-gold-300",
+          "rounded-xl bg-gold-400 font-semibold text-on-gold hover:bg-gold-300",
         studioSecondary:
-          "rounded-xl border border-line bg-white/[0.07] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-px hover:border-gold-300/35 hover:bg-white/[0.11] active:translate-y-[1px]",
+          "rounded-xl bg-ground-2 text-ink-1 hover:bg-[color-mix(in_srgb,var(--ground-2)_88%,#fff)]",
         studioGhost:
           "rounded-full border border-transparent bg-transparent text-white/65 hover:border-white/10 hover:bg-white/[0.06] hover:text-white",
         liquidMetal:

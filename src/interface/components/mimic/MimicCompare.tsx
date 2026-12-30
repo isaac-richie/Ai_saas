@@ -58,7 +58,7 @@ export function MimicCompare({ originalUrl, resultUrl }: { originalUrl: string; 
     setTime(t)
   }
 
-  const label = "pointer-events-none absolute top-3 z-[6] rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.14em]"
+  const label = "pointer-events-none absolute top-3 z-[6] rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-medium"
 
   return (
     <div className="space-y-3" data-testid="mimic-compare">

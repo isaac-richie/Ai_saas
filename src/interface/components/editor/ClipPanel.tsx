@@ -24,7 +24,7 @@ const TRANSITIONS = Object.keys(TRANSITION_REGISTRY) as TransitionType[];
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">{title}</h4>
+      <h4 className="text-[13px] font-medium text-quiet">{title}</h4>
       {children}
     </section>
   );

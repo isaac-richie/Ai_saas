@@ -50,7 +50,7 @@ export function FormatPanel() {
   return (
     <div className="space-y-6 p-4">
       <section className="space-y-2.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">Where will people watch it?</h4>
+        <h4 className="text-[13px] font-medium text-quiet">Where will people watch it?</h4>
         <div className="grid grid-cols-2 gap-2.5">
           {VIDEO_FORMATS.map((format) => {
             const active = format.id === current.id;
@@ -85,7 +85,7 @@ export function FormatPanel() {
       </section>
 
       <section className="space-y-2.5">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">When a shot is a different shape</h4>
+        <h4 className="text-[13px] font-medium text-quiet">When a shot is a different shape</h4>
         <div className="grid grid-cols-3 gap-2">
           {FRAME_FITS.map((option) => {
             const active = option.id === fit;

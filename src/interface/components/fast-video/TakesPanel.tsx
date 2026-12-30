@@ -56,7 +56,7 @@ export function TakesPanel({
   if (takes.length === 0) {
     return (
       <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
-        <p className="text-[11px] uppercase tracking-[0.12em] text-white/35 font-medium mb-2">Takes</p>
+        <p className="text-[13px] text-white/35 font-medium mb-2">Takes</p>
         <p className="text-xs text-white/40">Generate your first take to see results here.</p>
       </div>
     )
@@ -65,7 +65,7 @@ export function TakesPanel({
   return (
     <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-[11px] uppercase tracking-[0.12em] text-white/35 font-medium">
+        <p className="text-[13px] text-white/35 font-medium">
           Takes ({takes.length})
         </p>
         <Button

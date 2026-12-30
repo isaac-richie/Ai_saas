@@ -108,7 +108,7 @@ export function MusicPanel({ onUpload, onSyncToBeat }: { onUpload: (file: File) 
               {meta.bpm ? (
                 <span className="text-right">
                   <span className="block font-mono text-[20px] leading-none tabular-nums text-gold-100">{Math.round(meta.bpm)}</span>
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-faint">BPM</span>
+                  <span className="text-[13px] text-faint">BPM</span>
                 </span>
               ) : null}
             </div>

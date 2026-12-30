@@ -295,7 +295,7 @@ export function LockedMediaEditor({ productionId, shotNumber, shotCount, shotTit
             </div>
           )}
 
-          <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-white/50"><ImageIcon className="size-3.5" aria-hidden /> Images</h3>
+          <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-white/50"><ImageIcon className="size-3.5" aria-hidden /> Images</h3>
           <section aria-label={scope === "shot" ? "This shot's locks" : "Scene locks"} className="space-y-2">
             <div className="flex items-center justify-between text-xs text-white/55">
               <span>{rows.length} binding{rows.length === 1 ? "" : "s"} · {imageCount(rows)} image{imageCount(rows) === 1 ? "" : "s"}</span>

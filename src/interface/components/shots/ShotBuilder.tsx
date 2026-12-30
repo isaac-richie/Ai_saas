@@ -700,7 +700,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
                                 <div className="space-y-3 border-t border-line p-3">
                             <div className="studio-subcard space-y-2 rounded-xl p-3">
                                 <div className="flex items-center justify-between">
-                                    <div className="text-xs uppercase tracking-[0.16em] text-white/50">Quick Styles</div>
+                                    <div className="text-[13px] text-white/50">Quick Styles</div>
                                     <Button
                                         type="button"
                                         size="sm"
@@ -771,7 +771,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
                                             <div className="text-sm font-medium text-white/80">Advanced Controls</div>
                                             <p className="text-xs text-white/45">Model, quality, seed lock, and generation tuning.</p>
                                         </div>
-                                        <span className="text-[11px] uppercase tracking-[0.14em] text-white/45">
+                                        <span className="text-[13px] text-white/45">
                                             {isAdvancedOpen ? "Hide" : "Show"}
                                         </span>
                                     </div>
@@ -1025,7 +1025,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
 
                 <Card className="studio-card rounded-2xl text-white">
                     <CardHeader>
-                        <CardTitle className="flex flex-1 items-center text-sm font-medium uppercase tracking-wider text-white/55">
+                        <CardTitle className="flex flex-1 items-center text-sm font-medium text-white/55">
                             <Sparkles className="mr-2 h-4 w-4 text-white/45" />
                             Prompt Preview
                         </CardTitle>
@@ -1061,7 +1061,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
 
                 <Card className="studio-card rounded-2xl text-white">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium uppercase tracking-wider text-white/55">My looks</CardTitle>
+                        <CardTitle className="text-sm font-medium text-white/55">My looks</CardTitle>
                         <p className="text-xs text-white/40">Save the current look and apply it to any shot in one tap.</p>
                     </CardHeader>
                     <CardContent className="space-y-3">

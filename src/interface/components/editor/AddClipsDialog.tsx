@@ -83,7 +83,7 @@ export function AddClipsDialog({ projectId, busy, onClose, onUploadFromDevice, o
             </button>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium uppercase tracking-[0.14em] text-quiet">From my work</p>
+              <p className="text-[13px] font-medium text-quiet">From my work</p>
               <div role="radiogroup" aria-label="Which clips" className="flex gap-1 rounded-xl border border-line p-1 text-xs">
                 {([['this', 'This project'], ['all', 'All my videos'], ['other', 'Other projects']] as const).map(([id, label]) => (
                   <button key={id} role="radio" aria-checked={source === id} onClick={() => setSource(id)} className={`rounded-lg px-2.5 py-1.5 ${source === id ? 'bg-white/10 text-white' : 'text-quiet hover:text-white'}`}>{label}</button>

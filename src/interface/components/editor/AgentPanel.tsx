@@ -154,7 +154,6 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
           <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.06 } } }} className="space-y-4">
             <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="flex items-center gap-3.5 px-1 pt-1">
               <span className="relative grid size-11 shrink-0 place-items-center">
-                <span className="absolute inset-0 rounded-full bg-gold-300/20 blur-xl" aria-hidden />
                 <span className="ed-orb block size-9" aria-hidden />
               </span>
               <p className="text-[13.5px] leading-relaxed text-ink-2">
@@ -163,10 +162,10 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             </motion.div>
 
             {onAutoEdit && (
-              <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="relative overflow-hidden rounded-[20px] border border-gold-300/15 bg-[linear-gradient(160deg,color-mix(in_srgb,var(--gold-300)_9%,transparent),rgba(255,255,255,0.015)_45%)] p-4">
+              <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="relative overflow-hidden rounded-[20px] bg-ground-0 p-4">
                 <div className="mb-3 flex items-baseline justify-between gap-2">
                   <p className="text-[15px] font-medium text-white">Edit it for me</p>
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-gold-300/80">One tap</span>
+                  <span className="text-[13px] text-gold-300/80">One tap</span>
                 </div>
                 <p className="-mt-2 mb-3 text-[12.5px] text-quiet">
                   {hasShots ? 'A complete first cut. Tweak anything after.' : 'Brings in your storyboard shots and cuts them.'}
@@ -180,12 +179,12 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
                         role="radio"
                         aria-checked={active}
                         onClick={() => setStyle(s.id)}
-                        className={`relative rounded-2xl border px-3 pb-2.5 pt-3 text-left transition-all duration-300 ${active ? 'border-transparent' : 'border-white/[0.07] bg-black/20 hover:border-white/20 hover:bg-white/[0.03]'}`}
+                        className={`relative rounded-2xl border px-3 pb-2.5 pt-3 text-left transition-all duration-300 ${active ? 'border-transparent' : 'border-transparent bg-ground-1 hover:bg-ground-2'}`}
                       >
                         {active && (
                           <motion.span
                             layoutId="style-active"
-                            className="absolute inset-0 rounded-2xl border border-gold-300/70 bg-[linear-gradient(160deg,color-mix(in_srgb,var(--gold-300)_18%,transparent),color-mix(in_srgb,var(--gold-300)_4%,transparent))]"
+                            className="absolute inset-0 rounded-2xl border border-gold-400 bg-gold-400/10"
                             transition={{ type: 'spring', stiffness: 480, damping: 38 }}
                           />
                         )}
@@ -217,14 +216,14 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             )}
 
             <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}>
-              <p className="px-1 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-faint">Or ask for something</p>
+              <p className="px-1 pb-2 text-[13px] font-medium text-faint">Or ask for something</p>
               <div className="grid gap-1.5">
                 {SUGGESTIONS.map(({ text, icon: Icon }) => (
                   <button
                     key={text}
                     onClick={() => send(text)}
                     disabled={busy}
-                    className="group flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left text-[13px] text-ink-1 transition-all hover:border-gold-400/35 hover:bg-gold-500/[0.07] disabled:opacity-50"
+                    className="group flex items-center gap-3 rounded-xl bg-ground-0 px-3 py-2.5 text-left text-[14px] text-ink-1 transition-colors hover:bg-ground-2 disabled:opacity-50"
                   >
                     <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300 transition-colors group-hover:bg-gold-400/15"><Icon size={14} /></span>
                     <span className="flex-1">{text}</span>
@@ -242,7 +241,7 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
             <div
               className={`max-w-[86%] rounded-[18px] px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
                 m.role === 'user'
-                  ? 'rounded-br-md bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-200)_22%,transparent),color-mix(in_srgb,var(--gold-500)_14%,transparent))] text-gold-50 ring-1 ring-inset ring-gold-300/20'
+                  ? 'rounded-br-md bg-gold-400/15 text-ink-1'
                   : m.tone === 'error'
                     ? 'rounded-tl-md border border-red-400/30 bg-red-500/10 text-red-100'
                     : m.tone === 'warning'

@@ -125,14 +125,14 @@ export function ApiKeyList() {
     }
 
     return (
-        <div ref={tableRef} className="workspace-provider-list overflow-hidden rounded-2xl border border-line bg-obsidian-900 text-white shadow-[0_20px_40px_-35px_rgba(0,0,0,0.9)]">
+        <div ref={tableRef} className="workspace-provider-list overflow-hidden rounded-[20px] bg-ground-1 text-white">
             <Table>
                 <TableHeader>
                     <TableRow className="border-line">
                         <TableHead className="text-white/50">Provider</TableHead>
                         <TableHead className="text-white/50">Status</TableHead>
-                        <TableHead className="text-white/50">Last Updated</TableHead>
-                        <TableHead className="text-white/50">Connection Test</TableHead>
+                        <TableHead className="text-white/50">Last updated</TableHead>
+                        <TableHead className="text-white/50">Connection test</TableHead>
                         <TableHead className="text-right text-white/50">Actions</TableHead>
                     </TableRow>
                 </TableHeader>

@@ -126,14 +126,14 @@ export function CampaignReferencesPanel({ value, onChange, settings, onSettingsC
 
       <div className="grid gap-2">
         <label className="block">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-faint">Style</span>
+          <span className="text-[13px] text-faint">Style</span>
           <select aria-label="Campaign style" value={value.style} disabled={disabled} onChange={(event) => onChange({ ...value, style: event.target.value })} className="mt-1 h-9 w-full rounded-xl border px-2.5 text-[12px]">
             {CAMPAIGN_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
           </select>
         </label>
         {both ? (
           <label className="block">
-            <span className="text-[11px] uppercase tracking-[0.18em] text-faint">How they interact</span>
+            <span className="text-[13px] text-faint">How they interact</span>
             <select aria-label="Character and product interaction" value={value.relationship} disabled={disabled} onChange={(event) => { setRelationshipTouched(true); onChange({ ...value, relationship: event.target.value }) }} className="mt-1 h-9 w-full rounded-xl border px-2.5 text-[12px]">
               {PRODUCT_RELATIONSHIPS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
@@ -319,7 +319,7 @@ function SavedReferencePicker({ kind, onClose, onPick }: { kind: Kind | null; on
 }
 
 const inputClass = "h-8 w-full rounded-lg border px-2 text-[11.5px]"
-const labelClass = "text-[11px] uppercase tracking-[0.16em] text-faint"
+const labelClass = "text-[13px] text-faint"
 
 function AdvancedSettings({ value, onChange, settings, onSettingsChange, effectiveModel, modelLabel, disabled }: {
   value: CampaignReferences

@@ -107,27 +107,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }
     }, [motionReduced, pathname])
 
-    useEffect(() => {
-        // One listener drives every .lux-spotlight surface instead of a handler per card.
-        let frame = 0
-        const onMove = (event: PointerEvent) => {
-            if (frame) return
-            frame = window.requestAnimationFrame(() => {
-                frame = 0
-                const target = (event.target as Element | null)?.closest?.(".lux-spotlight") as HTMLElement | null
-                if (!target) return
-                const rect = target.getBoundingClientRect()
-                target.style.setProperty("--mx", `${event.clientX - rect.left}px`)
-                target.style.setProperty("--my", `${event.clientY - rect.top}px`)
-            })
-        }
-        window.addEventListener("pointermove", onMove, { passive: true })
-        return () => {
-            window.removeEventListener("pointermove", onMove)
-            if (frame) window.cancelAnimationFrame(frame)
-        }
-    }, [])
-
     const isAuthRoute =
         pathname.startsWith("/login") ||
         pathname.startsWith("/signup") ||
@@ -214,9 +193,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </motion.div>
                     </AnimatePresence>
                 </main>
-                <footer className="workspace-footer hidden px-4 py-4 text-[11px] md:block md:px-8 lg:px-10">
+                <footer className="workspace-footer hidden px-4 py-4 text-[13px] md:block md:px-8 lg:px-10">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="tracking-[0.18em] uppercase">Visiowave <span className="lux-serif normal-case tracking-normal text-gold-400/80">Studios</span></span>
+                        <span>Visiowave Studios</span>
                         <div className="flex items-center gap-3">
                             <a href="#main-content">Back to top</a>
                             <a href="/dashboard/settings">Help Center</a>

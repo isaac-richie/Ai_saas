@@ -13,9 +13,9 @@ export function BetaComing({ email }: { email: string }) {
       <span className="grid size-12 place-items-center rounded-2xl border border-gold-300/30 bg-gold-300/[0.06] text-gold-300">
         <Sparkles className="size-5" aria-hidden="true" />
       </span>
-      <p className="mt-6 text-[11px] uppercase tracking-[0.22em] text-gold-300/80">Private beta</p>
+      <p className="mt-6 text-[13px] text-gold-300/80">Private beta</p>
       <h1 id="beta-coming-title" className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-        Your next film <span className="lux-serif text-gold-200">starts here.</span>
+        Your next film starts here.
       </h1>
       <p className="mt-4 text-base leading-relaxed text-white/75">
         Visiowave is in private beta as we refine multi-shot filmmaking, character continuity and lip-sync.

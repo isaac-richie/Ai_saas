@@ -70,11 +70,11 @@ export function ReviewsSheet({ open, onClose, shares, onJump, onResolve, onTurnO
       aria-label="Review notes"
       className="m-0 mt-auto w-full max-w-none bg-transparent p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:m-auto sm:w-[32rem]"
     >
-      <div className="ed-glass ed-glass-lit max-h-[88dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
+      <div className="ed-glass max-h-[88dvh] overflow-y-auto rounded-t-3xl !bg-obsidian-900/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-[sheet-rise_0.28s_cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold-300/80">Feedback</p>
-            <h2 className="mt-1 text-xl font-light text-white">Review <span className="lux-serif text-gold-200">notes</span></h2>
+            <p className="text-[13px] font-medium text-gold-300/80">Feedback</p>
+            <h2 className="mt-1 text-xl font-light text-white">Review notes</h2>
           </div>
           <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-quiet hover:bg-white/5 hover:text-white">
             <X size={18} />

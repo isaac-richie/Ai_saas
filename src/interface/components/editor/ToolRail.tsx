@@ -25,7 +25,7 @@ export function ToolRail({ tab, open, onPick, onToggle, onShortcuts }: {
   onShortcuts?: () => void;
 }) {
   return (
-    <nav aria-label="Editing tools" className="ed-glass flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-[22px] py-2.5">
+    <nav aria-label="Editing tools" className="ed-glass flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-[20px] py-2.5">
       <div role="tablist" aria-orientation="vertical" className="flex w-full flex-col items-center gap-1 px-2">
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = open && tab === id;
@@ -43,7 +43,7 @@ export function ToolRail({ tab, open, onPick, onToggle, onShortcuts }: {
               {active && (
                 <motion.span
                   layoutId="rail-active"
-                  className="absolute inset-0 rounded-2xl border border-gold-300/30 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--gold-300)_16%,transparent),color-mix(in_srgb,var(--gold-300)_4%,transparent))] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]"
+                  className="absolute inset-0 rounded-xl bg-ground-2"
                   transition={{ type: 'spring', stiffness: 520, damping: 40 }}
                 />
               )}

@@ -143,10 +143,10 @@ export function SequenceBuilder({ sequence, items }: SequenceBuilderProps) {
 
     return (
         <div className="space-y-6">
-            <section className="rounded-3xl lux-glass lux-hairline p-6 text-white">
+            <section className="relative rounded-3xl lux-glass p-6 text-white">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <Badge className="mb-3 rounded-full border border-gold-400/25 bg-gold-400/[0.07] px-3 text-[10px] font-medium uppercase tracking-[0.22em] text-gold-200">Sequence Builder</Badge>
+                        <Badge className="mb-3 rounded-full border border-gold-400/25 bg-gold-400/[0.07] px-3 text-[12px] font-medium text-gold-200">Sequence Builder</Badge>
                         <h1 className="text-3xl font-light tracking-[-0.02em] text-ink-1 md:text-[42px] md:leading-[1.08]">{sequence.name}</h1>
                         <p className="mt-2 max-w-2xl text-sm text-white/55">
                             Reorder shots, adjust durations, and stitch a final clip.
@@ -219,7 +219,7 @@ export function SequenceBuilder({ sequence, items }: SequenceBuilderProps) {
                         }))}
                     />
                     {items.map((item, index) => (
-                        <div key={item.id} className="grid gap-4 rounded-3xl lux-glass lux-hairline p-4 text-white md:grid-cols-[180px_1fr]">
+                        <div key={item.id} className="relative grid gap-4 rounded-3xl lux-glass p-4 text-white md:grid-cols-[180px_1fr]">
                             <div className="relative aspect-video overflow-hidden rounded-2xl border border-line bg-black/50">
                                 {item.preview_url ? (
                                     item.preview_url.endsWith(".mp4") ? (
@@ -232,7 +232,7 @@ export function SequenceBuilder({ sequence, items }: SequenceBuilderProps) {
                                         <Clapperboard className="h-8 w-8" />
                                     </div>
                                 )}
-                                <span className="absolute left-2 top-2 rounded-full border border-gold-400/25 bg-black/60 px-2.5 py-1 text-[10px] uppercase tracking-[0.2em] text-white/80">
+                                <span className="absolute left-2 top-2 rounded-full border border-gold-400/25 bg-black/60 px-2.5 py-1 text-[12px] text-white/80">
                                     {index + 1}
                                 </span>
                             </div>

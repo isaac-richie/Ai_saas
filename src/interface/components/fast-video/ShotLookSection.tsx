@@ -121,7 +121,7 @@ export function ShotLookSection({ className, style, motion, lighting }: {
                     applyMotionPreset(active ? "" : look.motionPresetId)
                   }}
                   data-active={active}
-                  className={`preset-card lux-sheen overflow-hidden rounded-xl border text-left transition-all duration-300 ${
+                  className={`relative preset-card overflow-hidden rounded-xl border text-left transition-all duration-300 ${
                     active
                       ? "border-[1.5px] border-gold-400 bg-gold-400/[0.07]"
                       : "border-line bg-white/[0.02] hover:-translate-y-0.5 hover:border-gold-400/35"

@@ -40,7 +40,7 @@ export function TemplateGallery({ templates, activeId, onApply }: {
               <span className="relative block h-[84px] overflow-hidden bg-obsidian-900">
                 {style ? <StyleSwatch id={style.id} name={style.name} /> : <span className="grid h-full place-items-center"><Clapperboard className="h-5 w-5 text-gold-400/40" /></span>}
                 <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] uppercase tracking-[0.16em] text-gold-100 backdrop-blur">{template.category}</span>
+                <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[12px] text-gold-100 backdrop-blur first-letter:uppercase">{template.category}</span>
                 {active ? (
                   <span className="absolute right-2 top-2 grid size-4 place-items-center rounded-full bg-gold-400 text-on-gold"><Check className="h-2.5 w-2.5" strokeWidth={3} /></span>
                 ) : null}
@@ -48,7 +48,7 @@ export function TemplateGallery({ templates, activeId, onApply }: {
               </span>
               <span className="block px-2.5 pb-2.5 pt-2">
                 <span className="line-clamp-2 block text-[11px] leading-snug text-quiet">{template.prompt}</span>
-                <span className="mt-1.5 block truncate text-[11px] uppercase tracking-[0.12em] text-gold-300/60">{style?.name ?? "Any style"} · {motion?.name ?? "Any motion"}</span>
+                <span className="mt-1.5 block truncate text-[12px] text-gold-300/60">{style?.name ?? "Any style"} · {motion?.name ?? "Any motion"}</span>
               </span>
             </button>
           )

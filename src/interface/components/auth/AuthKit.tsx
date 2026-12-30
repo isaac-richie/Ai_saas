@@ -10,22 +10,22 @@ import { cn } from '@/core/utils';
 /** The pieces every sign-in page shares, so all six read as one calm place. */
 
 export const authField =
-  'h-[52px] rounded-2xl border-white/10 bg-white/[0.035] px-4 text-base text-ink-1 shadow-none transition-colors placeholder:text-white/35 hover:border-white/20 focus-visible:border-gold-400/70 focus-visible:ring-[3px] focus-visible:ring-gold-400/15 aria-invalid:border-[#f3b7a9]/60 autofill:shadow-[inset_0_0_0_1000px_var(--ground-1)] autofill:[-webkit-text-fill-color:var(--ink-1)] md:text-base';
+  'h-[52px] rounded-xl border-white/10 bg-white/[0.035] px-4 text-base text-ink-1 shadow-none transition-colors placeholder:text-white/35 hover:border-white/20 focus-visible:border-gold-400/70 focus-visible:ring-[3px] focus-visible:ring-gold-400/15 aria-invalid:border-[#f3b7a9]/60 autofill:shadow-[inset_0_0_0_1000px_var(--ground-1)] autofill:[-webkit-text-fill-color:var(--ink-1)] md:text-base';
 
 export const authLink =
   'rounded text-gold-200 underline decoration-gold-400/40 underline-offset-4 transition-colors hover:text-gold-100 hover:decoration-gold-300';
 
 const base =
-  'flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-[15px] font-medium transition-colors duration-200 disabled:cursor-wait disabled:opacity-55';
+  'flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl px-5 text-[15px] font-medium transition-colors duration-200 disabled:cursor-wait disabled:opacity-55';
 
 export function AuthHeading({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-8">
-      <h1 className="text-[34px] leading-[1.1] font-light tracking-[-0.02em] text-balance text-ink-1 sm:text-[40px]">
+      <h1 className="text-[32px] leading-[1.1] text-balance text-ink-1 sm:text-[38px]">
         {title}
       </h1>
       {children && (
-        <p className="mt-3 text-[15px] leading-relaxed text-pretty break-words text-white/60">
+        <p className="mt-3 text-[15px] leading-relaxed text-pretty break-words text-quiet">
           {children}
         </p>
       )}
@@ -44,7 +44,7 @@ export function AuthNotice({
     <p
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'rounded-2xl px-4 py-3 text-[14px] leading-relaxed',
+        'rounded-xl px-4 py-3 text-[14px] leading-relaxed',
         tone === 'error' ? 'bg-[#f3b7a9]/10 text-[#f6c8bd]' : 'bg-gold-400/10 text-gold-100'
       )}
     >
@@ -58,7 +58,7 @@ export function PrimaryButton({ className, ...props }: ComponentProps<'button'>)
     <button
       type="submit"
       {...props}
-      className={cn(base, 'bg-gold-400 enabled:hover:bg-gold-200 text-on-gold', className)}
+      className={cn(base, 'bg-gold-400 enabled:hover:bg-gold-300 text-on-gold font-semibold', className)}
     />
   );
 }
@@ -108,7 +108,7 @@ export function GoogleButton({
 
 export function OrDivider() {
   return (
-    <div className="flex items-center gap-4 text-[13px] text-white/45">
+    <div className="flex items-center gap-4 text-[13px] text-quiet">
       <span className="h-px flex-1 bg-white/10" />
       or
       <span className="h-px flex-1 bg-white/10" />
@@ -128,7 +128,7 @@ export function AuthInput({
   return (
     <FormItem className="gap-2">
       <div className="flex min-h-6 items-center justify-between gap-4">
-        <FormLabel className="text-[14px] font-normal text-white/75 data-[error=true]:text-white/75">
+        <FormLabel className="text-[14px] font-normal text-quiet data-[error=true]:text-quiet">
           {label}
         </FormLabel>
         {aside}
@@ -147,7 +147,7 @@ export function AuthInput({
             aria-label={shown ? 'Hide password' : 'Show password'}
             aria-pressed={shown}
             onClick={() => setShown(!shown)}
-            className="hover:text-gold-200 absolute inset-y-1 right-1 grid w-11 place-items-center rounded-xl text-white/50 transition-colors"
+            className="hover:text-gold-200 absolute inset-y-1 right-1 grid w-11 place-items-center rounded-xl text-quiet transition-colors"
           >
             {shown ? <EyeOff size={19} /> : <Eye size={19} />}
           </button>
@@ -178,7 +178,7 @@ export function PasswordRules({ value }: { value: string }) {
         return (
           <li
             key={name}
-            className={cn('transition-colors', ok ? 'text-gold-200' : 'text-white/50')}
+            className={cn('transition-colors', ok ? 'text-gold-200' : 'text-quiet')}
           >
             <span aria-hidden="true">{ok ? '✓' : '·'}</span> {name}
             {ok && <span className="sr-only"> (done)</span>}
@@ -199,7 +199,7 @@ export function AuthSwitch({
   children: ReactNode;
 }) {
   return (
-    <p className="mt-8 text-[15px] text-white/60">
+    <p className="mt-8 text-[15px] text-quiet">
       {ask}{' '}
       <Link href={href} className={cn(authLink, 'inline-block py-2')}>
         {children}

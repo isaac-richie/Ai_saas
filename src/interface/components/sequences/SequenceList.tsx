@@ -54,7 +54,7 @@ export function SequenceList({ sequences }: SequenceListProps) {
                     <CardHeader className="pb-2">
                         <CardTitle className="flex items-center justify-between text-base">
                             <span className="line-clamp-1">{sequence.name}</span>
-                            <Badge className="rounded-full border border-line bg-white/10 text-[10px] uppercase tracking-[0.2em] text-white/70">
+                            <Badge className="rounded-full border border-line bg-white/10 text-[12px] text-white/70">
                                 {sequence.status}
                             </Badge>
                         </CardTitle>

@@ -195,7 +195,7 @@ export function PreparePost({ url, actions = DEFAULT_ACTIONS }: { url: string; a
                   <ul className="mt-2 space-y-2">
                     {draft.hooks.map((hook, i) => (
                       <li key={i} className="rounded-xl border border-white/[0.08] p-3">
-                        <p className="text-[11px] uppercase tracking-[0.12em] text-gold-300/80">{HOOK_LABELS[hook.family as keyof typeof HOOK_LABELS] ?? 'Hook'}</p>
+                        <p className="text-[13px] text-gold-300/80">{HOOK_LABELS[hook.family as keyof typeof HOOK_LABELS] ?? 'Hook'}</p>
                         <p className="mt-1 text-sm text-white">{hook.text}</p>
                         <p className="mt-1 text-[12px] text-quiet">{hook.why}</p>
                         <button type="button" onClick={() => applyHook(hook.text)} className="mt-2 text-[12px] text-gold-200 underline decoration-gold-400/40 underline-offset-4">Use as the first line of the {PLATFORM_RULES[platform].label}</button>

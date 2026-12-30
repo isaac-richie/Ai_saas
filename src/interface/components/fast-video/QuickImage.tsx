@@ -77,7 +77,7 @@ export function QuickImageCard({ state, animating, animated = false, onAnimate, 
     <section aria-label="Your image" aria-live="polite" className="workspace-preview-panel studio-card relative overflow-hidden rounded-2xl p-6 text-white">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-light tracking-[-0.02em]">Your <span className="lux-serif text-gold-300">image</span></h2>
+          <h2 className="text-2xl font-light tracking-[-0.02em]">Your image</h2>
           <p className="mt-1.5 text-sm text-quiet">
             {state.phase === "generating" ? "Usually under a minute." : state.phase === "ready" ? (animated ? "Approved. It's the first frame of your video." : "Happy with it? Approve it and it becomes your video's first frame.") : "Nothing was made."}
           </p>
