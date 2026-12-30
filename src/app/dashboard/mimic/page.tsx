@@ -12,11 +12,11 @@ export const metadata = { title: 'Mimic' };
 export default function MimicPage() {
   if (!MIMIC_ENABLED) notFound();
   return (
-    <div className="workspace-page space-y-8">
+    <div className="workspace-page">
       <WorkspaceHeading
-        label="MIMIC · BETA"
+        label="Mimic"
         title="Perform it. Transform it."
-        description="Record or upload a performance, choose who or what changes, and get a new take that keeps your movement and timing. Nothing is generated until you approve the cost."
+        description="Record or upload a performance, choose who or what changes, and get a new take that keeps your movement. Nothing is made until you approve the cost."
       />
       <MimicStudio />
     </div>

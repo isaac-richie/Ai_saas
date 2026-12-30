@@ -131,6 +131,11 @@
   border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
+/* The steps above already end in a line. */
+.columns > :first-child > .row:first-child {
+  border-top: 0;
+}
+
 .add {
   display: flex;
   width: 100%;
@@ -420,39 +425,6 @@
   cursor: not-allowed;
   opacity: 0.45;
 }
-.steps {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-}
-.step {
-  min-height: 48px;
-  /* Sits on the row's own line. A shadow outside the button leaves a faint edge down its side. */
-  margin-bottom: -1px;
-  color: rgba(255, 255, 255, 0.58);
-  font-size: clamp(14px, 4vw, 16px);
-  box-shadow: inset 0 -1px 0 transparent;
-  transition: color 200ms ease, box-shadow 200ms ease;
-}
-.step:hover:not(:disabled) {
-  color: #fff;
-}
-.step:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-.step[aria-current] {
-  color: var(--gold-200);
-  box-shadow: inset 0 -1px 0 var(--accent);
-}
-@media (min-width: 640px) {
-  .steps {
-    justify-content: flex-start;
-    gap: 40px;
-  }
-}
-
 /* The song from left to right. Every shot is as wide as it is long. */
 .track {
   position: relative;
@@ -645,7 +617,6 @@
   .picture,
   .ring,
   .tab,
-  .step,
   .blockFace::after,
   .nudge,
   .bar {

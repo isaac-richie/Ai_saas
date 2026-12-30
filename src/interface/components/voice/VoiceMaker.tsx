@@ -170,7 +170,7 @@ export function VoiceMaker({
 
       {heard && (
         <section className="mt-8" aria-labelledby="new-voices">
-          <h2 id="new-voices" className="font-serif text-2xl">
+          <h2 id="new-voices" className="text-xl font-medium">
             Your new voices
           </h2>
           <p className="mt-1 text-sm text-white/65">

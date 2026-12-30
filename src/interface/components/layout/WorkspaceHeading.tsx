@@ -12,7 +12,7 @@ export function WorkspaceHeading({
 }: {
   label: string;
   title: string;
-  description: string;
+  description?: ReactNode;
   actions?: ReactNode;
   /** Where this page sits (Studio › Project), shown above the title. */
   crumbs?: Crumb[];
@@ -32,7 +32,7 @@ export function WorkspaceHeading({
           <p className="sr-only">{label}</p>
         )}
         <h1>{title}</h1>
-        <p className="workspace-description">{description}</p>
+        {description && <p className="workspace-description">{description}</p>}
       </div>
       {actions && <div className="workspace-actions">{actions}</div>}
     </header>

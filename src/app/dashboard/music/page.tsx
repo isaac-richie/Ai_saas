@@ -12,7 +12,6 @@ export default function MusicPage() {
   if (!musicVideoOn()) notFound();
   return (
     <div className="workspace-page">
-      <h1 className="sr-only">Music Video</h1>
       <MusicStudio />
     </div>
   );

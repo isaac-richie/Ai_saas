@@ -18,6 +18,7 @@ import { CastPanel } from "./MusicCast"
 import { MusicTrimmer } from "./MusicTrimmer"
 import { KEEP, type MusicChange } from "@/core/services/music/revise"
 import { useStepBack } from "../layout/step-back"
+import { WorkspaceHeading } from "../layout/WorkspaceHeading"
 import { MUSIC_STEPS, ModeSwitch, StepBar, useAdvanced, type MusicStep } from "./MusicSteps"
 import { cutSongFile, openSong, preparePicture, smallPhoto, songPeaks } from "./music-files"
 import { count, Hear, lookPicture, POLL_MS, ratioOf, Tick, words, VoiceDot } from "./music-ui"
@@ -129,11 +130,20 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
     : board && !rereading && !advanced && view.lines.length ? { to: "the words", off, go: () => setBack({ to: "words" }) }
     : toSetup)
 
+  const casting = advanced && step === "cast" && view?.stage === "lyrics"
+  const heading: { title: string; description?: string } = setup ? { title: "Everything’s as you left it.", description: "Change anything you like. It’s free, and pictures you’ve already made are kept." }
+    : !view || opening ? { title: "Your song, on film.", description: advanced ? "Add a song and a face. Once your song is read, you choose who sings each line, build a cast, move the cuts and watch a rough cut before anything is filmed." : "Add a song and a face. You approve every picture, and see the price, before anything is filmed." }
+    : view.stage === "listening" ? (view.problem ? { title: "That didn’t work", description: `${view.problem} Nothing was charged.` } : { title: "Listening to your song", description: "Writing down the words and finding the beat. It takes a minute or two, and you can leave this page." })
+    : casting ? { title: "Who’s in it", description: "Add everyone you want to see. The shots are then written around them." }
+    : view.stage === "lyrics" || rereading ? { title: view.lines.length ? "Check the words" : "Ready to plan", description: view.lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song." }
+    : { title: view.title }
+
   return (
-    <div className={`${styles.root} mx-auto ${setup ? "max-w-[1280px]" : rereading ? "max-w-[760px]" : at >= 2 ? "max-w-[1080px]" : view ? "max-w-[760px]" : "max-w-[1280px]"} pb-28 lg:pb-0`} data-testid="music-studio">
+    <div className={`${styles.root} pb-28 lg:pb-0`} data-testid="music-studio">
+      <WorkspaceHeading label="Music Video" {...heading} />
       {/* Shown from the first screen, so Advanced is never something to stumble on later. */}
       {!opening && (
-        <div className="mb-5 lg:mb-8">
+        <div className="studio-top mb-6 lg:mb-8">
           <div className="flex min-h-11 items-center justify-between gap-4 text-[13px] text-white/50">
             <ModeSwitch advanced={advanced} set={setAdvanced} />
             {!advanced && view && <span aria-live="polite" className="mr-auto"><span className="max-sm:sr-only">Step </span>{seen + 1} of 4 · <span className="text-gold-200">{steps[seen]}</span></span>}
@@ -146,7 +156,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
       {view?.section && !setup && <p data-testid="music-used" className="mb-5 text-[13px] tabular-nums text-white/50">From your song: {sectionLabel(view.section)}</p>}
 
       {error && (
-        <p role="alert" className="sticky top-[76px] z-30 mx-auto mb-6 flex max-w-[760px] items-start gap-3 rounded-2xl bg-[#2a1413] py-3 pl-5 pr-3 text-[14px] leading-relaxed text-red-100">
+        <p role="alert" className="sticky top-[76px] z-30 mb-6 flex max-w-[760px] items-start gap-3 rounded-2xl bg-[#2a1413] py-3 pl-5 pr-3 text-[14px] leading-relaxed text-red-100">
           <span className="min-w-0 flex-1">{error}</span>
           <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="-my-2 grid size-11 shrink-0 place-items-center text-red-200/70 hover:text-red-100"><X className="size-4" aria-hidden /></button>
         </p>
@@ -171,8 +181,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
             {setup ? null
               : view.stage === "listening" ? <Listening view={view} busy={busy} onRetry={() => ask("song", () => api.retrySong(view.id))} onScenes={() => ask("song", () => api.scenesOnly(view.id))} />
               : view.stage === "lyrics" ? (advanced && step === "cast" && (
-                <div className={`${styles.enter} mx-auto max-w-[760px]`}>
-                  <Title sub="Add everyone you want to see. The shots are then written around them." gold="in it">Who’s</Title>
+                <div className={`${styles.enter} max-w-[760px]`}>
                   <CastPanel two={view.hasSinger && (two ?? view.voices.two)} view={view} api={api} busy={busy} ask={ask} onError={setError} />
                   <button type="button" onClick={() => setChosen("song")} className={`${styles.link} mt-6 inline-flex min-h-11 items-center gap-2 text-[15px]`}>Next: check the words<ArrowRight className="size-4" aria-hidden /></button>
                 </div>
@@ -182,16 +191,6 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
               : <MusicBoard key={view.id} view={view} api={api} busy={busy} ask={ask} onError={setError} step={advanced ? step : null} onStep={setChosen} />}
           </>}
     </div>
-  )
-}
-
-/** Every step's heading: one plain phrase, and one in the studio's gold serif. */
-function Title({ children, gold, sub }: { children: React.ReactNode; gold: string; sub: string }) {
-  return (
-    <>
-      <h2 className="text-[clamp(38px,4.6vw,64px)] font-normal leading-[1.02] tracking-[-0.02em] text-balance text-ink-1">{children} <span className="lux-serif tracking-[-0.02em] text-gold-200">{gold}</span></h2>
-      <p className="mt-4 max-w-[44ch] text-[15px] leading-relaxed text-white/60 sm:text-[16px]">{sub}</p>
-    </>
   )
 }
 
@@ -365,9 +364,7 @@ function Start(props: StartProps) {
     <div className={`${styles.enter} ${music.start}`}>
       <div className={music.columns}>
         <div className={music.first}>
-          {from ? <Title gold="as you left it." sub="Change anything you like. It’s free, and pictures you’ve already made are kept.">Everything’s</Title> : <Title gold="on film." sub={advanced ? "Add a song and a face. Once your song is read, you choose who sings each line, build a cast, move the cuts and watch a rough cut before anything is filmed." : "Add a song and a face. You approve every picture, and see the price, before anything is filmed."}>Your song,</Title>}
-
-          <section aria-label="Your song" className={`${music.row} mt-8 sm:mt-10`}>
+          <section aria-label="Your song" className={music.row}>
             <input ref={songInput} type="file" accept="audio/*,.mp3,.wav,.m4a" className="sr-only" tabIndex={-1} aria-label="Choose a song" onChange={(e) => { void pickSong(e.target.files?.[0]); e.target.value = "" }} />
             {!song ? (
               <Drop big busy={work === "song"} icon={<Music2 className="size-6" aria-hidden />} title={work === "song" ? "Opening your song" : from ? "Your song is saved" : "Add your song"} hint={from ? "Tap to use another song, or another part of it" : "MP3 or WAV"} onClick={() => songInput.current?.click()} onFiles={(f) => void pickSong(f[0])} />
@@ -410,7 +407,7 @@ function Start(props: StartProps) {
               {MUSIC_STYLES.filter((s) => seen.includes(s.id)).map((s) => <Image key={s.id} src={lookPicture(s.id)} alt="" fill priority={s.id === MUSIC_STYLES[0].id} sizes="(min-width: 1000px) 960px, 150vw" className={`${music.picture} ${style === s.id ? music.pictureOn : ""}`} />)}
               <div className={music.caption}>
                 <span className="min-w-0">
-                  <span className="lux-serif block text-[clamp(26px,2.6vw,40px)] leading-[1.05] text-ink-1">{MUSIC_STYLES.find((s) => s.id === style)!.label}</span>
+                  <span className="wide block text-[clamp(24px,2.2vw,34px)] font-medium leading-[1.05] tracking-[-0.02em] text-ink-1">{MUSIC_STYLES.find((s) => s.id === style)!.label}</span>
                   <span className="mt-1.5 block truncate text-[13px] text-white/70">{MUSIC_STYLES.find((s) => s.id === style)!.suits}</span>
                 </span>
               </div>
@@ -495,7 +492,7 @@ function Past({ past, onOpen, onDelete }: { past: MusicVideoCard[]; onOpen(id: s
   const [sure, setSure] = useState<string | null>(null)
   return (
     <section className="mt-20">
-      <h3 className="text-[24px] font-light tracking-[-0.02em] text-ink-1">Your music videos</h3>
+      <h3 className="text-[17px] font-medium text-ink-1">Your music videos</h3>
       <ul className="mt-2 divide-y divide-white/[0.07]">
         {past.map((v) => (
           <li key={v.id} className="flex min-h-14 items-center gap-4">
@@ -554,20 +551,19 @@ function Shown({ picture, label, onRemove, className, style }: { picture: Pictur
 
 function Listening({ view, busy, onRetry, onScenes }: { view: MusicView; busy: string | null; onRetry(): void; onScenes(): void }) {
   if (view.problem) return (
-    <div className={`${styles.enter} mx-auto max-w-[760px]`} role="status">
-      <Title sub={`${view.problem} Nothing was charged.`} gold="didn’t work">That</Title>
-      <div className="mt-8 flex flex-wrap items-center gap-5">
+    <div className={`${styles.enter} max-w-[760px]`} role="status">
+      <div className="flex flex-wrap items-center gap-5">
         <button type="button" data-music-action="retry" onClick={onRetry} disabled={Boolean(busy)} className={`${styles.primary} ${styles.primaryLg}`}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}Try again</button>
         <button type="button" onClick={onScenes} disabled={Boolean(busy)} className={`${styles.link} min-h-11 text-[14px]`}>Make it with scenes only</button>
       </div>
     </div>
   )
   return (
-    <div className={`${styles.enter} mx-auto flex max-w-[760px] flex-col items-center py-14 text-center sm:py-24`} role="status">
-      <div className="mb-10 flex h-20 w-full max-w-[300px] items-center gap-1.5" aria-hidden>
+    <div className={`${styles.enter} flex max-w-[760px] py-10 sm:py-16`} role="status">
+      <span className="sr-only">Listening to your song</span>
+      <div className="flex h-20 w-full max-w-[300px] items-center gap-1.5" aria-hidden>
         {Array.from({ length: 28 }, (_, i) => <span key={i} className={`${styles.pulse} flex-1 rounded-full bg-gold-300`} style={{ height: `${18 + 78 * Math.abs(Math.sin(i * 1.7))}%`, animationDelay: `${i * 70}ms` }} />)}
       </div>
-      <Title sub="Writing down the words and finding the beat. It takes a minute or two, and you can leave this page." gold="your song">Listening to</Title>
     </div>
   )
 }
@@ -591,8 +587,7 @@ function Lyrics({ view, away, label, again, busy, onTwo, onPlan }: { view: Music
     void a.play().then(() => setLine(i)).catch(() => setLine(null))
   }
   return (
-    <div className={`${styles.enter} mx-auto max-w-[760px]`}>
-      <Title sub={lines.length ? "Fix anything that was heard wrong. Clear a line nobody sings." : view.hasSinger ? "No words were heard in this part, so the video will be made of scenes." : "No singer, so this video is made of scenes cut to your song."} gold={lines.length ? "the words" : "to plan"}>{lines.length ? "Check" : "Ready"}</Title>
+    <div className={`${styles.enter} max-w-[760px]`}>
       {lines.length > 0 && view.vocalsUrl && <div className="mt-5"><Hear vocals={voice} set={(v) => { audio.current?.pause(); setLine(null); setVoice(v) }} /></div>}
       {sound && <audio ref={audio} src={sound} preload="auto" onPause={() => setLine(null)} onTimeUpdate={(e) => { if (line !== null && e.currentTarget.currentTime >= view.lines[line].end + 0.2) e.currentTarget.pause() }} />}
       {label && view.hasSinger && lines.length > 0 && (

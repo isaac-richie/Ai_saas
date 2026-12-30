@@ -1,4 +1,5 @@
 'use client';
+import { WorkspaceHeading } from '../layout/WorkspaceHeading';
 import { useEffect, useRef, useState } from 'react';
 import { STUDIO_VOICES } from '@/core/config/voices';
 import { useStepBack } from '@/interface/components/layout/step-back';
@@ -174,9 +175,6 @@ export function Audition({
     </div>
   );
 }
-const tab =
-  'min-h-11 shrink-0 border-b-2 border-transparent px-1 text-sm text-white/60 hover:text-white aria-selected:border-gold-300 aria-selected:text-white motion-safe:transition-colors sm:text-base';
-
 const TABS = [
   { id: 'choose', label: 'One voice' },
   { id: 'scenes', label: 'Scenes' },
@@ -230,14 +228,16 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
     </button>
   );
   return (
-    <main className="mx-auto max-w-5xl px-1 pt-4 pb-28 text-white sm:px-5 sm:pt-10">
-      <p className="text-xs tracking-[.26em] text-gold-300 uppercase">Visiowave · Narration</p>
-      <h1 className="my-2 font-serif text-3xl sm:my-4 sm:text-5xl">Voice Studio</h1>
-      <p className="mb-4 text-sm text-white/65 sm:text-base">
-        Read a script in one voice, give every scene its own, or create a voice.
-        {account.on === false && ' Download takes before leaving.'}
-      </p>
-      <div role="tablist" aria-label="Voice Studio" className="mb-5 flex gap-5 overflow-x-auto border-b sm:gap-6 border-white/10 sm:mb-8">
+    <main className="workspace-page !pb-28 text-white">
+      <WorkspaceHeading
+        label="Voice Studio"
+        title="Voice Studio"
+        description={
+          'Read a script in one voice, give every scene its own, or create a voice.' +
+          (account.on === false ? ' Download takes before leaving.' : '')
+        }
+      />
+      <div role="tablist" aria-label="Voice Studio" className="studio-steps">
         {TABS.map((t, i) => (
           <button
             key={t.id}
@@ -247,7 +247,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
             aria-controls={'panel-' + t.id}
             aria-selected={open === t.id}
             tabIndex={open === t.id ? 0 : -1}
-            className={tab}
+            className="studio-step"
             onClick={() => show(t.id)}
             onKeyDown={(e) => {
               const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -267,7 +267,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
         id="panel-choose"
         aria-labelledby="tab-choose"
         hidden={open !== 'choose'}
-        className="grid gap-4 md:grid-cols-[250px_minmax(0,1fr)] md:gap-7 [&[hidden]]:hidden"
+        className="grid gap-4 md:grid-cols-[minmax(230px,320px)_minmax(0,860px)] md:gap-10 [&[hidden]]:hidden"
       >
         <aside className="grid grid-cols-2 content-start gap-2 md:grid-cols-1">
           <input
@@ -295,7 +295,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
             <p className="col-span-full">No matching voices. Try “warm” or “deep”.</p>
           )}
         </aside>
-        <section className="min-w-0 rounded-2xl border border-white/10 bg-white/[.035] p-3 md:p-5">
+        <section className="studio-panel min-w-0 self-start">
           {notice && (
             <p role="status" className="mb-3 text-sm text-amber-200">
               {notice}

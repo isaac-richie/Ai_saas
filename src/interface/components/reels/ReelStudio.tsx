@@ -36,6 +36,7 @@ import {
   ArrowRight, Download, Film, ImagePlus, Loader2, Mic, Pencil, RefreshCw, Upload, Wand2, X,
 } from "@/interface/components/ui/icons"
 import { useStepBack } from "../layout/step-back"
+import { WorkspaceHeading } from "../layout/WorkspaceHeading"
 import styles from "./reels.module.css"
 
 /**
@@ -690,7 +691,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     else void assemble()
   }, [loaded, plan, job?.status, render, castNeeded, portraits, runs, jobBusy, castReady]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!loaded) return <p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p>
+  const intro = "Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve."
+  if (!loaded) return <><WorkspaceHeading label="Reels" title="Make a reel" description={intro} /><p className="flex items-center gap-2 text-sm text-white/50"><Loader2 className="size-4 animate-spin" aria-hidden />Loading Reels…</p></>
 
   const busy = working || Boolean(uploading) || planning || narration.status === "working"
   const castCount = castNeeded.filter(c => portraits[c.name.toLowerCase()]?.status !== "ready").length
@@ -698,26 +700,25 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   // Remount the action on edits so a pending voice confirmation cannot target a different draft.
   const actionKey = JSON.stringify([reelKey, plan, planned?.voice, planned?.imageUrls, hookIndex, vibe, portraits, runs, captions, render.phase, busy])
   const at = REEL_STEPS.findIndex((x) => x.id === step)
+  const heading = !plan || step === "brief" ? { title: "Make a reel", description: intro }
+    : step === "plan" ? { title: plan.title, description: [REEL_FORMATS.find((f) => f.id === plan.format)?.label, `${plan.shots.length} shots`, `${Math.round(plan.total_s)} seconds`].filter(Boolean).join(" · ") }
+    : step === "stills" ? { title: "Check each frame", description: "Tap a frame to see it with its text. Redo any you don't like, or swap in your own photo." }
+    : {
+        title: render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : canExport ? "Ready to export" : "Building your reel",
+        description: render.phase === "done" ? `${plan.title} · ${Math.round(plan.total_s)} seconds` : render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`,
+      }
   const previewText = plan ? shots[previewIndex]?.on_screen ?? null : null
 
   return (
     <div ref={registerReviser} className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-picked={previewIndex + 1} data-revisable={Boolean(plan && !earlier && step === "stills" && render.phase === "idle" && !busy && runs.some((r) => r.still.status === "ready"))} data-reel-ready={Boolean(plan && !earlier && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean((plan && step === "brief") || images.length || voice || reference || uploading || recording || planning)}>
+      <WorkspaceHeading label="Reels" {...heading} actions={earlier
+        ? <button type="button" data-reel-forward onClick={() => setPeek(null)} className={`${styles.link} inline-flex min-h-11 items-center gap-1.5 text-[14px]`}>Return to {STEP_NAMES[reached]}<ArrowRight className="size-3.5" aria-hidden /></button>
+        : step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && <button type="button" onClick={startOver} className={`${styles.link} inline-flex min-h-11 items-center text-[14px]`}>New reel</button>} />
+      <ol className="studio-steps" aria-label="Steps">
+        {REEL_STEPS.map((s, i) => <li key={s.id} aria-current={i === at ? "step" : undefined} className="studio-step">{s.label}</li>)}
+      </ol>
       <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="min-w-0">
-          {/* Where you are, said quietly */}
-          <ol className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] sm:mb-10 sm:gap-3 sm:text-[11px] sm:tracking-[0.16em]" aria-label="Steps">
-            {REEL_STEPS.map((s, i) => (
-              <li key={s.id} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2 sm:gap-3">
-                <span className={i === at ? "text-gold-200" : i < at ? "text-white/55" : "text-white/25"}>{s.label}</span>
-                {i < REEL_STEPS.length - 1 && <span className="h-px w-3 bg-white/15 sm:w-6" aria-hidden />}
-              </li>
-            ))}
-            {earlier && <li className="ml-auto"><button type="button" data-reel-forward onClick={() => setPeek(null)} className={`${styles.link} inline-flex min-h-9 items-center gap-1.5 text-[12px] normal-case tracking-normal sm:text-[13px]`}>Return to {STEP_NAMES[reached]}<ArrowRight className="size-3.5" aria-hidden /></button></li>}
-            {!earlier && step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && (
-              <li className="ml-auto"><button type="button" onClick={startOver} className={`${styles.link} inline-flex min-h-9 items-center text-[12px] normal-case tracking-normal sm:text-[13px]`}>New reel</button></li>
-            )}
-          </ol>
-
           {error && (
             <p ref={alertRef} role="alert" className="mb-8 flex items-start gap-3 border-l-2 border-red-400/70 pl-4 text-sm text-red-100">
               <span className="min-w-0 flex-1">{error}</span>
@@ -743,11 +744,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false) }}
               onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDropping(false); dropFiles([...e.dataTransfer.files]) }}
             >
-              <h2 className={`${styles.display} text-[32px] leading-[1.05] text-white sm:text-[52px]`}>Make a reel</h2>
-              <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-white/50">Answer what you can. The Director writes the hooks and shots; nothing is generated until you approve.</p>
-
-              <Question n={1} title="Pick a genre">
-                <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none]" role="radiogroup" aria-label="Genre">
+              <Question title="Pick a genre">
+                <div className="-mx-1.5 -mt-1.5 flex gap-3 overflow-x-auto px-1.5 pt-1.5 pb-2 [scrollbar-width:none]" role="radiogroup" aria-label="Genre">
                   {REEL_FORMATS.map((f) => {
                     const sample = SAMPLES[f.id][1]
                     return (
@@ -762,7 +760,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 </div>
               </Question>
 
-              <Question n={2} title="What's it about?">
+              <Question title="What's it about?">
                 <div className={styles.composer}>
                   <MentionTextarea
                     data-reel-brief value={brief}
@@ -783,7 +781,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 )}
               </Question>
 
-              <Question n={3} title="Who or what's in it?" hint="Your product, character or photos · optional">
+              <Question title="Who or what's in it?" hint="Your product, character or photos · optional">
                 <ReelImages
                   images={images} pending={pictures.pending} note={pictures.note} busy={pictures.busy} rights={rights}
                   onRights={(on) => { setRights(on); if (on) pictures.setNote(null) }}
@@ -792,7 +790,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 />
               </Question>
 
-              <Question n={4} title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
+              <Question title="Your voice" hint="It becomes the voiceover and word-by-word captions · optional">
                 {voice ? (
                   <div className="flex items-center gap-3 text-[14px] text-gold-100">
                     <Mic className="size-4 text-gold-200" aria-hidden />
@@ -813,7 +811,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 {notes.voice && <p role="alert" className="mt-2 text-[13px] text-red-100">{notes.voice}</p>}
               </Question>
 
-              <Question n={5} title="Copy a video" hint="A reel you like. The Director copies its hook, pacing, captions and look, never its words or people · optional">
+              <Question title="Copy a video" hint="A reel you like. The Director copies its hook, pacing, captions and look, never its words or people · optional">
                 {reference ? (
                   <div className="max-w-[64ch]" data-testid="reel-reference">
                     <div className="flex items-center gap-3 text-[14px] text-gold-100">
@@ -839,7 +837,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 {notes.reference && <p role="alert" className="mt-2 text-[13px] text-red-100">{notes.reference}</p>}
               </Question>
 
-              <Question n={6} title="What's the vibe?">
+              <Question title="What's the vibe?">
                 <div className="flex flex-wrap gap-2">
                   {REEL_VIBES.map((v) => (
                     <button key={v} type="button" role="radio" aria-checked={vibe === v} onClick={() => setVibe(vibe === v ? null : v)} className={`${styles.pill} ${vibe === v ? styles.pillOn : ""}`}>{v}</button>
@@ -853,7 +851,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
               <div className="mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6">
                 <dl className="space-y-3">
                   <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
-                    <dt className="w-16 font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Length</dt>
+                    <dt className="w-16 text-[14px] text-quiet">Length</dt>
                     <dd className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
                       {REEL_LENGTHS.map((n) => <Toggle key={n} on={lengthS === n} onClick={() => setLengthS(n)} disabled={Boolean(voice)}>{n}s</Toggle>)}
                       {voice && <span className="text-[12px] text-white/35">Set by your voice</span>}
@@ -869,7 +867,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
 
               {recent.length > 0 && (
                 <div className="mt-14">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Recent reels</p>
+                  <h3 className="text-[17px] font-medium text-white">Recent reels</h3>
                   <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">
                     {recent.map((r) => (
                       <li key={r.url} className="w-[96px] shrink-0">
@@ -888,9 +886,6 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
           {/* ── Plan ── */}
           {plan && step === "plan" && (
             <div className={styles.enter} data-testid="reel-plan">
-              <p className="text-[13px] text-white/40">{REEL_FORMATS.find((f) => f.id === plan.format)?.label} · {plan.shots.length} shots · {Math.round(plan.total_s)} seconds</p>
-              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>{plan.title}</h2>
-
               <h3 className={styles.label}>Pick the hook</h3>
               <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]" role="radiogroup" aria-label="Hooks">
                 {plan.hooks.map((h, i) => (
@@ -1032,10 +1027,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
           {plan && step === "stills" && (
             <div className={styles.enter} data-testid="reel-stills">
               <p className="text-[13px] tabular-nums text-white/40">{stillsDone} of {runs.length} ready</p>
-              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>Check each frame</h2>
-              <p className="mt-2 max-w-[56ch] text-[15px] text-white/45">Tap a frame to see it with its text. Redo any you don&apos;t like, or swap in your own photo.</p>
 
-              <ul className="mt-8 grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
+              <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
                 {runs.map((r, i) => (
                   <li key={i}>
                     <button type="button" data-shot={i + 1} onClick={() => setPreviewIndex(i)} aria-label={`Preview shot ${i + 1}`} className={`${styles.frame} ${previewIndex === i ? styles.frameOn : ""}`}>
@@ -1083,14 +1076,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
           {/* ── Reel ── */}
           {plan && step === "reel" && (
             <div className={styles.enter} data-testid="reel-build">
-              <p className="text-[13px] tabular-nums text-white/40">
-                {render.phase === "done" ? `${plan.title} · ${Math.round(plan.total_s)} seconds` : render.phase === "rendering" ? `${Math.round(render.progress ?? 0)}% · ${render.stage ?? "Exporting"}` : render.phase === "assembling" ? "Assembling" : `${clipsDone} of ${runs.length} clips`}
-              </p>
-              <h2 className={`${styles.display} mt-1.5 text-[28px] leading-[1.08] text-white sm:text-[44px]`}>
-                {render.phase === "done" ? "Your reel is ready" : render.phase === "failed" ? "The reel stopped" : canExport ? "Ready to export" : "Building your reel"}
-              </h2>
-
-              <div className="mt-5 flex gap-1 sm:mt-8" aria-label="Shot progress">
+              <div className="flex gap-1" aria-label="Shot progress">
                 {runs.map((r, i) => (
                   <span key={i} title={`Shot ${i + 1}: ${r.clip.status === "working" ? ((r.clip.attempts ?? 1) > 1 ? "retrying" : "animating") : r.clip.status}`} className={`h-[3px] flex-1 transition-colors duration-500 ${r.clip.status === "ready" ? "bg-gold-200" : r.clip.status === "working" ? `${styles.pulse} bg-gold-300/40` : r.clip.status === "failed" ? "bg-red-400/70" : "bg-white/10"}`} />
                 ))}
@@ -1194,15 +1180,12 @@ function Toggle({ on, onClick, children, title, disabled }: { on: boolean; onCli
   )
 }
 
-function Question({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
+function Question({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="mt-9 grid grid-cols-[28px_minmax(0,1fr)] gap-x-3">
-      <span className="pt-1 font-mono text-[11px] tabular-nums text-gold-300/70">0{n}</span>
-      <div className="min-w-0">
-        <h3 className="text-[17px] font-medium text-white">{title}</h3>
-        {hint && <p className="mt-0.5 text-[13px] text-white/35">{hint}</p>}
-        <div className="mt-3.5">{children}</div>
-      </div>
+    <section className="mt-9 min-w-0 first:mt-0">
+      <h3 className="text-[17px] font-medium text-white">{title}</h3>
+      {hint && <p className="mt-0.5 text-[13px] text-quiet">{hint}</p>}
+      <div className="mt-3.5">{children}</div>
     </section>
   )
 }
@@ -1356,7 +1339,7 @@ function FormatSamples({ format }: { format: ReelFormat }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={sampleSrc(format, idx)} alt="" decoding="async" className="absolute inset-0 size-full object-cover" />
               <span className="absolute inset-0 bg-black/25" aria-hidden />
-              <span className="absolute left-3 top-3 font-mono text-[11px] uppercase tracking-[0.16em] text-white/45">Example</span>
+              <span className="absolute left-3 top-3 text-[12px] text-white/60">Example</span>
               <span className="absolute inset-x-[14%] top-[17%] text-center text-[7.5cqw] font-extrabold leading-tight text-white [text-shadow:0_2px_6px_#000]">{s.hook}</span>
               <span className="absolute inset-x-[14%] bottom-[34%] text-center text-[6cqw] font-extrabold leading-tight text-[#ffe100] [text-shadow:0_2px_6px_#000]">{s.line}</span>
             </button>
@@ -1413,7 +1396,7 @@ function PostingChecklist({ voiced }: { voiced: boolean }) {
   ]
   return (
     <div className="mt-12">
-      <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/35">Before you post</h3>
+      <h3 className="text-[17px] font-medium text-white">Before you post</h3>
       <ol className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
         {items.map((t, i) => (
           <li key={t} className="grid grid-cols-[32px_minmax(0,1fr)] py-3 text-[14px] leading-relaxed text-white/60">
