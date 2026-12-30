@@ -56,7 +56,7 @@ export default async function ScenePage(props: ScenePageProps) {
             />
 
             <div className="grid min-w-0 gap-8 xl:grid-cols-3">
-                <section data-reveal="card" className="min-w-0 space-y-10 xl:col-span-2">
+                <section className="min-w-0 space-y-10 xl:col-span-2">
                     <ShotBuilder projectId={params.id} sceneId={params.sceneId} shots={shots} sequences={sequences} />
 
                     <div>
@@ -66,7 +66,7 @@ export default async function ScenePage(props: ScenePageProps) {
                     </div>
                 </section>
 
-                <aside data-reveal="card" className="space-y-4">
+                <aside className="space-y-4">
                     <div className={panel}>
                         <h2 className="text-[15px] font-medium text-ink-1">Your progress</h2>
                         <ol className="mt-4 space-y-3 text-[14px]">

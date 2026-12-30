@@ -67,7 +67,7 @@ export default async function StudioPage() {
             />
 
             {projects.length === 0 ? (
-                <section data-reveal="card" className="space-y-4">
+                <section className="space-y-4">
                     <ol className="grid gap-3 md:grid-cols-3">
                         {[
                             { step: "1", title: "Start a project", body: "Give it a name, like “Summer lookbook” or “Episode 1”." },
@@ -90,7 +90,7 @@ export default async function StudioPage() {
             ) : null}
 
             {recentScenes.length > 0 ? (
-                <section data-reveal="card" className="mb-12 space-y-5">
+                <section className="mb-12 space-y-5">
                     <div>
                         <h2 className="text-[22px] text-ink-1">Recent scenes</h2>
                     </div>
@@ -115,7 +115,7 @@ export default async function StudioPage() {
             ) : null}
 
             {projects.length > 0 ? (
-                <section data-reveal="card" className="mb-12 space-y-5">
+                <section className="mb-12 space-y-5">
                     <div>
                         <h2 className="text-[22px] text-ink-1">Projects <span className="text-[15px] text-quiet">{projects.length}</span></h2>
                     </div>

@@ -16,11 +16,10 @@ const GROUPS: Record<string, string> = { "/dashboard/reels": "Studios", "/dashbo
 
 interface SidebarProps {
     isOpen: boolean
-    setIsOpen: (isOpen: boolean) => void
 }
 
 
-export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
+export function Sidebar({ isOpen }: SidebarProps) {
     const pathname = usePathname()
 
     return (
@@ -32,7 +31,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
             )}
         >
             <div className="flex h-16 items-center px-4">
-                <Link href="/dashboard" className="group flex items-center gap-3" onClick={() => setIsOpen(false)}>
+                <Link href="/dashboard" className="group flex items-center gap-3">
                     <AnimatedBrandMark className="h-9 w-9 transition-transform duration-500 group-hover:scale-105" />
                     <span className={cn("leading-none transition-all", !isOpen && "md:hidden")}>
                         <span className="wide block text-[17px] font-medium text-ink-1">Visiowave</span>
@@ -89,7 +88,6 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                                     aria-current={isActive ? "page" : undefined}
                                     title={item.name}
                                     data-tour={item.tour}
-                                    onClick={() => setIsOpen(false)}
                                     className={itemClassName}
                                 >
                                     {isActive ? (

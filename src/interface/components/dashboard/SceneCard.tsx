@@ -74,7 +74,7 @@ export function SceneCard({ scene, projectId, coverUrl, isFirst, isLast }: Scene
     }
 
     return (
-        <Link href={`/dashboard/projects/${projectId}/scenes/${scene.id}`} className="group block h-full" data-reveal="card">
+        <Link href={`/dashboard/projects/${projectId}/scenes/${scene.id}`} className="group block h-full">
             <Card className="relative lux-lift h-full gap-3 overflow-hidden rounded-[20px] border-0 py-0 pb-5 text-white">
                 <div className="relative aspect-video w-full overflow-hidden bg-ground-2 p-4">
                     <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1">

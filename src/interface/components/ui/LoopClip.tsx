@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { cn } from '@/core/utils';
+import { playSmoothly } from '@/interface/lib/smooth-video';
 
 /**
  * Silent footage behind a card or page. It loops only while it is on screen, and stays a still
@@ -29,12 +30,7 @@ export function LoopClip({
       document.documentElement.classList.contains('motion-reduce-user')
     )
       return;
-    const watcher = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) void video.play().catch(() => null);
-      else video.pause();
-    });
-    watcher.observe(video);
-    return () => watcher.disconnect();
+    return playSmoothly(video, { threshold: 0 });
   }, []);
 
   return (

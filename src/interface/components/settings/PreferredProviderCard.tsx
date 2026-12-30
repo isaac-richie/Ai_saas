@@ -101,7 +101,7 @@ export function PreferredProviderCard() {
   };
 
   return (
-    <Card data-reveal="card" className="border-0 text-white">
+    <Card className="border-0 text-white">
       <CardHeader>
         <CardTitle className="text-base">AI engine</CardTitle>
       </CardHeader>
