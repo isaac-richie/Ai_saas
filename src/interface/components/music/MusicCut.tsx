@@ -26,7 +26,7 @@ export function ShotFace({ shot: s, look }: { shot: Shot; look: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {s.still.url && <img src={s.still.url} alt="" className={`absolute inset-0 size-full object-cover ${working(s) ? "opacity-35" : ""}`} />}
       {working(s) && <span className="absolute inset-0 grid place-items-center"><Loader2 className="size-4 animate-spin text-white/80" aria-hidden /></span>}
-      {!working(s) && s.clip.url && <span className="absolute bottom-1 right-1 grid size-4 place-items-center rounded-full bg-[#d9c08a] text-[#15120b]"><Check className="size-2.5" aria-hidden /></span>}
+      {!working(s) && s.clip.url && <span className="absolute bottom-1 right-1 grid size-4 place-items-center rounded-full bg-gold-400 text-on-gold"><Check className="size-2.5" aria-hidden /></span>}
       {!working(s) && !s.clip.url && (s.clip.state === "failed" || s.still.state === "failed") && <span className="absolute bottom-1 right-1 size-2.5 rounded-full bg-red-400" />}
       {s.sing && <Mic className="absolute left-1 top-1 size-3 text-white drop-shadow" aria-hidden />}
     </>

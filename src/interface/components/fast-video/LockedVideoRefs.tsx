@@ -307,7 +307,7 @@ function VideoPicker({ library, onClose, onAdd }: { library: ProductionAsset[]; 
                   <button type="button" aria-pressed={on} aria-label={`${asset.label ?? ""} ${asset.name}`.trim()} onClick={() => setSelected(s => { const n = new Set(s); if (n.has(asset.id)) n.delete(asset.id); else n.add(asset.id); return n })}
                     className={`relative block w-full overflow-hidden rounded-xl border text-left transition-colors ${on ? "border-gold-300" : "border-white/10 hover:border-white/30"}`}>
                     <video src={`${asset.url}#t=0.1`} muted playsInline preload="metadata" className="aspect-video w-full bg-black object-cover" />
-                    {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-200 text-[#1a160e]"><Check size={12} strokeWidth={3} /></span>}
+                    {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold"><Check size={12} strokeWidth={3} /></span>}
                     <span className="block truncate px-2 py-1 text-[11px] text-white/80">{asset.label} · {asset.name}</span>
                   </button>
                 </li>
@@ -318,7 +318,7 @@ function VideoPicker({ library, onClose, onAdd }: { library: ProductionAsset[]; 
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-white/[0.06] p-4">
         <span className="text-sm text-white/70">{selected.size} selected</span>
-        <button type="button" disabled={!selected.size} onClick={() => onAdd(library.filter(a => selected.has(a.id)))} className="ml-auto rounded-xl bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 px-5 py-2.5 text-sm font-medium text-black disabled:opacity-40">
+        <button type="button" disabled={!selected.size} onClick={() => onAdd(library.filter(a => selected.has(a.id)))} className="ml-auto rounded-xl bg-gold-400 px-5 py-2.5 text-sm font-medium text-black disabled:opacity-40">
           Add {selected.size || ""} video{selected.size === 1 ? "" : "s"}
         </button>
       </div>

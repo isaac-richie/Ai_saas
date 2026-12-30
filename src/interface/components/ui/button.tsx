@@ -11,7 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         studio:
-          "rounded-xl border border-gold-300/35 bg-gradient-to-r from-gold-300 to-gold-400 text-slate-950 shadow-[0_8px_24px_-14px_rgba(217,192,138,0.95)] hover:-translate-y-px hover:from-gold-200 hover:to-gold-300 hover:shadow-[0_14px_26px_-14px_rgba(217,192,138,0.95)] active:translate-y-[1px] active:shadow-[0_8px_20px_-16px_rgba(217,192,138,0.85)]",
+          "rounded-[7px] bg-gold-400 font-semibold text-on-gold hover:bg-gold-300",
         studioSecondary:
           "rounded-xl border border-line bg-white/[0.07] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-px hover:border-gold-300/35 hover:bg-white/[0.11] active:translate-y-[1px]",
         studioGhost:

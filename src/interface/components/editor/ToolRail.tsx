@@ -37,20 +37,20 @@ export function ToolRail({ tab, open, onPick, onToggle, onShortcuts }: {
               onClick={() => onPick(id)}
               title={TABS.find((t) => t.id === id)!.title}
               className={`group relative flex w-full flex-col items-center gap-1 rounded-2xl py-2.5 text-[10.5px] font-medium tracking-wide transition-colors ${
-                active ? 'text-gold-50' : 'text-[#9aa3ad] hover:text-white'
+                active ? 'text-gold-50' : 'text-quiet hover:text-white'
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="rail-active"
-                  className="absolute inset-0 rounded-2xl border border-gold-300/30 bg-[linear-gradient(180deg,rgba(227,207,159,0.16),rgba(227,207,159,0.04))] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_-14px_rgba(217,192,138,0.8)]"
+                  className="absolute inset-0 rounded-2xl border border-gold-300/30 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--gold-300)_16%,transparent),color-mix(in_srgb,var(--gold-300)_4%,transparent))] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]"
                   transition={{ type: 'spring', stiffness: 520, damping: 40 }}
                 />
               )}
               {active && (
                 <motion.span
                   layoutId="rail-accent"
-                  className="absolute -left-2 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-full bg-gold-200 shadow-[0_0_10px_rgba(243,229,192,0.9)]"
+                  className="absolute -left-2 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-full bg-gold-200"
                   transition={{ type: 'spring', stiffness: 520, damping: 40 }}
                 />
               )}
@@ -68,13 +68,13 @@ export function ToolRail({ tab, open, onPick, onToggle, onShortcuts }: {
       </div>
       <div className="mt-auto flex flex-col items-center gap-1 pt-2">
         {onShortcuts && (
-          <button onClick={onShortcuts} className="grid size-10 place-items-center rounded-xl text-[#8f97a1] transition-colors hover:bg-white/[0.05] hover:text-white" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+          <button onClick={onShortcuts} className="grid size-10 place-items-center rounded-xl text-faint transition-colors hover:bg-white/[0.05] hover:text-white" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
             <Keyboard size={17} />
           </button>
         )}
         <button
           onClick={onToggle}
-          className="grid size-10 place-items-center rounded-xl text-[#8f97a1] transition-colors hover:bg-white/[0.05] hover:text-white"
+          className="grid size-10 place-items-center rounded-xl text-faint transition-colors hover:bg-white/[0.05] hover:text-white"
           aria-label={open ? 'Hide the tools panel' : 'Show the tools panel'}
           title={open ? 'Hide panel' : 'Show panel'}
         >

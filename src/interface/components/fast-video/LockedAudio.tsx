@@ -117,7 +117,7 @@ export function AudioLibraryPanel({ productionId, view, actions = DEFAULT_AUDIO_
       <div role="tablist" aria-label="Audio source" className="mx-4 mt-3 grid shrink-0 grid-cols-3 gap-1 rounded-xl bg-black/30 p-1 text-[13px]">
         {([["library", `Film audio (${assets.length})`], ["upload", "Upload audio"], ["ai", "Create with AI"]] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} disabled={id === "ai" && !view.audio.aiEnabled} onClick={() => { setTab(id); setMessage(null) }}
-            className={`rounded-lg px-2 py-2 transition-colors disabled:opacity-40 ${tab === id ? "bg-gold-200 font-medium text-[#1a160e]" : "text-white/70 hover:text-white"}`}>{label}</button>
+            className={`rounded-lg px-2 py-2 transition-colors disabled:opacity-40 ${tab === id ? "bg-gold-400 font-medium text-on-gold" : "text-white/70 hover:text-white"}`}>{label}</button>
         ))}
       </div>
 
@@ -180,7 +180,7 @@ function AudioAssetRow({ asset, locked, onUse, onDiscard }: { asset: AudioAsset;
       {asset.status === "unknown" && <p className="mt-2 text-xs text-amber-100/80">We couldn&apos;t confirm this request started. It isn&apos;t retried automatically, so it can&apos;t be paid for twice. You can remove it after a few minutes.</p>}
       {(onUse || onDiscard) && (
         <div className="mt-2 flex gap-2">
-          {onUse && <button type="button" onClick={onUse} className="rounded-lg bg-gold-200 px-3 py-1.5 text-xs font-medium text-[#1a160e]">Use and lock</button>}
+          {onUse && <button type="button" onClick={onUse} className="rounded-lg bg-gold-400 px-3 py-1.5 text-xs font-medium text-on-gold">Use and lock</button>}
           {onDiscard && <button type="button" onClick={onDiscard} className="rounded-lg px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">Remove take</button>}
         </div>
       )}
@@ -293,7 +293,7 @@ function CreateAudioForm({ productionId, view, actions, onAdded, onError }: { pr
         {purpose === "music" ? "The length is a target; we check the real length before you lock it." : capability.durationControl ? "" : "Its length can't be set in advance; we show the real length when it's ready."}{" "}
         Creating a take uses {capability.units} generation{capability.units === 1 ? "" : "s"}, including takes you don&apos;t keep. Nothing is locked until you preview it and choose Use and lock.
       </p>
-      <button type="button" disabled={busy || !text.trim()} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-100 via-gold-300 to-gold-500 py-2.5 text-sm font-medium text-black disabled:opacity-40">
+      <button type="button" disabled={busy || !text.trim()} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold-400 py-2.5 text-sm font-medium text-black disabled:opacity-40">
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} Create take
       </button>
     </div>
@@ -360,7 +360,7 @@ function UseAndLock({ productionId, view, asset, target, actions, onCancel, onLo
         ) : null}
         <div className="flex gap-2">
           <button type="button" onClick={onCancel} className="flex-1 rounded-xl border border-white/15 py-2 text-white/80">Cancel</button>
-          {!(tooLong || tooShort) && <button type="button" disabled={busy} onClick={() => void lock({})} className="flex-[2] rounded-xl bg-gold-200 py-2 font-medium text-[#1a160e] disabled:opacity-40">{busy ? "Locking…" : "Use and lock"}</button>}
+          {!(tooLong || tooShort) && <button type="button" disabled={busy} onClick={() => void lock({})} className="flex-[2] rounded-xl bg-gold-400 py-2 font-medium text-on-gold disabled:opacity-40">{busy ? "Locking…" : "Use and lock"}</button>}
         </div>
       </div>
     </div>
@@ -501,7 +501,7 @@ function AudioPlacementRow({ productionId, view, binding, asset, issues, open, o
           </details>
           {error && <p role="alert" className="text-xs text-red-200">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy || Boolean(disabledReason)} onClick={() => void save(moved)} className="rounded-lg bg-gold-200 px-3 py-1.5 text-xs font-medium text-[#1a160e] disabled:opacity-40">{moved ? "Confirm for this shot and save" : "Save changes"}</button>
+            <button type="button" disabled={busy || Boolean(disabledReason)} onClick={() => void save(moved)} className="rounded-lg bg-gold-400 px-3 py-1.5 text-xs font-medium text-on-gold disabled:opacity-40">{moved ? "Confirm for this shot and save" : "Save changes"}</button>
             <button type="button" disabled={busy || Boolean(disabledReason)} onClick={() => void run(() => actions.removeAudioPlacement({ productionId, expectedRevision: view.revision, bindingId: binding.id }))} className="rounded-lg px-3 py-1.5 text-xs text-red-200/80 hover:bg-red-500/10 disabled:opacity-40">Remove</button>
           </div>
         </div>

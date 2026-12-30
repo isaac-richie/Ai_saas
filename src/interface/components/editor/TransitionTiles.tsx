@@ -35,18 +35,18 @@ export function TransitionTiles({ from, to, options, value, onChange, disabled, 
             onClick={() => onChange(id)}
             data-live={active}
             className={`tr-tile group relative overflow-hidden rounded-xl border text-left transition-all disabled:opacity-40 ${
-              active ? 'border-gold-300/80 shadow-[0_0_0_1px_#e3cf9f,0_10px_24px_-14px_rgba(217,192,138,0.8)]' : 'border-white/[0.08] hover:border-white/25'
+              active ? 'border-gold-300/80 shadow-[0_0_0_1px_var(--gold-300),0_10px_24px_-14px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'border-white/[0.08] hover:border-white/25'
             }`}
           >
             <span className="relative block aspect-video overflow-hidden bg-black">
-              <Layer src={from} fallback="linear-gradient(135deg,#5a4a2e,#1c1712)" />
+              <Layer src={from} fallback="linear-gradient(135deg,var(--gold-800),#1c1712)" />
               <span className={`tr-b tr-${id} absolute inset-0`}>
                 {ending ? <span className="absolute inset-0 bg-black" /> : <Layer src={to} fallback="linear-gradient(135deg,#1f3a3a,#0c1414)" />}
               </span>
               {id === 'fade_black' || id === 'fade_white' ? <span className={`tr-veil tr-veil-${id} absolute inset-0 ${id === 'fade_white' ? 'bg-white' : 'bg-black'}`} /> : null}
-              {active ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-200 text-[#1a160e]"><Check size={12} strokeWidth={3} /></span> : null}
+              {active ? <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-gold-400 text-on-gold"><Check size={12} strokeWidth={3} /></span> : null}
             </span>
-            <span className={`block px-2.5 py-1.5 text-[12px] font-medium ${active ? 'text-gold-50' : 'text-[#d6d0c0]'}`}>{label}</span>
+            <span className={`block px-2.5 py-1.5 text-[12px] font-medium ${active ? 'text-gold-50' : 'text-ink-2'}`}>{label}</span>
           </button>
         );
       })}
@@ -86,11 +86,11 @@ export function SpeedChips({ speeds, value, onChange, disabled }: {
           >
             <span className="relative block h-1 w-full overflow-hidden rounded-full bg-white/10">
               <span
-                className="sp-dot absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-gold-200 shadow-[0_0_6px_rgba(243,229,192,0.9)]"
+                className="sp-dot absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-gold-200"
                 style={{ animationDuration: `${2 / speed}s` } as React.CSSProperties}
               />
             </span>
-            <span className={`text-[12px] tabular-nums ${active ? 'text-gold-50' : 'text-[#d6d0c0]'}`}>{speed}×</span>
+            <span className={`text-[12px] tabular-nums ${active ? 'text-gold-50' : 'text-ink-2'}`}>{speed}×</span>
           </button>
         );
       })}

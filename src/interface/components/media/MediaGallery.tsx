@@ -360,12 +360,12 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
             )
         }
         return (
-            <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,rgba(217,192,138,0.08),transparent_60%),#0f110f] px-6 py-16 text-center">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300 shadow-[0_0_40px_-12px_rgba(217,192,138,0.6)]">
+            <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
+                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
                     <Clapperboard className="h-6 w-6" strokeWidth={1.5} />
                 </div>
-                <h3 className="mt-5 text-2xl font-light tracking-tight text-[#f3eee2]">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
-                <p className="mt-2 max-w-sm text-[15px] text-[#B0B8C4]">Everything you create lands here, ready to watch, download and share.</p>
+                <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
+                <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
                 <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
             </div>
         )
@@ -394,7 +394,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                         className="h-10 rounded-xl pl-9 pr-10 text-sm"
                     />
                     {query ? (
-                        <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 text-[#8f9086] hover:text-gold-100"><X className="h-3.5 w-3.5" /></button>
+                        <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 text-faint hover:text-gold-100"><X className="h-3.5 w-3.5" /></button>
                     ) : <span className="lux-kbd pointer-events-none absolute right-3">/</span>}
                 </label>
                 <div role="radiogroup" aria-label="Filter by type" className="flex rounded-xl border border-line bg-black/20 p-1">
@@ -406,10 +406,10 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                             aria-checked={filter === type}
                             onClick={() => setFilter(type)}
                             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-all duration-300 ${
-                                filter === type ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e] shadow-[0_6px_16px_-10px_rgba(217,192,138,0.9)]" : "text-[#a3a59a] hover:text-gold-100"
+                                filter === type ? "bg-gold-400 font-semibold text-on-gold" : "text-quiet hover:text-gold-100"
                             }`}
                         >
-                            {label}<span className={`tabular-nums ${filter === type ? "text-[#1a160e]/70" : "text-[#77796f]"}`}>{count}</span>
+                            {label}<span className={`tabular-nums ${filter === type ? "text-on-gold/70" : "text-faint"}`}>{count}</span>
                         </button>
                     ))}
                 </div>
@@ -424,7 +424,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                     aria-pressed={selecting}
                     onClick={() => { if (selecting) { setSelectMode(false); setSelectedIds(new Set()) } else setSelectMode(true) }}
                     className={`ml-auto inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs transition-all duration-300 ${
-                        selecting ? "border-gold-300/60 bg-gold-400/10 text-gold-50" : "border-gold-400/[0.15] text-[#d4cfc0] hover:border-gold-400/45 hover:text-gold-100"
+                        selecting ? "border-gold-300/60 bg-gold-400/10 text-gold-50" : "border-gold-400/[0.15] text-ink-2 hover:border-gold-400/45 hover:text-gold-100"
                     }`}
                 >
                     <CheckSquare className="h-3.5 w-3.5" />{selecting ? "Done" : "Select"}
@@ -432,18 +432,18 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
             </div>
 
             {items.length === 0 ? (
-                <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,rgba(217,192,138,0.08),transparent_60%),#0f110f] px-6 py-16 text-center">
-                    <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300 shadow-[0_0_40px_-12px_rgba(217,192,138,0.6)]">
+                <div className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
+                    <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
                         <Clapperboard className="h-6 w-6" strokeWidth={1.5} />
                     </div>
-                    <h3 className="mt-5 text-2xl font-light tracking-tight text-[#f3eee2]">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
-                    <p className="mt-2 max-w-sm text-[15px] text-[#B0B8C4]">Everything you create lands here, ready to watch, download and share.</p>
+                    <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">videos</span> live here</h3>
+                    <p className="mt-2 max-w-sm text-[15px] text-quiet">Everything you create lands here, ready to watch, download and share.</p>
                     <a href="/dashboard/fast-video" className="workspace-primary-link mt-6">Create your first video</a>
                 </div>
             ) : filteredAssets.length === 0 ? (
-                <div className="lux-fade flex flex-col items-center justify-center rounded-2xl border border-dashed border-gold-400/20 bg-[#0f110f] py-14 text-center">
+                <div className="lux-fade flex flex-col items-center justify-center rounded-2xl border border-dashed border-gold-400/20 bg-ground-1 py-14 text-center">
                     <Search className="h-6 w-6 text-gold-400/50" />
-                    <h3 className="mt-3 text-sm font-medium text-[#f3eee2]">Nothing matches {query ? `"${query}"` : "this filter"}</h3>
+                    <h3 className="mt-3 text-sm font-medium text-ink-1">Nothing matches {query ? `"${query}"` : "this filter"}</h3>
                     <button type="button" onClick={() => { setQuery(""); setFilter("all") }} className="workspace-text-link mt-2">Clear search and filters</button>
                 </div>
             ) : (
@@ -460,7 +460,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                     aria-pressed={selecting ? selected : undefined}
                                     onClick={() => selecting ? toggleSelect(asset.id) : setActiveId(asset.id)}
                                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (selecting) toggleSelect(asset.id); else setActiveId(asset.id) } }}
-                                    className={`workspace-media-card lux-spotlight gallery-card group relative min-w-0 cursor-pointer overflow-hidden border bg-obsidian-900 duration-500 ${selected ? "!border-gold-300/80 shadow-[0_0_0_1px_rgba(217,192,138,0.4),0_20px_40px_-24px_rgba(217,192,138,0.7)]" : "border-line"}`}
+                                    className={`workspace-media-card lux-spotlight gallery-card group relative min-w-0 cursor-pointer overflow-hidden border bg-obsidian-900 duration-500 ${selected ? "!border-gold-300/80 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold-400)_40%,transparent),0_20px_40px_-24px_color-mix(in_srgb,var(--gold-400)_70%,transparent)]" : "border-line"}`}
                                 >
                                     <div className={asset.type === "video" ? "relative aspect-video w-full bg-black" : "relative aspect-[4/5] w-full"}>
                                         <AssetMedia key={previewUrl} asset={asset} previewUrl={previewUrl} variant="thumb" />
@@ -476,7 +476,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                         <span
                                             aria-hidden
                                             className={`gallery-card__check absolute right-2 top-2 grid size-6 place-items-center rounded-full border backdrop-blur-md transition-all duration-300 ${
-                                                selected ? "border-gold-300 bg-gold-300 text-[#1a160e] shadow-[0_0_16px_rgba(217,192,138,0.7)]" : "border-white/40 bg-black/35 text-transparent"
+                                                selected ? "border-gold-300 bg-gold-400 text-on-gold" : "border-white/40 bg-black/35 text-transparent"
                                             } ${selecting || selected ? "opacity-100" : ""}`}
                                             onClick={(event) => { event.stopPropagation(); toggleSelect(asset.id) }}
                                         >
@@ -519,41 +519,41 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                 <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] tabular-nums text-white/80 backdrop-blur">{activeIndex + 1} / {filteredAssets.length}</span>
                             </div>
 
-                            <div className="flex min-h-0 flex-col border-t border-line bg-[#111311] lg:border-l lg:border-t-0">
+                            <div className="flex min-h-0 flex-col border-t border-line bg-ground-1 lg:border-l lg:border-t-0">
                                 <div className="flex items-start justify-between gap-3 border-b border-line p-5">
                                     <div className="min-w-0">
                                         <p className="text-[10px] uppercase tracking-[0.22em] text-gold-300/80">{activeAsset.type === "video" ? "Video" : "Image"}{activeAsset.shotType ? ` · ${activeAsset.shotType}` : ""}</p>
-                                        <h3 className="mt-1.5 truncate text-xl font-light tracking-tight text-[#f6f1e4]">{activeAsset.shotName}</h3>
+                                        <h3 className="mt-1.5 truncate text-xl font-light tracking-tight text-ink-1">{activeAsset.shotName}</h3>
                                     </div>
-                                    <button type="button" aria-label="Close" onClick={() => setActiveId(null)} className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-[#a3a59a] transition hover:rotate-90 hover:border-gold-400/40 hover:text-gold-100"><X className="h-4 w-4" /></button>
+                                    <button type="button" aria-label="Close" onClick={() => setActiveId(null)} className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-quiet transition hover:rotate-90 hover:border-gold-400/40 hover:text-gold-100"><X className="h-4 w-4" /></button>
                                 </div>
 
                                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
                                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
                                         {([["Project", activeAsset.projectName], ["Scene", activeAsset.sceneName], ["Shot type", activeAsset.shotType], ["Lens", activeAsset.lensName]] as const).filter(([, value]) => value).map(([label, value]) => (
                                             <div key={label} className="contents">
-                                                <dt className="text-[#8f9086]">{label}</dt>
-                                                <dd className="min-w-0 truncate text-[#e8e2d2]">{value}</dd>
+                                                <dt className="text-faint">{label}</dt>
+                                                <dd className="min-w-0 truncate text-ink-1">{value}</dd>
                                             </div>
                                         ))}
                                     </dl>
 
                                     <div>
                                         <div className="flex items-center justify-between">
-                                            <p className="text-[10px] uppercase tracking-[0.2em] text-[#8f9086]">Prompt</p>
+                                            <p className="text-[10px] uppercase tracking-[0.2em] text-faint">Prompt</p>
                                             <div className="flex gap-3 text-[11px]">
                                                 <button type="button" onClick={() => setExpandedPrompts((prev) => ({ ...prev, [activeAsset.id]: !prev[activeAsset.id] }))} className="text-gold-300 hover:text-gold-100">{expandedPrompts[activeAsset.id] ? "Less" : "More"}</button>
-                                                <button type="button" onClick={() => copyPrompt(activeAsset.prompt)} className="inline-flex items-center gap-1 text-[#a3a59a] hover:text-gold-100"><Copy className="h-3 w-3" />Copy</button>
+                                                <button type="button" onClick={() => copyPrompt(activeAsset.prompt)} className="inline-flex items-center gap-1 text-quiet hover:text-gold-100"><Copy className="h-3 w-3" />Copy</button>
                                             </div>
                                         </div>
-                                        <p className={`mt-2 rounded-xl border border-line bg-black/20 p-3 text-[13px] leading-relaxed text-[#c8c3b3] whitespace-pre-wrap [overflow-wrap:anywhere] ${expandedPrompts[activeAsset.id] ? "max-h-72 overflow-y-auto" : "line-clamp-4"}`}>
+                                        <p className={`mt-2 rounded-xl border border-line bg-black/20 p-3 text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap [overflow-wrap:anywhere] ${expandedPrompts[activeAsset.id] ? "max-h-72 overflow-y-auto" : "line-clamp-4"}`}>
                                             {activeAsset.prompt || "No prompt recorded."}
                                         </p>
                                     </div>
 
                                     {activeAsset.projectId && (
                                         <div className="space-y-2">
-                                            <p className="text-[10px] uppercase tracking-[0.2em] text-[#8f9086]">Add to a sequence</p>
+                                            <p className="text-[10px] uppercase tracking-[0.2em] text-faint">Add to a sequence</p>
                                             <div className="flex flex-wrap items-center gap-2 text-xs">
                                                 <select
                                                     aria-label="Sequence"
@@ -595,13 +595,13 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2">
                                             <Button size="sm" variant="studioSecondary" className="h-10" onClick={() => void shareAsset(activeAsset, downloadNames[activeAsset.id] ?? getDefaultDownloadName(activeAsset))}><Share2 className="mr-1.5 h-4 w-4" />Share</Button>
-                                            <Button size="sm" variant="ghost" className="h-10 text-[#B0B8C4]" onClick={() => copyUrl(activeAsset.url)}><Copy className="mr-1.5 h-3.5 w-3.5" />Copy link</Button>
+                                            <Button size="sm" variant="ghost" className="h-10 text-quiet" onClick={() => copyUrl(activeAsset.url)}><Copy className="mr-1.5 h-3.5 w-3.5" />Copy link</Button>
                                         </div>
                                         <Button size="sm" variant="ghost" className="h-9 rounded-lg text-red-200/80 hover:!bg-red-500/10 hover:!text-red-100" disabled={deletingIds.has(activeAsset.id)} onClick={() => handleDelete([activeAsset.id])}>
                                             <Trash2 className="mr-1.5 h-3.5 w-3.5" />{deletingIds.has(activeAsset.id) ? "Deleting…" : "Delete"}
                                         </Button>
                                     </div>
-                                    <p className="hidden text-center text-[10px] text-[#8f9086] md:block"><span className="lux-kbd">←</span> <span className="lux-kbd">→</span> to browse · <span className="lux-kbd">esc</span> to close</p>
+                                    <p className="hidden text-center text-[10px] text-faint md:block"><span className="lux-kbd">←</span> <span className="lux-kbd">→</span> to browse · <span className="lux-kbd">esc</span> to close</p>
                                 </div>
                             </div>
                         </div>
@@ -620,8 +620,8 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                         aria-label="Selection actions"
                         className="lux-glass lux-hairline fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-40 md:bottom-5 flex w-[min(960px,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)] md:left-[calc(50%+9rem)]"
                     >
-                        <span className="flex items-center gap-2 pl-1 text-sm text-[#f3eee2]">
-                            <span className="grid size-6 place-items-center rounded-full bg-gold-300 text-[11px] font-semibold tabular-nums text-[#1a160e]">{selectedIds.size}</span>
+                        <span className="flex items-center gap-2 pl-1 text-sm text-ink-1">
+                            <span className="grid size-6 place-items-center rounded-full bg-gold-400 text-[11px] font-semibold tabular-nums text-on-gold">{selectedIds.size}</span>
                             selected
                         </span>
                         <button type="button" onClick={selectAllFiltered} className="text-xs text-gold-300 hover:text-gold-100">Select all {filteredAssets.length}</button>
@@ -649,7 +649,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [] }: M
                             <Button size="sm" variant="ghost" className="h-9 rounded-lg text-red-200/80 hover:!bg-red-500/10 hover:!text-red-100" disabled={deletingIds.size > 0} onClick={() => handleDelete(Array.from(selectedIds))}>
                                 <Trash2 className="mr-1.5 h-3.5 w-3.5" />{deletingIds.size > 0 ? "Deleting…" : "Delete"}
                             </Button>
-                            <button type="button" aria-label="Clear selection" onClick={() => { setSelectedIds(new Set()); setSelectMode(false) }} className="grid size-9 place-items-center rounded-lg text-[#a3a59a] hover:bg-white/5 hover:text-gold-100"><X className="h-4 w-4" /></button>
+                            <button type="button" aria-label="Clear selection" onClick={() => { setSelectedIds(new Set()); setSelectMode(false) }} className="grid size-9 place-items-center rounded-lg text-quiet hover:bg-white/5 hover:text-gold-100"><X className="h-4 w-4" /></button>
                         </div>
                     </motion.div>
                 )}

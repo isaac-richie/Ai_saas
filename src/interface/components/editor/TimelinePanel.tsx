@@ -283,7 +283,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
               <span className={`grid size-7 shrink-0 place-items-center rounded-lg ring-1 ring-inset ${track.muted ? 'bg-white/[0.04] text-white/30 ring-white/10' : TRACK_TINT[track.track_type]}`} aria-hidden>
                 <Icon size={16} strokeWidth={1.7} />
               </span>
-              <span className={`${centered ? 'hidden' : 'hidden md:block'} flex-1 truncate text-[12.5px] font-medium text-[#d6d0c0]`}>{trackLabel(track)}</span>
+              <span className={`${centered ? 'hidden' : 'hidden md:block'} flex-1 truncate text-[12.5px] font-medium text-ink-2`}>{trackLabel(track)}</span>
               <div className={`${centered || !pro ? 'hidden' : 'hidden md:flex'} items-center`}>
                 {track.track_type !== 'caption' && (
                   <button
@@ -351,7 +351,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
                 return (
                   <div key={t} className="absolute bottom-0" style={{ left: x(t) }}>
                     <div className={`w-px ${major ? 'h-3 bg-white/25' : 'h-1.5 bg-white/10'}`} />
-                    {major && <span className="absolute bottom-3 left-1.5 whitespace-nowrap font-mono text-[9.5px] tabular-nums text-[#7d858f]">{formatClock(t, step < 1000)}</span>}
+                    {major && <span className="absolute bottom-3 left-1.5 whitespace-nowrap font-mono text-[9.5px] tabular-nums text-faint">{formatClock(t, step < 1000)}</span>}
                   </div>
                 );
               })}
@@ -415,7 +415,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
                         title={TRANSITION_LABELS[clip.transition_out || 'cut']}
                         className={`absolute top-0 z-20 grid size-5 -translate-x-1/2 -translate-y-[35%] place-items-center rounded-full border transition-transform hover:scale-110 ${
                           hasTransition
-                            ? 'border-gold-200 bg-gold-300 text-[#1a160e] shadow-[0_0_10px_rgba(217,192,138,0.6)]'
+                            ? 'border-gold-200 bg-gold-400 text-on-gold'
                             : 'border-white/25 bg-obsidian-900 text-white/60'
                         } ${(clip.end_ms - clip.start_ms) * ppm < 40 ? 'hidden' : ''}`}
                         style={{ left: x(clip.end_ms) }}
@@ -449,7 +449,7 @@ export function TimelinePanel({ centered = false, roomy = false, fitSignal = 0, 
                 )}
 
                 {moveOffset && moveOffset.dropAt !== null && track.track_type === 'video' && (
-                  <div className="absolute inset-y-0 z-30 w-0.5 bg-gold-200 shadow-[0_0_8px_rgba(243,229,192,0.9)]" style={{ left: x(moveOffset.dropAt) }} />
+                  <div className="absolute inset-y-0 z-30 w-0.5 bg-gold-200" style={{ left: x(moveOffset.dropAt) }} />
                 )}
               </div>
             ))}
@@ -475,10 +475,10 @@ function Playhead({ left, ms, playing }: { left: number | string; ms: number; pl
     <div className="pointer-events-none absolute bottom-0 top-0 z-40 -translate-x-1/2" style={{ left }}>
       <div data-playing={playing} className="ed-playhead-glow absolute bottom-0 top-0 left-1/2 w-[2px] -translate-x-1/2 bg-[linear-gradient(180deg,#fbf3dc,#e3cf9f_40%,rgba(227,207,159,0.55))]" />
       <div
-        className={`absolute top-0.5 rounded-md bg-[linear-gradient(135deg,#fbf3dc,#e3cf9f)] px-1.5 py-[3px] font-mono text-[9.5px] font-semibold tabular-nums leading-none text-[#1a160e] shadow-[0_4px_12px_-4px_rgba(227,207,159,0.9)] ${edge ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}
+        className={`absolute top-0.5 rounded-md bg-gold-400 px-1.5 py-[3px] font-mono text-[9.5px] font-semibold tabular-nums leading-none text-on-gold ${edge ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}
       >
         {formatClock(ms, true)}
-        {!edge && <span className="absolute left-1/2 top-full size-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-[#e3cf9f]" aria-hidden />}
+        {!edge && <span className="absolute left-1/2 top-full size-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-gold-300" aria-hidden />}
       </div>
     </div>
   );
@@ -530,7 +530,7 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
       onContextMenu={onMenu}
       onPointerDown={(e) => { if (e.button === 0) onDown(e); }}
       className={`group absolute inset-y-[5px] overflow-hidden rounded-[10px] border shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_14px_-8px_rgba(0,0,0,0.9)] transition-[border-color,box-shadow,filter] duration-200 ${tone} ${
-        selected ? 'z-10 !border-gold-200 shadow-[0_0_0_1px_#e3cf9f,0_0_26px_-4px_rgba(217,192,138,0.8)]' : 'hover:border-white/25 hover:brightness-110'
+        selected ? 'z-10 !border-gold-200 shadow-[0_0_0_1px_var(--gold-300),0_0_26px_-4px_color-mix(in_srgb,var(--gold-400)_80%,transparent)]' : 'hover:border-white/25 hover:brightness-110'
       } ${dragDx !== null ? 'z-20 scale-[1.02] opacity-90 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.95)]' : ''} ${track.locked || isClipLocked(clip) ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
       style={{ left, width, transform: dragDx !== null ? `translateX(${dragDx}px)` : undefined }}
     >
@@ -547,7 +547,7 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
             {/* Top-left: which shot, and its speed. Bottom: name and length, clear of the trim handles. */}
             <span className={`absolute top-1.5 flex items-center gap-1 ${selected ? 'left-5' : 'left-3.5'}`}>
               {width > 22 && (
-                <span className={`grid h-4 min-w-4 place-items-center rounded-[5px] px-1 text-[10px] font-semibold tabular-nums backdrop-blur-sm ${selected ? 'bg-gold-200 text-[#1a160e]' : 'bg-black/60 text-white'}`}>
+                <span className={`grid h-4 min-w-4 place-items-center rounded-[5px] px-1 text-[10px] font-semibold tabular-nums backdrop-blur-sm ${selected ? 'bg-gold-400 text-on-gold' : 'bg-black/60 text-white'}`}>
                   {number}
                 </span>
               )}
@@ -555,12 +555,12 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
                 <span className="size-2.5 rounded-full bg-amber-300 ring-2 ring-black/50" title="Something to check on this shot" />
               )}
               {isClipLocked(clip) && width > 40 && (
-                <span className="grid size-4 place-items-center rounded-[5px] bg-gold-300/90 text-[#1a160e]" title="Approved and locked">
+                <span className="grid size-4 place-items-center rounded-[5px] bg-gold-300/90 text-on-gold" title="Approved and locked">
                   <Lock size={10} strokeWidth={2.6} />
                 </span>
               )}
               {clipSpeed(clip) !== 1 && width > 56 && (
-                <span className="grid h-4 place-items-center rounded-[5px] bg-gold-300/90 px-1 text-[10px] font-semibold tabular-nums text-[#1a160e]">
+                <span className="grid h-4 place-items-center rounded-[5px] bg-gold-300/90 px-1 text-[10px] font-semibold tabular-nums text-on-gold">
                   {clipSpeed(clip)}×
                 </span>
               )}
@@ -595,7 +595,7 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
               selected ? 'w-4 bg-gold-200' : 'w-2.5 opacity-0 group-hover:bg-white/20 group-hover:opacity-100 pointer-coarse:hidden'
             }`}
           >
-            <span className={`h-4 w-0.5 rounded-full ${selected ? 'bg-[#1a160e]/70' : 'bg-white/80'}`} />
+            <span className={`h-4 w-0.5 rounded-full ${selected ? 'bg-on-gold/70' : 'bg-white/80'}`} />
           </span>
         ))}
     </div>
@@ -605,7 +605,7 @@ function ClipBlock({ clip, track, left, width, ppm, number, selected, dragDx, be
 function Filmstrip({ clip, width, ppm, height }: { clip: TimelineClip; width: number; ppm: number; height: number }) {
   const strip = useFilmstrip(clip.asset_url);
   if (!strip || strip.frames.length === 0) {
-    return <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(217,192,138,0.28),rgba(138,108,62,0.16))]" />;
+    return <div className="absolute inset-0 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-400)_28%,transparent),rgba(138,108,62,0.16))]" />;
   }
   const tileW = Math.max(24, height) * strip.aspect;
   const count = Math.min(60, Math.ceil(width / tileW));
@@ -677,7 +677,7 @@ function ClipMenu({ clipId, x, y, onClose }: { clipId: string; x: number; y: num
   if (!clip || !track) return null;
   const locked = track.locked || isClipLocked(clip);
   const canSplit = playhead_ms > clip.start_ms + 300 && playhead_ms < clip.end_ms - 300;
-  const item = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-[#ece6d6] hover:bg-white/[0.06] focus:bg-white/[0.06] focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent';
+  const item = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink-1 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent';
   const act = (fn: () => void) => () => { fn(); onClose(); };
   return (
     <TopLayer>

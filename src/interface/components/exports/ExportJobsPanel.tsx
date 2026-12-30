@@ -30,7 +30,7 @@ function statusClass(status: string) {
     if (status === "completed") return "border-[#b6ddd3]/35 bg-[#b6ddd3]/10 text-[#d6efe8]"
     if (status === "processing") return "border-gold-400/40 bg-gold-400/12 text-gold-100"
     if (status === "failed") return "border-red-400/35 bg-red-500/12 text-red-200"
-    return "border-line bg-white/[0.04] text-[#c8c3b3]"
+    return "border-line bg-white/[0.04] text-ink-2"
 }
 
 export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
@@ -145,12 +145,12 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     if (jobs.length === 0) {
         return (
-            <section className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,rgba(217,192,138,0.08),transparent_60%),#0f110f] px-6 py-16 text-center">
-                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300 shadow-[0_0_40px_-12px_rgba(217,192,138,0.6)]">
+            <section className="lux-rise flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%),var(--ground-1)] px-6 py-16 text-center">
+                <div className="grid size-14 place-items-center rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] text-gold-300">
                     <Download className="h-6 w-6" strokeWidth={1.5} />
                 </div>
-                <h3 className="mt-5 text-2xl font-light tracking-tight text-[#f3eee2]">No <span className="lux-serif text-gold-300">downloads</span> yet</h3>
-                <p className="mt-2 max-w-sm text-[15px] text-[#B0B8C4]">In My videos, tap Select, choose a few videos, then Export. Your files get prepared here.</p>
+                <h3 className="mt-5 text-2xl font-light tracking-tight text-ink-1">No <span className="lux-serif text-gold-300">downloads</span> yet</h3>
+                <p className="mt-2 max-w-sm text-[15px] text-quiet">In My videos, tap Select, choose a few videos, then Export. Your files get prepared here.</p>
                 <a href="/dashboard/gallery" className="workspace-primary-link mt-6">Go to My videos</a>
             </section>
         )
@@ -197,11 +197,11 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                         style={{ "--i": index } as React.CSSProperties}
                         className="lux-lift lux-spotlight rounded-2xl border border-line bg-obsidian-900 p-4"
                     >
-                        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-[#8f9086]">
+                        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-faint">
                             <span className={`size-1.5 rounded-full ${stat.dot}`} />
                             {stat.label}
                         </div>
-                        <div className={`mt-2 text-3xl font-light tracking-[-0.04em] tabular-nums ${stat.tone}`}>{stat.value}</div>
+                        <div className={`mt-2 text-3xl font-light tracking-[-0.02em] tabular-nums ${stat.tone}`}>{stat.value}</div>
                     </div>
                 ))}
             </section>
@@ -216,7 +216,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                         <article
                             key={job.id}
                             style={{ "--i": Math.min(jobIndex, 10) } as React.CSSProperties}
-                            className="lux-spotlight rounded-2xl border border-line bg-obsidian-900 p-5 text-white transition-[border-color,box-shadow] duration-300 hover:border-gold-400/30 hover:shadow-[0_20px_40px_-28px_rgba(217,192,138,0.35)]"
+                            className="lux-spotlight rounded-2xl border border-line bg-obsidian-900 p-5 text-white transition-[border-color,box-shadow] duration-300 hover:border-gold-400/30"
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="space-y-2">
@@ -237,7 +237,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                                     </div>
                                     <div className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-white/[0.06]">
                                         <div
-                                            className="h-full rounded-full bg-gradient-to-r from-gold-600 via-gold-300 to-gold-100 shadow-[0_0_12px_rgba(217,192,138,0.7)] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                            className="h-full rounded-full bg-gold-400 transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                                             style={{ width: `${Math.max(0, Math.min(100, job.progress || 0))}%` }}
                                         />
                                     </div>

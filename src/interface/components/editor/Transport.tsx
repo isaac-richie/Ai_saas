@@ -33,7 +33,7 @@ export function PlayOrb({ size = 'lg', disabled }: { size?: 'lg' | 'md'; disable
 }
 
 const roundButton =
-  'grid size-10 place-items-center rounded-full text-[#cfc9b9] transition-all hover:bg-white/[0.07] hover:text-white active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent';
+  'grid size-10 place-items-center rounded-full text-ink-2 transition-all hover:bg-white/[0.07] hover:text-white active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent';
 
 /** A strip of the whole video, one segment per shot. Tap anywhere to jump there. */
 export function ShotMinimap({ shots, endMs }: { shots: TimelineClip[]; endMs: number }) {
@@ -68,14 +68,14 @@ export function ShotMinimap({ shots, endMs }: { shots: TimelineClip[]; endMs: nu
           const current = playhead >= c.start_ms && playhead < c.end_ms;
           return (
             <span key={c.id} className={`relative h-full overflow-hidden rounded-full ${current ? 'bg-white/20' : 'bg-white/10'}`} style={{ width: `${share}%` }}>
-              <span className="absolute inset-y-0 left-0 rounded-full bg-[linear-gradient(90deg,#c8a76a,#f3e5c0)]" style={{ width: `${fill * 100}%` }} />
+              <span className="absolute inset-y-0 left-0 rounded-full bg-gold-400" style={{ width: `${fill * 100}%` }} />
             </span>
           );
         })}
       </div>
       <span
         aria-hidden
-        className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#1a160e] bg-gold-100 opacity-0 shadow-[0_0_10px_rgba(243,229,192,0.9)] transition-opacity group-hover/map:opacity-100"
+        className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-on-gold bg-gold-100 opacity-0 transition-opacity group-hover/map:opacity-100"
         style={{ left: `${pct}%` }}
       />
     </div>
@@ -114,22 +114,22 @@ export function Transport({ shots, endMs, pro, compact = false, right }: {
         <div className="min-w-0">
           {compact ? (
             // Phones: the total sits under the time so the play controls keep their room.
-            <p className="font-mono text-[13px] leading-tight tabular-nums text-[#f3eee2]">
+            <p className="font-mono text-[13px] leading-tight tabular-nums text-ink-1">
               {pro ? formatTime(playhead, fps) : formatClock(playhead, true)}
-              <span className="block text-[11px] text-[#6f7782]">of {pro ? formatTime(endMs, fps) : formatClock(endMs, true)}</span>
+              <span className="block text-[11px] text-faint">of {pro ? formatTime(endMs, fps) : formatClock(endMs, true)}</span>
             </p>
           ) : (
-            <p className="whitespace-nowrap font-mono text-[15px] tabular-nums tracking-tight text-[#f3eee2]">
+            <p className="whitespace-nowrap font-mono text-[15px] tabular-nums tracking-tight text-ink-1">
               {pro ? formatTime(playhead, fps) : formatClock(playhead, true)}
-              <span className="text-[#6f7782]"> / {pro ? formatTime(endMs, fps) : formatClock(endMs, true)}</span>
+              <span className="text-faint"> / {pro ? formatTime(endMs, fps) : formatClock(endMs, true)}</span>
             </p>
           )}
           {!compact && (
-            <p className="mt-0.5 truncate text-xs text-[#8f97a1]">
+            <p className="mt-0.5 truncate text-xs text-faint">
               {current ? (
                 <>
                   <span className="text-gold-200/90">Shot {index + 1}</span>
-                  <span className="text-[#6f7782]"> of {shots.length}</span>
+                  <span className="text-faint"> of {shots.length}</span>
                   {subject ? <span> · {subject}</span> : null}
                 </>
               ) : shots.length ? 'Between shots' : 'No shots yet'}

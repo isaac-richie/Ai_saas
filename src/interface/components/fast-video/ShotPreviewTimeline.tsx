@@ -196,7 +196,7 @@ export function ShotPreviewTimeline({
           style={{ width: `${progress}%` }}
         />
         <div
-          className="absolute top-1/2 -translate-y-1/2 h-5 w-1 rounded-full bg-gold-300 shadow-[0_0_8px_rgba(217,192,138,0.4)]"
+          className="absolute top-1/2 -translate-y-1/2 h-5 w-1 rounded-full bg-gold-300"
           style={{ left: `calc(${progress}% - 2px)` }}
         />
       </div>

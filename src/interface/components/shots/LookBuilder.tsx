@@ -41,7 +41,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
   return (
     <section aria-label="Shot look" className="space-y-3">
       <div className="flex min-h-8 flex-wrap items-center gap-1.5">
-        <span className="text-[10px] uppercase tracking-[0.2em] text-[#8f9086]">Your look</span>
+        <span className="text-[10px] uppercase tracking-[0.2em] text-faint">Your look</span>
         {chosen.length === 0 ? <span className="lux-serif text-[13px] text-gold-300/80">Open: the prompt decides</span> : null}
         {chosen.map(({ category, option }) => (
           <button key={category} type="button" onClick={() => onChange(category, undefined)} title={`Remove ${labels[category].toLowerCase()}`}
@@ -57,9 +57,9 @@ export function LookBuilder({ options, values, labels, onChange }: {
           const count = countIn(item.categories)
           return (
             <button key={item.id} type="button" role="tab" aria-selected={selected} onClick={() => setGroup(item.id)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11.5px] transition-all duration-300 ${selected ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e] shadow-[0_6px_16px_-10px_rgba(217,192,138,0.9)]" : "text-[#a3a59a] hover:text-gold-100"}`}>
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11.5px] transition-all duration-300 ${selected ? "bg-gold-400 font-semibold text-on-gold" : "text-quiet hover:text-gold-100"}`}>
               {item.icon}<span className="hidden sm:inline">{item.label}</span>
-              {count ? <span className={`grid size-4 place-items-center rounded-full text-[11px] tabular-nums ${selected ? "bg-[#1a160e] text-gold-100" : "bg-gold-400/20 text-gold-100"}`}>{count}</span> : null}
+              {count ? <span className={`grid size-4 place-items-center rounded-full text-[11px] tabular-nums ${selected ? "bg-on-gold text-gold-100" : "bg-gold-400/20 text-gold-100"}`}>{count}</span> : null}
             </button>
           )
         })}
@@ -71,7 +71,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
           const current = values[category]
           return (
             <div key={category} className="space-y-1.5">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-[#8f9086]">{labels[category]}</p>
+              <p className="text-[10px] uppercase tracking-[0.18em] text-faint">{labels[category]}</p>
               <div role="radiogroup" aria-label={labels[category]} className="flex flex-wrap gap-1.5">
                 <LookChip label="Any" selected={!current} onSelect={() => onChange(category, undefined)} muted />
                 {list.map((option) => (
@@ -84,7 +84,7 @@ export function LookBuilder({ options, values, labels, onChange }: {
                     icon={category === "aspectRatio" && ratioFromLabel(option.label) ? <AspectGlyph ratio={ratioFromLabel(option.label)!} active={current === option.key} /> : null}
                   />
                 ))}
-                {list.length === 0 ? <span className="text-[11px] text-[#77796f]">No options available.</span> : null}
+                {list.length === 0 ? <span className="text-[11px] text-faint">No options available.</span> : null}
               </div>
             </div>
           )
@@ -106,10 +106,10 @@ function LookChip({ label, description, selected, onSelect, icon, muted }: {
     <button type="button" role="radio" aria-checked={selected} title={description} onClick={onSelect}
       className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] transition-all duration-300 ${
         selected
-          ? "border-gold-300/70 bg-gold-400/15 text-gold-50 shadow-[0_0_18px_-8px_rgba(217,192,138,0.8)]"
+          ? "border-gold-300/70 bg-gold-400/15 text-gold-50"
           : muted
-            ? "border-dashed border-gold-400/20 text-[#8f9086] hover:border-gold-400/45 hover:text-gold-100"
-            : "border-line bg-white/[0.02] text-[#d4cfc0] hover:-translate-y-px hover:border-gold-400/45 hover:text-gold-50"
+            ? "border-dashed border-gold-400/20 text-faint hover:border-gold-400/45 hover:text-gold-100"
+            : "border-line bg-white/[0.02] text-ink-2 hover:-translate-y-px hover:border-gold-400/45 hover:text-gold-50"
       }`}>
       {selected && !muted ? <Check className="h-3 w-3 text-gold-300" strokeWidth={3} /> : icon}
       {label}

@@ -6,7 +6,7 @@ import { MAX_MIMIC_CHANGE_CHARS, MAX_MIMIC_TARGET_CHARS, MIMIC_CAPABILITY, type 
 import styles from "./mimic.module.css"
 
 /** Each change keeps one colour, on its card and in the call sheet, so several stay easy to tell apart. */
-export const CAST_COLOURS = ["#e3cf9f", "#8fd1b9", "#9db7ff", "#f0a6a6", "#c9a7f5", "#f2c48d"]
+export const CAST_COLOURS = ["var(--gold-300)", "#8fd1b9", "#9db7ff", "#f0a6a6", "#c9a7f5", "#f2c48d"]
 export const castColour = (index: number) => CAST_COLOURS[index % CAST_COLOURS.length]
 
 /**
@@ -32,7 +32,7 @@ export function MimicCastCard({ assignment: a, index, held, uploading, onChange,
   return (
     <li className={`${styles.castCard} ${styles.rise} ${held ? styles.castDim : ""} p-3.5 pl-4`} style={{ "--cast": colour } as CSSProperties} data-testid="mimic-assignment">
       <div className="flex items-center gap-2">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-[#1a160e]" style={{ background: colour }}>{index + 1}</span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-on-gold" style={{ background: colour }}>{index + 1}</span>
         <div role="radiogroup" aria-label="Person or object" className="flex rounded-full border border-white/10 bg-black/30 p-0.5 text-[11px]">
           {([["person", "Person"], ["object", "Object"]] as const).map(([value, text]) => (
             <button key={value} type="button" role="radio" aria-checked={a.targetType === value} onClick={() => onChange({ targetType: value })}

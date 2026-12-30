@@ -189,7 +189,7 @@ export function MusicStudio({ api = musicApi }: { api?: MusicApi }) {
 function Title({ children, gold, sub }: { children: React.ReactNode; gold: string; sub: string }) {
   return (
     <>
-      <h2 className="text-[clamp(38px,4.6vw,64px)] font-normal leading-[1.02] tracking-[-0.04em] text-balance text-[#f6f1e5]">{children} <span className="lux-serif tracking-[-0.02em] text-gold-200">{gold}</span></h2>
+      <h2 className="text-[clamp(38px,4.6vw,64px)] font-normal leading-[1.02] tracking-[-0.02em] text-balance text-ink-1">{children} <span className="lux-serif tracking-[-0.02em] text-gold-200">{gold}</span></h2>
       <p className="mt-4 max-w-[44ch] text-[15px] leading-relaxed text-white/60 sm:text-[16px]">{sub}</p>
     </>
   )
@@ -410,7 +410,7 @@ function Start(props: StartProps) {
               {MUSIC_STYLES.filter((s) => seen.includes(s.id)).map((s) => <Image key={s.id} src={lookPicture(s.id)} alt="" fill priority={s.id === MUSIC_STYLES[0].id} sizes="(min-width: 1000px) 960px, 150vw" className={`${music.picture} ${style === s.id ? music.pictureOn : ""}`} />)}
               <div className={music.caption}>
                 <span className="min-w-0">
-                  <span className="lux-serif block text-[clamp(26px,2.6vw,40px)] leading-[1.05] text-[#f6f1e5]">{MUSIC_STYLES.find((s) => s.id === style)!.label}</span>
+                  <span className="lux-serif block text-[clamp(26px,2.6vw,40px)] leading-[1.05] text-ink-1">{MUSIC_STYLES.find((s) => s.id === style)!.label}</span>
                   <span className="mt-1.5 block truncate text-[13px] text-white/70">{MUSIC_STYLES.find((s) => s.id === style)!.suits}</span>
                 </span>
               </div>
@@ -495,7 +495,7 @@ function Past({ past, onOpen, onDelete }: { past: MusicVideoCard[]; onOpen(id: s
   const [sure, setSure] = useState<string | null>(null)
   return (
     <section className="mt-20">
-      <h3 className="text-[24px] font-light tracking-[-0.02em] text-[#f6f1e5]">Your music videos</h3>
+      <h3 className="text-[24px] font-light tracking-[-0.02em] text-ink-1">Your music videos</h3>
       <ul className="mt-2 divide-y divide-white/[0.07]">
         {past.map((v) => (
           <li key={v.id} className="flex min-h-14 items-center gap-4">

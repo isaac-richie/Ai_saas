@@ -42,7 +42,7 @@ export function QuickIdea() {
         />
         <button
           type="submit"
-          className="bg-gold-300 hover:bg-gold-200 flex h-12 shrink-0 items-center gap-2 rounded-2xl px-5 text-[15px] font-medium text-[#1a160e] transition-colors"
+          className="bg-gold-400 hover:bg-gold-200 flex h-12 shrink-0 items-center gap-2 rounded-2xl px-5 text-[15px] font-medium text-on-gold transition-colors"
         >
           Create
           <ArrowRight className="size-4 max-sm:hidden" />

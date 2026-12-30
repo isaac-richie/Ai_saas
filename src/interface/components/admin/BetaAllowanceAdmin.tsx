@@ -28,7 +28,7 @@ function Feedback({ state }: { state: AllowanceActionState }) {
 
 const field = "h-9 w-20 rounded-xl border border-white/[0.1] bg-black/30 px-2.5 text-[14px] tabular-nums text-white outline-none focus:border-gold-300/60"
 const quietButton = "inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 px-3.5 text-[12.5px] text-white/80 transition hover:border-white/35 hover:text-white disabled:opacity-50"
-const goldButton = "inline-flex h-9 items-center gap-1.5 rounded-full bg-[linear-gradient(100deg,#f3e5c0,#d9c08a_45%,#b08d52)] px-3.5 text-[12.5px] font-semibold text-[#14110b] transition hover:opacity-90 disabled:opacity-50"
+const goldButton = "inline-flex h-9 items-center gap-1.5 rounded-full bg-gold-400 px-3.5 text-[12.5px] font-semibold text-on-gold transition hover:opacity-90 disabled:opacity-50"
 
 /** Starting balance, daily cap, the pause switch, and what has been given out so far. */
 export function BetaAllowancePanel({ data, givenUnits, testers }: { data: AllowanceData; givenUnits: number; testers: number }) {
@@ -38,7 +38,7 @@ export function BetaAllowancePanel({ data, givenUnits, testers }: { data: Allowa
   if (!data) {
     return (
       <section aria-labelledby="allowance-title" className="rounded-[28px] border border-amber-300/25 bg-amber-500/[0.06] p-4 sm:p-6">
-        <h2 id="allowance-title" className="text-[18px] font-medium text-[#f1ece0]">Beta generations</h2>
+        <h2 id="allowance-title" className="text-[18px] font-medium text-ink-1">Beta generations</h2>
         <p className="mt-1 text-[13.5px] text-amber-50/90">Beta balances aren&apos;t set up on this database yet. Apply migration 0061 in Supabase, then reload this page.</p>
       </section>
     )
@@ -47,11 +47,11 @@ export function BetaAllowancePanel({ data, givenUnits, testers }: { data: Allowa
   const { settings } = data
   const credits = givenUnits * CREDITS_PER_UNIT_ESTIMATE
   return (
-    <section aria-labelledby="allowance-title" className="rounded-[28px] border border-gold-400/[0.12] bg-[#111210] p-4 sm:p-6">
+    <section aria-labelledby="allowance-title" className="rounded-[28px] border border-gold-400/[0.12] bg-ground-1 p-4 sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-xl">
-          <h2 id="allowance-title" className="text-[18px] font-medium text-[#f1ece0]">Beta generations</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-[#b0b8c4]">
+          <h2 id="allowance-title" className="text-[18px] font-medium text-ink-1">Beta generations</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-quiet">
             Each tester gets a balance of units. One unit is up to 10 seconds of video, so a 15-second clip uses 2. Failed generations are given back.
           </p>
         </div>
@@ -77,14 +77,14 @@ export function BetaAllowancePanel({ data, givenUnits, testers }: { data: Allowa
       <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <form action={saveSettings} className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
           <div className="flex flex-wrap items-end gap-4">
-            <label className="text-[12.5px] text-[#b0b8c4]">
+            <label className="text-[12.5px] text-quiet">
               Starting balance
               <span className="mt-1 flex items-center gap-2">
                 <input name="startingUnits" inputMode="numeric" defaultValue={settings.startingUnits} className={field} aria-describedby="starting-hint" />
                 <span className="text-[12.5px] text-white/60">units each</span>
               </span>
             </label>
-            <label className="text-[12.5px] text-[#b0b8c4]">
+            <label className="text-[12.5px] text-quiet">
               Daily cap
               <span className="mt-1 flex items-center gap-2">
                 <input name="dailyGenerationCap" inputMode="numeric" defaultValue={settings.dailyGenerationCap ?? ""} placeholder="none" className={field} />
@@ -100,8 +100,8 @@ export function BetaAllowancePanel({ data, givenUnits, testers }: { data: Allowa
         </form>
 
         <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-4">
-          <p className="text-[12.5px] text-[#b0b8c4]">Given to {testers} {testers === 1 ? "tester" : "testers"} with access</p>
-          <p className="mt-1 text-[28px] font-medium leading-none tabular-nums text-[#f6eedc]">{givenUnits.toLocaleString("en")} <span className="text-[14px] text-white/55">units</span></p>
+          <p className="text-[12.5px] text-quiet">Given to {testers} {testers === 1 ? "tester" : "testers"} with access</p>
+          <p className="mt-1 text-[28px] font-medium leading-none tabular-nums text-gold-100">{givenUnits.toLocaleString("en")} <span className="text-[14px] text-white/55">units</span></p>
           <p className="mt-2 text-[12.5px] text-white/60">
             At most about {credits.toLocaleString("en")} Kie credits (~${Math.round(credits * USD_PER_CREDIT).toLocaleString("en")}) if every unit is used, at {CREDITS_PER_UNIT_ESTIMATE} credits a unit. Unlimited accounts aren&apos;t included.
           </p>
@@ -121,7 +121,7 @@ export function MemberAllowance({ email, balance, settings }: { email: string; b
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.06] bg-black/20 px-3 py-2">
-      <span className="mr-1 text-[12.5px] text-[#d6d0c0]">
+      <span className="mr-1 text-[12.5px] text-ink-2">
         {mine.unlimited ? (
           <span className="text-gold-100">Unlimited generations</span>
         ) : (

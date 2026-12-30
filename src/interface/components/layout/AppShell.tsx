@@ -187,13 +187,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-black focus:px-3 focus:py-2 focus:text-white">
                 Skip to main content
             </a>
-            <div className="ws-ambient" aria-hidden="true">
-                <div className="ws-ambient-orb is-gold" />
-                <div className="ws-ambient-orb is-sage" />
-                <div className="ws-ambient-grid" />
-                <div className="ws-ambient-grain" />
-            </div>
-
             {/* Phones navigate with the bottom tab bar; the sidebar is desktop-only. */}
             <div className="hidden md:block">
                 <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />

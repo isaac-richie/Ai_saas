@@ -599,7 +599,7 @@ function ReadinessGauge({ value }: { value: number }) {
           cx="24"
           cy="24"
           r="18"
-          stroke="rgba(217,192,138,0.95)"
+          stroke="color-mix(in srgb, var(--gold-400) 95%, transparent)"
           strokeWidth="4"
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circumference - dash}`}

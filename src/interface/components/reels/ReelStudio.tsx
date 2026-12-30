@@ -1063,7 +1063,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
               <input ref={replaceInput} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => { void replaceStill(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
               <label className="mt-8 flex w-fit cursor-pointer items-center gap-3 text-[14px] text-white/70">
-                <input type="checkbox" checked={captions} onChange={(e) => { setCaptions(e.target.checked); void rememberPreference({ captions: e.target.checked }).catch(() => {}) }} className="size-4 accent-[#d9c08a]" />
+                <input type="checkbox" checked={captions} onChange={(e) => { setCaptions(e.target.checked); void rememberPreference({ captions: e.target.checked }).catch(() => {}) }} className="size-4 accent-gold-400" />
                 Burn in the hook and captions
               </label>
               <div className="mt-6 max-w-xl"><VideoModelPicker value={clipModel} onChange={setClipModel} needs={REEL_CLIP} disabled={busy} /></div>

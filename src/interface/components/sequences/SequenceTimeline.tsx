@@ -99,7 +99,7 @@ export function SequenceTimeline({ sequenceId, items }: SequenceTimelineProps) {
                             draggingId === item.id
                                 ? "border-gold-300/50 ring-2 ring-gold-400/60"
                                 : playheadIndex === index
-                                    ? "border-gold-300/35 shadow-[0_0_0_1px_rgba(217,192,138,0.25)]"
+                                    ? "border-gold-300/35 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold-400)_25%,transparent)]"
                                     : "border-line"
                         }`}
                     >

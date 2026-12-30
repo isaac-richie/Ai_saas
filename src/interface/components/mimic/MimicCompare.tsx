@@ -89,7 +89,7 @@ export function MimicCompare({ originalUrl, resultUrl }: { originalUrl: string; 
         <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/15">
           {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4 translate-x-px" aria-hidden />}
         </button>
-        <input type="range" min={0} max={duration || 0} step={0.04} value={Math.min(time, duration || 0)} onChange={e => seek(Number(e.target.value))} aria-label="Position" className="h-1 min-w-[8rem] flex-1 accent-[#e3cf9f]" />
+        <input type="range" min={0} max={duration || 0} step={0.04} value={Math.min(time, duration || 0)} onChange={e => seek(Number(e.target.value))} aria-label="Position" className="h-1 min-w-[8rem] flex-1 accent-gold-300" />
         <span className="w-20 text-right text-[11px] tabular-nums text-white/55">{time.toFixed(1)} / {duration.toFixed(1)} s</span>
         <button type="button" onClick={() => setMuted(m => !m)} aria-label={muted ? "Unmute result" : "Mute result"} className="grid size-9 place-items-center rounded-full border border-white/10 text-white/70 hover:text-white">
           {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
@@ -97,7 +97,7 @@ export function MimicCompare({ originalUrl, resultUrl }: { originalUrl: string; 
         <div role="radiogroup" aria-label="Compare view" className="flex rounded-full border border-white/10 bg-black/30 p-0.5 text-[11px]">
           {([["wipe", "Wipe"], ["side", "Side by side"], ["result", "Result"]] as const).map(([id, text]) => (
             <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => { setMode(id); setPlaying(false) }}
-              className={`flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors ${mode === id ? "bg-gold-200 font-medium text-[#1a160e]" : "text-white/65 hover:text-white"}`}>
+              className={`flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors ${mode === id ? "bg-gold-400 font-medium text-on-gold" : "text-white/65 hover:text-white"}`}>
               {id === "side" && <Columns2 className="size-3" aria-hidden />}{text}
             </button>
           ))}

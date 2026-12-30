@@ -46,7 +46,7 @@ const field =
 const quiet =
   'inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-4 py-2 text-sm hover:border-amber-200 disabled:opacity-40 motion-safe:transition-colors';
 const primary =
-  'min-h-11 rounded-xl bg-[#e9c682] px-4 py-2 text-sm font-semibold text-black enabled:hover:bg-[#f5d9a0] disabled:opacity-40 motion-safe:transition-colors';
+  'min-h-11 rounded-xl bg-gold-400 px-4 py-2 text-sm font-semibold text-black enabled:hover:bg-gold-300 disabled:opacity-40 motion-safe:transition-colors';
 const icon = 'grid size-11 place-items-center text-white/60 hover:text-white disabled:opacity-30';
 
 /** `saved` is "saving", "yes", or why it couldn't be kept on the account. */

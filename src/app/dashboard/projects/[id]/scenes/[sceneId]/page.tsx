@@ -60,20 +60,20 @@ export default async function ScenePage(props: ScenePageProps) {
                     <ShotBuilder projectId={params.id} sceneId={params.sceneId} shots={shots} sequences={sequences} />
 
                     <div>
-                        <h2 className="text-[17px] font-medium text-[#f3eee2]">Shot list <span className="font-normal text-[#9aa1ab]">{shots.length}</span></h2>
-                        <p className="mb-4 mt-1 text-[13px] text-[#9aa1ab]">Every shot and experiment in this scene. Only what you add to a sequence goes into the final cut.</p>
+                        <h2 className="text-[17px] font-medium text-ink-1">Shot list <span className="font-normal text-quiet">{shots.length}</span></h2>
+                        <p className="mb-4 mt-1 text-[13px] text-quiet">Every shot and experiment in this scene. Only what you add to a sequence goes into the final cut.</p>
                         <ShotList projectId={params.id} sceneId={params.sceneId} shots={shots} sequences={sequences} />
                     </div>
                 </section>
 
                 <aside data-reveal="card" className="space-y-4">
                     <div className={panel}>
-                        <h2 className="text-[15px] font-medium text-[#f3eee2]">Your progress</h2>
+                        <h2 className="text-[15px] font-medium text-ink-1">Your progress</h2>
                         <ol className="mt-4 space-y-3 text-[14px]">
                             {steps.map((step, index) => (
-                                <li key={step.label} className={`flex items-center gap-3 ${step.done ? "text-[#9aa1ab]" : index === currentStep ? "text-[#f3eee2]" : "text-[#9aa1ab]"}`}>
+                                <li key={step.label} className={`flex items-center gap-3 ${step.done ? "text-quiet" : index === currentStep ? "text-ink-1" : "text-quiet"}`}>
                                     <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full border text-[12px] ${
-                                        step.done ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-200" : index === currentStep ? "border-gold-300/60 text-gold-100" : "border-line text-[#9aa1ab]"
+                                        step.done ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-200" : index === currentStep ? "border-gold-300/60 text-gold-100" : "border-line text-quiet"
                                     }`}>
                                         {step.done ? <Check className="size-3.5" /> : index + 1}
                                     </span>
@@ -87,7 +87,7 @@ export default async function ScenePage(props: ScenePageProps) {
                     <ElementUpload projectId={params.id} />
 
                     <div className={panel}>
-                        <h2 className="text-[15px] font-medium text-[#f3eee2]">Sequences</h2>
+                        <h2 className="text-[15px] font-medium text-ink-1">Sequences</h2>
                         <div className="mt-3">
                             <SequenceList sequences={sequences} />
                         </div>

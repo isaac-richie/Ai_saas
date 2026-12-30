@@ -2,14 +2,20 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./cinema.css";
 import "./workspace.css";
+import "./look.css";
+import { Archivo } from "next/font/google";
+import { LOOK_SCRIPT } from "@/interface/lib/look";
 import { ThemeProvider } from "@/interface/providers/theme-provider";
 import { AppShell } from "@/interface/components/layout/AppShell";
 import { Toaster } from "@/interface/components/ui/sonner";
 import { DeploymentRecovery } from "@/interface/components/system/DeploymentRecovery";
 import { NewVersionNotice } from "@/interface/components/system/NewVersionNotice";
 
+// Loaded with the page, so every phone and computer shows the same letters.
+const archivo = Archivo({ subsets: ["latin", "latin-ext"], axes: ["wdth"], display: "swap", variable: "--font-archivo" });
+
 // viewport-fit=cover lets the phone tab bar sit clear of the home indicator via safe-area insets.
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#080908" }
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0f0f10" }
 
 export const metadata: Metadata = {
   title: {
@@ -29,7 +35,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">
         <ThemeProvider
           attribute="class"

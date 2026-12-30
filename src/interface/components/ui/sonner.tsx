@@ -25,15 +25,15 @@ const Toaster = ({ ...props }: ToasterProps) => (
       duration: 5000,
       classNames: {
         toast:
-          "group toast !rounded-2xl !border !border-gold-400/25 !bg-[#111311]/95 !px-4 !py-3.5 !text-[#ece6d6] !shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9),0_0_0_1px_rgba(217,192,138,0.05)] backdrop-blur-xl !font-sans",
+          "group toast !rounded-2xl !border !border-gold-400/25 !bg-ground-1/95 !px-4 !py-3.5 !text-ink-1 !shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9),0_0_0_1px_color-mix(in_srgb,var(--gold-400)_5%,transparent)] backdrop-blur-xl !font-sans",
         title: "!text-[14px] !font-medium !leading-snug",
-        description: "!text-[13px] !leading-snug !text-[#B0B8C4]",
+        description: "!text-[13px] !leading-snug !text-quiet",
         icon: "!text-gold-300",
         error: "!border-rose-300/30 [&_[data-icon]]:!text-rose-300",
         success: "[&_[data-icon]]:!text-emerald-300",
         warning: "!border-amber-300/30 [&_[data-icon]]:!text-amber-300",
-        closeButton: "!border-gold-400/25 !bg-[#1a1c1a] !text-[#B0B8C4] hover:!text-white",
-        actionButton: "!rounded-lg !bg-gold-300 !text-[#1a160e] !font-semibold",
+        closeButton: "!border-gold-400/25 !bg-ground-2 !text-quiet hover:!text-white",
+        actionButton: "!rounded-lg !bg-gold-400 !text-on-gold !font-semibold",
         cancelButton: "!rounded-lg !bg-white/10 !text-white/80",
       },
     }}

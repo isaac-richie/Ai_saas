@@ -9,7 +9,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+  --font-serif: var(--font-sans);
   --font-mono: var(--font-jetbrains-mono), ui-monospace, Menlo, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -48,38 +49,44 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* Champagne gold — the studio's luxury accent scale. */
-  --color-gold-50: #fbf8f1;
-  --color-gold-100: #f6eedc;
-  --color-gold-200: #ede0bf;
-  --color-gold-300: #e3cf9f;
-  --color-gold-400: #d9c08a;
-  --color-gold-500: #c8a76a;
-  --color-gold-600: #ad8b51;
-  --color-gold-700: #8a6c3e;
-  --color-gold-800: #67512f;
-  --color-gold-900: #463823;
-  --color-gold-950: #261f14;
+  /* The studio's one accent. Named "gold" throughout; look.css decides its colour. */
+  --color-on-gold: var(--on-gold);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-quiet: var(--quiet);
+  --color-faint: var(--faint);
+  --color-ground-0: var(--ground-0);
+  --color-ground-1: var(--ground-1);
+  --color-ground-2: var(--ground-2);
+  --color-gold-50: var(--gold-50);
+  --color-gold-100: var(--gold-100);
+  --color-gold-200: var(--gold-200);
+  --color-gold-300: var(--gold-300);
+  --color-gold-400: var(--gold-400);
+  --color-gold-500: var(--gold-500);
+  --color-gold-600: var(--gold-600);
+  --color-gold-700: var(--gold-700);
+  --color-gold-800: var(--gold-800);
+  --color-gold-900: var(--gold-900);
+  --color-gold-950: var(--gold-950);
 
   /* Neutral hairlines: structure stays quiet so gold can mark what matters (active, primary). */
   --color-line: rgb(255 255 255 / 0.075);
   --color-line-strong: rgb(255 255 255 / 0.13);
 
-  --color-obsidian-700: #1c1f1c;
-  --color-obsidian-800: #141614;
-  --color-obsidian-900: #0e100e;
-  --color-obsidian-950: #0a0b0a;
+  --color-obsidian-700: var(--ground-2);
+  --color-obsidian-800: var(--ground-1);
+  --color-obsidian-900: var(--ground-1);
+  --color-obsidian-950: var(--ground-0);
 
   --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 :root {
-  --font-inter: "Inter";
-  --font-outfit: "Outfit";
   --font-jetbrains-mono: "JetBrains Mono";
-  --font-body: var(--font-inter), sans-serif;
-  --font-display: var(--font-outfit), sans-serif;
+  --font-body: var(--font-archivo), system-ui, sans-serif;
+  --font-display: var(--font-archivo), system-ui, sans-serif;
   --radius: 0.875rem;
   --background: oklch(0.98 0.012 88.7);
   --foreground: oklch(0.21 0.022 248.5);
@@ -116,37 +123,37 @@
 
 /* Obsidian & champagne */
 .dark {
-  --background: #0b0c0b;
-  --foreground: #eeeae1;
-  --card: #141614;
-  --card-foreground: #eeeae1;
-  --popover: #121412f5;
-  --popover-foreground: #eeeae1;
-  --primary: #d9c08a;
-  --primary-foreground: #1a160e;
-  --secondary: #1c1f1c;
-  --secondary-foreground: #eeeae1;
-  --muted: #181a18;
-  --muted-foreground: #a7a99f;
+  --background: var(--ground-0);
+  --foreground: var(--ink-1);
+  --card: var(--ground-1);
+  --card-foreground: var(--ink-1);
+  --popover: color-mix(in srgb, var(--ground-1) 96.1%, transparent);
+  --popover-foreground: var(--ink-1);
+  --primary: var(--gold-400);
+  --primary-foreground: var(--on-gold);
+  --secondary: var(--ground-2);
+  --secondary-foreground: var(--ink-1);
+  --muted: var(--ground-2);
+  --muted-foreground: var(--quiet);
   --accent: #b6ddd3;
   --accent-foreground: #0f1714;
   --destructive: #e07a6a;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.1);
-  --ring: #d9c08a8c;
-  --chart-1: #d9c08a;
+  --ring: color-mix(in srgb, var(--gold-400) 54.9%, transparent);
+  --chart-1: var(--gold-400);
   --chart-2: #b6ddd3;
   --chart-3: #9fb4d6;
   --chart-4: #e3a77a;
   --chart-5: #a9c79a;
-  --sidebar: #0a0b0aeb;
-  --sidebar-foreground: #eeeae1;
-  --sidebar-primary: #d9c08a;
-  --sidebar-primary-foreground: #1a160e;
-  --sidebar-accent: #d9c08a14;
-  --sidebar-accent-foreground: #f2e6c8;
+  --sidebar: color-mix(in srgb, var(--ground-0) 92.2%, transparent);
+  --sidebar-foreground: var(--ink-1);
+  --sidebar-primary: var(--gold-400);
+  --sidebar-primary-foreground: var(--on-gold);
+  --sidebar-accent: color-mix(in srgb, var(--gold-400) 7.8%, transparent);
+  --sidebar-accent-foreground: var(--gold-200);
   --sidebar-border: rgb(255 255 255 / 0.07);
-  --sidebar-ring: #d9c08a73;
+  --sidebar-ring: color-mix(in srgb, var(--gold-400) 45.1%, transparent);
 }
 
 @layer base {
@@ -156,10 +163,6 @@
 
   body {
     @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(circle at 5% 2%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 42%),
-      radial-gradient(circle at 92% 14%, color-mix(in oklab, var(--accent) 6%, transparent), transparent 38%),
-      linear-gradient(180deg, color-mix(in oklab, var(--background) 72%, black), var(--background));
     min-height: 100vh;
   }
 
@@ -186,8 +189,8 @@
   .dark input:-webkit-autofill:focus,
   .dark input:-webkit-autofill:active {
     -webkit-text-fill-color: #ffffff !important;
-    -webkit-box-shadow: 0 0 0px 1000px #050505 inset !important;
-    box-shadow: 0 0 0px 1000px #050505 inset !important;
+    -webkit-box-shadow: 0 0 0px 1000px var(--ground-0) inset !important;
+    box-shadow: 0 0 0px 1000px var(--ground-0) inset !important;
     caret-color: #ffffff !important;
     color-scheme: dark !important;
     transition: background-color 600000s ease-in-out 0s, color 600000s ease-in-out 0s;
@@ -245,12 +248,12 @@
   }
 
   .studio-field:hover {
-    border-color: rgba(217, 192, 138, 0.28);
+    border-color: color-mix(in srgb, var(--gold-400) 28%, transparent);
   }
 
   .studio-field:focus-visible {
-    border-color: rgba(217, 192, 138, 0.52);
-    box-shadow: 0 0 0 3px rgba(217, 192, 138, 0.2);
+    border-color: color-mix(in srgb, var(--gold-400) 52%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold-400) 20%, transparent);
   }
 
   .studio-chip {
@@ -262,8 +265,8 @@
 
   .studio-chip:hover {
     transform: translateY(-1px);
-    border-color: rgba(217, 192, 138, 0.34);
-    background: linear-gradient(180deg, rgba(217, 192, 138, 0.13), rgba(173, 139, 81, 0.06));
+    border-color: color-mix(in srgb, var(--gold-400) 34%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--gold-400) 13%, transparent), rgba(173, 139, 81, 0.06));
     color: rgba(255, 255, 255, 0.96);
   }
 
@@ -299,7 +302,7 @@
     inset: -1px;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(243, 229, 192, 0.6), rgba(200, 167, 106, 0.55), rgba(182, 221, 211, 0.5), rgba(255, 255, 255, 0.1));
+    background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), color-mix(in srgb, var(--gold-200) 60%, transparent), color-mix(in srgb, var(--gold-500) 55%, transparent), rgba(182, 221, 211, 0.5), rgba(255, 255, 255, 0.1));
     background-size: 240% 240%;
     opacity: 0;
     transition: opacity 0.35s ease;
@@ -375,15 +378,14 @@
   .liquid-metal-cyan {
     position: relative;
     overflow: hidden;
-    border: 1px solid rgba(217, 192, 138, 0.25);
+    border: 1px solid color-mix(in srgb, var(--gold-400) 25%, transparent);
     background:
-      linear-gradient(135deg, rgba(217, 192, 138, 0.08) 0%, rgba(217, 192, 138, 0.04) 50%, rgba(217, 192, 138, 0.06) 100%),
+      linear-gradient(135deg, color-mix(in srgb, var(--gold-400) 8%, transparent) 0%, color-mix(in srgb, var(--gold-400) 4%, transparent) 50%, color-mix(in srgb, var(--gold-400) 6%, transparent) 100%),
       linear-gradient(180deg, rgba(16,20,26,0.97), rgba(10,14,20,0.99));
     box-shadow:
-      inset 0 1px 0 rgba(217, 192, 138, 0.2),
+      inset 0 1px 0 color-mix(in srgb, var(--gold-400) 20%, transparent),
       inset 0 -1px 0 rgba(0,0,0,0.4),
-      0 6px 24px -8px rgba(217, 192, 138, 0.2),
-      0 0 0 0.5px rgba(217, 192, 138, 0.1);
+      0 0 0 0.5px color-mix(in srgb, var(--gold-400) 10%, transparent);
     transition: transform 200ms ease, box-shadow 280ms ease, border-color 280ms ease;
   }
 
@@ -395,8 +397,8 @@
     background: linear-gradient(
       115deg,
       transparent 20%,
-      rgba(217, 192, 138, 0.18) 40%,
-      rgba(217, 192, 138, 0.06) 60%,
+      color-mix(in srgb, var(--gold-400) 18%, transparent) 40%,
+      color-mix(in srgb, var(--gold-400) 6%, transparent) 60%,
       transparent 80%
     );
     background-size: 250% 100%;
@@ -407,12 +409,11 @@
 
   .liquid-metal-cyan:hover {
     transform: translateY(-1px);
-    border-color: rgba(217, 192, 138, 0.4);
+    border-color: color-mix(in srgb, var(--gold-400) 40%, transparent);
     box-shadow:
-      inset 0 1px 0 rgba(217, 192, 138, 0.28),
+      inset 0 1px 0 color-mix(in srgb, var(--gold-400) 28%, transparent),
       inset 0 -1px 0 rgba(0,0,0,0.5),
-      0 12px 35px -10px rgba(217, 192, 138, 0.3),
-      0 0 0 0.5px rgba(217, 192, 138, 0.15);
+      0 0 0 0.5px color-mix(in srgb, var(--gold-400) 15%, transparent);
   }
 
   .liquid-metal-cyan:hover::before {
@@ -422,8 +423,7 @@
   .liquid-metal-cyan:active {
     transform: translateY(0.5px);
     box-shadow:
-      inset 0 2px 4px rgba(0,0,0,0.3),
-      0 4px 12px -6px rgba(217, 192, 138, 0.25);
+      inset 0 2px 4px rgba(0,0,0,0.3);
   }
 
   /* Liquid metal primary (gradient fill) */
@@ -432,11 +432,10 @@
     overflow: hidden;
     border: none;
     background:
-      linear-gradient(135deg, #f3e5c0 0%, #d9c08a 48%, #b08d52 100%);
+      var(--gold-400);
     box-shadow:
       inset 0 1px 0 rgba(255,255,255,0.35),
       inset 0 -2px 0 rgba(0,0,0,0.15),
-      0 8px 28px -8px rgba(200, 167, 106, 0.45),
       0 2px 6px -2px rgba(0,0,0,0.2);
     transition: transform 200ms ease, box-shadow 280ms ease, filter 280ms ease;
   }
@@ -463,7 +462,6 @@
     box-shadow:
       inset 0 1px 0 rgba(255,255,255,0.4),
       inset 0 -2px 0 rgba(0,0,0,0.2),
-      0 14px 40px -10px rgba(200, 167, 106, 0.55),
       0 4px 12px -4px rgba(182, 221, 211, 0.2);
     filter: brightness(1.05);
   }
@@ -476,8 +474,7 @@
     transform: translateY(0.5px);
     filter: brightness(0.95);
     box-shadow:
-      inset 0 2px 6px rgba(0,0,0,0.25),
-      0 4px 12px -6px rgba(200, 167, 106, 0.3);
+      inset 0 2px 6px rgba(0,0,0,0.25);
   }
 
   .film-grain {
@@ -629,7 +626,7 @@
 
 @layer utilities {
   .neon-aurora {
-    background: radial-gradient(circle at 20% 30%, rgba(243, 229, 192, 0.45), transparent 55%),
+    background: radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--gold-200) 45%, transparent), transparent 55%),
       radial-gradient(circle at 75% 25%, rgba(47, 166, 255, 0.4), transparent 50%),
       radial-gradient(circle at 50% 80%, rgba(255, 138, 31, 0.42), transparent 55%);
     filter: blur(56px);
@@ -706,7 +703,7 @@
   inset: 0;
   width: 40%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(243, 229, 192, 0.9), rgba(200, 167, 106, 0.9), rgba(182, 221, 211, 0.9));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold-200) 90%, transparent), color-mix(in srgb, var(--gold-500) 90%, transparent), rgba(182, 221, 211, 0.9));
   animation: generationSweep 1.25s ease-in-out infinite;
 }
 
@@ -726,9 +723,9 @@
 
 .toaster [data-sonner-toast] {
   background:
-    linear-gradient(180deg, rgba(217, 192, 138, 0.06), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--gold-400) 6%, transparent), transparent 60%),
     rgba(14, 16, 14, 0.94) !important;
-  border: 1px solid rgba(217, 192, 138, 0.18) !important;
+  border: 1px solid color-mix(in srgb, var(--gold-400) 18%, transparent) !important;
   color: rgba(238, 234, 225, 0.94) !important;
   border-radius: 14px !important;
   box-shadow:
@@ -775,7 +772,7 @@
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008) 40%),
       rgba(16, 18, 16, 0.72);
-    border: 1px solid rgba(217, 192, 138, 0.12);
+    border: 1px solid color-mix(in srgb, var(--gold-400) 12%, transparent);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.05),
       0 30px 60px -40px rgba(0, 0, 0, 0.9);
@@ -796,9 +793,9 @@
     pointer-events: none;
     background: linear-gradient(
       140deg,
-      rgba(243, 229, 192, 0.42),
-      rgba(217, 192, 138, 0.08) 32%,
-      rgba(217, 192, 138, 0.02) 60%,
+      color-mix(in srgb, var(--gold-200) 42%, transparent),
+      color-mix(in srgb, var(--gold-400) 8%, transparent) 32%,
+      color-mix(in srgb, var(--gold-400) 2%, transparent) 60%,
       rgba(182, 221, 211, 0.22)
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -843,7 +840,7 @@
     transition: opacity 0.4s ease;
     background: radial-gradient(
       420px circle at var(--mx, 50%) var(--my, 50%),
-      rgba(217, 192, 138, 0.09),
+      color-mix(in srgb, var(--gold-400) 9%, transparent),
       transparent 42%
     );
   }
@@ -860,15 +857,14 @@
   }
   .lux-lift:hover {
     transform: translate3d(0, -4px, 0);
-    border-color: rgba(217, 192, 138, 0.32);
+    border-color: color-mix(in srgb, var(--gold-400) 32%, transparent);
     box-shadow:
       0 28px 60px -34px rgba(0, 0, 0, 0.95),
-      0 0 0 1px rgba(217, 192, 138, 0.08),
-      0 18px 50px -30px rgba(217, 192, 138, 0.28);
+      0 0 0 1px color-mix(in srgb, var(--gold-400) 8%, transparent);
   }
 
   .lux-text-gold {
-    background: linear-gradient(100deg, #f6ebcf 0%, #d9c08a 38%, #f3e5c0 58%, #b08d52 100%);
+    background: var(--gold-400);
     background-size: 200% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -877,15 +873,13 @@
   }
 
   .lux-serif {
-    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-    font-style: italic;
-    font-weight: 400;
+    font: inherit;
   }
 
   .lux-divider {
     height: 1px;
     border: 0;
-    background: linear-gradient(90deg, transparent, rgba(217, 192, 138, 0.32), transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-400) 32%, transparent), transparent);
   }
 
   .lux-kbd {
@@ -895,10 +889,10 @@
     height: 20px;
     padding: 0 5px;
     border-radius: 5px;
-    border: 1px solid rgba(217, 192, 138, 0.2);
-    background: rgba(217, 192, 138, 0.06);
+    border: 1px solid color-mix(in srgb, var(--gold-400) 20%, transparent);
+    background: color-mix(in srgb, var(--gold-400) 6%, transparent);
     font: 500 10px/1 var(--font-mono);
-    color: rgba(243, 229, 192, 0.8);
+    color: color-mix(in srgb, var(--gold-200) 80%, transparent);
   }
 
   /* Breathing "live" dot for running jobs */
@@ -908,22 +902,22 @@
     width: 7px;
     height: 7px;
     border-radius: 9999px;
-    background: #d9c08a;
-    box-shadow: 0 0 10px rgba(217, 192, 138, 0.8);
+    background: var(--gold-400);
+    box-shadow: none;
   }
   .lux-live-dot::after {
     content: "";
     position: absolute;
     inset: -4px;
     border-radius: inherit;
-    border: 1px solid rgba(217, 192, 138, 0.6);
+    border: 1px solid color-mix(in srgb, var(--gold-400) 60%, transparent);
     animation: luxPing 1.8s var(--ease-lux) infinite;
   }
 
   /* Shimmer used by skeletons and pending media */
   .lux-shimmer {
     overflow: hidden;
-    background: #121412;
+    background: var(--ground-1);
   }
   .lux-shimmer::after {
     content: "";
@@ -932,9 +926,9 @@
     background: linear-gradient(
       100deg,
       transparent 20%,
-      rgba(217, 192, 138, 0.07) 42%,
+      color-mix(in srgb, var(--gold-400) 7%, transparent) 42%,
       rgba(255, 246, 222, 0.1) 50%,
-      rgba(217, 192, 138, 0.07) 58%,
+      color-mix(in srgb, var(--gold-400) 7%, transparent) 58%,
       transparent 80%
     );
     transform: translateX(-100%);
@@ -966,7 +960,7 @@
     background: conic-gradient(
       from var(--lux-angle, 0deg),
       transparent 0deg,
-      rgba(243, 229, 192, 0.9) 60deg,
+      color-mix(in srgb, var(--gold-200) 90%, transparent) 60deg,
       transparent 120deg,
       transparent 360deg
     );
@@ -1092,14 +1086,14 @@
   height: 100%;
   width: 100%;
   background:
-    linear-gradient(rgba(217, 192, 138, 0.07), rgba(217, 192, 138, 0.07)) center / 100% 1px no-repeat,
-    linear-gradient(rgba(217, 192, 138, 0.07), rgba(217, 192, 138, 0.07)) center / 1px 100% no-repeat,
-    radial-gradient(60% 90% at 50% 50%, rgba(217, 192, 138, 0.08), transparent 70%),
-    #0e100e;
+    linear-gradient(color-mix(in srgb, var(--gold-400) 7%, transparent), color-mix(in srgb, var(--gold-400) 7%, transparent)) center / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--gold-400) 7%, transparent), color-mix(in srgb, var(--gold-400) 7%, transparent)) center / 1px 100% no-repeat,
+    radial-gradient(60% 90% at 50% 50%, color-mix(in srgb, var(--gold-400) 8%, transparent), transparent 70%),
+    var(--ground-0);
 }
 .motion-glyph { display: block; width: 72px; height: 40px; overflow: visible; }
-.motion-glyph__frame rect { fill: none; stroke: #d9c08a; stroke-width: 1.4; transform-box: fill-box; transform-origin: center; }
-.motion-glyph__dot { fill: #f3e5c0; }
+.motion-glyph__frame rect { fill: none; stroke: var(--gold-400); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; }
+.motion-glyph__dot { fill: var(--gold-200); }
 .motion-glyph__frame, .motion-glyph__dot { transform-box: fill-box; transform-origin: center; }
 .motion-glyph--pan .motion-glyph__frame { animation: mgPan 3.2s ease-in-out infinite; }
 .motion-glyph--in .motion-glyph__frame { animation: mgIn 2.6s ease-in-out infinite; }
@@ -1146,30 +1140,17 @@
   padding-bottom: max(8px, env(safe-area-inset-bottom));
   padding-top: 6px;
   /* Opaque: the tab bar is chrome, not a window onto the page. */
-  background: linear-gradient(180deg, #0d0e0d, #080908);
+  background: linear-gradient(180deg, var(--ground-0), var(--ground-0));
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  border-top: 1px solid rgba(217, 192, 138, 0.14);
+  border-top: 1px solid color-mix(in srgb, var(--gold-400) 14%, transparent);
   box-shadow: 0 -18px 40px -24px rgba(0, 0, 0, 0.9);
 }
 
 /* ───────────────────────── Editor: cinema console ───────────────────────── */
 @layer components {
 .ed-backdrop {
-  background:
-    radial-gradient(60% 50% at 18% -10%, rgba(217, 192, 138, 0.10), transparent 70%),
-    radial-gradient(45% 40% at 92% 8%, rgba(182, 221, 211, 0.06), transparent 70%),
-    radial-gradient(70% 60% at 50% 120%, rgba(217, 192, 138, 0.05), transparent 70%),
-    #070807;
-}
-.ed-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: -50%;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grainShift 1.2s steps(6) infinite;
+  background: var(--ground-0);
 }
 .ed-aurora {
   position: absolute;
@@ -1182,14 +1163,8 @@
 /* One glass surface for every panel. */
 .ed-glass {
   position: relative;
-  background: linear-gradient(180deg, rgba(22, 23, 21, 0.78), rgba(11, 12, 11, 0.86));
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 30px 60px -40px rgba(0, 0, 0, 0.95),
-    0 1px 0 rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  background: var(--ground-1);
+  border: 1px solid transparent;
 }
 /* A hairline of gold along the top edge. */
 .ed-glass-lit::before {
@@ -1199,7 +1174,7 @@
   border-radius: inherit;
   padding: 1px;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(227, 207, 159, 0.28), rgba(227, 207, 159, 0) 38%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-300) 28%, transparent), color-mix(in srgb, var(--gold-300) 0%, transparent) 38%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -1209,12 +1184,11 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  color: #1a160e;
-  background: linear-gradient(135deg, #f6ead0 0%, #e3cf9f 45%, #c8a76a 100%);
+  color: var(--on-gold);
+  background: var(--gold-400);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(90, 66, 30, 0.35),
-    0 12px 32px -14px rgba(217, 192, 138, 0.85);
+    inset 0 -1px 0 rgba(90, 66, 30, 0.35);
   transition: transform 0.2s var(--ease-lux, ease), box-shadow 0.3s ease, filter 0.2s ease;
 }
 .ed-gold::after {
@@ -1230,8 +1204,7 @@
   filter: brightness(1.05);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(90, 66, 30, 0.35),
-    0 16px 40px -12px rgba(217, 192, 138, 1);
+    inset 0 -1px 0 rgba(90, 66, 30, 0.35);
 }
 .ed-gold:active:not(:disabled) { transform: scale(0.97); }
 .ed-gold:disabled::after { animation: none; }
@@ -1240,22 +1213,22 @@
 .ed-orb {
   position: relative;
   border-radius: 9999px;
-  background: conic-gradient(from 0deg, #f3e5c0, #b6ddd3, #c9b6e8, #e3cf9f, #f3e5c0);
+  background: conic-gradient(from 0deg, var(--gold-200), #b6ddd3, #c9b6e8, var(--gold-300), var(--gold-200));
   animation: edSpin 6s linear infinite;
-  box-shadow: 0 0 24px -4px rgba(227, 207, 159, 0.7);
+  box-shadow: none;
 }
 .ed-orb::after {
   content: "";
   position: absolute;
   inset: 22%;
   border-radius: inherit;
-  background: radial-gradient(circle at 35% 30%, #fffaf0, #e9dcb8 40%, rgba(233, 220, 184, 0) 75%);
+  background: radial-gradient(circle at 35% 30%, #fffaf0, var(--gold-200) 40%, rgba(233, 220, 184, 0) 75%);
   filter: blur(1px);
 }
-.ed-orb[data-busy="true"] { animation-duration: 1.4s; box-shadow: 0 0 34px -2px rgba(227, 207, 159, 0.95); }
+.ed-orb[data-busy="true"] { animation-duration: 1.4s; box-shadow: none; }
 
 .ed-shimmer-text {
-  background: linear-gradient(90deg, #8f97a1 0%, #f3e5c0 45%, #8f97a1 90%);
+  background: linear-gradient(90deg, var(--faint) 0%, var(--gold-200) 45%, var(--faint) 90%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -1265,8 +1238,8 @@
 
 .ed-focus-ring { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
 .ed-focus-ring:focus-within {
-  border-color: rgba(227, 207, 159, 0.45);
-  box-shadow: 0 0 0 4px rgba(217, 192, 138, 0.08), 0 18px 40px -24px rgba(217, 192, 138, 0.6);
+  border-color: color-mix(in srgb, var(--gold-300) 45%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold-400) 8%, transparent);
 }
 
 .ed-playhead-glow { box-shadow: 0 0 12px rgba(243, 229, 192, 0.85), 0 0 2px rgba(243, 229, 192, 1); }
@@ -1285,7 +1258,7 @@
 @keyframes edSheen { 0%, 55% { transform: translateX(-120%); } 80%, 100% { transform: translateX(120%); } }
 @keyframes edSpin { to { transform: rotate(360deg); } }
 @keyframes edShimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@keyframes edPulse { 0%, 100% { box-shadow: 0 0 10px rgba(243, 229, 192, 0.7); } 50% { box-shadow: 0 0 20px rgba(243, 229, 192, 1); } }
+@keyframes edPulse { 0%, 100% { box-shadow: none; } 50% { box-shadow: none; } }
 @keyframes edBar { 0%, 100% { transform: scaleY(0.55); opacity: 0.7; } 50% { transform: scaleY(1); opacity: 1; } }
 @keyframes edAurora {
   0% { transform: translate3d(0, 0, 0) scale(1); }

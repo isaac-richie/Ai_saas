@@ -69,9 +69,9 @@ export function ContinuityPanel({
     <section aria-label="Continuity guidance" className="space-y-2 rounded-xl border border-line bg-white/[0.03] p-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[12px] font-medium text-[#d6d0c0]">Continuity guidance</p>
+          <p className="text-[12px] font-medium text-ink-2">Continuity guidance</p>
           <p className="text-xs text-white/60">These instructions guide consistency; matching is not guaranteed.</p>
-          <p className="text-[11.5px] text-[#B0B8C4]" aria-live="polite">
+          <p className="text-[11.5px] text-quiet" aria-live="polite">
             {enabled ? `${activeCount} active · kept for every shot until you change them` : "Off · your saved locks are kept, not used"}
           </p>
         </div>
@@ -110,7 +110,7 @@ export function ContinuityPanel({
                 }`}
               >
                 {item.label}
-                <span className={`size-1.5 rounded-full ${active ? "bg-gold-300 shadow-[0_0_8px_rgba(217,192,138,0.9)]" : "bg-white/20"}`} aria-hidden />
+                <span className={`size-1.5 rounded-full ${active ? "bg-gold-300" : "bg-white/20"}`} aria-hidden />
                 <span className="sr-only">{active ? "active" : locked ? "locked but empty" : "off"}</span>
               </button>
               <div className="min-w-0 space-y-1.5">
@@ -143,7 +143,7 @@ export function ContinuityPanel({
                 {source && locked ? (
                   <p className="text-[11.5px] text-gold-100/85">
                     Locked to {source.label} · {referenceRoles(source).join(" + ")}
-                    {!source.applied ? <span className="text-[#B0B8C4]"> · not applied, its direction is still used here</span> : null}
+                    {!source.applied ? <span className="text-quiet"> · not applied, its direction is still used here</span> : null}
                   </p>
                 ) : null}
                 {missing && locked ? (

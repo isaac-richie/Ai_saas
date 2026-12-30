@@ -79,7 +79,7 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
               )}
             </h2>
           </div>
-          <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-[#b0b8c4] hover:bg-white/5 hover:text-white">
+          <button onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-quiet hover:bg-white/5 hover:text-white">
             <X size={18} />
           </button>
         </div>
@@ -99,7 +99,7 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
             {summary.wide && (
             <div className="rounded-2xl border border-line bg-white/[0.02] p-4">
               <p className="text-sm font-medium text-white">For phones</p>
-              <p className="mt-0.5 text-sm text-[#b0b8c4]">Vertical for Reels, TikTok and Shorts; square for feeds. We keep the subject in frame.</p>
+              <p className="mt-0.5 text-sm text-quiet">Vertical for Reels, TikTok and Shorts; square for feeds. We keep the subject in frame.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {reframes.length === 0 ? (
                   <button onClick={onReframe} disabled={reframing} className="flex items-center gap-2 rounded-xl border border-gold-400/40 px-3.5 py-2.5 text-sm text-gold-100 hover:bg-gold-500/10 disabled:opacity-50">
@@ -124,7 +124,7 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
             {onShareForReview && (
               <div className="rounded-2xl border border-line bg-white/[0.02] p-4">
                 <p className="text-sm font-medium text-white">Get feedback</p>
-                <p className="mt-0.5 text-sm text-[#b0b8c4]">Send a private link. Anyone with it can watch, pin notes to moments and approve, no account needed.</p>
+                <p className="mt-0.5 text-sm text-quiet">Send a private link. Anyone with it can watch, pin notes to moments and approve, no account needed.</p>
                 <div className="mt-3">
                   {review ? (
                     <div className="space-y-2">
@@ -152,7 +152,7 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
                 </div>
               </div>
             )}
-            <button onClick={onRender} className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm text-[#b0b8c4] hover:bg-white/5 hover:text-white">
+            <button onClick={onRender} className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm text-quiet hover:bg-white/5 hover:text-white">
               <RotateCcw size={14} /> Made more changes? Make it again
             </button>
           </div>
@@ -183,13 +183,13 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
                 <div key={k} className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
                   <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-gold-400/10 text-gold-200"><Icon size={18} /></span>
                   <span className="min-w-0">
-                    <dt className="text-[11px] text-[#8f97a1]">{k}</dt>
+                    <dt className="text-[11px] text-faint">{k}</dt>
                     <dd className="truncate text-[14px] text-white">{v}</dd>
                   </span>
                 </div>
               ))}
             </dl>
-            <p className="text-sm leading-relaxed text-[#b0b8c4]">
+            <p className="text-sm leading-relaxed text-quiet">
               We put it together in full quality{summary.texts ? `, with your ${summary.texts} text${summary.texts === 1 ? '' : 's'}` : ''}. It keeps going if you close this.
             </p>
             <button onClick={onRender} disabled={summary.shots === 0} className="ed-gold flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-40">
@@ -199,7 +199,7 @@ export function ExportSheet({ open, onClose, render, summary, reframes, reframin
         )}
 
         {busy && (
-          <button onClick={onClose} className="mt-5 w-full rounded-xl border border-line py-2.5 text-sm text-[#e8e2d2] hover:bg-white/5">
+          <button onClick={onClose} className="mt-5 w-full rounded-xl border border-line py-2.5 text-sm text-ink-1 hover:bg-white/5">
             Keep editing while it works
           </button>
         )}
@@ -223,8 +223,8 @@ function Progress({ render }: { render: RenderState }) {
           />
           <defs>
             <linearGradient id="export-gold" x1="0" x2="1">
-              <stop offset="0" stopColor="#b8975a" />
-              <stop offset="1" stopColor="#f3e5c0" />
+              <stop offset="0" stopColor="var(--gold-600)" />
+              <stop offset="1" stopColor="var(--gold-200)" />
             </linearGradient>
           </defs>
         </svg>
@@ -236,7 +236,7 @@ function Progress({ render }: { render: RenderState }) {
           const done = pct >= nextAt;
           const active = !done && pct >= step.at;
           return (
-            <li key={step.label} className={`flex items-center gap-2.5 text-sm ${done ? 'text-[#b0b8c4]' : active ? 'text-white' : 'text-white/35'}`}>
+            <li key={step.label} className={`flex items-center gap-2.5 text-sm ${done ? 'text-quiet' : active ? 'text-white' : 'text-white/35'}`}>
               <span className={`grid size-5 shrink-0 place-items-center rounded-full ${done ? 'bg-gold-300/20 text-gold-200' : active ? 'text-gold-200' : 'border border-white/15'}`}>
                 {done ? <Check size={12} strokeWidth={3} /> : active ? <Loader2 size={13} className="animate-spin" /> : null}
               </span>
@@ -268,7 +268,7 @@ function ShotStrip({ progress }: { progress?: number }) {
       {progress !== undefined ? (
         <>
           <div className="pointer-events-none absolute inset-y-0 right-0 bg-black/55 transition-[width] duration-700" style={{ width: `${100 - progress}%` }} />
-          <div className="pointer-events-none absolute inset-y-0 w-[2px] bg-gold-200 shadow-[0_0_14px_rgba(243,229,192,0.95)] transition-[left] duration-700" style={{ left: `${progress}%` }} />
+          <div className="pointer-events-none absolute inset-y-0 w-[2px] bg-gold-200 transition-[left] duration-700" style={{ left: `${progress}%` }} />
         </>
       ) : null}
     </div>
@@ -328,7 +328,7 @@ function DownloadButton({ url, title, label, icon, variant }: { url: string; tit
         {starting ? 'Starting download…' : state === 'error' ? `Retry ${label.toLowerCase()}` : label}
       </button>
       {variant === 'primary' && state === 'started' && (
-        <p role="status" className="text-center text-[13px] text-[#b0b8c4]">Download started. Check your browser&apos;s downloads.</p>
+        <p role="status" className="text-center text-[13px] text-quiet">Download started. Check your browser&apos;s downloads.</p>
       )}
       {state === 'error' && error && (
         <p role="alert" className={`text-[13px] text-amber-200 ${variant === 'primary' ? 'text-center' : 'basis-full'}`}>{error}</p>

@@ -46,7 +46,7 @@ export default async function DashboardPage() {
         </section>
       ) : null}
       <section className="workspace-guide workspace-guide--slim">
-        <p><span className="text-[#ece6d6]">New here?</span> A 30-second tour shows where to create and where your videos land.</p>
+        <p><span className="text-ink-1">New here?</span> A 30-second tour shows where to create and where your videos land.</p>
         <StartTourButton />
       </section>
     </div>

@@ -2557,7 +2557,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const optionClass = (active: boolean) =>
     `${optionBaseClass} ${
       active
-        ? "border border-gold-300/40 bg-gold-400/12 text-gold-100 shadow-[inset_0_1px_0_rgba(217,192,138,0.15),0_8px_24px_-10px_rgba(217,192,138,0.25)] ring-1 ring-gold-400/20"
+        ? "border border-gold-300/40 bg-gold-400/12 text-gold-100 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--gold-400)_15%,transparent),0_8px_24px_-10px_color-mix(in_srgb,var(--gold-400)_25%,transparent)] ring-1 ring-gold-400/20"
         : "border border-line bg-white/[0.04] text-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-gold-400/20 hover:bg-white/[0.07] hover:text-white/80"
     }`
   const subtlePanelClass = "rounded-xl border border-white/[0.06] bg-white/[0.02] p-4"
@@ -2568,7 +2568,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         <DialogContent className="max-h-[88vh] overflow-y-auto border-gold-400/[0.16] bg-obsidian-900 text-white sm:max-w-[640px]">
           <DialogHeader>
             <DialogTitle>Your idea, ready for {activeLipSyncId ? "Kling AI Avatar" : activeModelFamily.label}</DialogTitle>
-            <DialogDescription className="text-[#B0B8C4]">
+            <DialogDescription className="text-quiet">
               {condenseReview ? `${condenseReview.from.toLocaleString()} characters${condenseReview.structured ? " of JSON" : ""} condensed to ${condenseReview.to.toLocaleString()} (this model reads up to ${condenseReview.target.toLocaleString()} with your references). Check it, edit anything, then create.` : null}
             </DialogDescription>
           </DialogHeader>
@@ -2580,15 +2580,15 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 onChange={(event) => setCondenseReview({ ...condenseReview, prompt: event.target.value })}
                 className="min-h-56 rounded-xl text-[14px] leading-relaxed text-white"
               />
-              <p className={`text-right text-[11.5px] ${condenseReview.prompt.length > condenseReview.target ? "text-amber-200" : "text-[#B0B8C4]"}`}>{condenseReview.prompt.length.toLocaleString()}/{condenseReview.target.toLocaleString()}</p>
-              {condenseReview.kept.length ? <p className="text-[12.5px] text-[#B0B8C4]"><span className="text-[#ece6d6]">Kept:</span> {condenseReview.kept.join(" · ")}</p> : null}
+              <p className={`text-right text-[11.5px] ${condenseReview.prompt.length > condenseReview.target ? "text-amber-200" : "text-quiet"}`}>{condenseReview.prompt.length.toLocaleString()}/{condenseReview.target.toLocaleString()}</p>
+              {condenseReview.kept.length ? <p className="text-[12.5px] text-quiet"><span className="text-ink-1">Kept:</span> {condenseReview.kept.join(" · ")}</p> : null}
               {condenseReview.dropped.length ? <p className="text-[12.5px] text-amber-100/90"><span className="text-amber-100">Left out:</span> {condenseReview.dropped.join(" · ")}</p> : null}
             </div>
           ) : null}
           <DialogFooter className="gap-2">
             <Button variant="ghost" className="rounded-xl" onClick={() => setCondenseReview(null)}>Edit my original</Button>
             <Button
-              className="rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] font-semibold text-[#1a160e]"
+              className="rounded-xl bg-gold-400 font-semibold text-on-gold"
               disabled={!condenseReview?.prompt.trim()}
               onClick={() => {
                 if (!condenseReview) return
@@ -2642,7 +2642,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           <div className={sectionClass}>
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-3">
-                <label htmlFor="fast-video-prompt" className="text-[13px] font-medium text-[#ece6d6]">Your idea</label>
+                <label htmlFor="fast-video-prompt" className="text-[13px] font-medium text-ink-1">Your idea</label>
                 {currentReferences.some((ref) => ref.applied) && <span className={`text-[11px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">Prompt + references: {promptBudget.used.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
                 {!currentReferences.some((ref) => ref.applied) && subject.length > 600 && <span className={`text-[11px] ${promptBudget.overflow ? "text-gold-300" : "text-white/40"}`} aria-live="polite">{subject.length.toLocaleString()}/{promptBudget.limit.toLocaleString()}{promptBudget.overflow ? " · we'll condense it for you" : ""}</span>}
                 {promptBudget.overflow > 0 && <details className="text-xs text-white/70"><summary>Review automatic shortening</summary><p className="whitespace-pre-wrap">{fitReferencePrompt(continuityClause ? `${subject.trim()}, ${continuityClause}` : subject.trim(), buildGenerationReferences()).subject}</p><p>{fitReferencePrompt(continuityClause ? `${subject.trim()}, ${continuityClause}` : subject.trim(), buildGenerationReferences()).notes.join(" ")}</p><p>Additional frame, style and scene instructions are applied when the request is assembled.</p></details>}
@@ -2660,10 +2660,10 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><WandSparkles className="size-4" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px] font-medium text-[#ece6d6]">Help me write it</span>
-                  <span className="block text-[12.5px] text-[#9aa1ab]">Say it your way. The Assistant Director turns it into a pro prompt.</span>
+                  <span className="block text-[13.5px] font-medium text-ink-1">Help me write it</span>
+                  <span className="block text-[12.5px] text-quiet">Say it your way. The Assistant Director turns it into a pro prompt.</span>
                 </span>
-                <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/helper:rotate-180" />
+                <ChevronDown className="size-4 shrink-0 text-quiet transition-transform duration-300 group-open/helper:rotate-180" />
               </summary>
               <div className="px-1 pb-1">
                 <StudioAdPanel
@@ -2707,7 +2707,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <div className="space-y-3">
               <VideoModelPicker id="quick-video-model" value={modelChoice} onChange={chooseModel} needs={shotNeeds} />
               <div className="flex items-center justify-between">
-                <label htmlFor="fast-video-length" className="text-[13px] font-medium text-[#ece6d6]">Length</label>
+                <label htmlFor="fast-video-length" className="text-[13px] font-medium text-ink-1">Length</label>
                 <span className="text-[13px] tabular-nums text-gold-100">{durationSeconds} seconds</span>
               </div>
               <input
@@ -2720,7 +2720,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                 onChange={(event) => setDurationSeconds(Number(event.target.value))}
                 className="h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-gold-300"
               />
-              <div className="flex items-center justify-between text-[12px] text-[#9aa1ab]">
+              <div className="flex items-center justify-between text-[12px] text-quiet">
                 <span>{lengthRange.min}–{lengthRange.max}s with {modelChoice === "auto" ? "Auto" : activeModelFamily.label}</span>
                 <span>
                   Uses {fastTrackUnitsForDuration(durationSeconds)} {fastTrackUnitsForDuration(durationSeconds) === 1 ? "generation" : "generations"}
@@ -2745,10 +2745,10 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><SlidersHorizontal className="size-4" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium text-[#ece6d6]">More options</span>
-                <span className="block text-[12.5px] text-[#9aa1ab]">Shape, references and frames</span>
+                <span className="block text-[13.5px] font-medium text-ink-1">More options</span>
+                <span className="block text-[12.5px] text-quiet">Shape, references and frames</span>
               </span>
-              <ChevronDown className={`size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 ${showAdvanced ? "rotate-180" : ""}`} />
+              <ChevronDown className={`size-4 shrink-0 text-quiet transition-transform duration-300 ${showAdvanced ? "rotate-180" : ""}`} />
             </button>
             {showAdvanced ? (
               <div className={`${subtlePanelClass} space-y-3`}>
@@ -2787,13 +2787,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       <label className="flex cursor-pointer items-start gap-3">
                         <input
                           type="checkbox"
-                          className="mt-1 size-4 accent-[#d9c08a]"
+                          className="mt-1 size-4 accent-gold-400"
                           checked={Boolean(active)}
                           onChange={(event) => { setLipSyncTouched(true); setLipSyncAudioId(event.target.checked ? audios[0].id : null) }}
                         />
                         <span>
-                          <span className="block text-[13.5px] font-medium text-[#ece6d6]">Sync lips to audio</span>
-                          <span className="block text-[12px] leading-snug text-[#B0B8C4]">
+                          <span className="block text-[13.5px] font-medium text-ink-1">Sync lips to audio</span>
+                          <span className="block text-[12px] leading-snug text-quiet">
                             {active
                               ? <>On: the real sound drives the mouth (Kling AI Avatar Pro). Your Start Frame or Character image sings or speaks your audio, up to {LIP_SYNC_MAX_SECONDS}s, with the original audio in the final clip.</>
                               : <><strong className="text-amber-200">Off: the audio only guides the prompt as text, so the lips won&rsquo;t follow the song.</strong> Turn on to lip-sync.</>}
@@ -2861,7 +2861,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           </div>
 
 
-          <button type="button" disabled={isGenerating} onClick={() => void handleGenerate(true)} className="flex items-center gap-1.5 text-[12.5px] text-[#B0B8C4] underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-100">See exactly what will be sent (free preview)</button>
+          <button type="button" disabled={isGenerating} onClick={() => void handleGenerate(true)} className="flex items-center gap-1.5 text-[12.5px] text-quiet underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-100">See exactly what will be sent (free preview)</button>
           {requestPreview && <details open className="rounded-lg border border-white/20 p-3 text-sm"><summary>Request preview · {requestPreview.model}</summary><p className="whitespace-pre-wrap">{requestPreview.prompt}</p><ul>{requestPreview.referenceDelivery.map((item, index) => <li key={index}>{item.label}: {item.as}</li>)}</ul><p className="text-xs text-white/60">Preview reflects settings when requested. Refresh after editing.</p></details>}
           <div
             ref={quickForm([createKind, aspectRatio, modelFamilyId, durationSeconds, variation, adProvider, templateId,
@@ -2905,12 +2905,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               )}
             </span>
             {createKind === "image" ? (
-              <p className="mt-2 text-center text-[12px] text-[#9aa1ab]">
+              <p className="mt-2 text-center text-[12px] text-quiet">
                 One still first, so you can check the look before the video.{" "}
                 <button type="button" onClick={() => setCreateKind("video")} className="text-gold-200 underline underline-offset-2 hover:text-gold-100">Skip to video</button>
               </p>
             ) : (
-              <p className="mt-2 text-center text-[12px] text-[#9aa1ab]">
+              <p className="mt-2 text-center text-[12px] text-quiet">
                 Straight to video, no still to approve.{" "}
                 <button type="button" onClick={() => setCreateKind("image")} className="text-gold-200 underline underline-offset-2 hover:text-gold-100">Use the 4 steps</button>
               </p>
@@ -2934,8 +2934,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           <CardHeader className="px-6 pt-6 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-2xl font-light tracking-[-0.03em]">Your <span className="lux-serif text-gold-300">video</span></CardTitle>
-                <p className="mt-1.5 text-sm text-[#B0B8C4]">It plays here when it&rsquo;s ready. Usually 2–5 minutes.</p>
+                <CardTitle className="text-2xl font-light tracking-[-0.02em]">Your <span className="lux-serif text-gold-300">video</span></CardTitle>
+                <p className="mt-1.5 text-sm text-quiet">It plays here when it&rsquo;s ready. Usually 2–5 minutes.</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className={`rounded-full border px-3 py-1 text-[11px] ${
@@ -2948,8 +2948,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             </div>
           </CardHeader>
           <CardContent className="space-y-5 px-6 pb-6">
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-black shadow-[0_0_0_0.5px_rgba(217,192,138,0.06),0_32px_80px_-30px_rgba(0,0,0,0.95)]">
-              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,rgba(217,192,138,0.12),transparent_55%)]" />
+            <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-black shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--gold-400)_6%,transparent),0_32px_80px_-30px_rgba(0,0,0,0.95)]">
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,color-mix(in_srgb,var(--gold-400)_12%,transparent),transparent_55%)]" />
               <div className="aspect-video">
                 {videoUrl ? (
                   <video
@@ -2989,7 +2989,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       <div className="lux-fade flex w-full max-w-md flex-col items-center gap-5">
                         <div className="relative grid size-20 place-items-center">
                           <span className="absolute inset-0 rounded-full border border-line" />
-                          <span className="absolute inset-0 animate-spin rounded-full border border-transparent border-t-gold-300 [animation-duration:1.6s] [box-shadow:0_0_30px_-8px_rgba(217,192,138,0.6)]" />
+                          <span className="absolute inset-0 animate-spin rounded-full border border-transparent border-t-gold-300 [animation-duration:1.6s] [box-shadow:0_0_30px_-8px_color-mix(in_srgb,var(--gold-400)_60%,transparent)]" />
                           <span className="absolute inset-3 animate-spin rounded-full border border-transparent border-b-gold-500/70 [animation-direction:reverse] [animation-duration:2.4s]" />
                           <Sparkles className="h-5 w-5 text-gold-300" />
                         </div>
@@ -3002,8 +3002,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                     ) : status === "failed" ? (
                       // The pop-up is gone in seconds, so the reason stays here until the next try.
                       <div role="status" data-testid="video-failed" className="lux-fade max-w-md">
-                        <p className="text-lg font-light tracking-tight text-[#eeeae1]">Your video wasn&apos;t made</p>
-                        <p className="mt-2 text-[13px] leading-relaxed text-[#B0B8C4]">{statusMessage || "Something went wrong. Try again."}</p>
+                        <p className="text-lg font-light tracking-tight text-ink-1">Your video wasn&apos;t made</p>
+                        <p className="mt-2 text-[13px] leading-relaxed text-quiet">{statusMessage || "Something went wrong. Try again."}</p>
                       </div>
                     ) : (
                       <div className="lux-fade relative flex h-full w-full items-center justify-center">
@@ -3017,8 +3017,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                           <span className="size-1.5 rounded-full bg-[#e0574a] shadow-[0_0_8px_#e0574a]" /> Standby
                         </span>
                         <div className="relative mt-24">
-                          <p className="text-lg font-light tracking-tight text-[#eeeae1]">Your <span className="lux-serif text-gold-300">video</span> appears here</p>
-                          <p className="mt-1.5 text-[13px] text-[#B0B8C4]">Describe your idea, then tap Create video.</p>
+                          <p className="text-lg font-light tracking-tight text-ink-1">Your <span className="lux-serif text-gold-300">video</span> appears here</p>
+                          <p className="mt-1.5 text-[13px] text-quiet">Describe your idea, then tap Create video.</p>
                         </div>
                       </div>
                     )}
@@ -3094,12 +3094,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
             {videoUrl ? (
               <div className="lux-rise rounded-2xl border border-line bg-white/[0.02] p-4">
-                <p className="mb-3 text-[13px] font-medium text-[#ece6d6]">Your video is ready</p>
+                <p className="mb-3 text-[13px] font-medium text-ink-1">Your video is ready</p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <a
                     href={downloadHref}
                     download={downloadFilename}
-                    className="inline-flex h-12 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] px-4 text-[14px] font-semibold text-[#1a160e] shadow-[0_10px_26px_-14px_rgba(217,192,138,0.9)] transition hover:brightness-105"
+                    className="inline-flex h-12 items-center justify-center rounded-xl bg-gold-400 px-4 text-[14px] font-semibold text-on-gold transition hover:brightness-105"
                   >
                     <Download className="mr-2 h-4 w-4" />
                     Download
@@ -3158,7 +3158,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       picker.scrollIntoView({ block: "center" })
                       picker.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true })
                     }}
-                    className="inline-flex items-center gap-1.5 text-[#B0B8C4] transition hover:text-white"
+                    className="inline-flex items-center gap-1.5 text-quiet transition hover:text-white"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Try another model
                   </button>
@@ -3172,11 +3172,11 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         toast.error("Failed to copy prompt")
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 text-[#B0B8C4] transition hover:text-white"
+                    className="inline-flex items-center gap-1.5 text-quiet transition hover:text-white"
                   >
                     <Sparkles className="h-3.5 w-3.5" /> Copy prompt
                   </button>
-                  <button type="button" onClick={handleClearSession} className="ml-auto text-[#B0B8C4] transition hover:text-rose-200">
+                  <button type="button" onClick={handleClearSession} className="ml-auto text-quiet transition hover:text-rose-200">
                     Start over
                   </button>
                 </div>
@@ -3186,8 +3186,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <details className="group/pro rounded-2xl border border-white/[0.06] bg-white/[0.02]">
               <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                 <span className="flex-1">
-                  <span className="block text-[13.5px] font-medium text-[#ece6d6]">More tools</span>
-                  <span className="block text-[12px] text-[#B0B8C4]">All takes, saved clips, and sending to a project</span>
+                  <span className="block text-[13.5px] font-medium text-ink-1">More tools</span>
+                  <span className="block text-[12px] text-quiet">All takes, saved clips, and sending to a project</span>
                 </span>
                 <ChevronDown className="size-4 shrink-0 text-gold-300/70 transition-transform duration-300 group-open/pro:rotate-180" />
               </summary>
@@ -3231,7 +3231,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       key={clip.id}
                       className={`min-w-[260px] snap-start rounded-lg border p-2.5 transition-all duration-200 ${
                         activeSavedClipId === clip.id
-                          ? "border-gold-400/30 bg-gold-500/[0.08] shadow-[0_12px_28px_-18px_rgba(217,192,138,0.5)]"
+                          ? "border-gold-400/30 bg-gold-500/[0.08]"
                           : "border-white/[0.06] bg-white/[0.02] hover:border-white/[0.12]"
                       }`}
                     >
@@ -3452,21 +3452,21 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         <CardContent className="space-y-4 px-4 pb-5 pt-5 sm:px-5">
           <div>
             <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads <span className="lux-serif text-gold-300">&amp; UGC</span></h2>
-            <p className="mt-1 text-[13px] text-[#B0B8C4]">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
+            <p className="mt-1 text-[13px] text-quiet">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
           </div>
           <details data-production="ugc" className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
             <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium text-[#ece6d6]">Make a set of ads</span>
-                <span className="block text-[12.5px] text-[#9aa1ab]">UGC · Describe your product, get one social ad, or up to five at once.</span>
+                <span className="block text-[13.5px] font-medium text-ink-1">Make a set of ads</span>
+                <span className="block text-[12.5px] text-quiet">UGC · Describe your product, get one social ad, or up to five at once.</span>
               </span>
-              <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/campaign:rotate-180" />
+              <ChevronDown className="size-4 shrink-0 text-quiet transition-transform duration-300 group-open/campaign:rotate-180" />
             </summary>
             <div className="space-y-4 px-2 pb-3 pt-1">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-[12px] font-medium text-[#B0B8C4]">Your product or brief</label>
+              <label className="text-[12px] font-medium text-quiet">Your product or brief</label>
               <div className="flex items-center gap-1.5">
                 {isCampaignHistoryLoading ? <Loader2 className="h-3 w-3 animate-spin text-white/45" /> : null}
                 {campaignEngineModel ? (
@@ -3501,7 +3501,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                         variant="ghost"
                         size="sm"
                         onClick={() => void handleDeleteCampaign(campaign.id)}
-                        className="mt-2 h-7 rounded-lg px-2 text-[11px] text-[#9aa1ab] hover:bg-rose-500/15 hover:text-rose-200"
+                        className="mt-2 h-7 rounded-lg px-2 text-[11px] text-quiet hover:bg-rose-500/15 hover:text-rose-200"
                       >
                         <Trash2 className="mr-1 h-3 w-3" />
                         Delete
@@ -3533,7 +3533,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             />
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[12px] font-medium text-[#B0B8C4]">How many ads</p>
+                <p className="text-[12px] font-medium text-quiet">How many ads</p>
                 <div role="radiogroup" aria-label="How many ads" className="grid grid-cols-5 gap-1 rounded-xl border border-white/[0.07] bg-black/30 p-1">
                   {[1, 2, 3, 4, 5].map((count) => (
                     <button
@@ -3544,8 +3544,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       onClick={() => setCampaignAssetCount(count)}
                       className={`h-8 min-w-10 rounded-lg text-[13px] font-medium transition ${
                         campaignAssetCount === count
-                          ? "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] text-[#1a160e] shadow-[0_8px_20px_-12px_rgba(217,192,138,0.9)]"
-                          : "text-[#B0B8C4] hover:bg-white/[0.05] hover:text-white"
+                          ? "bg-gold-400 text-on-gold"
+                          : "text-quiet hover:bg-white/[0.05] hover:text-white"
                       }`}
                     >
                       {count}
@@ -3577,7 +3577,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               </Button>
             </div>
             {canStartNewCampaign ? (
-              <button type="button" onClick={() => { startNewCampaign() }} className="min-h-11 text-[13px] text-[#B0B8C4] underline-offset-4 transition-colors hover:text-white hover:underline">
+              <button type="button" onClick={() => { startNewCampaign() }} className="min-h-11 text-[13px] text-quiet underline-offset-4 transition-colors hover:text-white hover:underline">
                 Start a new ad
               </button>
             ) : null}
@@ -3591,13 +3591,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                     aspectRatio: campaignItems[0]?.aspectRatio ?? campaignSettings.aspectRatio,
                   }).map((row) => (
                     <div key={row.label} className="contents">
-                      <dt className="text-[#8f9086]">{row.label}</dt>
-                      <dd className={`min-w-0 truncate ${row.value === "Attached" ? "text-gold-100" : "text-[#e8e2d2]"}`}>{row.value}</dd>
+                      <dt className="text-faint">{row.label}</dt>
+                      <dd className={`min-w-0 truncate ${row.value === "Attached" ? "text-gold-100" : "text-ink-1"}`}>{row.value}</dd>
                     </div>
                   ))}
                 </dl>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPlanDetailsOpen((open) => !open)} aria-expanded={planDetailsOpen} className="rounded-lg border border-gold-400/20 px-3 py-1.5 text-[11.5px] text-[#d4cfc0] transition hover:border-gold-400/45 hover:text-gold-50">{planDetailsOpen ? "Hide plan details" : "Edit plan"}</button>
+                  <button type="button" onClick={() => setPlanDetailsOpen((open) => !open)} aria-expanded={planDetailsOpen} className="rounded-lg border border-gold-400/20 px-3 py-1.5 text-[11.5px] text-ink-2 transition hover:border-gold-400/45 hover:text-gold-50">{planDetailsOpen ? "Hide plan details" : "Edit plan"}</button>
                   <Button type="button" variant="studio" size="sm" className="h-8 text-[11.5px]" onClick={handleGenerateCampaign} disabled={isGeneratingCampaign || campaignItems.every((item) => item.status === "completed")}>
                     {isGeneratingCampaign ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}Generate campaign
                   </Button>
@@ -3609,7 +3609,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                       <header className="flex items-center gap-2.5 px-3 pt-3">
                         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{index + 1}</span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.title}</p>
+                          <p className="truncate text-[12.5px] font-medium tracking-tight text-ink-1">{item.title}</p>
                           <p className="truncate text-[11px] uppercase tracking-[0.12em] text-gold-200/60">{item.conceptType}</p>
                         </div>
                         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] capitalize ${

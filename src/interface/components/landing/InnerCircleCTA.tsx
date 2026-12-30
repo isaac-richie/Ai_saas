@@ -134,7 +134,7 @@ export function InnerCircleCTA() {
               <button
                 type="submit"
                 disabled={status === "loading"}
-                className="beam-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f3e5c0] via-[#d9c08a] to-[#b08d52] text-sm font-semibold text-black transition hover:opacity-90 disabled:opacity-60"
+                className="beam-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 text-sm font-semibold text-black transition hover:opacity-90 disabled:opacity-60"
               >
                 {status === "loading" ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

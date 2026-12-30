@@ -68,14 +68,14 @@ export function CinematicBackground() {
             opacity: [0.2, 0.5, 0.2],
           }}
           transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-[-20%] left-[-20%] h-[140%] w-[140%] opacity-50 bg-[radial-gradient(ellipse_at_center,rgba(217,192,138,0.1),transparent_70%)] blur-[100px]"
+          className="absolute top-[-20%] left-[-20%] h-[140%] w-[140%] opacity-50 bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--gold-400)_10%,transparent),transparent_70%)] blur-[100px]"
         />
         <motion.div 
           animate={{
              rotate: [0, 360],
           }}
           transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
-          className="absolute top-[10%] right-[-30%] h-[100%] w-[150%] opacity-30 bg-[conic-gradient(from_0deg,transparent,rgba(217,192,138,0.05),transparent)] blur-[80px]"
+          className="absolute top-[10%] right-[-30%] h-[100%] w-[150%] opacity-30 bg-[conic-gradient(from_0deg,transparent,color-mix(in_srgb,var(--gold-400)_5%,transparent),transparent)] blur-[80px]"
         />
       </div>
 
@@ -91,7 +91,7 @@ export function CinematicBackground() {
               top: particle.top,
               width: `${particle.sizePx}px`,
               height: `${particle.sizePx}px`,
-              boxShadow: '0 0 12px 1px rgba(217,192,138,0.8)'
+              boxShadow: '0 0 12px 1px color-mix(in srgb, var(--gold-400) 80%, transparent)'
             }}
             animate={{
               y: [0, -150, 0],
@@ -115,7 +115,7 @@ export function CinematicBackground() {
           scale: [1, 1.05, 1],
         }}
         transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute inset-0 opacity-20 z-0 bg-[radial-gradient(circle_at_70%_20%,rgba(200,167,106,0.1),transparent_50%),radial-gradient(circle_at_30%_80%,rgba(99,102,241,0.08),transparent_50%)]"
+        className="absolute inset-0 opacity-20 z-0 bg-[radial-gradient(circle_at_70%_20%,color-mix(in_srgb,var(--gold-500)_10%,transparent),transparent_50%),radial-gradient(circle_at_30%_80%,rgba(99,102,241,0.08),transparent_50%)]"
       />
     </div>
   )

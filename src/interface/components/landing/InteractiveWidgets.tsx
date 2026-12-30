@@ -55,7 +55,7 @@ const votes = [
 
 export function InteractiveCommunityCard() {
     return (
-        <article className="rounded-3xl border border-gold-400/25 bg-gradient-to-b from-gold-500/10 via-gold-500/5 to-transparent p-4 shadow-[0_0_0_1px_rgba(217,192,138,0.07)] backdrop-blur-xl">
+        <article className="rounded-3xl border border-gold-400/25 bg-gradient-to-b from-gold-500/10 via-gold-500/5 to-transparent p-4 shadow-[0_0_0_1px_color-mix(in_srgb,var(--gold-400)_7%,transparent)] backdrop-blur-xl">
             <p className="text-sm font-semibold text-white">
                 <Users className="mr-2 inline h-4 w-4 text-gold-300" />
                 Community Collabs — <span className="text-gold-300">Coming Soon</span>
@@ -73,7 +73,7 @@ export function InteractiveCommunityCard() {
                                 whileInView={{ width: `${vote.value}%` }}
                                 viewport={{ once: true, amount: 0.6 }}
                                 transition={{ duration: 0.9, ease: "easeOut" }}
-                                className="h-full rounded-full bg-gradient-to-r from-gold-300 via-gold-200 to-orange-200 shadow-[0_0_14px_rgba(217,192,138,0.5)]"
+                                className="h-full rounded-full bg-gradient-to-r from-gold-300 via-gold-200 to-orange-200"
                             />
                         </div>
                     </li>

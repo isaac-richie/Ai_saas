@@ -36,21 +36,21 @@ export function VideoModelPicker({ value, onChange, needs, id, disabled = false,
       onToggle={(event) => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: "nearest" }) }}
       className="group/model scroll-mt-24 scroll-mb-72 border-y border-white/[0.08]">
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
-        <span className="text-[13px] font-medium text-[#ece6d6]">AI model</span>
+        <span className="text-[13px] font-medium text-ink-1">AI model</span>
         <span className="min-w-0 flex-1 truncate text-right text-[13px] text-gold-100">{picked === "auto" ? (autoNote ? autoTitle : `Auto · ${auto.family.label}`) : active.label}</span>
-        <ChevronDown className="size-4 shrink-0 text-[#9aa1ab] transition-transform duration-300 group-open/model:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown className="size-4 shrink-0 text-quiet transition-transform duration-300 group-open/model:rotate-180 motion-reduce:transition-none" />
       </summary>
       <fieldset disabled={disabled} className="pb-2">
         <legend className="sr-only">AI model</legend>
         {rows.map((row) => (
           <label key={row.id} className={`flex min-h-[56px] items-center gap-3 border-t border-white/[0.06] py-2 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
             <input type="radio" name={name} value={row.id} checked={picked === row.id} onChange={() => onChange(row.id)}
-              className="size-4 shrink-0 accent-[#d9c08a]" />
+              className="size-4 shrink-0 accent-gold-400" />
             <span className="min-w-0 flex-1">
-              <span className={`block text-[14px] ${picked === row.id ? "text-gold-50" : "text-[#ece6d6]"}`}>{row.title}</span>
-              <span className="block text-[12.5px] leading-snug text-[#9aa1ab]">{row.note}</span>
+              <span className={`block text-[14px] ${picked === row.id ? "text-gold-50" : "text-ink-1"}`}>{row.title}</span>
+              <span className="block text-[12.5px] leading-snug text-quiet">{row.note}</span>
             </span>
-            <span className="shrink-0 text-right text-[12px] tabular-nums text-[#9aa1ab]">{row.fact}</span>
+            <span className="shrink-0 text-right text-[12px] tabular-nums text-quiet">{row.fact}</span>
           </label>
         ))}
       </fieldset>

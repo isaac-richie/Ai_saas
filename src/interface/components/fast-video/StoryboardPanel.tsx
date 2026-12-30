@@ -158,7 +158,7 @@ export function StoryboardPanel({
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <CardTitle className="font-serif text-xl tracking-tight text-[#f1ece0]">Storyboard</CardTitle>
+            <CardTitle className="font-serif text-xl tracking-tight text-ink-1">Storyboard</CardTitle>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-white/55">
               <span>{items.length} shot{items.length !== 1 ? "s" : ""}</span>
               <span className="text-gold-400/40">·</span>
@@ -231,7 +231,7 @@ export function StoryboardPanel({
             {[0, 1].map((n) => <div key={n} className="h-64 animate-pulse rounded-2xl border border-gold-400/[0.08] bg-white/[0.03]" />)}
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-gold-400/20 bg-[radial-gradient(circle_at_top,rgba(217,192,138,0.08),transparent_60%)] p-8 text-center">
+          <div className="rounded-2xl border border-dashed border-gold-400/20 bg-[radial-gradient(circle_at_top,color-mix(in_srgb,var(--gold-400)_8%,transparent),transparent_60%)] p-8 text-center">
             <div className="mx-auto mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full border border-gold-300/30 bg-gold-500/10 text-gold-100">
               <Clapperboard className="h-4 w-4" />
             </div>
@@ -366,7 +366,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
         <GripVertical aria-hidden className="h-4 w-4 shrink-0 cursor-grab text-white/25 transition group-hover/shot:text-gold-300/70 active:cursor-grabbing" />
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold-300/35 bg-gold-400/10 font-serif text-[12px] text-gold-100">{shotNumber}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[12.5px] font-medium tracking-tight text-[#f1ece0]">{item.subject || "Storyboard shot"}</p>
+          <p className="truncate text-[12.5px] font-medium tracking-tight text-ink-1">{item.subject || "Storyboard shot"}</p>
           <p className="truncate text-[11px] text-white/40">{item.durationSeconds}s · {item.sceneGroup}</p>
         </div>
         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] ${REVIEW_STYLES[review].pill}`}>
@@ -424,7 +424,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
                   className={`inline-flex max-w-[11rem] items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
                     chip.binding === "off" ? "border border-amber-300/30 text-amber-100"
                       : chip.binding === "sent" ? "bg-emerald-400/10 text-emerald-50 hover:bg-emerald-400/20"
-                        : "border border-gold-400/20 text-[#d4cfc0] hover:border-gold-300/40"
+                        : "border border-gold-400/20 text-ink-2 hover:border-gold-300/40"
                   } ${openChipId === chip.id ? "ring-1 ring-gold-300/40" : ""}`}
                 >
                   <span className="truncate">{chip.label}</span>
@@ -446,7 +446,7 @@ function ShotCard({ item, laterUses, shotNumber, previousNumber, isSyncing, appr
               <div className="mt-1.5 rounded-xl border border-gold-400/[0.16] bg-black/40 p-2.5 text-[11px]">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[#f1ece0]">{openChip.label}</p>
+                    <p className="truncate font-medium text-ink-1">{openChip.label}</p>
                     <p className="mt-0.5 text-white/50">
                       <span className="capitalize">{openChip.role}</span> · {openChip.locked ? "Locked for this shot" : "Not locked"} · {chipTitle(openChip)}
                     </p>

@@ -17,7 +17,7 @@ import { sendVoiceCommand } from './use-my-voices';
 const quiet =
   'min-h-11 rounded-xl border border-white/20 px-4 text-sm text-white hover:border-amber-200 disabled:opacity-40 motion-safe:transition-colors';
 const main =
-  'min-h-11 rounded-xl bg-[#e9c682] px-4 text-sm font-semibold text-black hover:bg-[#f2d59b] disabled:opacity-40 motion-safe:transition-colors';
+  'min-h-11 rounded-xl bg-gold-400 px-4 text-sm font-semibold text-black hover:bg-gold-300 disabled:opacity-40 motion-safe:transition-colors';
 const field = 'w-full min-w-0 rounded-xl border border-white/15 bg-transparent px-3 text-base';
 const says = (e: unknown) => (e instanceof Error ? e.message : VOICE_SAYS.failed);
 
@@ -135,7 +135,7 @@ export function VoiceMaker({
                   key={w}
                   type="button"
                   aria-pressed={hasWords(words, w)}
-                  className="min-h-11 text-sm text-white/70 underline-offset-8 hover:text-white aria-pressed:text-[#e9c682] aria-pressed:underline sm:min-h-9"
+                  className="min-h-11 text-sm text-white/70 underline-offset-8 hover:text-white aria-pressed:text-gold-300 aria-pressed:underline sm:min-h-9"
                   onClick={() => setWords((t) => toggleWords(t, w).slice(0, MAX_DESCRIPTION))}
                 >
                   {w.charAt(0).toUpperCase() + w.slice(1)}

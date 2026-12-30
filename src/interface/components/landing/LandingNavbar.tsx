@@ -68,7 +68,7 @@ export function LandingNavbar({ isAuthenticated }: { isAuthenticated: boolean })
                     {isAuthenticated ? (
                         <Link
                             href="/dashboard/studio"
-                            className="beam-button inline-flex items-center rounded-full bg-gradient-to-r from-[#f3e5c0] via-[#d9c08a] to-[#b08d52] px-3 py-1.5 text-xs font-semibold text-black transition hover:opacity-90 sm:px-4 sm:py-2 sm:text-sm"
+                            className="beam-button inline-flex items-center rounded-full bg-gold-400 px-3 py-1.5 text-xs font-semibold text-black transition hover:opacity-90 sm:px-4 sm:py-2 sm:text-sm"
                         >
                             Launch Scene Studio
                         </Link>
@@ -79,7 +79,7 @@ export function LandingNavbar({ isAuthenticated }: { isAuthenticated: boolean })
                             </Link>
                             <Link
                                 href="/signup"
-                                className="beam-button inline-flex items-center rounded-full bg-gradient-to-r from-[#f3e5c0] via-[#d9c08a] to-[#b08d52] px-3 py-1.5 text-xs font-semibold text-black transition hover:opacity-90 sm:px-4 sm:py-2 sm:text-sm"
+                                className="beam-button inline-flex items-center rounded-full bg-gold-400 px-3 py-1.5 text-xs font-semibold text-black transition hover:opacity-90 sm:px-4 sm:py-2 sm:text-sm"
                             >
                                 Get Started
                             </Link>

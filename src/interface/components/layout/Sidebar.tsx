@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/core/utils"
@@ -9,6 +10,9 @@ import { motion } from "framer-motion"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
 import { logout } from "@/core/actions/auth"
 import { NAV_ITEMS } from "./nav-items"
+
+/** A quiet label above the first item of each group. */
+const GROUPS: Record<string, string> = { "/dashboard/reels": "Studios", "/dashboard/edit": "Finish" }
 
 interface SidebarProps {
     isOpen: boolean
@@ -21,44 +25,46 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
 
     return (
         <aside
+            data-open={isOpen}
             className={cn(
-                "workspace-sidebar fixed left-0 top-0 z-40 h-screen border-r text-white backdrop-blur-xl transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "workspace-sidebar fixed left-0 top-0 z-40 h-screen border-r text-white transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
                 isOpen ? "translate-x-0 w-72" : "-translate-x-full w-72 md:translate-x-0 md:w-20"
             )}
         >
-            <div className="flex h-16 items-center border-b border-white/10 px-4">
+            <div className="flex h-16 items-center px-4">
                 <Link href="/dashboard" className="group flex items-center gap-3" onClick={() => setIsOpen(false)}>
                     <AnimatedBrandMark className="h-9 w-9 transition-transform duration-500 group-hover:scale-105" />
                     <span className={cn("leading-none transition-all", !isOpen && "md:hidden")}>
-                        <span className="block text-[13px] font-semibold tracking-[0.2em] text-[#f3eee2]">VISIOWAVE</span>
-                        <span className="lux-serif mt-1 block text-[12px] text-gold-400/85">Studios</span>
+                        <span className="wide block text-[17px] font-medium text-ink-1">Visiowave</span>
                     </span>
                 </Link>
             </div>
 
             <div className="flex h-[calc(100%-4rem)] flex-col justify-between py-4">
-                <nav className="space-y-1 px-2">
-                    <span className={cn("workspace-nav-label", !isOpen && "md:invisible")}>MENU</span>
+                <nav className="px-2">
                     {NAV_ITEMS.map((item, index) => {
                         const isActive = item.isActive(pathname)
                         const isDisabled = Boolean(item.disabled)
 
                         const itemClassName = cn(
-                            "group relative isolate flex items-center gap-3 px-3 py-2.5 text-sm font-medium",
+                            "group relative isolate flex items-center gap-3 px-3 py-2",
                             isDisabled && "cursor-not-allowed !border-dashed !border-white/10 bg-white/[0.02] opacity-55",
                             !isOpen && "md:justify-center md:px-2"
                         )
 
+                        const label = isOpen && GROUPS[item.href] ? <span className="workspace-nav-label">{GROUPS[item.href]}</span> : null
+
                         if (isDisabled) {
                             return (
+                                <Fragment key={item.href}>
+                                {label}
                                 <div
-                                    key={item.href}
                                     data-tour={item.tour}
                                     aria-disabled="true"
                                     className={itemClassName}
                                 >
-                                    <item.icon className="size-[18px] shrink-0" weight="duotone" />
-                                    <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 rounded-full border border-gold-300/40 px-1.5 py-px text-[10px] uppercase tracking-wide text-gold-200">{item.badge}</span> : null}</span>
+                                    <item.icon className={cn("size-5 shrink-0", isOpen && "hidden")} weight="regular" />
+                                    <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 text-[12px] font-normal text-faint">{item.badge}</span> : null}</span>
                                     {isOpen ? (
                                         <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-gold-400/20 bg-gold-400/5 px-2 py-0.5 text-[11px] uppercase tracking-[0.18em] text-gold-300/70">
                                             <Lock className="size-3" />
@@ -66,6 +72,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                                         </span>
                                     ) : null}
                                 </div>
+                                </Fragment>
                             )
                         }
 
@@ -76,6 +83,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                                 animate={{ opacity: 1, x: 0 }}
                                 transition={{ duration: 0.5, delay: 0.04 * index, ease: [0.22, 1, 0.36, 1] }}
                             >
+                                {label}
                                 <Link
                                     href={item.href}
                                     aria-current={isActive ? "page" : undefined}
@@ -91,8 +99,8 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                                             transition={{ type: "spring", stiffness: 420, damping: 36 }}
                                         />
                                     ) : null}
-                                    <item.icon className="size-[18px] shrink-0" weight={isActive ? "fill" : "duotone"} />
-                                    <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 rounded-full border border-gold-300/40 px-1.5 py-px text-[10px] uppercase tracking-wide text-gold-200">{item.badge}</span> : null}</span>
+                                    <item.icon className={cn("size-5 shrink-0", isOpen && "hidden")} weight={isActive ? "fill" : "regular"} />
+                                    <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 text-[12px] font-normal text-faint">{item.badge}</span> : null}</span>
                                 </Link>
                             </motion.div>
                         )
@@ -103,7 +111,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                     <Button
                         variant="ghost"
                         className={cn(
-                            "w-full justify-start gap-3 rounded-xl text-[#a3a59a] hover:bg-white/[0.04] hover:text-white",
+                            "w-full justify-start gap-3 text-[15px] font-normal text-quiet",
                             !isOpen && "md:justify-center md:px-2"
                         )}
                         onClick={async () => {

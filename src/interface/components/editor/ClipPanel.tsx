@@ -24,7 +24,7 @@ const TRANSITIONS = Object.keys(TRANSITION_REGISTRY) as TransitionType[];
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#b0b8c4]">{title}</h4>
+      <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-quiet">{title}</h4>
       {children}
     </section>
   );
@@ -35,18 +35,18 @@ function Slider({ label, value, min, max, step, format, onChange }: {
 }) {
   return (
     <label className="block">
-      <span className="flex justify-between text-sm text-[#d6d0c0]">
+      <span className="flex justify-between text-sm text-ink-2">
         {label}
-        <span className="tabular-nums text-[#b0b8c4]">{format(value)}</span>
+        <span className="tabular-nums text-quiet">{format(value)}</span>
       </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-2 w-full accent-[#d9c08a]" />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-2 w-full accent-gold-400" />
     </label>
   );
 }
 
 const pill = (active: boolean) =>
   `rounded-xl border px-3 py-2 text-sm transition-colors ${
-    active ? 'border-gold-400/60 bg-gold-500/15 text-gold-50' : 'border-line bg-white/[0.02] text-[#d6d0c0] hover:border-white/20'
+    active ? 'border-gold-400/60 bg-gold-500/15 text-gold-50' : 'border-line bg-white/[0.02] text-ink-2 hover:border-white/20'
   }`;
 
 /** Three small moving diagrams of how the timeline is handled: trim, transition, snap. */
@@ -59,10 +59,10 @@ const GESTURES: { title: string; text: string; art: React.ReactNode }[] = [
       <svg viewBox="0 0 220 38" className="h-10 w-full" aria-hidden>
         {clipRect(8, 70, 'rgba(255,255,255,0.06)')}
         <g className="ed-gesture-trim">
-          {clipRect(84, 86, 'rgba(227,207,159,0.22)')}
-          <rect x="166" y="8" width="5" height="22" rx="2" fill="#e3cf9f" />
+          {clipRect(84, 86, 'color-mix(in srgb, var(--gold-300) 22%, transparent)')}
+          <rect x="166" y="8" width="5" height="22" rx="2" fill="var(--gold-300)" />
         </g>
-        <path d="M184 19h22m-5-4 5 4-5 4" stroke="#e3cf9f" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" className="ed-gesture-arrow" />
+        <path d="M184 19h22m-5-4 5 4-5 4" stroke="var(--gold-300)" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" className="ed-gesture-arrow" />
       </svg>
     ),
   },
@@ -73,15 +73,15 @@ const GESTURES: { title: string; text: string; art: React.ReactNode }[] = [
       <svg viewBox="0 0 220 38" className="h-10 w-full" aria-hidden>
         <defs>
           <linearGradient id="ed-xfade" x1="0" x2="1">
-            <stop offset="0" stopColor="rgba(227,207,159,0.25)" />
+            <stop offset="0" stopColor="color-mix(in srgb, var(--gold-300) 25%, transparent)" />
             <stop offset="1" stopColor="rgba(182,221,211,0.25)" />
           </linearGradient>
         </defs>
-        {clipRect(8, 98, 'rgba(227,207,159,0.18)')}
+        {clipRect(8, 98, 'color-mix(in srgb, var(--gold-300) 18%, transparent)')}
         {clipRect(112, 98, 'rgba(182,221,211,0.16)')}
         <rect x="86" y="8" width="46" height="22" fill="url(#ed-xfade)" opacity="0.8" />
-        <circle cx="109" cy="8" r="7" fill="#e3cf9f" className="ed-gesture-pulse" />
-        <path d="M105.5 8h7" stroke="#1a160e" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="109" cy="8" r="7" fill="var(--gold-300)" className="ed-gesture-pulse" />
+        <path d="M105.5 8h7" stroke="var(--on-gold)" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     ),
   },
@@ -90,9 +90,9 @@ const GESTURES: { title: string; text: string; art: React.ReactNode }[] = [
     text: 'Edges pull to the playhead, to cuts and to the gold beat marks.',
     art: (
       <svg viewBox="0 0 220 38" className="h-10 w-full" aria-hidden>
-        {[30, 70, 110, 150, 190].map((x) => <rect key={x} x={x - 0.8} y="33" width="1.6" height="5" rx="0.8" fill="#e3cf9f" />)}
+        {[30, 70, 110, 150, 190].map((x) => <rect key={x} x={x - 0.8} y="33" width="1.6" height="5" rx="0.8" fill="var(--gold-300)" />)}
         <line x1="110" x2="110" y1="2" y2="34" stroke="#b6ddd3" strokeWidth="1.2" strokeDasharray="2 2" />
-        <g className="ed-gesture-snap">{clipRect(30, 80, 'rgba(227,207,159,0.2)')}</g>
+        <g className="ed-gesture-snap">{clipRect(30, 80, 'color-mix(in srgb, var(--gold-300) 20%, transparent)')}</g>
         {clipRect(112, 78, 'rgba(255,255,255,0.06)')}
       </svg>
     ),
@@ -116,14 +116,14 @@ export function ClipPanel({ onSyncToBeat, onRegenerate, takeStatus }: {
       <div className="space-y-4 p-4">
         <div className="px-1">
           <p className="text-[15px] font-medium text-white">Pick something to change</p>
-          <p className="mt-0.5 text-[13px] text-[#9aa3ad]">Tap a shot, the song or any text on the timeline.</p>
+          <p className="mt-0.5 text-[13px] text-quiet">Tap a shot, the song or any text on the timeline.</p>
         </div>
         {GESTURES.map(({ art, title, text }) => (
           <div key={title} className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02]">
             <div className="border-b border-white/[0.05] bg-black/25 px-3 py-2.5">{art}</div>
             <div className="px-3.5 py-2.5">
-              <p className="text-[13px] font-medium text-[#ece6d6]">{title}</p>
-              <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#9aa3ad]">{text}</p>
+              <p className="text-[13px] font-medium text-ink-1">{title}</p>
+              <p className="mt-0.5 text-[12.5px] leading-relaxed text-quiet">{text}</p>
             </div>
           </div>
         ))}
@@ -145,13 +145,13 @@ export function ClipPanel({ onSyncToBeat, onRegenerate, takeStatus }: {
           <span className="grid size-10 place-items-center rounded-xl bg-[#b6ddd3]/15 text-[#b6ddd3]"><AudioWaveform size={18} /></span>
           <div className="min-w-0">
             <p className="truncate text-[15px] font-medium text-white">{meta.name || 'Music'}</p>
-            <p className="text-sm text-[#b0b8c4]">{meta.bpm ? `${Math.round(meta.bpm)} beats per minute · ` : ''}{formatTime(duration)}</p>
+            <p className="text-sm text-quiet">{meta.bpm ? `${Math.round(meta.bpm)} beats per minute · ` : ''}{formatTime(duration)}</p>
           </div>
         </div>
         <button
           onClick={onSyncToBeat}
           disabled={!meta.bpm}
-          className="w-full rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] px-4 py-3 text-sm font-semibold text-[#1a160e] disabled:opacity-40"
+          className="w-full rounded-xl bg-gold-400 px-4 py-3 text-sm font-semibold text-on-gold disabled:opacity-40"
         >
           Cut my shots to the beat
         </button>
@@ -160,7 +160,7 @@ export function ClipPanel({ onSyncToBeat, onRegenerate, takeStatus }: {
           <Slider label="Fade in" value={meta.fade_in_sec ?? 0.5} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onChange={(v) => updateClip(clip.id, { metadata: { ...clip.metadata, fade_in_sec: v } }, `fade-in:${clip.id}`)} />
           <Slider label="Fade out" value={meta.fade_out_sec ?? 1.5} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onChange={(v) => updateClip(clip.id, { metadata: { ...clip.metadata, fade_out_sec: v } }, `fade-out:${clip.id}`)} />
         </Section>
-        <button onClick={() => duplicateClipWithFeedback(clip.id)} disabled={track.locked} className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm text-[#ece6d6] hover:border-gold-300/45 hover:text-gold-50 disabled:opacity-40">
+        <button onClick={() => duplicateClipWithFeedback(clip.id)} disabled={track.locked} className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm text-ink-1 hover:border-gold-300/45 hover:text-gold-50 disabled:opacity-40">
           <CopyPlus size={15} /> Duplicate
         </button>
         <button onClick={() => removeClip(clip.id)} disabled={locked} className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-400/30 py-2.5 text-sm text-red-200 hover:bg-red-500/10 disabled:opacity-40">
@@ -204,7 +204,7 @@ export function ClipPanel({ onSyncToBeat, onRegenerate, takeStatus }: {
 
       <Section title="Speed">
         <SpeedChips speeds={SPEEDS} value={clipSpeed(clip)} disabled={locked} onChange={(speed) => setSpeed(clip.id, speed)} />
-        <p className="text-xs text-[#9aa3ad]">
+        <p className="text-xs text-quiet">
           {clipSpeed(clip) < 1
             ? 'Slow motion: the shot gets longer to fit the same footage.'
             : clipSpeed(clip) > 1
@@ -270,30 +270,30 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
           <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-gold-200" />
           <div className="text-sm leading-relaxed">
             <p className="text-gold-50">Making a new take of this shot…</p>
-            <p className="text-[#b0b8c4]">{status?.message || 'Usually 1 to 3 minutes. Keep editing; it drops in when ready.'}</p>
+            <p className="text-quiet">{status?.message || 'Usually 1 to 3 minutes. Keep editing; it drops in when ready.'}</p>
           </div>
         </div>
       ) : confirming ? (
         <div className="space-y-3 rounded-xl border border-line bg-white/[0.02] p-3.5">
           <label className="block">
-            <span className="flex justify-between text-sm text-[#d6d0c0]">
-              Length <span className="tabular-nums text-[#b0b8c4]">{seconds}s</span>
+            <span className="flex justify-between text-sm text-ink-2">
+              Length <span className="tabular-nums text-quiet">{seconds}s</span>
             </span>
-            <input type="range" min={range.min} max={range.max} step={1} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="mt-2 w-full accent-[#d9c08a]" />
+            <input type="range" min={range.min} max={range.max} step={1} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="mt-2 w-full accent-gold-400" />
           </label>
           <label className="block">
-            <span className="text-sm text-[#d6d0c0]">What should change? <span className="text-[#9aa3ad]">(optional)</span></span>
+            <span className="text-sm text-ink-2">What should change? <span className="text-quiet">(optional)</span></span>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value.slice(0, 300))}
               placeholder="e.g. slower camera, closer on her face"
-              className="mt-1.5 w-full rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-[#8f97a1] focus:border-gold-400/50 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-line bg-obsidian-800/80 px-3 py-2.5 text-[15px] text-white placeholder:text-faint focus:border-gold-400/50 focus:outline-none"
             />
           </label>
           <div className="rounded-xl border border-white/[0.06] bg-black/20 p-2.5">
             <LightingPicker label="Relight" noneLabel="Keep the original light" value={relight} onChange={setRelight} compact />
             {relight ? (
-              <p className="mt-2 text-[11.5px] leading-relaxed text-[#9aa3ad]">
+              <p className="mt-2 text-[11.5px] leading-relaxed text-quiet">
                 Shots that open on an image start from that image&apos;s light, so the change is strongest after the first moment.
               </p>
             ) : null}
@@ -309,13 +309,13 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
               if (next) setSeconds((current) => clampDurationForFamily(current, next));
             }}
           />
-          <p className="text-xs leading-relaxed text-[#9aa3ad]">
+          <p className="text-xs leading-relaxed text-quiet">
             Same prompt, references and starting frame as the original, so it still fits the shots around it.
             {picked ? null : <>A length past the model&rsquo;s limit is shortened to fit. </>}
             Uses {fastTrackUnitsForDuration(seconds)} {fastTrackUnitsForDuration(seconds) === 1 ? 'generation' : 'generations'}.
           </p>
           <div className="flex gap-2">
-            <button onClick={() => setConfirming(false)} className="flex-1 rounded-xl border border-line py-2.5 text-sm text-[#d6d0c0] hover:bg-white/5">Cancel</button>
+            <button onClick={() => setConfirming(false)} className="flex-1 rounded-xl border border-line py-2.5 text-sm text-ink-2 hover:bg-white/5">Cancel</button>
             <button
               onClick={() => {
                 setConfirming(false);
@@ -324,7 +324,7 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
                 setRelight('');
                 setModel('auto');
               }}
-              className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] py-2.5 text-sm font-semibold text-[#1a160e]"
+              className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-gold-400 py-2.5 text-sm font-semibold text-on-gold"
             >
               <RefreshCw size={15} /> {relight ? `Relight as ${findLightingPreset(relight)?.name}` : 'Make new take'}
             </button>
@@ -344,7 +344,7 @@ function TakesSection({ clip, locked, status, onRegenerate }: {
       )}
       {takes.length > 0 && (
         <div className="space-y-2 pt-1">
-          <p className="text-xs text-[#9aa3ad]">Earlier takes</p>
+          <p className="text-xs text-quiet">Earlier takes</p>
           <div className="grid grid-cols-3 gap-2">
             {takes.map((take) => (
               <TakeThumb key={take.url} take={take} disabled={locked || working} onUse={() => chooseTake(take)} />
@@ -360,11 +360,11 @@ function TakeThumb({ take, disabled, onUse }: { take: Take; disabled: boolean; o
   const strip = useFilmstrip(take.url);
   return (
     <button onClick={onUse} disabled={disabled} title={take.note ? `Change asked: ${take.note}` : 'Use this take'} className="group overflow-hidden rounded-lg border border-line text-left hover:border-gold-300/60 disabled:opacity-40">
-      <div className="aspect-video bg-[linear-gradient(135deg,rgba(217,192,138,0.28),rgba(138,108,62,0.16))]">
+      <div className="aspect-video bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-400)_28%,transparent),rgba(138,108,62,0.16))]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {strip?.frames[0] && <img src={strip.frames[Math.floor(strip.frames.length / 3)]} alt="" className="h-full w-full object-cover" />}
       </div>
-      <p className="px-1.5 py-1 text-[11px] text-[#d6d0c0] group-hover:text-gold-100">Use · {Math.round(take.source_duration_ms / 1000)}s</p>
+      <p className="px-1.5 py-1 text-[11px] text-ink-2 group-hover:text-gold-100">Use · {Math.round(take.source_duration_ms / 1000)}s</p>
     </button>
   );
 }
@@ -410,7 +410,7 @@ function ReviewFlags({ clip, locked }: { clip: TimelineClip; locked: boolean }) 
                 forget();
               }}
               disabled={locked}
-              className="rounded-lg bg-gold-200 px-3 py-1.5 text-xs font-semibold text-[#1a160e] disabled:opacity-40"
+              className="rounded-lg bg-gold-400 px-3 py-1.5 text-xs font-semibold text-on-gold disabled:opacity-40"
             >
               Use the new version
             </button>
@@ -420,12 +420,12 @@ function ReviewFlags({ clip, locked }: { clip: TimelineClip; locked: boolean }) 
                 forget();
               }}
               disabled={locked}
-              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-[#e8e2d2] hover:bg-white/5 disabled:opacity-40"
+              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-ink-1 hover:bg-white/5 disabled:opacity-40"
             >
               Keep this one
             </button>
           </div>
-          {locked && <p className="mt-2 text-xs text-[#b0b8c4]">Unlock the shot to change it.</p>}
+          {locked && <p className="mt-2 text-xs text-quiet">Unlock the shot to change it.</p>}
         </div>
       )}
     </div>
@@ -445,12 +445,12 @@ function LockToggle({ clip, rowLocked }: { clip: TimelineClip; rowLocked: boolea
         on ? 'border-gold-300/70 bg-gold-500/10' : 'border-line bg-white/[0.02] hover:border-white/25'
       }`}
     >
-      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${on ? 'bg-gold-300 text-[#1a160e]' : 'bg-white/[0.06] text-[#d6d0c0]'}`}>
+      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${on ? 'bg-gold-400 text-on-gold' : 'bg-white/[0.06] text-ink-2'}`}>
         {on ? <Lock size={15} /> : <Unlock size={15} />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-white">{on ? 'Approved and locked' : 'Approve and lock this shot'}</span>
-        <span className="block text-xs text-[#9aa3ad]">{on ? 'Nothing can change it, not even the AI. Tap to unlock.' : 'Keeps it exactly as it is while you or the AI edit the rest.'}</span>
+        <span className="block text-xs text-quiet">{on ? 'Nothing can change it, not even the AI. Tap to unlock.' : 'Keeps it exactly as it is while you or the AI edit the rest.'}</span>
       </span>
     </button>
   );
@@ -469,7 +469,7 @@ function ExactLength({ clip, locked }: { clip: TimelineClip; locked: boolean }) 
   };
   return (
     <label className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white/[0.02] px-3.5 py-2.5">
-      <span className="text-sm text-[#d6d0c0]">Exact length</span>
+      <span className="text-sm text-ink-2">Exact length</span>
       <span className="flex items-center gap-1.5">
         <input
           type="number"
@@ -483,7 +483,7 @@ function ExactLength({ clip, locked }: { clip: TimelineClip; locked: boolean }) 
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           className="w-20 rounded-lg border border-line bg-obsidian-800/80 px-2 py-1 text-right font-mono text-sm tabular-nums text-white focus:border-gold-400/50 focus:outline-none"
         />
-        <span className="text-sm text-[#9aa3ad]">s</span>
+        <span className="text-sm text-quiet">s</span>
       </span>
     </label>
   );
@@ -494,13 +494,13 @@ function ShotHeader({ clip, position, count, duration }: { clip: TimelineClip; p
   const subject = String((clip.metadata as { shot?: { subject?: unknown } } | null)?.shot?.subject ?? '').trim();
   return (
     <div className="flex items-center gap-3">
-      <div className="aspect-video w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-[linear-gradient(135deg,rgba(217,192,138,0.28),rgba(138,108,62,0.16))]">
+      <div className="aspect-video w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-[linear-gradient(135deg,color-mix(in_srgb,var(--gold-400)_28%,transparent),rgba(138,108,62,0.16))]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {strip?.frames[0] && <img src={strip.frames[Math.floor(strip.frames.length / 3)]} alt="" className="h-full w-full object-cover" />}
       </div>
       <div className="min-w-0">
         <p className="truncate text-[15px] font-medium text-white">{subject || `Shot ${position + 1}`}</p>
-        <p className="text-sm tabular-nums text-[#b0b8c4]">
+        <p className="text-sm tabular-nums text-quiet">
           {subject ? `Shot ${position + 1} of ${count} · ` : `of ${count} · `}{formatClock(duration, true)} long
         </p>
       </div>
@@ -535,10 +535,10 @@ function TextClip({ clip, locked }: { clip: TimelineClip; locked: boolean }) {
                 aria-pressed={active}
                 className={`overflow-hidden rounded-xl border text-left transition-colors ${active ? 'border-gold-300/80' : 'border-line hover:border-white/25'}`}
               >
-                <div className="@container relative aspect-video bg-[linear-gradient(160deg,#2a2f2b,#0d0f0d)]">
+                <div className="@container relative aspect-video bg-[linear-gradient(160deg,#2a2f2b,var(--ground-0))]">
                   <span className={`absolute inset-x-[6%] text-center leading-tight ${CAPTION_PREVIEW_CLASS[s]}`}>Aa</span>
                 </div>
-                <p className={`px-2.5 py-1.5 text-sm ${active ? 'text-gold-50' : 'text-[#d6d0c0]'}`}>{CAPTION_STYLES[s].label}</p>
+                <p className={`px-2.5 py-1.5 text-sm ${active ? 'text-gold-50' : 'text-ink-2'}`}>{CAPTION_STYLES[s].label}</p>
               </button>
             );
           })}

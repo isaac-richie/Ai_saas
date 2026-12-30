@@ -120,7 +120,7 @@ export function CorrectionBox({ note, onNote, references, busy, onSubmit, upload
   const working = busy || preparing
   return (
     <div className="mt-3 space-y-3 rounded-2xl border border-gold-400/[0.16] bg-[linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01))] p-3.5">
-      <p className="text-[13px] font-medium text-[#ece6d6]">Request a corrected take</p>
+      <p className="text-[13px] font-medium text-ink-1">Request a corrected take</p>
       <MentionTextarea
         value={note}
         onChange={onNote}
@@ -172,7 +172,7 @@ export function CorrectionBox({ note, onNote, references, busy, onSubmit, upload
           type="button"
           disabled={working || adding || note.trim().length < 3}
           onClick={() => void submit()}
-          className="ml-auto flex h-10 items-center gap-2 rounded-xl bg-[linear-gradient(135deg,#f3e5c0,#d9c08a)] px-4 text-[13px] font-semibold text-[#1a160e] shadow-[0_10px_26px_-14px_rgba(217,192,138,0.9)] transition hover:brightness-105 disabled:opacity-40"
+          className="ml-auto flex h-10 items-center gap-2 rounded-xl bg-gold-400 px-4 text-[13px] font-semibold text-on-gold transition hover:brightness-105 disabled:opacity-40"
         >
           {working ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
           {preparing ? "Preparing video…" : "Ask correction supervisor"}

@@ -100,14 +100,14 @@ export default function ApiKeysPage() {
 
             <div className="lux-stagger space-y-3">
                 {providers.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,rgba(217,192,138,0.06),transparent_60%),#0f110f] py-12 text-center text-sm text-[#a3a59a]">
+                    <div className="rounded-2xl border border-dashed border-gold-400/20 [background:radial-gradient(70%_120%_at_50%_0%,color-mix(in_srgb,var(--gold-400)_6%,transparent),transparent_60%),var(--ground-1)] py-12 text-center text-sm text-quiet">
                         No providers found. Make sure the database is seeded.
                     </div>
                 ) : providers.map((provider, index) => {
                     const userKey = userKeys.find(k => k.provider_id === provider.id)
 
                     return (
-                        <div key={provider.id} style={{ "--i": index } as React.CSSProperties} className="lux-lift lux-spotlight rounded-2xl border border-line bg-obsidian-800 p-5 text-[#eeeae1]">
+                        <div key={provider.id} style={{ "--i": index } as React.CSSProperties} className="lux-lift lux-spotlight rounded-2xl border border-line bg-obsidian-800 p-5 text-ink-1">
                             <div className="relative flex justify-between items-start">
                                 <div className="flex-1">
                                     <div className="flex items-center gap-3">
@@ -116,7 +116,7 @@ export default function ApiKeysPage() {
                                             {provider.type}
                                         </span>
                                     </div>
-                                    <p className="mt-1 text-sm text-[#a3a59a]">{provider.best_for}</p>
+                                    <p className="mt-1 text-sm text-quiet">{provider.best_for}</p>
 
                                     {userKey ? (
                                         <div className="mt-3 flex items-center gap-3">
@@ -125,7 +125,7 @@ export default function ApiKeysPage() {
                                                 <span className="text-sm font-medium">Connected</span>
                                             </div>
                                             {userKey.last_used_at && (
-                                                <span className="text-xs text-[#8f9086]">
+                                                <span className="text-xs text-faint">
                                                     Last used: {new Date(userKey.last_used_at).toLocaleDateString()}
                                                 </span>
                                             )}
@@ -148,7 +148,7 @@ export default function ApiKeysPage() {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label={`Open ${provider.name} API access`}
-                                    className="grid size-9 place-items-center rounded-full border border-line text-[#8f9086] transition-all duration-300 hover:border-gold-400/40 hover:text-gold-200"
+                                    className="grid size-9 place-items-center rounded-full border border-line text-faint transition-all duration-300 hover:border-gold-400/40 hover:text-gold-200"
                                 >
                                     <ExternalLink size={16} />
                                 </a>
@@ -161,15 +161,15 @@ export default function ApiKeysPage() {
             {/* Add Key Modal */}
             {showAddModal && (
                 <div className="lux-fade fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-                    <div className="lux-rise lux-hairline w-full max-w-md rounded-3xl [background:linear-gradient(180deg,rgba(217,192,138,0.06),transparent_40%),#111311] p-7 text-[#eeeae1] shadow-[0_40px_90px_-40px_#000]">
+                    <div className="lux-rise lux-hairline w-full max-w-md rounded-3xl [background:linear-gradient(180deg,color-mix(in_srgb,var(--gold-400)_6%,transparent),transparent_40%),var(--ground-1)] p-7 text-ink-1 shadow-[0_40px_90px_-40px_#000]">
                         <p className="workspace-eyebrow">NEW CONNECTION</p>
-                        <h2 className="mb-5 mt-3 text-2xl font-light tracking-[-0.03em]">
+                        <h2 className="mb-5 mt-3 text-2xl font-light tracking-[-0.02em]">
                             Add API key {selectedProvider && <span className="lux-serif text-gold-300">for {selectedProvider.name}</span>}
                         </h2>
 
                         <div className="space-y-4">
                             <div>
-                                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.16em] text-[#a3a59a]">API key</label>
+                                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.16em] text-quiet">API key</label>
                                 <input
                                     type="password"
                                     value={newApiKey}
@@ -180,7 +180,7 @@ export default function ApiKeysPage() {
                             </div>
 
                             <div>
-                                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.16em] text-[#a3a59a]">
+                                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.16em] text-quiet">
                                     Nickname (optional)
                                 </label>
                                 <input

@@ -34,12 +34,12 @@ export function MobileTabBar() {
                                     <span className={cn(
                                         "grid size-14 place-items-center rounded-full transition-transform duration-300 group-active:scale-95",
                                         active
-                                            ? "border border-gold-300/50 bg-[#141614] text-gold-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.9)]"
-                                            : "bg-[linear-gradient(135deg,#f3e5c0,#d9c08a_55%,#b8975a)] text-[#1a160e] shadow-[0_10px_30px_-8px_rgba(217,192,138,0.75),inset_0_1px_0_rgba(255,255,255,0.6)]"
+                                            ? "border border-gold-300/50 bg-ground-1 text-gold-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.9)]"
+                                            : "bg-gold-400 text-on-gold shadow-[0_10px_30px_-8px_color-mix(in_srgb,var(--gold-400)_75%,transparent),inset_0_1px_0_rgba(255,255,255,0.6)]"
                                     )}>
                                         <Icon className="size-7" weight="fill" />
                                     </span>
-                                    <span className={cn("text-[11px] font-medium", active ? "text-gold-100" : "text-[#d6d0c0]")}>{item.name}</span>
+                                    <span className={cn("text-[11px] font-medium", active ? "text-gold-100" : "text-ink-2")}>{item.name}</span>
                                 </Link>
                             </li>
                         )
@@ -52,7 +52,7 @@ export function MobileTabBar() {
                                 data-tour={item.tour}
                                 className={cn(
                                     "flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors",
-                                    active ? "text-gold-200" : "text-[#a9aba3] active:text-white"
+                                    active ? "text-gold-200" : "text-quiet active:text-white"
                                 )}
                             >
                                 <Icon className="size-[22px]" weight={active ? "fill" : "duotone"} />

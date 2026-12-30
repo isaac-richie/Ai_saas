@@ -139,7 +139,7 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
             {referredByCode || showSize ? (
               <div className={`${styles.rise} mt-6 flex flex-wrap gap-2`} style={{ ['--i' as string]: 4 }}>
                 {referredByCode ? (
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ic-line)] bg-[rgba(217,192,138,0.08)] px-3.5 py-2 text-[13px] text-[var(--ic-gold-soft)]">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ic-line)] bg-[color-mix(in_srgb,var(--gold-400)_8%,transparent)] px-3.5 py-2 text-[13px] text-[var(--ic-gold-soft)]">
                     <Sparkles className="size-3.5" aria-hidden="true" /> You were invited by a member
                   </span>
                 ) : null}
@@ -181,7 +181,7 @@ export default async function InnerCirclePage({ searchParams }: { searchParams: 
 function Perk({ icon, title, body, index }: { icon: React.ReactNode; title: string; body: string; index: number }) {
   return (
     <li className={`${styles.rise} flex gap-4`} style={{ ['--i' as string]: 5 + index }}>
-      <span className="grid size-9 shrink-0 place-items-center rounded-full border border-[var(--ic-line)] bg-[rgba(217,192,138,0.06)] text-[var(--ic-gold)]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full border border-[var(--ic-line)] bg-[color-mix(in_srgb,var(--gold-400)_6%,transparent)] text-[var(--ic-gold)]">
         {icon}
       </span>
       <span>
