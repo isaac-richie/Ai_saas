@@ -31,7 +31,7 @@ export function NewUserChecklist({ projectCount, hasGeneratedAsset }: NewUserChe
   const completed = steps.filter((step) => step.done).length
 
   return (
-    <section data-reveal="card" className="rounded-2xl border border-line bg-obsidian-900 p-4 text-white">
+    <section className="rounded-2xl border border-line bg-obsidian-900 p-4 text-white">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[13px] text-white/45">Onboarding</p>

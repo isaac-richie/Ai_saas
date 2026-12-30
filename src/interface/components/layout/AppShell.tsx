@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
@@ -9,103 +9,23 @@ import { cn } from "@/core/utils"
 import { VISIO_ENABLED } from "@/core/config/feature-flags"
 import { VisioDock } from "@/interface/components/visio/VisioDock"
 import { GuidedTour } from "@/interface/components/onboarding/GuidedTour"
-import { AnimatePresence, motion } from "framer-motion"
 
 const REDUCE_MOTION_STORAGE_KEY = "aisas.motion.reduce"
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-    const [motionReduced, setMotionReduced] = useState(false)
+    // Open from the very first paint, so the page never slides sideways after loading. Phones hide it with CSS.
+    const [isSidebarOpen, setIsSidebarOpen] = useState(true)
     const pathname = usePathname()
-    const mainRef = useRef<HTMLElement>(null)
-    const shellRef = useRef<HTMLDivElement>(null)
-
-    useEffect(() => {
-        if (typeof window !== "undefined" && window.innerWidth >= 768) {
-            setIsSidebarOpen(true)
-        }
-    }, [])
+    const [firstPath] = useState(pathname)
 
     useEffect(() => {
         try {
             const saved = window.localStorage.getItem(REDUCE_MOTION_STORAGE_KEY) === "1"
-            setMotionReduced(saved)
             document.documentElement.classList.toggle("motion-reduce-user", saved)
         } catch {
             // no-op
         }
     }, [])
-
-    useEffect(() => {
-        let active = true
-        let revert: (() => void) | undefined
-
-        ; (async () => {
-            try {
-                if (!active || !mainRef.current) {
-                    return
-                }
-                if (motionReduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                    return
-                }
-
-                const elements = Array.from(
-                    mainRef.current.querySelectorAll("[data-reveal='hero'], [data-reveal='card']")
-                ) as HTMLElement[]
-
-                elements.forEach((el) => el.classList.add("reveal-ready"))
-
-                const observer = new IntersectionObserver(
-                    (entries) => {
-                        entries.forEach((entry) => {
-                            if (entry.isIntersecting) {
-                                const target = entry.target as HTMLElement
-                                target.classList.add("reveal-in")
-                                observer.unobserve(target)
-                            }
-                        })
-                    },
-                    { threshold: 0.2, rootMargin: "0px 0px -10% 0px" }
-                )
-
-                elements.forEach((el) => observer.observe(el))
-
-                const mod = await import("gsap")
-                const gsap = mod.gsap
-                const ctx = gsap.context(() => {
-                    gsap.to(".ambient-orb-a", {
-                        x: 18,
-                        y: -14,
-                        duration: 10,
-                        repeat: -1,
-                        yoyo: true,
-                        ease: "sine.inOut",
-                    })
-
-                    gsap.to(".ambient-orb-b", {
-                        x: -16,
-                        y: 20,
-                        duration: 12,
-                        repeat: -1,
-                        yoyo: true,
-                        ease: "sine.inOut",
-                    })
-                }, shellRef)
-
-                revert = () => {
-                    observer.disconnect()
-                    ctx.revert()
-                }
-            } catch {
-                // Motion is progressive enhancement.
-            }
-        })()
-
-        return () => {
-            active = false
-            if (revert) revert()
-        }
-    }, [motionReduced, pathname])
 
     const isAuthRoute =
         pathname.startsWith("/login") ||
@@ -120,8 +40,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // The editor and review links are full-screen pages with their own navigation.
     if (pathname.startsWith("/dashboard/editor") || pathname.startsWith("/dev/editor") || pathname.startsWith("/dev/lighting") || pathname.startsWith("/dev/create") || pathname.startsWith("/dev/locks") || pathname.startsWith("/dev/review") || pathname.startsWith("/v/")) {
         return (
-            <div ref={shellRef} className="h-dvh overflow-hidden bg-obsidian-950 text-white">
-                <main id="main-content" ref={mainRef} className="h-full">
+            <div className="h-dvh overflow-hidden bg-obsidian-950 text-white">
+                <main id="main-content" className="h-full">
                     {children}
                 </main>
                 {VISIO_ENABLED && pathname.startsWith("/dashboard/editor") ? <VisioDock /> : null}
@@ -131,44 +51,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     if (isAuthRoute || isPublicRoute) {
         return (
-            <div ref={shellRef} className="relative min-h-screen bg-obsidian-950 text-white">
-                <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-                    {!isAuthRoute && (
-                        <>
-                            <div className="ambient-orb-a absolute -left-20 top-12 h-72 w-72 rounded-full bg-primary/12 blur-3xl" />
-                            <div className="ambient-orb-b absolute right-0 top-1/3 h-80 w-80 rounded-full bg-accent/14 blur-3xl" />
-                            <div className="data-grid-bg absolute inset-0 opacity-35" />
-                        </>
-                    )}
-                </div>
-                <main
-                    ref={mainRef}
-                    className="w-full min-h-screen mx-auto"
-                >
-                    <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                            key={pathname}
-                            initial={motionReduced ? false : { opacity: 0, y: 8 }}
-                            animate={motionReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                            exit={motionReduced ? { opacity: 1 } : { opacity: 0, y: -4 }}
-                            transition={{ duration: motionReduced ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-                        >
-                            {children}
-                        </motion.div>
-                    </AnimatePresence>
+            <div className="relative min-h-screen bg-obsidian-950 text-white">
+                <main className="w-full min-h-screen mx-auto">
+                    <div key={pathname} className={pathname === firstPath ? undefined : "page-in"}>{children}</div>
                 </main>
             </div>
         )
     }
 
     return (
-        <div ref={shellRef} className="studio-workspace relative min-h-screen text-white">
+        <div className="studio-workspace relative min-h-screen text-white">
             <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-black focus:px-3 focus:py-2 focus:text-white">
                 Skip to main content
             </a>
             {/* Phones navigate with the bottom tab bar; the sidebar is desktop-only. */}
             <div className="hidden md:block">
-                <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
+                <Sidebar isOpen={isSidebarOpen} />
             </div>
 
             <div
@@ -180,18 +78,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Header
                     toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
                 />
-                <main id="main-content" ref={mainRef} className="flex-1 overflow-x-clip px-4 pb-32 pt-5 md:px-8 md:pb-10 md:pt-6 lg:px-10">
-                    <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                            key={pathname}
-                            initial={motionReduced ? false : { opacity: 0, y: 8 }}
-                            animate={motionReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                            exit={motionReduced ? { opacity: 1 } : { opacity: 0, y: -4 }}
-                            transition={{ duration: motionReduced ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-                        >
-                            {children}
-                        </motion.div>
-                    </AnimatePresence>
+                <main id="main-content" className="flex-1 overflow-x-clip px-4 pb-32 pt-5 md:px-8 md:pb-10 md:pt-6 lg:px-10">
+                    <div key={pathname} className={pathname === firstPath ? undefined : "page-in"}>{children}</div>
                 </main>
                 <footer className="workspace-footer hidden px-4 py-4 text-[13px] md:block md:px-8 lg:px-10">
                     <div className="flex flex-wrap items-center justify-between gap-2">

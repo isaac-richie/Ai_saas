@@ -42,7 +42,7 @@ export function BillingPlanCard({
   const isPro = billing.planCode === "studio_pro"
 
   return (
-    <Card data-reveal="card" className="border-0 text-white">
+    <Card className="border-0 text-white">
       <CardHeader>
         <CardTitle className="text-[20px]">{billing.planName}</CardTitle>
       </CardHeader>

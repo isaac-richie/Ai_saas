@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
     // Written into both the page and the server, so an open tab can tell a newer build is live. Empty when run locally.
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "",
   },
+  // These films never change under the same name, so a returning visitor plays them from their own computer.
+  async headers() {
+    return ["/film/:file*", "/home/:file*"].map((source) => ({
+      source, headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=86400" }],
+    }));
+  },
   turbopack: {
     root: process.cwd(),
   },

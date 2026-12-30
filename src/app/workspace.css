@@ -849,10 +849,6 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  .studio-workspace .reveal-ready {
-    opacity: 1;
-    transform: none;
-  }
 }
 .motion-reduce-user .studio-workspace *,
 .motion-reduce-user .studio-workspace *::before,

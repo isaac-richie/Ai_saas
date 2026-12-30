@@ -73,7 +73,7 @@ export default async function ProjectPage(props: ProjectPageProps) {
                 }
             />
 
-            <Tabs defaultValue="scenes" className="w-full" data-reveal="card">
+            <Tabs defaultValue="scenes" className="w-full">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
                     <TabsList className="h-auto gap-7 rounded-none border-0 bg-transparent p-0">
                         <TabsTrigger value="scenes" className={tabTrigger}>Scenes</TabsTrigger>

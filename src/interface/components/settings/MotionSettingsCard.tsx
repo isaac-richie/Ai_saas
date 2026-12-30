@@ -31,7 +31,7 @@ export function MotionSettingsCard() {
   }
 
   return (
-    <Card data-reveal="card" className="border-0 text-white">
+    <Card className="border-0 text-white">
       <CardContent className="flex flex-col gap-3 px-6 md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-3 text-sm text-white/60">
           <Gauge className="mt-0.5 h-5 w-5 text-white/55" />

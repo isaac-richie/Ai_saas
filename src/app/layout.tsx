@@ -12,7 +12,8 @@ import { DeploymentRecovery } from "@/interface/components/system/DeploymentReco
 import { NewVersionNotice } from "@/interface/components/system/NewVersionNotice";
 
 // Loaded with the page, so every phone and computer shows the same letters.
-const archivo = Archivo({ subsets: ["latin", "latin-ext"], axes: ["wdth"], display: "swap", variable: "--font-archivo" });
+// Only the everyday letters load up front; accented ones follow when a page uses them.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], display: "swap", variable: "--font-archivo" });
 
 // viewport-fit=cover lets the phone tab bar sit clear of the home indicator via safe-area insets.
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0f0f10" }

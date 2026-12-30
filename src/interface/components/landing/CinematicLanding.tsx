@@ -11,6 +11,8 @@ import {
   Menu,
   X,
 } from '@/interface/components/ui/icons';
+import { playSmoothly } from '@/interface/lib/smooth-video';
+import { NightDriveSources } from './NightDriveSources';
 import { enabledVideoModels } from '@/core/config/kie-video-models';
 import { AnimatedBrandMark } from '@/interface/components/branding/AnimatedBrandMark';
 
@@ -26,9 +28,8 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
   const [menuOpen, setMenuOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
-  const reducedChecked = useRef(false);
-  // Set when the visitor pauses the film themselves, so we never fight them by restarting it.
-  const userPaused = useRef(false);
+  // The still picture is all there is until the visitor asks for the film.
+  const [resting, setResting] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const destination = isAuthenticated ? '/dashboard/fast-video' : '/signup';
@@ -55,6 +56,8 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
       { threshold: 0.12 }
     );
     elements.forEach((element) => {
+      // Already on screen: hiding it now would make it blink.
+      if (element.getBoundingClientRect().top < window.innerHeight) return;
       element.classList.add('cinema-reveal', 'cinema-awaiting');
       observer.observe(element);
     });
@@ -64,35 +67,15 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
     };
   }, []);
 
-  // Browsers pause muted autoplay when it is off screen or the tab is hidden, and some never
-  // start it at all. Keep nudging it to play whenever it is visible, unless the visitor paused it.
+  // The film waits until it can run without stopping. Reduced-motion visitors keep the still, and tap to play.
   useEffect(() => {
     const film = video.current;
-    if (!film || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let visible = false;
-    const resume = () => {
-      if (visible && film.paused && !userPaused.current && document.visibilityState === 'visible') {
-        void film.play().catch(() => null);
-      }
-    };
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry.isIntersecting;
-        resume();
-      },
-      { threshold: 0.25 }
-    );
-    observer.observe(film);
-    film.addEventListener('canplay', resume);
-    document.addEventListener('visibilitychange', resume);
-    if (document.readyState === 'complete') resume();
-    else window.addEventListener('load', resume, { once: true });
-    return () => {
-      observer.disconnect();
-      film.removeEventListener('canplay', resume);
-      document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('load', resume);
-    };
+    if (!film || !('IntersectionObserver' in window)) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const frame = requestAnimationFrame(() => setResting(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    return playSmoothly(film);
   }, []);
 
   async function toggleFilm() {
@@ -186,12 +169,11 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
             <div className="cinema-reel-screen">
               <video
                 ref={video}
-                poster="/landing-poster.webp?v=20260912"
+                poster="/film/night-drive.webp"
                 preload="auto"
-                // A backdrop, not a player: it starts on its own (browsers only allow that muted) and
+                // A backdrop, not a player: it starts on its own once enough has arrived (browsers only allow that muted) and
                 // has no native controls, so nothing sits over the headline. The sound button below is
                 // the one control. Reduced-motion visitors start paused; a tap starts it.
-                autoPlay
                 muted
                 playsInline
                 loop
@@ -202,30 +184,17 @@ export function CinematicLanding({ isAuthenticated }: { isAuthenticated: boolean
                 onContextMenu={(event) => event.preventDefault()}
                 onClick={() => { if (!playing) void toggleFilm() }}
                 onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
-                onCanPlay={(event) => {
-                  // Reduced-motion visitors get the poster; the film waits for them to press play.
-                  if (!reducedChecked.current && window.matchMedia('(prefers-reduced-motion: reduce)').matches) event.currentTarget.pause();
-                  reducedChecked.current = true;
-                }}
                 onPlay={() => {
-                  userPaused.current = false;
                   setPlaying(true);
+                  setResting(false);
                 }}
-                onPause={(event) => {
-                  // Only a pause the visitor asked for while the page is in view counts as theirs.
-                  if (document.visibilityState === 'visible' && !event.currentTarget.ended) {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    if (rect.bottom > 0 && rect.top < window.innerHeight) userPaused.current = true;
-                  }
-                  setPlaying(false);
-                }}
+                onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}
                 aria-label="Visiowave cinematic showcase"
               >
-                <source src="/landing-720.mp4?v=20261013" type="video/mp4" media="(max-width: 760px)" />
-                <source src="/landing.mp4?v=20260912-audio" type="video/mp4" />
+                <NightDriveSources />
               </video>
-              {!playing && (
+              {resting && (
                 <div className="cinema-reel-caption">
                   <p>
                     Every frame starts
