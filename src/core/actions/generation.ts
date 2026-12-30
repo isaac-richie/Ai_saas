@@ -11,6 +11,7 @@ import { Database } from "@/core/types/db";
 import { normalizeGenerationError } from "@/core/utils/ai/error-normalization";
 import { attachReservationToTask, reserveUsageQuota, settleReservationForTask, settleUsageQuota } from "@/core/services/billing";
 import { enforcePromptCompliance } from "@/core/utils/ai/prompt-compliance";
+import { copyToStorage, isTemporaryUrl, rescueTake } from "@/core/services/keep-media";
 import type { GenerationResult } from "@/infrastructure/ai/types";
 import { FALLBACK_KIE_IMAGE_MODEL } from "@/infrastructure/ai/providers/kie.models";
 import { promptBudgetFor } from "@/core/config/prompt-limits";
@@ -58,49 +59,14 @@ const getSceneFromJoin = (shots: { scene_id: string } | { scene_id: string }[] |
     return shots;
 };
 
-const persistRemoteMedia = async (
+/** Our own copy of a finished file. If copying fails for now, the temporary link is kept and copied later (keep-media.ts). */
+const keepMedia = async (
     supabase: Awaited<ReturnType<typeof createClient>>,
-    input: {
-        url?: string;
-        userId: string;
-        shotId: string;
-        kind: "image" | "video";
-    }
+    input: { url?: string; userId: string; shotId: string; name?: string | null; kind: "image" | "video" }
 ) => {
     if (!input.url) return null;
-    if (input.url.includes("/storage/v1/object/public/renders/")) return input.url;
-
-    try {
-        const response = await fetch(input.url);
-        if (!response.ok) return input.url;
-
-        const contentTypeHeader = response.headers.get("content-type") || "";
-        const contentType = contentTypeHeader || (input.kind === "video" ? "video/mp4" : "image/png");
-        const ext =
-            input.kind === "video"
-                ? "mp4"
-                : contentType.includes("jpeg") || contentType.includes("jpg")
-                    ? "jpg"
-                    : contentType.includes("webp")
-                        ? "webp"
-                        : "png";
-        const key = `${input.userId}/shots/${input.shotId}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
-        const buffer = Buffer.from(await response.arrayBuffer());
-
-        const { error } = await supabase.storage
-            .from("renders")
-            .upload(key, buffer, { contentType, upsert: false });
-
-        if (error) return input.url;
-
-        const { data: { publicUrl } } = supabase.storage
-            .from("renders")
-            .getPublicUrl(key);
-
-        return publicUrl || input.url;
-    } catch {
-        return input.url;
-    }
+    const copy = await copyToStorage(supabase, { ...input, url: input.url, name: input.name || crypto.randomUUID() });
+    return copy.ok ? copy.url : input.url;
 };
 
 async function resolveAvailableProviders(
@@ -441,7 +407,7 @@ export async function generateShot(shotId: string) {
                 };
             }
 
-            const stableUrl = await persistRemoteMedia(supabase, {
+            const stableUrl = await keepMedia(supabase, {
                 url: result.url,
                 userId: user.id,
                 shotId,
@@ -611,7 +577,7 @@ export async function generateVideoShot(
             console.log(`\n\n=== KIE.AI VIDEO TASK STARTED ===\nTASK ID: ${result.provider_check_id}\n=================================\n\n`);
         }
 
-        const stableUrl = await persistRemoteMedia(supabase, {
+        const stableUrl = await keepMedia(supabase, {
             url: result.url,
             userId: user.id,
             shotId: shotOption.shot_id,
@@ -698,6 +664,15 @@ export async function pollShotStatus(shotOptionId: string) {
 
     // If it's already done and NOT stuck pending, we don't need to poll
     if (option.status !== "processing" && option.status !== "pending") {
+        // Finished, but our copy failed at the time: try again while the temporary file is there.
+        if ((option.status === "completed" || option.status === "approved") && isTemporaryUrl(option.output_url)) {
+            const rescue = await rescueTake(supabase, {
+                id: option.id, shotId: option.shot_id, userId: user.id, url: option.output_url, createdAt: option.created_at,
+                parameters: (option.parameters as Record<string, unknown> | null) ?? null,
+            });
+            if (rescue.state !== "waiting") revalidatePath("/dashboard/gallery", "page");
+            return { data: { status: rescue.state === "lost" ? "failed" : option.status, url: rescue.url, updated: rescue.state !== "waiting" } };
+        }
         return { data: { status: option.status, url: option.output_url } };
     }
 
@@ -817,19 +792,22 @@ export async function pollShotStatus(shotOptionId: string) {
         }
 
         // 4. Update Database if status changed or URL was freshly discovered
+        let savedUrl: string | null = null;
         if (shouldUpdate) {
             const updatePayload: ShotOptionUpdate = {
                 status: result.status,
             };
 
             if (result.url && result.status !== "failed") {
-                const persisted = await persistRemoteMedia(supabase, {
+                savedUrl = await keepMedia(supabase, {
                     url: result.url,
                     userId: user.id,
                     shotId: option.shot_id,
+                    // Two pages can finish the same take at once: one name, one file.
+                    name: `${option.id}-${taskId}`,
                     kind: outputType === "video" ? "video" : "image",
                 });
-                updatePayload.output_url = persisted || result.url;
+                updatePayload.output_url = savedUrl || result.url;
             } else if (result.status === "failed") {
                 updatePayload.output_url = null;
                 // Optionally log error in parameters
@@ -874,7 +852,7 @@ export async function pollShotStatus(shotOptionId: string) {
         return {
             data: {
                 status: result.status,
-                url: result.url,
+                url: savedUrl || result.url,
                 updated: shouldUpdate,
                 waitingForUrl,
             },

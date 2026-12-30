@@ -14,6 +14,8 @@ import { generateShot, generateVideoShot, pollShotStatus } from "@/core/actions/
 import { batchGenerate } from "@/core/actions/batch"
 import { updateShotStatus, removeShot } from "@/core/actions/shots"
 import { TakeMedia } from "./TakeMedia"
+import { isTemporaryUrl } from "@/core/services/keep-media"
+import { useKeepUnsaved } from "@/interface/components/media/use-keep-unsaved"
 import { addShotsToSequence, appendShotToSequence, createSequence, VideoSequence } from "@/core/actions/sequences"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -155,6 +157,12 @@ export function ShotList({ shots, projectId, sceneId, sequences }: ShotListProps
             if (revert) revert()
         }
     }, [shots])
+
+    // Finished takes whose copy to our storage failed: try again while this page is open.
+    useKeepUnsaved(
+        shots.flatMap((shot) => shot.options ?? []).filter((opt) => (opt.status === "completed" || opt.status === "approved") && isTemporaryUrl(opt.output_url)).map((opt) => opt.id),
+        () => router.refresh(),
+    )
 
     // Polling effect for processing shots
     useEffect(() => {
