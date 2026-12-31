@@ -19,6 +19,9 @@ import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } f
 import { ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { plainlyAsked, rulesAreEnough, type VisioScreen } from "@/core/services/visio/understand"
 import { getCreativeMemory } from "@/core/actions/creative-memory"
+import { DirectorPanel } from "./DirectorPanel"
+import { directVisio } from "@/core/actions/visio-director"
+import type { Project } from "@/core/services/visio/director"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -133,6 +136,25 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const lastFast = useRef<FastVideo | null>(null)
   const recent = useRef<{ at: number; value: FastVideo } | null>(null)
   const requestText = useRef("")
+  const [discuss, showDiscussion] = useState(false)
+  // Hands-free callbacks may still belong to the render that started a discussion.
+  const discussing = useRef(false)
+  function setDiscuss(on: boolean) {
+    discussing.current = on
+    showDiscussion(on)
+  }
+  const [project, setProject] = useState<Project | null>(null)
+  const [premium, showPremium] = useState(false)
+  const premiumChoice = useRef(false)
+  function setPremium(on: boolean) {
+    premiumChoice.current = on
+    showPremium(on)
+  }
+  const activeProject = useRef<Project | null>(null)
+  function pickDiscussion(next: Project | null) {
+    activeProject.current = next
+    setProject(next)
+  }
   const pendingQuestion = useRef("")
   const transcript = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight }, [heard])
@@ -483,6 +505,38 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   async function run(text: string, change?: FastVideo, known?: VisioCommand) {
     quiet()
     if (!change && !known && endsConversation(text, name)) return stopConversation()
+    const brainstorm = /^(?:hey visio[, ]+)?(?:let[’']?s brainstorm|brainstorm|help me brainstorm|let[’']?s discuss|give me (?:some |three |3 )?(?:creative )?ideas)\b/i.test(text.trim())
+    const wasDiscussing = discussing.current
+    if (!known && !change && (wasDiscussing || brainstorm)) {
+      const turn = ++listening.current
+      const current = wasDiscussing ? activeProject.current : null
+      if (!wasDiscussing) { pickDiscussion(null); setPremium(false) }
+      asked.current = null
+      recent.current = null
+      setDiscuss(true)
+      setHeard(text)
+      setDraft("")
+      setResult(null)
+      setSettings(false)
+      setPhase("thinking")
+      setLine("Thinking through your idea…")
+      try {
+        const r = await directVisio({ op: "talk", id: current?.id ?? null, revision: current?.revision ?? 0, said: text, premium: wasDiscussing && premiumChoice.current })
+        if (turn !== listening.current) return
+        if (!("project" in r)) throw new VisioProblem("error" in r ? r.error : "Please try again.")
+        pickDiscussion(r.project)
+        setPhase("ask")
+        setLine(r.project.data.plan.reply)
+        replyAndListen(r.project.data.plan.reply)
+      } catch (error) {
+        if (turn !== listening.current) return
+        enable(false)
+        setPhase("ask")
+        setDraft(text)
+        setLine(error instanceof VisioProblem ? error.message : "Connection lost. Check saved discussions before retrying.")
+      }
+      return
+    }
     const clarification = freshQuestion(asked.current)
     if (!change && !known && clarification && asksToRepeat(text)) {
       setPhase("ask")
@@ -626,6 +680,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
           }
           byVoice.current = true
           if (reply.unsure) {
+            if (discussing.current) return editTranscript(reply.text, "Check these words before saving them.")
             if (!conversation.active) return editTranscript(reply.text, "I’m not sure I heard this right. Check the words before sending.")
             const check = `I’m not sure I heard you. Did you say “${reply.text}”?`
             asked.current = noteQuestion(reply.text, check)
@@ -771,11 +826,24 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
           ) : null}
           {(phase === "ask" || phase === "done") && !settings && !micStatus ? (
             <>
+              <div className="my-2 flex gap-2 text-sm">
+                {["Create", "Discuss"].map((label,i) => <button key={label} type="button" aria-pressed={discuss === !!i} className={discuss === !!i ? "rounded-full bg-white/10 px-4 py-2 text-gold-200" : "px-4 py-2 text-white/70"} onClick={() => {
+                  if (discuss === !!i) return
+                  stopConversation()
+                  setDiscuss(!!i)
+                  setDraft("")
+                  setResult(null)
+                  setLine(i ? project?.data.plan.reply ?? "What are you imagining? We can explore ideas before creating." : "What would you like to make?")
+                }}>{label}</button>)}
+              </div>
+              {discuss && <DirectorPanel project={project} premium={premium} setPremium={setPremium}
+                select={next => { stopConversation(); pickDiscussion(next); setDraft(""); setLine(next?.data.plan.reply ?? "What’s the new idea?") }}
+                handoff={brief => { stopConversation(); setDiscuss(false); setDraft(brief); setLine("Edit the brief, then send it when ready.") }} />}
               <form className={styles.form} onSubmit={(event) => { event.preventDefault(); submit(draft) }}>
-                <input value={draft} onChange={(event) => { enable(false); quiet(); setDraft(event.target.value) }} maxLength={500} aria-label={`Tell ${name} what to make`} placeholder="Or type it here" className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/45 sm:text-[14px]" />
+                <input value={draft} onChange={(event) => { enable(false); quiet(); setDraft(event.target.value) }} maxLength={500} aria-label={`Tell ${name} what to make`} placeholder={discuss ? "Explore an idea…" : "Or type it here"} className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/45 sm:text-[14px]" />
                 <button type="submit" aria-label="Send" disabled={!draft.trim()} className={`${iconButton} disabled:opacity-40`}><PaperPlaneTilt className="size-4" weight="fill" /></button>
               </form>
-              {phase === "ask" && studio ? (
+              {!discuss && phase === "ask" && studio ? (
                 <details className="mt-2 text-[13px] leading-5 text-white/75">
                   <summary className="cursor-pointer py-2 text-white">What can I say?</summary>
                   <ul className="space-y-2 pb-2">
@@ -802,7 +870,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
                   Say one command at a time. Review each step before saying go.
                 </details>
               ) : null}
-              {phase === "ask" ? <button type="button" className={styles.example} onClick={() => submit(example)}>Try: “{example}”</button> : null}
+              {!discuss && phase === "ask" ? <button type="button" className={styles.example} onClick={() => submit(example)}>Try: “{example}”</button> : null}
             </>
           ) : null}
         </section>
