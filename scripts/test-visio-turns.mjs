@@ -68,3 +68,18 @@ test("saying a new shape or length while Visio asks changes just that", () => {
   }
   assert.equal(parseVisioAnswer("no"), "stop")
 })
+
+test("duration and layout corrections preserve the pending production and never approve it", async () => {
+  const { revisePendingBrief } = await loadTs("core/services/visio/command.ts")
+  for (const kind of ["ugc", "motion_ad", "film", "fast_video"]) {
+    const original = Object.freeze({kind, prompt:"Coca-Cola, emotional", seconds:20, ratio:"9:16", ...(kind==="ugc"?{count:2,limit:15}:{})})
+    const changed = revisePendingBrief(original,"Actually, make it thirty seconds.")
+    assert.deepEqual({...changed},{...original,seconds:30})
+    assert.deepEqual({...revisePendingBrief(changed,"No, landscape please")},{...original,seconds:30,ratio:"16:9"})
+    for(const line of ["yes","cancel","30 seconds or 15 seconds","vertical and square","make it 3.5 seconds","make it funny instead"]) {
+      assert.equal(revisePendingBrief(original,line),null,line)
+    }
+  }
+  assert.equal(revisePendingBrief(null,"30 seconds"),null)
+  assert.equal(revisePendingBrief({kind:"continue", action:"ugc_generate"},"30 seconds"),null)
+})

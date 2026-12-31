@@ -76,3 +76,45 @@ export async function clipFrames(url: string, times: number[]): Promise<Blob[]> 
     video.removeAttribute("src"); video.load()
   }
 }
+
+function jpeg(canvas: HTMLCanvasElement) {
+  for (const quality of [0.82,0.65,0.45]) {
+    const image = canvas.toDataURL("image/jpeg",quality)
+    if (image.startsWith("data:image/jpeg;") && image.length <= 260000) return image
+  }
+  throw new Error(UNREADABLE)
+}
+
+export async function sampleVideo(url: string, times: (duration:number) => number[], signal: AbortSignal) {
+  const video = await openClip(url)
+  try {
+    const canvas = canvasFor(video, 768)
+    const frames = []
+    for (const ms of times(video.duration)) {
+      signal.throwIfAborted()
+      const seek = waitFor(video,"seeked",10000)
+      video.currentTime = ms / 1000
+      await seek
+      canvas.getContext("2d")!.drawImage(video,0,0,canvas.width,canvas.height)
+      frames.push({ms,image:jpeg(canvas)})
+    }
+    return frames
+  } finally {
+    video.removeAttribute("src")
+    video.load()
+  }
+}
+
+export async function sampleReference(url: string, signal: AbortSignal) {
+  const response = await fetch(url,{signal})
+  if (!response.ok) throw new Error(UNREADABLE)
+  const bitmap = await createImageBitmap(await response.blob())
+  try {
+    const canvas = document.createElement("canvas")
+    const scale = Math.min(1,768/Math.max(bitmap.width,bitmap.height))
+    canvas.width = Math.max(1,Math.round(bitmap.width*scale))
+    canvas.height = Math.max(1,Math.round(bitmap.height*scale))
+    canvas.getContext("2d")!.drawImage(bitmap,0,0,canvas.width,canvas.height)
+    return jpeg(canvas)
+  } finally { bitmap.close() }
+}

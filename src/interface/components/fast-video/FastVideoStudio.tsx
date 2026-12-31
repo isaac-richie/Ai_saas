@@ -1,5 +1,6 @@
 "use client"
 
+import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { ugcBudget } from "@/interface/components/visio/budget-hooks"
 import { voiceAction } from "../visio/continuation"
 import { productionForm, quickForm } from "./production-form"
@@ -3096,6 +3097,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
             {videoUrl ? (
               <div className="lux-rise rounded-2xl border border-line bg-white/[0.02] p-4">
+                <VisualReview url={videoUrl} />
                 <p className="mb-3 text-[13px] font-medium text-ink-1">Your video is ready</p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <a

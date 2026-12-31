@@ -246,7 +246,7 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
 })
 
 /** Plays a turn on a pretend clock. `loud(t)` is the room, `words(t)` what a recording cut at t contains. */
-async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000, engine = "running" }) {
+async function playTurn({ conversational = false, flush = false, finalWords, holdAt, finishAt, loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000, engine = "running" }) {
   let time = 0, tick, level = 0, reply, doneAt
   const waiting = [], calls = { interim: 0, full: 0 }
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -261,12 +261,13 @@ async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPaus
       createMediaStreamSource() { return { connect() {}, disconnect() {} } }
     },
     MediaRecorder: class {
+      requestData = flush ? () => this.ondataavailable({ data: new Blob(["sample"]) }) : undefined
       static isTypeSupported() { return true }
       start() { this.state = "recording" }
       stop() { this.state = "inactive"; this.ondataavailable({ data: new Blob(["end"]) }); void this.onstop() }
     },
     fetch: (url, options) => {
-      const interim = url.includes("interim"), text = words(time)
+      const interim = url.includes("interim"), text = !interim && finalWords ? finalWords : words(time)
       calls[interim ? "interim" : "full"]++
       return new Promise((resolve, reject) => {
         options.signal.addEventListener("abort", () => reject(new Error("aborted")))
@@ -275,15 +276,18 @@ async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPaus
       })
     },
   })
-  listen("studio", { extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
+  let end, resumed = 0
+  const recording = listen("studio", { onCaptureEnd: e => { end = e }, onResume: () => resumed++, conversational, extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
   await settle()
   for (time = 60; time <= until && !reply; time += 60) {
+    if (time === holdAt) recording.hold()
+    if (time === finishAt) recording.finish()
     level = loud(time)
     tick()
     for (const one of waiting.filter(w => w.at <= time)) { waiting.splice(waiting.indexOf(one), 1); one.go() }
     await settle()
   }
-  return { reply, doneAt, calls }
+  return { reply, doneAt, calls, end, resumed }
 }
 // Speech dips between words; a steady level is a fan.
 const talk = (...spans) => t => spans.some(([a, b]) => t >= a && t < b) ? (t % 420 < 90 ? 0.004 : 0.06) : 0.0005
@@ -481,4 +485,187 @@ test("a wavering reading is the same request; one more word is not", () => {
   assert.equal(said("A woman with a red umbr", "A woman with a red umbrella"), false)
   assert.equal(said("Go", "No"), false)
   assert.equal(said("", ""), false)
+})
+
+test("conversation waits through a thinking pause and keeps the next phrase", async () => {
+  const full = "Open with a quiet shot of the harbour"
+  const r = await playTurn({ conversational: true, extraPause: true, loud: talk([500, 2700], [7800, 9800]),
+    words: t => t < 7900 ? "Open with" : full })
+  assert.equal(r.reply.text, full)
+  assert.ok(r.doneAt >= 18200 && r.doneAt < 18700)
+})
+
+test("hands-free allows a delayed follow-up and gives short replies the full grace period", async () => {
+  const r = await playTurn({ conversational: true, loud: talk([11000, 12300]), reads: 300, words: () => "Okay." })
+  assert.equal(r.reply.text, "Okay.")
+  assert.ok(r.doneAt >= 17200 && r.doneAt < 18100)
+})
+
+test("keep listening overrides automatic turn endings until Done", async () => {
+  const r = await playTurn({ conversational: true, holdAt: 2400, finishAt: 15000,
+    loud: talk([500, 2100], [12100, 14000]), words: t => t < 12200 ? "Rain" : "Rain at dawn" })
+  assert.equal(r.reply.text, "Rain at dawn")
+  assert.ok(r.doneAt >= 15000)
+})
+
+test("UGC brief survives a late restart and stale previews, including brand and duration", async () => {
+  const finalWords = "I'm thinking about a UGC ad for Coca-Cola, twenty seconds."
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500], [6100, 8100]),
+    words: () => "I'm thinking about a UCG.", finalWords, reads: 250 })
+  assert.equal(r.reply.text, finalWords)
+  assert.equal(r.calls.full, 2)
+  // Last voiced sample is at 7920 ms, followed by a dip in the simulated voice.
+  assert.ok(r.doneAt >= 12920 && r.doneAt < 13400, String(r.doneAt))
+})
+
+test("five seconds of quiet sends automatically and matching reads avoid another network trip", async () => {
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500]),
+    words: () => "A twenty-second ad", reads: 1000 })
+  assert.equal(r.reply.text, "A twenty-second ad")
+  assert.equal(r.calls.full, 1)
+  assert.ok(r.doneAt >= 7400 && r.doneAt < 7700, String(r.doneAt))
+})
+
+test("speaking during the last second invalidates verified words and restarts the clock", async () => {
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500], [7000, 8400]),
+    words: t => t < 7100 ? "An ad" : "An ad for Coca-Cola", reads: 500 })
+  assert.equal(r.reply.text, "An ad for Coca-Cola")
+  assert.equal(r.end.reason, "Automatic")
+  assert.equal(r.resumed, 1)
+  assert.ok(r.end.stopped - r.end.lastVoice >= 5000 && r.end.stopped - r.end.lastVoice < 5060)
+  assert.ok(r.doneAt >= 13300 && r.doneAt < 13600, String(r.doneAt))
+})
+
+test("persistent room noise cannot hold an unchanged conversation until 45 seconds", async () => {
+  const r = await playTurn({ conversational: true, loud: t => Math.floor(t / 240) % 2 ? 0.07 : 0.004,
+    words: t => t < 3000 ? "A perfume" : "A perfume bottle on marble.", reads: 500 })
+  assert.equal(r.reply.text, "A perfume bottle on marble.")
+  assert.ok(r.doneAt >= 8000 && r.doneAt < 12000, String(r.doneAt))
+})
+
+test("tapping Done records a manual finish and does not claim five seconds", async () => {
+  const r = await playTurn({ conversational: true, finishAt: 3000, loud: talk([500,2400]), words: () => "An ad" })
+  assert.equal(r.end.reason, "Tapped")
+  assert.equal(r.end.stopped, 3000)
+  assert.ok(r.end.stopped - r.end.lastVoice < 1000)
+})
+
+test("voice timing separates detection, waiting and playback, with no words saved", () => {
+  let now = 6000
+  const store = new Map()
+  const {voiceTimer} = load("voice-timing", { performance: {now: () => now}, sessionStorage: {
+    getItem: k => store.get(k), setItem: (k,v) => store.set(k,v),
+  }})
+  const clock = voiceTimer("one")
+  clock.begin({reason:"Automatic", lastVoice:1000, stopped:6000, prepared:true, said:"private words"})
+  clock.mark("transcript")
+  now += 5
+  clock.mark("sent")
+  now += 350
+  clock.mark("response")
+  now += 200
+  clock.mark("playback")
+  now += 2100
+  clock.finish("Completed")
+  clock.finish("Stopped")
+  const rows = Object.fromEntries(voiceTimer("one").read())
+  assert.equal(rows["Reply playback"], "Completed")
+  assert.equal(rows["Audio played"], "2100 ms")
+  assert.equal(rows["Detected pause"], "5000 ms")
+  assert.equal(rows["Submission to reply or action"], "350 ms")
+  assert.equal(rows["Last speech to reply audio"], "5555 ms")
+  assert.equal(voiceTimer("two").read().length, 0)
+  assert.ok(![...store.values()][0].includes("private words"))
+})
+
+test("early interpretation is reused only for matching words, page and context", async () => {
+  let calls = 0
+  const location = {pathname:"/dashboard", search:""}
+  const {previewIntent} = load("understand-client", {location, URLSearchParams, AbortController, AbortSignal,
+    fetch: async () => { calls++; return {ok:true,json:async()=>({say:"Ready"})} }})
+  const ctx = {editing:false,previous:null}
+  const first = previewIntent()
+  first.prepare("make an ad",ctx)
+  first.prepare("make an ad",ctx)
+  assert.equal((await first.take("make an ad",ctx)).say,"Ready")
+  assert.equal(calls,1)
+  const second = previewIntent()
+  second.prepare("make an ad",ctx)
+  assert.equal(second.take("make an ad for tea",ctx),null)
+  const third = previewIntent()
+  third.prepare("make an ad",ctx)
+  location.pathname = "/dashboard/editor"
+  assert.equal(third.take("make an ad",ctx),null)
+  const last = previewIntent()
+  last.prepare("make an ad",ctx)
+  last.cancel()
+  assert.equal(last.take("make an ad",ctx),null)
+})
+
+test("playback reports natural completion or cancellation exactly once even with a late end event", async () => {
+  const results = []
+  let source
+  const {unlockSound, say, hush} = load("speech", {
+    AbortSignal, setTimeout, clearTimeout,
+    fetch: async () => ({ok:true, arrayBuffer:async () => new ArrayBuffer(1)}),
+    AudioContext: class {
+      state = "running"
+      async decodeAudioData(){ return {duration:1} }
+      createBufferSource(){ return source = {connect(){}, start(){}, stop(){}} }
+    },
+  })
+  unlockSound()
+  for (const cancel of [false,true]) {
+    let started
+    const playing = new Promise(resolve => {started = resolve})
+    const line = say("Confirm?", {voice:"test",muted:false,onPlayback:started,onFinish:r=>results.push(r)})
+    await playing
+    if (cancel) hush()
+    source.onended()
+    await line
+  }
+  assert.deepEqual(results, ["Completed","Stopped"])
+})
+
+test("hands-free hands the beginning of an interruption to the recorder and releases both tracks", async () => {
+  let tick, stopped = 0, volume = 0.01, channels = 0, delay
+  const stream = () => {
+    const tracks = [{readyState:"live",stop(){ stopped++ }}]
+    return {getTracks:()=>tracks,getAudioTracks:()=>tracks}
+  }
+  const node = {connect(){}, disconnect(){}}
+  let armed
+  const watching = new Promise(resolve => {armed = resolve})
+  const {unlockSound,say,releaseWarmMic} = load("speech", {
+    AbortSignal, setTimeout, clearTimeout, clearInterval(){}, performance,
+    setInterval(fn){tick=fn;armed();return 1},
+    navigator:{permissions:{query:async()=>({state:"granted"})},mediaDevices:{getUserMedia: async()=>stream()}},
+    fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)}),
+    AudioContext:class {
+      state="running"
+      async decodeAudioData(){return {duration:2}}
+      createBufferSource(){return {...node,start(){},stop(){}}}
+      createMediaStreamSource(){return node}
+      createMediaStreamDestination(){return {stream:stream()}}
+      createDelay(){return delay={...node,delayTime:{}}}
+      createAnalyser(){
+        const output = channels++ === 0
+        return {...node,getFloatTimeDomainData(data){data.fill(output?0.1:volume)}}
+      }
+    },
+  })
+  unlockSound()
+  let result
+  const line=say("Ready?",{muted:false,voice:"test",bargeIn:true,onFinish:r=>result=r})
+  await watching
+  for(let i=0;i<20;i++)tick()
+  assert.equal(result,undefined)
+  volume=0.3
+  for(let i=0;i<4;i++)tick()
+  await line
+  assert.equal(result,"Interrupted")
+  assert.equal(delay.delayTime.value,0.35)
+  assert.equal(stopped,0)
+  releaseWarmMic()
+  assert.equal(stopped,2)
 })

@@ -1,5 +1,6 @@
 "use client"
 
+import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { Audition } from "../voice/VoiceStudio"
 import { useMyVoices, type VoiceId } from "../voice/use-my-voices"
 import { VideoModelPicker } from "../video-model/VideoModelPicker"
@@ -1139,6 +1140,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                     <button type="button" onClick={() => void download()} className={styles.primary}><Download className="size-4" aria-hidden />Download</button>
                     {render.projectId && <Link href={`/dashboard/editor?project=${encodeURIComponent(render.projectId)}`} className={`${styles.link} inline-flex min-h-10 items-center gap-2 text-[14px]`}><Pencil className="size-4" aria-hidden />Open in Editor</Link>}
                   </div>
+                  {render.outputUrl && <VisualReview url={render.outputUrl} />}
                   <PostingChecklist voiced={Boolean(planned?.voice)} />
                 </>
               ) : (

@@ -9,11 +9,15 @@ export function DirectorPanel({
   setPremium,
   select,
   handoff,
+  ask,
+  hasDraft,
 }: {
   project: Project | null;
   premium: boolean;
   setPremium: (value: boolean) => void;
   select: (p: Project | null) => void;
+  ask: (message: string) => void;
+  hasDraft: boolean;
   handoff: (brief: string) => void;
 }) {
   const [items, setItems] = useState<Omit<Project, 'data'>[]>([]);
@@ -49,6 +53,7 @@ export function DirectorPanel({
     }
   }
   const data = project?.data;
+  const review = data?.plan.review;
   return (
     <fieldset
       disabled={busy}
@@ -56,6 +61,37 @@ export function DirectorPanel({
     >
       <legend className="text-gold-200 px-1">Creative discussion</legend>
       <p>Saved to your account. No media generation.</p>
+      {project && review && (
+        <section aria-label="Director’s notes" className="space-y-2 break-words">
+          <p><strong className="text-gold-200">Keep</strong> · {review.keep}</p>
+          <p><strong className="text-gold-200">Watch out for</strong> · {review.risk}</p>
+          <p><strong>My pick · {review.pick}</strong> — {review.why}</p>
+          {(['A', 'B'] as const).map((label) => {
+            const idea = label === 'A' ? review.a : review.b;
+            return (
+              <details key={project.id + '-' + project.revision + label}
+                className="rounded-lg border border-white/15 px-2">
+                <summary className="cursor-pointer py-2 text-white">{label} · {idea.title}</summary>
+                <p><strong>Opening</strong> · {idea.opening}</p>
+                <p className="mt-1"><strong>Payoff</strong> · {idea.payoff}</p>
+                <button type="button" disabled={hasDraft}
+                  className="py-2 text-gold-200 underline disabled:opacity-40"
+                  onClick={() => ask(`I choose concept ${label}. Develop it into a working brief using our agreed constraints.`)}>
+                  Develop {label} into a brief
+                </button>
+              </details>
+            );
+          })}
+        </section>
+      )}
+      {data && !hasDraft && (
+        <button type="button" className="text-gold-200 py-1 underline"
+          onClick={() => ask(review
+            ? 'Give me two different concepts. Keep the agreed constraints and explain your pick.'
+            : 'Challenge my idea. Keep the working brief intact and show me two stronger concepts with your recommendation.')}>
+          {review ? 'Explore two more concepts' : 'Challenge my idea'}
+        </button>
+      )}
       <select
         aria-label="Saved discussions"
         className="w-full min-w-0 rounded-lg bg-black/40 p-2"

@@ -27,13 +27,14 @@ test('project recall preserves decisions and rejections beyond eight turns witho
   assert.equal(JSON.parse(D.creativeInput(null, 'Paris')).project, null);
 });
 test('creative replies fit voice and handoff limits and exclude executable actions', () => {
+  assert.ok(D.direction.safeParse({...plan, review:null}).success);
   assert.ok(zodTextFormat(D.direction, 'director').strict);
   for (const extra of [
     { reply: 'b'.repeat(401) },
     { brief: 'b'.repeat(501) },
     { command: 'export' },
   ])
-    assert.equal(D.direction.safeParse({ ...plan, ...extra }).success, false);
+    assert.equal(D.direction.safeParse({ ...plan, review:null, ...extra }).success, false);
 });
 const source = readFileSync('src/core/actions/visio-director.ts', 'utf8');
 function fixture() {
@@ -138,4 +139,83 @@ test('resume, opt-in premium, cross-user isolation, stale write and deletion', a
   f.user(null);
   assert.ok((await f.call(first)).error);
   assert.equal(f.calls.length, 2);
+});
+
+test('director preferences survive refresh, switch independently and stay per account', async (t) => {
+  const { directorPreferences } = await loadTs('interface/components/visio/preferences.ts');
+  const store = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => store.get(key), setItem: (key, value) => store.set(key, value),
+  } });
+  const id = crypto.randomUUID();
+  const alice = () => directorPreferences('alice');
+  alice().save({ id, discuss: true });
+  alice().save({ premium: true });
+  assert.deepEqual(alice().read(), { id, discuss: true, premium: true });
+  const empty = { id: null, discuss: false, premium: false };
+  assert.deepEqual(directorPreferences('bob').read(), empty);
+  const other = crypto.randomUUID();
+  alice().save({ id: other });
+  alice().save({ discuss: false });
+  assert.deepEqual(alice().read(), { id: other, discuss: false, premium: true });
+  alice().save({ id: null });
+  assert.equal(alice().read().id, null);
+  alice().save({ premium: false });
+  assert.deepEqual(alice().read(), empty);
+  store.set([...store.keys()][0], 'broken');
+  assert.deepEqual(alice().read(), empty);
+  delete globalThis.localStorage;
+  alice().save({ premium: true });
+  assert.deepEqual(alice().read(), empty);
+});
+
+test('director notes persist beside the brief and older projects still load', () => {
+  const review = {
+    keep: 'A reunion in one room', risk: 'A skyline delays the emotional hook.',
+    a: { title: 'Second seat', opening: 'Set two cups out.', payoff: 'A hand takes one.' },
+    b: { title: 'Wrong order', opening: 'Two people swap cups.', payoff: 'They recognize the handwriting.' },
+    pick: 'A', why: 'The empty seat reads faster without dialogue.',
+  };
+  const first = D.appendTurn(null, 'Paris', plan, 'standard');
+  assert.equal(first.plan.review, undefined);
+  const updated = D.appendTurn(first, 'Challenge it', D.direction.parse({...plan,brief:'Unapproved rewrite',review}), 'standard');
+  const input = JSON.parse(D.creativeInput(updated, 'Develop A'));
+  assert.deepEqual(input.project.review, review);
+  assert.equal(input.project.brief, plan.brief);
+  assert.equal(D.appendTurn(null, 'Pitch', {...plan, review}, 'standard').plan.brief, '');
+  assert.equal(D.appendTurn(updated, 'Develop A', {...plan, brief:'Selected A', review:null}, 'standard').plan.brief, 'Selected A');
+  assert.equal(input.project.decisions, plan.decisions);
+  assert.ok(D.direction.safeParse({...plan,review:null}).success);
+  for (const bad of [{pick:'C'}, {why:''}, {a:review.b, b:null}, {command:'generate'}])
+    assert.equal(D.direction.safeParse({...plan,review:{...review,...bad}}).success,false);
+});
+
+test('creative critique requests go to discussion, production instructions stay in Create', async () => {
+  const { asksForDirection } = await loadTs('interface/components/visio/conversation.ts');
+  for (const line of ['Hey Luna, challenge my idea for a 20 second ad', 'Visio, critique my pitch', 'Give me a stronger hook', 'Brainstorm a reel', 'Can you review this script?'])
+    assert.ok(asksForDirection(line,'Luna'), line);
+  for (const line of ['Create a UGC ad', 'Review my videos', 'Make a film about a pitch', 'Export my edit'])
+    assert.equal(asksForDirection(line,'Luna'),false,line);
+});
+
+test('Discuss renders the two pitches and recommendation without offering an unselected brief', () => {
+  const panel = {};
+  const source = readFileSync('src/interface/components/visio/DirectorPanel.tsx', 'utf8');
+  new Function('exports','require',ts.transpileModule(source, {compilerOptions:{
+    module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX,
+  }}).outputText)(panel,k=>k.includes('visio-director') ? {} : require(k));
+  const review = {
+    keep:'A family meal',risk:'Too many cuts',pick:'B',why:'A clearer reveal',
+    a:{title:'The table',opening:'Lay out the plates',payoff:'A guest arrives'},
+    b:{title:'The door',opening:'Someone knocks',payoff:'Siblings reunite'},
+  };
+  const project = {id:'demo', title:'Dinner',revision:1,data:D.appendTurn(null,'Dinner',{...plan,review},'model')};
+  const html = require('react-dom/server').renderToStaticMarkup(require('react').createElement(panel.DirectorPanel,{project}));
+  for(const text of ['The table','The door','A clearer reveal','Too many cuts','Siblings reunite']) assert.ok(html.includes(text));
+  assert.match(html,/disabled=""[^>]*>Review brief to create/);
 });

@@ -176,6 +176,11 @@ export function turnDelay(kind: TurnKind, words: string, extraPause: boolean) {
   return kind === "answer" ? natural : natural + (extraPause ? 1200 : 0)
 }
 
+/** A partial transcript cannot tell us whether the speaker is finished. */
+export function conversationDelay(extra: boolean) {
+  return extra ? 7000 : 5000
+}
+
 /** The longest a pause waits for the words read during it, before the turn ends without them. */
 export const WORDS_WAIT_MS = 2_500
 

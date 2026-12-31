@@ -1,24 +1,27 @@
 "use client"
 
+import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react"
 import { createPortal } from "react-dom"
 import { GearSix, Microphone, PaperPlaneTilt, Pause, Play, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react"
-import { cleanAgentName, parseVisioAnswer, parseVisioCommand, parseVisioTweak, saysMore, type VisioCommand } from "@/core/services/visio/command"
+import { cleanAgentName, parseVisioAnswer, parseVisioCommand, parseVisioTweak, revisePendingBrief, saysMore, type VisioCommand } from "@/core/services/visio/command"
 import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
 import { useStoredValue } from "@/interface/hooks/use-stored-value"
 import { Stage, VisioStopped, type CursorState } from "./stage"
 import { hush, listen, releaseWarmMic, prepareLine, say, unlockSound, type Ears, type ListenMode } from "./speech"
 import { readSensitivity, routeTranscript, type MicSensitivity } from "./turn-taking"
-import { Conversation, endsConversation, recentBrief, rememberBrief, asksToRepeat } from "./conversation"
+import { asksForDirection, Conversation, endsConversation, recentBrief, rememberBrief, asksToRepeat } from "./conversation"
 import { reelRevisionContext } from "./reel-steps"
 import { filmRevisionContext } from "./film-hooks"
 import { announceListening, musicRevisionContext, musicState } from "./music-hooks"
 import { plainProblem } from "./outcome"
 import { offerTalk, talkInView } from "./talk"
 import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } from "./placement"
-import { ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
+import { previewIntent, ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { plainlyAsked, rulesAreEnough, type VisioScreen } from "@/core/services/visio/understand"
 import { getCreativeMemory } from "@/core/actions/creative-memory"
+import { voiceTimer } from "./voice-timing"
+import { directorPreferences } from "./preferences"
 import { DirectorPanel } from "./DirectorPanel"
 import { directVisio } from "@/core/actions/visio-director"
 import type { Project } from "@/core/services/visio/director"
@@ -86,11 +89,12 @@ function sayBack(command: VisioCommand): string {
   return `“${words.slice(0, 16).join(" ").replace(/[\s.,!?;:]+$/, "")}${words.length > 16 ? "…" : ""}”. `
 }
 
-export function VisioAgent({ show, studio, idea, listenWith = "studio", capture = listen, ref }: { show: VisioShow; studio?: VisioShow<Exclude<VisioCommand, { kind: "fast_video" | "unsupported" | "unclear" }>>; /** An example request, without the greeting. */ idea: string; listenWith?: ListenMode; capture?: typeof listen; ref?: Ref<VisioHandle> }) {
+export function VisioAgent({ userId, show, studio, idea, listenWith = "studio", capture = listen, ref }: { userId?: string; show: VisioShow; studio?: VisioShow<Exclude<VisioCommand, { kind: "fast_video" | "unsupported" | "unclear" }>>; /** An example request, without the greeting. */ idea: string; listenWith?: ListenMode; capture?: typeof listen; ref?: Ref<VisioHandle> }) {
   const [name, setName] = useStoredValue<string>("visiowave.visio.name", "Visio", cleanAgentName)
   const [voice, setVoice] = useStoredValue<StudioVoiceId>("visiowave.visio.voice", "stefanie", readVoice)
   const [muted, setMuted] = useStoredValue<boolean>("visiowave.visio.muted", false, readFlag)
   const [review, setReview] = useStoredValue("visiowave.visio.review", false, readFlag)
+  const [countdown, setCountdown] = useState(0)
   const [tapToFinish, setTapToFinish] = useStoredValue("visiowave.visio.tapToFinish", false, readFlag)
   const [extraPause, setExtraPause] = useStoredValue("visiowave.visio.extraPause", false, readFlag)
   const [sensitivity, setSensitivity] = useStoredValue<MicSensitivity>("visiowave.visio.sensitivity", "auto", readSensitivity)
@@ -132,26 +136,34 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   useEffect(() => { sound.current = { muted, voice } }, [muted, voice])
   // Voice requests get a voice confirmation; typed ones use the buttons.
   const byVoice = useRef(false)
-  /** The quick video being set up, so "actually, vertical" can change just its shape or length. */
-  const lastFast = useRef<FastVideo | null>(null)
+  const intent = useRef<ReturnType<typeof previewIntent> | null>(null)
+  const timing = useRef<ReturnType<typeof voiceTimer> | null>(null)
+  const pendingBrief = useRef<VisioCommand | null>(null)
   const recent = useRef<{ at: number; value: FastVideo } | null>(null)
   const requestText = useRef("")
+  const [preferences] = useState(() => directorPreferences(userId))
+  const [initial] = useState(preferences.read)
+  const pendingResume = useRef(initial.id)
   const [discuss, showDiscussion] = useState(false)
   // Hands-free callbacks may still belong to the render that started a discussion.
   const discussing = useRef(false)
   function setDiscuss(on: boolean) {
+    preferences.save({ discuss: on })
     discussing.current = on
     showDiscussion(on)
   }
   const [project, setProject] = useState<Project | null>(null)
-  const [premium, showPremium] = useState(false)
-  const premiumChoice = useRef(false)
+  const [premium, showPremium] = useState(initial.premium)
+  const premiumChoice = useRef(initial.premium)
   function setPremium(on: boolean) {
+    preferences.save({ premium: on })
     premiumChoice.current = on
     showPremium(on)
   }
   const activeProject = useRef<Project | null>(null)
   function pickDiscussion(next: Project | null) {
+    pendingResume.current = null
+    preferences.save({ id: next?.id ?? null })
     activeProject.current = next
     setProject(next)
   }
@@ -167,7 +179,12 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
 
   const speak = useCallback((text: string) => say(aloud(text), sound.current), [])
   /** In a hands-free conversation the person can talk over Visio; it stops and listens. */
-  const speakOpen = useCallback((text: string, open: boolean) => say(aloud(text), { ...sound.current, bargeIn: open && capture === listen }), [capture])
+  const speakOpen = useCallback((text: string, open: boolean) => {
+    const clock = timing.current
+    return say(aloud(text), { ...sound.current, bargeIn: open && capture === listen,
+      onPlayback: () => clock?.mark("playback"),
+      onFinish: reason => { clock?.finish(reason); window.dispatchEvent(new Event("visio-playback-ended")) } })
+  }, [capture])
   const [conversation] = useState(() => new Conversation())
   const [handsFree, setHandsFree] = useState(false)
   const [following, setFollowing] = useState(false)
@@ -188,6 +205,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   useEffect(() => {
     return () => {
       conversation.setActive(false)
+      intent.current?.cancel()
       listening.current++
       releaseWarmMic()
       const previous = stage.current
@@ -202,8 +220,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     quiet()
     // A request still being read is dropped too.
     listening.current += 1
+    pendingBrief.current = null
     releaseWarmMic()
     if (next === "closed") {
+      intent.current?.cancel()
       enable(false)
       recent.current = null
       asked.current = null
@@ -220,6 +240,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   }, [quiet, enable])
 
   const stopConversation = useCallback(() => {
+    intent.current?.cancel()
     enable(false)
     recent.current = null
     asked.current = null
@@ -418,8 +439,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
       return
     }
     if (endsConversation(text, name)) return stopConversation()
-    const tweak = lastFast.current ? parseVisioTweak(text) : null
-    if (tweak && lastFast.current) return void run(text, { ...lastFast.current, ...tweak })
+    const revised = revisePendingBrief(pendingBrief.current, text)
+    if (revised) return void run(text, undefined, revised)
     const reply = parseVisioAnswer(text)
     if (reply === "go") void finish()
     // "No, make it a blue car" is a correction, not just a no.
@@ -491,7 +512,10 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
         // Silence is never an answer; the buttons stay.
         if ("text" in reply) {
           // Going ahead can cost something, so a "go" that was mostly a guess is asked for again.
-          if (reply.unsure && parseVisioAnswer(reply.text) !== "stop") { setLine(`${pendingQuestion.current} I didn’t hear that clearly.`); void askAgain(mine, tries, "I didn’t hear that clearly. Say go, or stop.") }
+          if (reply.overlapping && parseVisioAnswer(reply.text) === "go") {
+            void askAgain(mine, tries, "Please say go again after I finish, or tap Go.")
+          }
+          else if (reply.unsure && parseVisioAnswer(reply.text) !== "stop") { setLine(`${pendingQuestion.current} I didn’t hear that clearly.`); void askAgain(mine, tries, "I didn’t hear that clearly. Say go, or stop.") }
           else answer(reply.text, mine, tries)
         }
         else {
@@ -505,12 +529,13 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   async function run(text: string, change?: FastVideo, known?: VisioCommand) {
     quiet()
     if (!change && !known && endsConversation(text, name)) return stopConversation()
-    const brainstorm = /^(?:hey visio[, ]+)?(?:let[’']?s brainstorm|brainstorm|help me brainstorm|let[’']?s discuss|give me (?:some |three |3 )?(?:creative )?ideas)\b/i.test(text.trim())
+    if (byVoice.current) timing.current?.mark("sent")
+    const brainstorm = asksForDirection(text, name)
     const wasDiscussing = discussing.current
     if (!known && !change && (wasDiscussing || brainstorm)) {
       const turn = ++listening.current
       const current = wasDiscussing ? activeProject.current : null
-      if (!wasDiscussing) { pickDiscussion(null); setPremium(false) }
+      if (!wasDiscussing) pickDiscussion(null)
       asked.current = null
       recent.current = null
       setDiscuss(true)
@@ -521,7 +546,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
       setPhase("thinking")
       setLine("Thinking through your idea…")
       try {
-        const r = await directVisio({ op: "talk", id: current?.id ?? null, revision: current?.revision ?? 0, said: text, premium: wasDiscussing && premiumChoice.current })
+        const r = await directVisio({ op: "talk", id: current?.id ?? null, revision: current?.revision ?? 0, said: text, spoken: byVoice.current, premium: wasDiscussing && premiumChoice.current })
         if (turn !== listening.current) return
         if (!("project" in r)) throw new VisioProblem("error" in r ? r.error : "Please try again.")
         pickDiscussion(r.project)
@@ -568,7 +593,9 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
       acked = true
       // A question only carries over to the next thing said within two minutes.
       const previous = freshQuestion(asked.current)
-      const understood = await understandSaid(text, { editing, previous, screen: screenNow() })
+      const screen = screenNow()
+      const early = byVoice.current && intent.current?.take(text, { editing, previous, screen })
+      const understood = early ? await early : await understandSaid(text, { editing, previous, screen })
       if (turn !== listening.current) return
       // When the model answers, its reading wins: the rules turn almost anything into a quick video.
       if (understood && "command" in understood) command = understood.command
@@ -591,8 +618,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
       else if (command.kind === "fast_video" && !plainlyAsked(text)) command = { kind: "unclear" }
     }
     ignored.current = 0
-    lastFast.current = command.kind === "fast_video" ? command : null
-    recent.current = lastFast.current ? rememberBrief(lastFast.current) : null
+    recent.current = command.kind === "fast_video" ? rememberBrief(command) : null
     if (change) requestText.current = [change.prompt, change.ratio, change.seconds ? change.seconds + " seconds" : ""].filter(Boolean).join(", ")
     if (command.kind === "unsupported" || command.kind === "unclear" || (command.kind !== "fast_video" && !studio)) {
       const message = command.kind === "unsupported"
@@ -609,13 +635,14 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     const rect = orb.current?.getBoundingClientRect()
     const mine = new Stage(
       rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: innerWidth - 60, y: innerHeight - 60 },
-      matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("motion-reduce-user"),
+      byVoice.current || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("motion-reduce-user"),
       (next) => { if (stage.current === mine) setCursor(next) },
       (next) => { if (stage.current === mine) setGlow(next) },
     )
     stage.current = mine
     finishing.current = false
     setDraft("")
+    timing.current?.mark("response")
     setPhase("working")
     // Visio already said "got it" while thinking; a second line straight after would only repeat it.
     if (!acked) void speak("On it.")
@@ -627,6 +654,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
         : await studio!.prepare(mine, command, narrate)
       const question = `${byVoice.current ? sayBack(command) : ""}${ask}`
       if (stage.current !== mine) return
+      pendingBrief.current = command
       pendingQuestion.current = question
       setLine(question)
       setPhase("confirm")
@@ -638,10 +666,42 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   }
 
   function replyAndListen(message: string) {
+    timing.current?.mark("response")
     void conversation.reply(() => speakOpen(message, conversation.active), () => startListening(true))
   }
 
+  async function resumeDiscussion(id: string) {
+    reset("thinking", "Opening your discussion…")
+    const turn = listening.current
+    try {
+      const result = await directVisio({ op: "read", id })
+      if (turn !== listening.current) return
+      if ("project" in result) {
+        pickDiscussion(result.project)
+        setLine(result.project.data.plan.reply)
+      } else {
+        setLine("error" in result ? result.error : "Choose a saved discussion.")
+      }
+    } catch {
+      if (turn === listening.current) setLine("Could not reconnect. Choose a saved discussion to retry.")
+    } finally {
+      if (turn === listening.current) setPhase("ask")
+    }
+  }
+
   function startListening(followUp = false, prefix = "") {
+    if (phase === "closed" && !followUp && pendingResume.current && preferences.read().discuss) {
+      setDiscuss(true)
+      void resumeDiscussion(pendingResume.current)
+      return
+    }
+    intent.current?.cancel()
+    const prediction = previewIntent()
+    let preflight: number | undefined
+    intent.current = prediction
+    const clock = voiceTimer(userId)
+    timing.current = clock
+    setCountdown(0)
     setSecondsLeft(45)
     if (document.hidden) return stopConversation()
     announceListening()
@@ -659,7 +719,21 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     setSettings(false)
     const current = conversation.turn()
     ears.current = capture(listenWith, {
-      kind: "request", words: [name, ...names.current], sensitivity, extraPause, manual: tapToFinish && !conversation.active,
+      kind: "request", words: [name, ...names.current], sensitivity, extraPause, manual: tapToFinish, conversational: true,
+      onVerified: text => {
+        if (!current() || prefix || review || discussing.current || text.length >= 500 || endsConversation(text, name)) return
+        if (asksForDirection(text, name) || !/\b(?:make|create|generate|produce|shoot)\b/i.test(text) || /\b(?:brainstorm|discuss|ideas)\b/i.test(text)) return
+        const screen = screenNow()
+        if (screen.canChange || !["create", "other"].includes(screen.area)) return
+        preflight = performance.now()
+        prediction.prepare(text, { editing: false, previous: freshQuestion(asked.current), screen })
+      },
+      onResume: () => { preflight = undefined; prediction.cancel() },
+      onCaptureEnd: end => {
+        if (!end.prepared) prediction.cancel()
+        if (current()) clock.begin({ ...end, overlapMs: end.prepared && preflight != null ? end.stopped - preflight : undefined })
+      },
+      onCountdown: (left) => { if (current()) setCountdown(left) },
       onRemaining: (left) => { if (current()) setSecondsLeft(left) },
       onReady: () => { if (current()) setMicStatus("live") },
       onRetry: () => { if (current()) setMicStatus("retry") },
@@ -672,6 +746,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
         setFollowing(false)
         setMicStatus(null)
         if ("text" in reply && reply.text.trim()) {
+          clock.mark("transcript")
           if (prefix || reply.atLimit) return editTranscript([prefix, reply.text].filter(Boolean).join(" "),
             reply.atLimit ? "Time’s up. Continue recording to finish your request." : undefined)
           if (endsConversation(reply.text, name)) return stopConversation()
@@ -707,6 +782,8 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     if (!text.trim() || text.length > 500) return
     unlockSound()
     byVoice.current = false
+    intent.current?.cancel()
+    timing.current = null
     void run(text)
   }
 
@@ -725,7 +802,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
   const example = `Hey ${name}, ${idea}`
   const canSet = phase === "ask" || phase === "done" || phase === "review"
   // Only for people who asked to end their own turns, or as a way out when a turn runs long.
-  const tapsDone = tapToFinish && !handsFree
+  const tapsDone = tapToFinish
   const recording = micStatus === "live" || micStatus === "opening"
   const micLabel = micStatus === "opening" ? "Connecting microphone…" : micStatus === "reading" ? "Transcribing…" : micStatus === "retry" ? "Reconnecting…" : following ? "Listening for a follow-up…" : "Listening…"
   const iconButton = "grid size-10 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-white/[0.07] hover:text-white"
@@ -757,11 +834,11 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
             <div className={styles.meter}>
               <div className={styles.wave} ref={wave} aria-hidden="true">{Array.from({ length: 32 }, (_, i) => <i key={i} />)}</div>
               <p role="status">{micLabel}</p>
-              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{tapsDone ? "Tap Done talking when finished" : secondsLeft <= 10 ? "Nearly out of room, wrap up when you can" : "Stop talking and I’ll carry on"}</p>}
+              {micStatus === "live" && listenWith === "studio" && <p className="text-xs text-white/75">{tapsDone ? "Tap Done talking when finished" : secondsLeft <= 10 ? "You can continue recording after this segment" : countdown ? `Sending in ${countdown}s · Speak to continue` : `Sends automatically after ${extraPause ? 7 : 5}s of silence`}</p>}
               {heard && <p ref={transcript} className={styles.heard}>“{heard}”</p>}
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" className={styles.secondary} onClick={stopConversation}>Cancel</button>
-                {micStatus === "live" && (tapsDone || secondsLeft <= 30) ? <button type="button" className={tapsDone ? styles.primary : styles.secondary} style={{ marginTop: 0 }} onClick={() => ears.current?.finish()}>Done talking</button> : null}
+                {micStatus === "live" && (listenWith === "studio" || tapsDone || secondsLeft <= 30) ? <button type="button" className={tapsDone ? styles.primary : styles.secondary} style={{ marginTop: 0 }} onClick={() => ears.current?.finish()}>Done talking</button> : null}
               </div>
             </div>
           ) : null}
@@ -779,10 +856,12 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
 
           {phase === "confirm" ? <button type="button" className={styles.example} onClick={() => editTranscript(requestText.current)}>Edit request</button> : null}
 
+          {phase === "confirm" && heard && <VoiceReport userId={userId} />}
           {phase === "confirm" && hearing ? <p className={styles.hearing}><span aria-hidden />Listening for “go”</p> : null}
 
           {canSet && settings ? (
             <div className={styles.settings}>
+              <VoiceReport userId={userId} />
               <label htmlFor="visio-mic">Microphone sensitivity</label>
               <select id="visio-mic" value={sensitivity} onChange={(e) => setSensitivity(readSensitivity(e.target.value) ?? "auto")}>
                 <option value="auto">Automatic</option><option value="quiet">Higher · soft voice</option><option value="noisy">Lower · noisy room</option>
@@ -807,6 +886,7 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
           {phase === "done" && result ? (
             <figure className="mt-3">
               <video src={result.video} autoPlay muted loop playsInline controls className={styles.video} />
+              <VisualReview url={result.video} />
               <figcaption className="mt-2 text-[12.5px] leading-snug text-quiet">{result.note}</figcaption>
             </figure>
           ) : null}
@@ -833,10 +913,14 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
                   setDiscuss(!!i)
                   setDraft("")
                   setResult(null)
-                  setLine(i ? project?.data.plan.reply ?? "What are you imagining? We can explore ideas before creating." : "What would you like to make?")
+                  if (i && pendingResume.current) {
+                    void resumeDiscussion(pendingResume.current)
+                    return
+                  }
+                  setLine(i ? project?.data.plan.reply ?? "Pitch your idea. I’ll tell you what works, what could lose viewers and how I’d shoot it." : "What would you like to make?")
                 }}>{label}</button>)}
               </div>
-              {discuss && <DirectorPanel project={project} premium={premium} setPremium={setPremium}
+              {discuss && <DirectorPanel project={project} premium={premium} setPremium={setPremium} ask={submit} hasDraft={!!draft.trim()}
                 select={next => { stopConversation(); pickDiscussion(next); setDraft(""); setLine(next?.data.plan.reply ?? "What’s the new idea?") }}
                 handoff={brief => { stopConversation(); setDiscuss(false); setDraft(brief); setLine("Edit the brief, then send it when ready.") }} />}
               <form className={styles.form} onSubmit={(event) => { event.preventDefault(); submit(draft) }}>
@@ -891,4 +975,24 @@ export function VisioAgent({ show, studio, idea, listenWith = "studio", capture 
     </div>,
     document.body,
   )
+}
+
+
+function VoiceReport({ userId }: { userId?: string }) {
+  const [rows, setRows] = useState(() => voiceTimer(userId).read())
+  useEffect(() => {
+    const update = () => setRows(voiceTimer(userId).read())
+    window.addEventListener("visio-playback-ended", update)
+    return () => window.removeEventListener("visio-playback-ended", update)
+  }, [userId])
+  if (!rows.length) return null
+  return <details className="mb-3 rounded-lg border border-white/15 p-2 text-xs">
+    <summary className="cursor-pointer">Last voice request · timing</summary>
+    <dl className="mt-2 space-y-1">
+      {rows.map(([label, value]) => <div className="flex justify-between gap-2" key={label}>
+        <dt>{label}</dt><dd className="shrink-0 tabular-nums">{value}</dd>
+      </div>)}
+    </dl>
+    <p className="mt-2 text-white/60">This tab only. Audio timing excludes acknowledgements.</p>
+  </details>
 }

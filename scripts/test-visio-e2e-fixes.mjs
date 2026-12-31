@@ -204,3 +204,12 @@ test("the mic is smaller, moves off buttons and words, and tucks into the edge w
   assert.match(agent, /if \(!button \|\| opened\) return/)
   assert.match(agent, /if \(mic\?\.width && !orb\.current\?\.dataset\.hide\) keep\.push/)
 })
+
+test("dashboard navigation keeps the active Visio turn outside the page that remounts", () => {
+  const shell = src("interface/components/layout/AppShell.tsx")
+  const layout = src("app/dashboard/layout.tsx")
+  assert.match(shell, /path\.startsWith\("\/dashboard\/"\)\) return <>{children}<\/>/)
+  assert.doesNotMatch(shell, /<VisioDock/)
+  assert.match(layout, /<StudioShell>{children}<\/StudioShell>\s*{VISIO_ENABLED && <VisioDock key={user.id} userId={user.id}/)
+  assert.doesNotMatch(layout, /key={pathname}/)
+})

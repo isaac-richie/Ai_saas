@@ -34,7 +34,7 @@ function pressCreate(button: HTMLElement): Promise<VideoSubmitted> {
 }
 
 /** Visio on every studio page, plus the "your video is ready" notice for videos finished on the server. */
-export function VisioDock() {
+export function VisioDock({ userId }: { userId: string }) {
   const pathname = usePathname()
   const router = useRouter()
   const [allowed, setAllowed] = useState(false)
@@ -117,5 +117,5 @@ export function VisioDock() {
     : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
     : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
     : "make a 15 second cartoon reel about a lost puppy"
-  return <VisioAgent ref={agent} show={show} studio={studio} idea={idea} />
+  return <VisioAgent userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
 }

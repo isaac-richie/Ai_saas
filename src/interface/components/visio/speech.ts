@@ -1,5 +1,6 @@
+import type { CaptureEnd, StopReason } from "./voice-timing"
 import type { StudioVoiceId } from "@/core/config/voices"
-import { bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
+import { conversationDelay, bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
 
 /**
  * Visio's ears and voice. The voice is always a studio voice from our own route: when it can't be
@@ -7,13 +8,18 @@ import { bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, long
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string; atLimit?: boolean; /** The service was mostly guessing. */ unsure?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
+export type Heard = { text: string; atLimit?: boolean; /** The service was mostly guessing. */ unsure?: boolean; overlapping?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
   kind?: TurnKind
   sensitivity?: MicSensitivity
   manual?: boolean
+  conversational?: boolean
+  onVerified?: (text: string) => void
+  onResume?: () => void
+  onCaptureEnd?: (end: CaptureEnd) => void
+  onCountdown?: (seconds: number) => void
   onRemaining?: (seconds: number) => void
   extraPause?: boolean
   onRetry?: () => void
@@ -21,7 +27,7 @@ type Listener = {
   /** Names this person uses (their cast, the assistant), so they are heard as names. */
   words?: string[]
 }
-export type Ears = { cancel: () => void; finish: () => void }
+export type Ears = { hold?: () => void; cancel: () => void; finish: () => void }
 
 // ── One shared audio output ──────────────────────────────────────────────────────────────────────
 
@@ -78,7 +84,7 @@ export function prepareLine(text: string, voice: StudioVoiceId) { void fetchLine
  * With `bargeIn`, someone starting to talk cuts the line short, and their microphone is kept open
  * for the listening that follows.
  */
-export async function say(text: string, { muted, voice, bargeIn = false }: { muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
+export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish }: { onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: () => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
   hush()
   if (muted || !context) return
   const mine = turn
@@ -91,13 +97,24 @@ export async function say(text: string, { muted, voice, bargeIn = false }: { mut
     const source = context.createBufferSource()
     source.buffer = buffer
     source.connect(context.destination)
-    const unwatch = bargeIn ? watchForVoice(source, () => { if (mine === turn) hush() }) : () => {}
+    let interrupted = false
+    const unwatch = bargeIn ? watchForVoice(source, () => { if (mine === turn) { interrupted = true; hush() } }) : () => {}
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => { if (mine === turn) hush(); else resolve() }, buffer.duration * 1000 + 1500)
-      const end = () => { clearTimeout(timer); unwatch(); resolve() }
-      source.onended = end
+      let ended = false
+      const end = (natural = false) => {
+        if (ended) return
+        ended = true
+        clearTimeout(timer)
+        unwatch()
+        if (mine === turn) current = null
+        resolve()
+        onFinish?.(natural ? "Completed" : interrupted ? "Interrupted" : "Stopped")
+      }
+      source.onended = () => end(mine === turn)
       current = { stop: () => { try { source.stop() } catch { /* already ended */ } end() } }
-      source.start()
+      try { source.start() } catch { end(); return }
+      if (context?.state === "running") onPlayback?.()
     })
   } catch { /* the line is on screen either way */ }
 }
@@ -106,18 +123,18 @@ export async function say(text: string, { muted, voice, bargeIn = false }: { mut
 
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
 /** A microphone already open from an interruption, handed to the listening that follows. */
-let warm: { stream: MediaStream; at: number } | null = null
+let warm: { stream: MediaStream; at: number; dispose: () => void } | null = null
 let warmTimer: ReturnType<typeof setTimeout> | undefined
 export function releaseWarmMic() {
-  takeWarmMic()?.getTracks().forEach(track => track.stop())
+  takeWarmMic()?.dispose()
 }
 
-function takeWarmMic(): MediaStream | null {
+function takeWarmMic() {
   clearTimeout(warmTimer)
   const kept = warm
   warm = null
-  if (kept && performance.now() - kept.at < 3_000 && kept.stream.getAudioTracks().every((track) => track.readyState === "live")) return kept.stream
-  kept?.stream.getTracks().forEach((track) => track.stop())
+  if (kept && performance.now() - kept.at < 3_000 && kept.stream.getAudioTracks().every((track) => track.readyState === "live")) return kept
+  kept?.dispose()
   return null
 }
 
@@ -132,6 +149,10 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
   let over = false
   let stream: MediaStream | null = null
   let timer: ReturnType<typeof setInterval> | undefined
+  // The detector needs 200 ms of speech. Keep a short local delay so the
+  // recorder inherits the start of the word, including a short "stop".
+  let delayed: MediaStreamAudioDestinationNode | undefined
+  let delay: DelayNode | undefined
   const unhook: (() => void)[] = []
   const finish = (keep: boolean) => {
     if (over) return
@@ -139,12 +160,18 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
     clearInterval(timer)
     unhook.forEach((undo) => { try { undo() } catch { /* already gone */ } })
     if (!stream) return
+    const input = stream
+    const dispose = () => {
+      delay?.disconnect()
+      delayed?.stream.getTracks().forEach(track => track.stop())
+      input.getTracks().forEach(track => track.stop())
+    }
     if (keep) {
       releaseWarmMic()
-      warm = { stream, at: performance.now() }
+      warm = { stream: delayed?.stream ?? input, at: performance.now(), dispose }
       warmTimer = setTimeout(releaseWarmMic, 3000)
     }
-    else stream.getTracks().forEach((track) => track.stop())
+    else dispose()
   }
   void (async () => {
     if (!context || !navigator.mediaDevices?.getUserMedia || !(await micAllowed()) || over) return
@@ -155,7 +182,15 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
     const mic = context.createMediaStreamSource(stream)
     output.connect(played)
     mic.connect(heard)
-    unhook.push(() => mic.disconnect(), () => output.disconnect(played))
+    try {
+      delay = context.createDelay(1)
+      delay.delayTime.value = 0.35
+      const destination = context.createMediaStreamDestination()
+      delay.connect(destination)
+      mic.connect(delay)
+      delayed = destination
+    } catch { delay?.disconnect() }
+    unhook.push(() => mic.disconnect(heard), () => output.disconnect(played))
     const out = new Float32Array(1024), inp = new Float32Array(1024)
     const talking = bargeInDetector({ frameMs: 50 })
     timer = setInterval(() => {
@@ -221,11 +256,12 @@ export function listen(mode: ListenMode, listener: Listener): Ears {
 }
 
 /** Records until the person stops talking, then has it transcribed. */
-function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, onRemaining, sensitivity, extraPause = false, kind = "request", words = [] }: Listener): Ears {
+function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, conversational, onVerified, onResume, onCaptureEnd, onCountdown, onRemaining, sensitivity, extraPause = false, kind = "request", words = [] }: Listener): Ears {
   let over = false
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
   let timer: ReturnType<typeof setInterval> | undefined
+  let inherited: ReturnType<typeof takeWarmMic> = null
   let meter: AudioNode | null = null
   // A browser can leave the permission prompt unanswered indefinitely.
   let permissionTimer: ReturnType<typeof setTimeout> | undefined
@@ -234,20 +270,28 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     clearTimeout(permissionTimer)
     clearInterval(timer)
     meter?.disconnect()
-    stream?.getTracks().forEach((track) => track.stop())
+    if (inherited) inherited.dispose()
+    else stream?.getTracks().forEach((track) => track.stop())
     onLevel(0)
   }
-  const done = (heard: Heard) => { if (over) return; over = true; release(); onDone(heard) }
+  const done = (heard: Heard) => { if (over) return; over = true; release(); onDone(inherited && kind === "answer" && "text" in heard ? { ...heard, overlapping: true } : heard) }
   let send = false, atLimit = false
   /** The whole recording's words, when a pause already had them read. */
   let ready = "", readyUnsure = false
+  const chat = conversational && kind === "request"
+  const silenceLimit = chat ? 18000 : NO_SPEECH_MS
+  const delay = (text: string) => chat ? conversationDelay(extraPause) : turnDelay(kind, text, extraPause)
   const voice = speechMeter(sensitivity)
   let metered = false, startedAt = 0
   /** Loudness and length only, so the server can say why a recording had no words in it. */
   const soundFacts = () => `ms=${Math.round(performance.now() - startedAt)};speech=${Math.round(voice.speechMs)};peak=${voice.peak.toFixed(4)};metered=${metered ? 1 : 0}`
-  const stop = (withSpeech: boolean, known = "") => {
+  let lastVoice: number | null = null, firstVoice: number | null = null, firstWordsMs: number | undefined
+  const stop = (withSpeech: boolean, known = "", reason: StopReason = "Automatic") => {
     if (!recorder || recorder.state === "inactive") return
     clearInterval(timer)
+    if (withSpeech) onCaptureEnd?.({ reason: atLimit ? "Time limit" : reason,
+      lastVoice: reason === "Automatic" || reason === "Tapped" ? lastVoice : null,
+      firstWordsMs, stopped: performance.now(), prepared: Boolean(known) })
     ready = known
     send = withSpeech
     recorder.stop()
@@ -257,7 +301,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return done({ error: "unavailable" })
     try {
       permissionTimer = setTimeout(() => done({ error: "unavailable" }), 12_000)
-      stream = takeWarmMic() ?? await navigator.mediaDevices.getUserMedia(MIC)
+      inherited = takeWarmMic()
+      stream = inherited?.stream ?? await navigator.mediaDevices.getUserMedia(MIC)
     } catch (error) {
       const name = error instanceof DOMException ? error.name : ""
       if (name === "NotFoundError") return done({ error: "device" })
@@ -331,6 +376,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       let ending: { at: number; since: number } | null = null
       // Which silence was read ahead, and which one's words arrived. A new word starts a new silence.
       let asked = -1, settled = -1
+      let countdown = 0, verifiedAt = -1, checkedAt = -1
+      // Read the final transcript during silence, rejecting shortened or uncertain results.
+      // A new syllable invalidates both, including requests still in flight.
       // Something soft was said after the early read, so its words may be missing the last one.
       let trailed = false
       // The same for the person's own voice, which other sounds in the room can't keep going.
@@ -340,7 +388,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       const finished = wordsStopped()
       // A word takes a moment to be heard, so sound from just before a reading may not be in its words yet.
       const soundSince = (at: number) => resumed > at - 500 && performance.now() - quietSince < 150
-      const peek = async (silence = -1) => {
+      const peek = async (silence = -1, verify = false) => {
         reading++
         const at = lastPeek = performance.now(), voiceAt = personAt
         try {
@@ -348,23 +396,39 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (flushed) await flushed
           if (over) return
           const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-          const response = await fetch("/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type, ...wordsHeader(words) }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
+          const response = await fetch(verify ? "/api/visio/listen" : "/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type, ...wordsHeader(words) }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
           const body = (await response.json().catch(() => ({}))) as { text?: string; unsure?: boolean }
           if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
+          if (verify && !body.unsure && !readyUnsure && flushed && silence === quietSince &&
+              settled === silence && body.text.trim().length >= soFar.trim().length && !trailed) {
+            verifiedAt = silence
+            if (!manual && body.text === soFar) onVerified?.(body.text)
+          }
           newest = at
           soFar = body.text
+          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
           onInterim(body.text)
           if (silence === quietSince) { settled = silence; readyUnsure = body.unsure === true }
           if (at - voiceAt >= READ_AHEAD_MS - 60 && voiceAt === personAt) { settledOwn = voiceAt; ownWords = body.text; ownUnsure = body.unsure === true }
           // Someone talking adds a few words a second, so the same words twice over means they have stopped.
-          const full = turnDelay(kind, body.text, extraPause)
+          const full = delay(body.text)
           // Over a TV or music that keeps sounding like a voice, readings are far apart and they had stopped
           // before the first one, so a finished sentence needs less. Anywhere else the full gap counts.
-          const patience = metered && performance.now() - personAt < READ_AHEAD_MS && performance.now() - quietSince < READ_AHEAD_MS && performance.now() - Math.max(resumed, personBack) > full && !unfinished(body.text) ? full - 1_100 : full
+          const patience = !chat && metered && performance.now() - personAt < READ_AHEAD_MS && performance.now() - quietSince < READ_AHEAD_MS && performance.now() - Math.max(resumed, personBack) > full && !unfinished(body.text) ? full - 1_100 : full
+          // An overlapping read can repeat old words just as a new phrase begins.
+          // With a working meter only the live silence checks may close a chat turn.
+          if (chat && hearing) {
+            // A fan can keep the level meter active. Require stable words and no
+            // renewed voice before falling back to a full recording.
+            if (!manual && !body.unsure && silence < 0 && finished(body.text, at, full) &&
+                at - Math.max(resumed, personBack) >= full &&
+                performance.now() - quietSince < READ_AHEAD_MS) stop(true, "", "Noise fallback")
+            return
+          }
           if (!finished(body.text, at, patience) || manual) return
           // They may have started again since this was recorded. A bump is over in a moment, a voice isn't.
           if (soundSince(at)) ending = { at: performance.now() + 300, since: at }
-          else { readyUnsure = body.unsure === true; stop(true, trailed ? "" : body.text) }
+          else { readyUnsure = body.unsure === true; stop(true, chat || trailed ? "" : body.text, "Transcript fallback") }
         } catch { /* the final transcript still comes */ } finally { reading-- }
       }
       startedAt = started
@@ -393,13 +457,19 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
             if (now - personAt >= 1_000) personBack = now
             personAt = now
           }
-          if (talking) {
+          if (talking || (chat && (voice.person || voice.trailing))) {
+            if (chat) {
+              ending = null
+              if (verifiedAt !== -1) onResume?.()
+              verifiedAt = -1
+            }
             if (now - quietSince >= READ_AHEAD_MS) resumed = now
-            quietSince = now
+            firstVoice ??= now
+            lastVoice = quietSince = now
           }
           const speechMs = voice.speechMs
           onLevel(Math.min(1, loud * 9))
-          if (ending && now >= ending.at) {
+          if (!manual && ending && now >= ending.at) {
             const { since } = ending
             ending = null
             if (!soundSince(since)) return stop(true)
@@ -408,30 +478,40 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           const known = settled === quietSince ? soFar : ""
           if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
-          const natural = turnDelay(kind, known, extraPause), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
+          const natural = delay(known), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
+          if (chat && !manual && speechMs >= MIN_SPEECH_MS) {
+            const left = silence < 500 ? 0 : Math.max(0, Math.ceil((wait - silence) / 1000))
+            if (left !== countdown) { countdown = left; onCountdown?.(left) }
+            if (silence >= 1400 && silence < wait - 500 && known && !trailed &&
+                checkedAt !== quietSince && !reading && !readyUnsure) {
+              checkedAt = quietSince
+              void peek(quietSince, true)
+            }
+          }
           const waiting = !known && reading > 0
           // Starting to speak again right at the end of the gap, softly at first: let it become a word.
           const starting = voice.trailing && silence < wait + 700
-          if (!manual && !starting && speechMs >= MIN_SPEECH_MS && (voice.known || silence >= UNSURE_VOICE_MS) && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait) && now - personAt >= Math.min(wait, 1_000)) return stop(true, trailed ? "" : known)
+          if (!manual && !starting && speechMs >= MIN_SPEECH_MS && (voice.known || silence >= UNSURE_VOICE_MS) && silence >= (waiting ? Math.max(wait, WORDS_WAIT_MS) : wait) && now - personAt >= (chat ? wait : Math.min(wait, 1_000))) return stop(true, trailed || (chat && verifiedAt !== quietSince) ? "" : known)
           // Noise, music or a TV carries on, but the person has stopped.
           const alone = now - personAt, own = settledOwn === personAt ? ownWords : quietSince - personAt < 200 ? known : ""
           // Its words are on their way: a moment more saves reading everything again.
           const due = !own && kind === "request" && askedOwn === personAt && reading > 0
-          if (!manual && voice.known && alone >= ownVoiceDelay(kind, own || soFar, extraPause, voice.noisy) + (due ? 500 : 0)) {
+          const personalWait = ownVoiceDelay(kind, own || soFar, extraPause, voice.noisy)
+          if (!manual && !chat && voice.known && alone >= personalWait + (due ? 500 : 0)) {
             if (own && settledOwn === personAt) readyUnsure = ownUnsure
             return stop(true, trailed && settledOwn !== personAt ? "" : own)
           }
-          if (kind === "request" && speechMs >= MIN_SPEECH_MS && voice.known && !manual && alone >= READ_OWN_MS && askedOwn !== personAt && !(asked === quietSince && quietSince - personAt < 200) && reading <= MAX_READS) { askedOwn = personAt; void peek() }
+          if (!chat && kind === "request" && speechMs >= MIN_SPEECH_MS && voice.known && !manual && alone >= READ_OWN_MS && askedOwn !== personAt && !(asked === quietSince && quietSince - personAt < 200) && reading <= MAX_READS) { askedOwn = personAt; void peek() }
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
             if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
             } else if (speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
-          if (!manual && speechMs < MIN_SPEECH_MS && now - started >= NO_SPEECH_MS) return stop(false)
+          if (!manual && speechMs < MIN_SPEECH_MS && now - started >= silenceLimit) return stop(false)
         }
         else if (kind === "request" && !manual && reading < MAX_READS && now - lastPeek >= PEEK_UNMETERED_MS) {
           // Can't hear the silence, so watch the words: nothing new means they have finished.
-          if (!soFar && now - started >= NO_SPEECH_MS + 3_000) return stop(true)
+          if (!soFar && now - started >= silenceLimit + 3_000) return stop(true)
           void peek()
         }
         // An answer without a level meter ends at its limit, or on a tap.
@@ -444,8 +524,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   })()
 
   return {
+    hold: () => { manual = true },
     cancel: () => { over = true; upload.abort(); release(); try { if (recorder && recorder.state !== "inactive") recorder.stop() } catch { /* already stopped */ } },
-    finish: () => recorder ? stop(true) : done({ error: "unavailable" }),
+    finish: () => recorder ? stop(true, "", "Tapped") : done({ error: "unavailable" }),
   }
 }
 
@@ -461,7 +542,7 @@ type Recognition = {
 function listenBrowser({ onInterim, onDone, onReady }: Listener): Ears {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition
-  takeWarmMic()?.getTracks().forEach((track) => track.stop())
+  releaseWarmMic()
   if (!Ctor) { onDone({ error: "unavailable" }); return { cancel: () => {}, finish: () => {} } }
   let over = false
   const done = (heard: Heard) => {

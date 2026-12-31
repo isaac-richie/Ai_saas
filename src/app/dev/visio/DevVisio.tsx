@@ -10,6 +10,7 @@ import type { listen } from '@/interface/components/visio/speech';
 // A deterministic microphone substitute for testing the real panel without recording anyone.
 const sample: typeof listen = (_, listener) => {
   let ended = false;
+  let held = listener.manual;
   let tick = 0;
   const words = 'Make a quick video of a fox running through snow'.split(' ');
   const finish = () => {
@@ -23,10 +24,10 @@ const sample: typeof listen = (_, listener) => {
     tick++;
     listener.onLevel(0.15 + Math.abs(Math.sin(tick * .4)) * .7);
     if (listener.kind !== 'answer' && tick % 5 === 0) listener.onInterim(words.slice(0, tick / 5).join(' '));
-    if (tick >= 60) finish();
+    if ((!held && tick >= 60) || tick >= 600) finish();
   }, 75);
   listener.onReady?.();
-  return { finish, cancel() { ended = true; clearInterval(timer); } };
+  return { finish, hold() { held = true; }, cancel() { ended = true; clearInterval(timer); } };
 };
 
 export function DevVisio({ demo = false }: { demo?: boolean }) {
@@ -54,7 +55,7 @@ export function DevVisio({ demo = false }: { demo?: boolean }) {
       ) : (
         <FastVideoStudio projects={[]} />
       )}
-      <VisioAgent show={show} idea="make me a fast video of a woman running" listenWith="browser" capture={demo ? sample : undefined} />
+      <VisioAgent show={show} idea="make me a fast video of a woman running" listenWith={demo ? "studio" : "browser"} capture={demo ? sample : undefined} />
     </div>
   );
 }

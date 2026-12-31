@@ -25,14 +25,15 @@ const schema = z.object({ text: z.string().trim().min(1).max(400), voice: z.enum
 /** One line of Visio's, read aloud in a studio voice. */
 export async function POST(request: Request) {
   // The local demo has no sign-in; it runs on the developer's own machine with their own key.
+  let names: ReturnType<typeof rememberedPronunciations> | undefined
   if (process.env.NODE_ENV !== "development") {
-    const blocked = await visioGate("speak", 30)
+    const blocked = await visioGate("speak", 30, (db, id) => { names = rememberedPronunciations(db, id) })
     if (blocked) return blocked
   }
   let input: z.infer<typeof schema>
   try { input = schema.parse(JSON.parse(await readBoundedBody(request, 4_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   try {
-    const audio = await speak({ text: sayAsRemembered(input.text, await pronunciations()), voice: input.voice, style: "conversation" })
+    const audio = await speak({ text: sayAsRemembered(input.text, await (names ?? pronunciations())), voice: input.voice, style: "conversation" })
     return new NextResponse(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" } })
   } catch {
     return NextResponse.json({ error: "The voice service isn't available." }, { status: 503 })
