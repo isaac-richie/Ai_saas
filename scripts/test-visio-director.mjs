@@ -219,3 +219,40 @@ test('Discuss renders the two pitches and recommendation without offering an uns
   for(const text of ['The table','The door','A clearer reveal','Too many cuts','Siblings reunite']) assert.ok(html.includes(text));
   assert.match(html,/disabled=""[^>]*>Review brief to create/);
 });
+
+test('discussion context is opt-in, scoped to the current message and never accepts media or actions', () => {
+ const base={op:'talk',id:null,revision:0,said:'What next?',premium:false}
+ const workspace={area:'editor',shots:8,picked:3,playheadSeconds:6,captions:2,selectedSeconds:1.5}
+ const brand={product:'Tea',palette:'Gold',tone:'Calm',audience:'Runners',avoid:'Medical claims'}
+ const context={workspace,brand}
+ assert.deepEqual(D.directorCommand.parse({...base,context}).context,context)
+ assert.deepEqual(JSON.parse(D.creativeInput(null, base.said,context)).context,context)
+ assert.ok(!('context' in JSON.parse(D.creativeInput(null,base.said))))
+ for (const invalid of [{workspace:{...workspace,shots:-1}},{workspace:{...workspace,url:'secret'}},{brand:{...brand,tone:'a@example.org'}},{approve:true},{brand:{...brand,product:' '}}]){
+ assert.equal(D.directorCommand.safeParse({...base,context:invalid}).success,false)
+ }
+})
+
+test('live workspace follows selection, counts only video and excludes media, IDs and free text', () => {
+  const source = readFileSync('src/interface/components/visio/CollaborationPanel.tsx','utf8');
+  const { outputText } = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}});
+  const exports = {};
+  const state = {clips:[
+    {clip_type:'video',id:'later',start_ms:2000,end_ms:4500,asset_url:'private'},
+    {clip_type:'caption',text:'private'},
+    {clip_type:'video',id:'early',start_ms:0,end_ms:2000},
+  ],selected_clip_id:'later',playhead_ms:2500};
+  const root = {dataset:{totalShots:'4',picked:'2'}};
+  const modules = {
+    '@/interface/hooks/use-timeline-store': {useTimelineStore:{getState:()=>state}},
+    './reel-steps':{reelDrivers:new Map([[root,{jobState:()=>({portraits:1,stills:2,clipUnits:4,clips:4,revision:'private'})}]])},
+    './film-hooks':{filmDrivers:new Map([[root,{picked:()=>2,shots:()=>6,takeFor:()=>({number:4,id:'private'})}]])}
+  };
+  new Function('exports','require','document',outputText)(exports,k=>modules[k]??{},{querySelector:()=>root});
+  const read = area=>exports.snapshot({area,shots:0});
+  assert.deepEqual(read('editor'),{area:'editor',shots:2,picked:2,captions:1,playheadSeconds:2,selectedSeconds:2.5});
+  state.selected_clip_id='early';
+  assert.equal(read('editor').picked,1);
+  assert.deepEqual(read('reel'),{area:'reel',shots:4,picked:2,stillsNeeded:2,clipsNeeded:4,estimatedUnits:7});
+  assert.deepEqual(read('film'),{area:'film',shots:6,picked:2,take:4});
+});

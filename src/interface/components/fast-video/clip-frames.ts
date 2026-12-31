@@ -1,13 +1,16 @@
 "use client"
 
+import { chooseFrames, transitions, probeTimes, type Cut } from "@/core/services/visio/cuts"
 import { CLIP_FRAME_EDGE } from "@/core/config/correction-clips"
 
 const UNREADABLE = "This browser can't play that video. Export it as an MP4 (H.264) and try again."
 
-function waitFor(video: HTMLVideoElement, event: "loadeddata" | "seeked", ms: number) {
+function waitFor(video: HTMLVideoElement, event: "loadeddata" | "seeked", ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted()
     const timer = window.setTimeout(() => done(new Error(UNREADABLE)), ms)
     const done = (error?: Error) => {
+      signal?.removeEventListener("abort", bad)
       window.clearTimeout(timer)
       video.removeEventListener(event, ok)
       video.removeEventListener("error", bad)
@@ -15,21 +18,22 @@ function waitFor(video: HTMLVideoElement, event: "loadeddata" | "seeked", ms: nu
     }
     const ok = () => done()
     const bad = () => done(new Error(UNREADABLE))
+    signal?.addEventListener("abort", bad, {once:true})
     video.addEventListener(event, ok, { once: true })
     video.addEventListener("error", bad, { once: true })
   })
 }
 
-async function openClip(url: string) {
+async function openClip(url: string, signal?:AbortSignal) {
   const video = document.createElement("video")
   video.muted = true
   video.playsInline = true
   video.preload = "auto"
   video.crossOrigin = "anonymous"
-  const loaded = waitFor(video, "loadeddata", 20_000)
+  const loaded = waitFor(video, "loadeddata", 20_000, signal)
   video.src = url
   video.load()
-  await loaded
+  try { await loaded } catch(error) { video.removeAttribute("src");video.load();throw error }
   // Some formats load but decode no picture (e.g. HEVC in a browser without it).
   if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration) || video.duration <= 0) throw new Error(UNREADABLE)
   return video
@@ -85,14 +89,39 @@ function jpeg(canvas: HTMLCanvasElement) {
   throw new Error(UNREADABLE)
 }
 
-export async function sampleVideo(url: string, times: (duration:number) => number[], signal: AbortSignal) {
-  const video = await openClip(url)
+export async function sampleVideo(url: string, times: (duration:number) => number[], signal: AbortSignal, onScan?:(cuts:Cut[])=>void) {
+  signal.throwIfAborted()
+  const video = await openClip(url,signal)
   try {
     const canvas = canvasFor(video, 768)
     const frames = []
-    for (const ms of times(video.duration)) {
+    const base=times(video.duration)
+    let chosen=base
+    if(onScan){
+      const probe=document.createElement("canvas")
+      probe.width=32
+      probe.height=18
+      const ctx=probe.getContext("2d",{willReadFrequently:true})!
+      const probes=probeTimes(base)
+      const images:Uint8ClampedArray[]=[]
+      const start=performance.now()
+      for(const ms of probes){
+        signal.throwIfAborted()
+        if(performance.now()-start>15000){images.length=0;break}
+        const seek=waitFor(video,"seeked",10000,signal)
+        video.currentTime=ms/1000
+        await seek
+        ctx.drawImage(video,0,0,32,18)
+        const thumb=ctx.getImageData(0,0,32,18)
+        images.push(thumb.data)
+      }
+      const picked=chooseFrames(base,transitions(probes,images))
+      chosen=picked.times
+      onScan(picked.cuts)
+    }
+    for (const ms of chosen) {
       signal.throwIfAborted()
-      const seek = waitFor(video,"seeked",10000)
+      const seek = waitFor(video,"seeked",10000,signal)
       video.currentTime = ms / 1000
       await seek
       canvas.getContext("2d")!.drawImage(video,0,0,canvas.width,canvas.height)

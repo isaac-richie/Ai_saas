@@ -8,7 +8,7 @@ import { openPicture, pictureLink } from "@/core/services/private-pictures"
 import { fetchPublicBytes } from "@/core/utils/security/safe-fetch"
 import { checkRateLimit } from "@/core/utils/security/rate-limit"
 import { STUDIO_VOICE_IDS } from "@/core/config/voices"
-import { castKey, imageKind, MAX_LOOK, SAY_WORD, withMember, withoutMember, withPronunciation, withoutPronunciation, type CreativeMemory, type Pronunciation } from "@/core/services/visio/memory"
+import { readBrand, type Brand, castKey, imageKind, MAX_LOOK, SAY_WORD, withMember, withoutMember, withPronunciation, withoutPronunciation, type CreativeMemory, type Pronunciation } from "@/core/services/visio/memory"
 import { loadMemory, saveMemory } from "@/core/services/visio/memory-store"
 
 /** A remembered cast member as the studios see it: the portrait as a link valid for a week. */
@@ -153,4 +153,19 @@ export async function renameCastMember(input: unknown): Promise<{ data?: MemoryV
   const memory: CreativeMemory = { ...got.memory, cast: got.memory.cast.map((c) => (c === member ? { ...c, name: to } : c)) }
   const failed = await save(db, user.id, memory)
   return failed ? { error: failed } : { data: await view(db, memory) }
+}
+
+export async function brandProfile(change?: unknown): Promise<{ brand: Brand | null } | { error: string }> {
+  const { db, user } = await signedIn()
+  if (!user) return { error: "Please sign in again." }
+  if (!checkRateLimit(`brand:${user.id}`, { max: 30, windowMs: 60_000 }).allowed) return { error: "Please wait a minute." }
+  const got = await load(db, user.id)
+  if ("error" in got) return got
+  if (change === undefined) return { brand: got.memory.brand ?? null }
+  const brand = readBrand(change)
+  if (change !== null && !brand) return { error: "Enter a product and leave out links and contact details." }
+  if (brand) got.memory.brand = brand
+  else delete got.memory.brand
+  const error = await save(db, user.id, got.memory)
+  return error ? { error } : { brand: brand ?? null }
 }

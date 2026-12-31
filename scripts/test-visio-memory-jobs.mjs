@@ -87,3 +87,49 @@ test("the budget is enforced in one database statement, before any allowance is 
     assert.ok(src.slice(spend, reserve + 400).includes("returnToBudget"), `${file} gives the budget back when the allowance says no`)
   }
 })
+
+test("saved brand survives cast and pronunciation edits, rejecting broken or private fields", () => {
+  const brand = {product:"Tea", palette:"Amber", audience:"Runners", tone:"Warm", avoid:"Health claims"}
+  const m = memory.readMemory({brand,cast:[member(1,"A")]},USER)
+  assert.deepEqual(memory.withPronunciation(m,{word:"Tea",as:"Tee"}).brand,brand)
+  assert.deepEqual(memory.withMember(m,member(2,"B")).memory.brand,brand)
+  for (const product of [" ", "a".repeat(121), "https://example.org", "a@example.org", "123456789", true]) {
+    assert.equal(memory.readMemory({brand:{...brand,product}},USER).brand,undefined)
+  }
+})
+
+test("review caps cover only the approved stage and never include implicit animation", () => {
+  for(let images=1;images<=20;images++){
+    const s={portraits:1,stills:images-1,clips:10,clipUnits:10,exported:false,review:true}
+    assert.match(job.reelJobQuestion(s,images).question,/stop for your approval/)
+    assert.ok(job.reelJobQuestion(s,images-1).problem)
+    assert.ok(job.reelJobQuestion({...s,review:false},images).problem)
+  }
+  assert.equal(job.reviewStop("stills",true),null)
+  for(const step of ["clips","export"]){
+    assert.equal(job.reviewStop(step,false),null)
+    assert.ok(job.reviewStop(step,true))
+  }
+  assert.match(job.reelAdvice({portraits:0,stills:3,clips:2,clipUnits:2,exported:false}),/save up to 3/)
+})
+
+test("a lost submission cannot silently restart or discard the earlier take", async () => {
+  const flow=await loadTs("interface/components/reels/reel-flow.ts")
+  const original="https://example.org/take"
+  const saved=flow.sanitizeRuns([{still:{status:"working",budgeted:true},clip:{status:"working",previous:original}}])[0]
+  assert.equal(saved.still.status,"failed")
+  assert.equal(saved.clip.url,original)
+  assert.equal(flow.replacementFailure(original,"Failed").url,original)
+  assert.equal(flow.replacementFailure(null,"Failed").status,"failed")
+  const active=flow.sanitizeRuns([{clip:{status:"working",budgeted:true,taskId:"task"}}])[0]
+  assert.equal(active.clip.budgeted,true)
+})
+
+test("only an ordinary failed clip can auto-retry once", async () => {
+  const flow=await loadTs("interface/components/reels/reel-flow.ts")
+  const failed={status:"failed",attempts:1}
+  assert.equal(flow.shouldRetryClip(failed),true)
+  assert.equal(flow.shouldRetryClip({...failed,budgeted:true}),false)
+  assert.equal(flow.shouldRetryClip({...failed,previous:"original"}),false)
+  assert.equal(flow.shouldRetryClip({...failed,attempts:2}),false)
+})

@@ -5,13 +5,15 @@ import { Audition } from "../voice/VoiceStudio"
 import { useMyVoices, type VoiceId } from "../voice/use-my-voices"
 import { VideoModelPicker } from "../video-model/VideoModelPicker"
 import { useVideoModel } from "../video-model/use-video-model"
-import { modelForChoice } from "@/core/config/kie-video-models"
+import { chooseVideoModel, modelForChoice } from "@/core/config/kie-video-models"
 import Link from "next/link"
 import { isVoiceAnimation, reelDrivers, type ReelDriver } from "../visio/reel-steps"
 import { getCreativeMemory, rememberCastMember, rememberPreference, type MemoryView } from "@/core/actions/creative-memory"
 import { announceMemory } from "../visio/memory-events"
 import { castKey } from "@/core/services/visio/memory"
-import type { ReelJobState } from "@/core/services/visio/job"
+import { ClipCheck } from "./ClipCheck"
+import { replacementFailure } from "./reel-flow"
+import { reelAdvice, reelJobPlan, reviewStop, type ReelJobState } from "@/core/services/visio/job"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { normalizeReferenceImage } from "../fast-video/normalize-image"
 import { removeFromLibrary, uploadToLibrary, type UploadProgress } from "../fast-video/upload-reference"
@@ -121,6 +123,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const [planned, setPlanned] = useState<PlannedReel | null>(null)
   const [plan, setPlan] = useState<ReelPlan | null>(null)
   /** One key for every clip of this reel, so the beta daily cap counts the reel once. */
+  const [review, setReview] = useState(false)
   const [reviewBeforeExport, setReviewBeforeExport] = useState(false)
   const [reelKey, setReelKey] = useState<string | null>(null)
   const [hookIndex, setHookIndex] = useState(0)
@@ -147,6 +150,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const memoryRef = useRef(memory); memoryRef.current = memory
   /** Every image and clip started while a job runs counts against its budget on the server. */
   const budgetRef = useRef<string | null>(null); budgetRef.current = job?.status === "running" ? job.budget : null
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const jobKicked = useRef<string | null>(null)
 
   const runsRef = useRef(runs); runsRef.current = runs
@@ -184,6 +189,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
       if (saved.reference && typeof saved.reference === "object" && typeof (saved.reference as ReelReference).path === "string") setReference(saved.reference as ReelReference & { name: string })
       if (saved.planned && saved.plan) {
         setPlanned(saved.planned as PlannedReel); setPlan(saved.plan as ReelPlan)
+        setReview(saved.review === true)
         setReviewBeforeExport(saved.reviewBeforeExport === true)
         setReelKey(typeof saved.reelKey === "string" && REEL_KEY.test(saved.reelKey) ? saved.reelKey : newReelKey())
       }
@@ -214,9 +220,9 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render, job: job?.status === "running" ? { budget: job.budget, max: job.max, status: "running" } : null }))
+      localStorage.setItem(STORE, JSON.stringify({ brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, review, reviewBeforeExport, hookIndex, runs, portraits, captions, render: render.phase === "assembling" ? { phase: "idle" } : render, job: job?.status === "running" ? { budget: job.budget, max: job.max, status: "running" } : null }))
     } catch { /* storage full: the reel still works this visit */ }
-  }, [loaded, brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, reviewBeforeExport, hookIndex, runs, portraits, captions, render, job])
+  }, [loaded, brief, format, lengthS, vibe, images, rights, voice, reference, planned, plan, reelKey, review, reviewBeforeExport, hookIndex, runs, portraits, captions, render, job])
 
   // The message sits at the top; whoever pressed a button further down must see it.
   useEffect(() => { if (error) alertRef.current?.scrollIntoView({ block: "center" }) }, [error])
@@ -363,14 +369,14 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     const member = plan?.cast?.find((c) => c.name.toLowerCase() === name.toLowerCase())
     if (!plan || !member) return
     const key = member.name.toLowerCase()
-    patchPortrait(key, { status: "working", url: null, error: null, taskId: null, ticket: null })
+    patchPortrait(key, { status: "working", budgeted: !!budgetRef.current, url: null, error: null, taskId: null, ticket: null })
     const res = await startQuickImage({ prompt: portraitPrompt(plan, member, vibe), aspectRatio: "3:4", ...(budgetRef.current ? { budget: budgetRef.current } : {}) }).catch(() => ({ error: "Couldn't start this portrait. Try again." }))
     if ("error" in res) patchPortrait(key, { status: "failed", error: res.error })
     else patchPortrait(key, { status: "working", taskId: res.data.taskId, ticket: res.data.ticket })
   }, [plan, vibe, patchPortrait])
 
   /** A loop a job started ends the moment the job stops, so nothing starts outside its budget. */
-  function jobEnded(started: string | null) { return started !== null && budgetRef.current !== started }
+  function jobEnded(started: string | null) { return !mounted.current || (started !== null && budgetRef.current !== started) }
 
   async function makePortraits() {
     setError(null)
@@ -410,7 +416,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
       patchRun(i, "still", { status: url ? "ready" : "failed", url, own: true, error: url ? null : "That image is missing. Replace it." })
       return
     }
-    patchRun(i, "still", { status: "working", url: null, error: null, taskId: null, own: false, previous: null })
+    patchRun(i, "still", { status: "working", budgeted: !!budgetRef.current, url: null, error: null, taskId: null, own: false, previous: null })
     const references = shotCast(plan, shot).map((c) => portraitsRef.current[c.name.toLowerCase()]?.url).filter((u): u is string => Boolean(u))
     const res = await startQuickImage({ prompt: stillPrompt(plan, shot, vibe, references.length > 0), aspectRatio: "9:16", references, ...(budgetRef.current ? { budget: budgetRef.current } : {}) }).catch(() => ({ error: "Couldn't start this still. Try again." }))
     if ("error" in res) patchRun(i, "still", { status: "failed", error: res.error })
@@ -454,22 +460,26 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     return `I'll remember ${who}. Name ${kept.length === 1 ? "them" : "any of them"} in a new reel, or pick them as a saved character in UGC.${problem ? ` ${problem}` : ""}`
   }
 
+  const [clipModel, setClipModel] = useVideoModel("reels")
   /** What finishing this reel still takes, for Visio to price before a job. */
   function jobState(): ReelJobState | null {
     if (!plan || !planned) return null
     const list = effectiveShots(plan, hookIndex)
-    const missingClips = list.filter((_, i) => runsRef.current[i]?.clip.status !== "ready")
+    const missingClips = list.filter((_, i) => runs[i]?.clip.status !== "ready")
     return {
-      portraits: castToPortray(plan, list).filter((c) => portraitsRef.current[c.name.toLowerCase()]?.status !== "ready").length,
-      stills: list.filter((s, i) => s.image === null && runsRef.current[i]?.still.status !== "ready").length,
+      portraits: castToPortray(plan, list).filter((c) => portraits[c.name.toLowerCase()]?.status !== "ready").length,
+      stills: list.filter((s, i) => s.image === null && runs[i]?.still.status !== "ready").length,
       clips: missingClips.length,
       clipUnits: usageFor(missingClips).videoUnits,
-      exported: renderRef.current.phase === "done",
+      review,
+      revision: JSON.stringify([reelKey, plan, hookIndex, clipModel, captions, portraits, runs, vibe, planned.voice, planned.imageUrls]),
+      exported: render.phase === "done",
     }
   }
 
+  const estimate = jobState()
   const live = useRef({ reviseStill, remember, jobState, canJob: false })
-  live.current = { reviseStill, remember, jobState, canJob: Boolean(plan && planned && job?.status !== "running" && !planning && narration.status !== "working") }
+  live.current = { reviseStill, remember, jobState, canJob: Boolean(plan && planned && job?.status !== "running" && !uploading && !recording && !runs.some(r => r.clip.status === "working" || r.still.status === "working") && !Object.values(portraits).some(p => p.status === "working") && render.phase === "idle" && !planning && narration.status !== "working") }
   const driver = useRef<ReelDriver>({
     stillUrl: (i) => { const r = runsRef.current[i]; return r?.still.status === "ready" ? r.still.url ?? null : null },
     revise: (i, note) => live.current.reviseStill(i, note),
@@ -510,28 +520,31 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }
 
   // ── Clips ──
-  const [clipModel, setClipModel] = useVideoModel("reels")
-  const startClip = useCallback(async (i: number, attempt = 1) => {
+  const startClip = useCallback(async (i: number, attempt = 1, fix?: { url: string; note: string }) => {
     if (!plan) return
     const run = runsRef.current[i]
     const shot = effectiveShots(plan, hookIndex)[i]
-    if (!run?.still.url) return
-    patchRun(i, "clip", { status: "working", url: null, taskId: null, error: null, attempts: attempt })
+    if (!mounted.current || !run?.still.url || (run.clip.status === "working" && attempt === 1)) return
+    if (fix && (budgetRef.current || !["idle","done"].includes(renderRef.current.phase) || run.clip.url !== fix.url || !fix.note.trim())) return
+    const previous = fix?.url ?? null
+    const prompt = fix ? ("Correction: " + fix.note.trim().slice(0, 400) + ". " + clipPrompt(shot)).slice(0, 1200) : clipPrompt(shot)
+    patchRun(i, "clip", { status: "working", previous, budgeted: !!budgetRef.current, url: null, taskId: null, error: null, attempts: attempt })
     const res = await generateFastVideo({
       request_type: "fast_video",
-      prompt_inputs: { text_subject: clipPrompt(shot), aspect_ratio: "9:16", reference_image: run.still.url, variation_setting: "balanced" },
+      prompt_inputs: { text_subject: prompt, aspect_ratio: "9:16", reference_image: run.still.url, variation_setting: "balanced" },
       settings: { duration_seconds: 5, model: modelForChoice(clipModel, REEL_CLIP).i2vModel, ...(reelKey ? { batch_key: reelKey } : {}), ...(budgetRef.current ? { visio_budget: budgetRef.current } : {}) },
     }).catch(() => ({ error: "Couldn't start this clip." }))
-    if (!("data" in res) || !res.data) { patchRun(i, "clip", { status: "failed", error: ("error" in res && res.error) || "Couldn't start this clip." }); return }
+    if (!("data" in res) || !res.data) { patchRun(i, "clip", replacementFailure(previous, ("error" in res && res.error) || "Couldn't start this clip.")); return }
     const d = res.data as { taskId?: string | null; url?: string | null; status?: string }
-    if (d.url) patchRun(i, "clip", { status: "ready", url: d.url })
+    if (d.url) patchRun(i, "clip", { status: "ready", url: d.url, previous: null })
     else if (d.taskId) patchRun(i, "clip", { status: "working", taskId: d.taskId })
-    else patchRun(i, "clip", { status: "failed", error: "The clip couldn't be started." })
+    else patchRun(i, "clip", replacementFailure(previous, "The clip couldn't be started."))
   }, [plan, hookIndex, reelKey, patchRun, clipModel])
 
   async function animateAll(fromVoice: boolean) {
     setPeek(null)
-    setReviewBeforeExport(fromVoice)
+    if (job?.status === "stopped") setJob(null)
+    setReviewBeforeExport(fromVoice || review)
     setError(null)
     setRuns((prev) => prev.map((r) => ({ ...r, approved: true })))
     const started = budgetRef.current
@@ -587,8 +600,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   }, [assemble])
 
   useEffect(() => {
-    if (loaded && plan && !reviewBeforeExport && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)) void assemble()
-  }, [loaded, plan, reviewBeforeExport, runs, render.phase, assemble])
+    if (loaded && plan && !review && job?.status !== "stopped" && !reviewBeforeExport && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)) void assemble()
+  }, [loaded, plan, review, job?.status, reviewBeforeExport, runs, render.phase, assemble])
 
   // ── One loop checks everything that is generating, and picks work up again after a reload ──
   useEffect(() => {
@@ -617,10 +630,11 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
           if (r.clip.status === "working" && r.clip.taskId) {
             const res = await pollFastVideoStatus(r.clip.taskId).catch(() => null)
             const d = res && "data" in res ? (res.data as { status?: string; url?: string | null; error?: string }) : null
-            if (d?.status === "completed" && d.url) patchRun(i, "clip", { status: "ready", url: d.url })
+            if (d?.status === "completed" && d.url) patchRun(i, "clip", { status: "ready", url: d.url, previous: null })
             else if (d?.status === "failed") {
               const failed: Job = { ...r.clip, status: "failed", error: d.error || "This clip didn't come through." }
-              if (shouldRetryClip(failed)) void startClip(i, (r.clip.attempts ?? 1) + 1)
+              if (r.clip.previous) patchRun(i, "clip", replacementFailure(r.clip.previous, failed.error!))
+              else if (shouldRetryClip(failed)) void startClip(i, (r.clip.attempts ?? 1) + 1)
               else patchRun(i, "clip", failed)
             }
           }
@@ -674,7 +688,11 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const jobBusy = working || Boolean(uploading) || planning || narration.status === "working"
   useEffect(() => {
     if (!loaded || !plan || job?.status !== "running") return
-    const end = (status: "done" | "stopped", note: string) => setJob((j) => (j?.status === "running" ? { ...j, status, note } : j))
+    const end = (status: "done" | "stopped", note: string) => {
+      budgetRef.current = null
+      if (status === "stopped") setReviewBeforeExport(true)
+      setJob((j) => (j?.status === "running" ? { ...j, status, note } : j))
+    }
     if (render.phase === "done") return end("done", "Visio finished your reel. It's ready to download.")
     const failure = castNeeded.map((c) => portraits[c.name.toLowerCase()]).find((j) => j?.status === "failed")?.error
       ?? runs.find((r) => r.still.status === "failed")?.still.error
@@ -683,6 +701,8 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
     if (failure !== undefined) return end("stopped", `I stopped: ${failure || "something didn't come through."} Nothing else was started.`)
     if (jobBusy) return
     const next = !castReady ? "cast" : !stillsReady(runs) ? "stills" : !clipsReady(runs) ? "clips" : "export"
+    const pause = reviewStop(next, review)
+    if (pause) return end("stopped", pause)
     // Each step is started once. If it ends without finishing, stop instead of trying again.
     if (jobKicked.current === next) return end("stopped", `I couldn't finish the ${next} step, so I stopped.`)
     jobKicked.current = next
@@ -697,9 +717,9 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
 
   const busy = working || Boolean(uploading) || planning || narration.status === "working"
   const castCount = castNeeded.filter(c => portraits[c.name.toLowerCase()]?.status !== "ready").length
-  const canExport = reviewBeforeExport && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)
+  const canExport = (reviewBeforeExport || review || job?.status === "stopped") && render.phase === "idle" && clipsReady(runs) && runs.every(r => r.approved)
   // Remount the action on edits so a pending voice confirmation cannot target a different draft.
-  const actionKey = JSON.stringify([reelKey, plan, planned?.voice, planned?.imageUrls, hookIndex, vibe, portraits, runs, captions, render.phase, busy])
+  const actionKey = JSON.stringify([reelKey, plan, planned?.voice, planned?.imageUrls, hookIndex, vibe, portraits, runs, captions, render.phase, busy, review, clipModel])
   const at = REEL_STEPS.findIndex((x) => x.id === step)
   const heading = !plan || step === "brief" ? { title: "Make a reel", description: intro }
     : step === "plan" ? { title: plan.title, description: [REEL_FORMATS.find((f) => f.id === plan.format)?.label, `${plan.shots.length} shots`, `${Math.round(plan.total_s)} seconds`].filter(Boolean).join(" · ") }
@@ -711,7 +731,7 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
   const previewText = plan ? shots[previewIndex]?.on_screen ?? null : null
 
   return (
-    <div ref={registerReviser} className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-picked={previewIndex + 1} data-revisable={Boolean(plan && !earlier && step === "stills" && render.phase === "idle" && !busy && runs.some((r) => r.still.status === "ready"))} data-reel-ready={Boolean(plan && !earlier && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean((plan && step === "brief") || images.length || voice || reference || uploading || recording || planning)}>
+    <div ref={registerReviser} className={`${styles.root} pb-28 lg:pb-0`} data-testid="reel-studio" data-total-shots={shots.length} data-picked={previewIndex + 1} data-revisable={Boolean(plan && !earlier && step === "stills" && render.phase === "idle" && !busy && runs.some((r) => r.still.status === "ready"))} data-reel-ready={Boolean(plan && !earlier && planned && shots.length && shots.length === runs.length && !busy)} data-length={lengthS} data-genre={format} data-attached={Boolean((plan && step === "brief") || images.length || voice || reference || uploading || recording || planning)}>
       <WorkspaceHeading label="Reels" {...heading} actions={earlier
         ? <button type="button" data-reel-forward onClick={() => setPeek(null)} className={`${styles.link} inline-flex min-h-11 items-center gap-1.5 text-[14px]`}>Return to {STEP_NAMES[reached]}<ArrowRight className="size-3.5" aria-hidden /></button>
         : step !== "brief" && render.phase !== "rendering" && render.phase !== "assembling" && <button type="button" onClick={startOver} className={`${styles.link} inline-flex min-h-11 items-center text-[14px]`}>New reel</button>} />
@@ -727,11 +747,19 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
             </p>
           )}
 
+          {estimate && !estimate.exported && !earlier && (
+            <details className="mb-5 rounded-xl border border-white/10 p-3 text-sm leading-6 text-white/75">
+              <summary className="cursor-pointer text-white">Production budget · {busy ? "In progress" : "≈ " + reelJobPlan(estimate).units + " units remaining"}{review ? " · Review on" : ""}</summary>
+              {!busy && <p>{estimate.portraits + estimate.stills} image units · {estimate.clipUnits} video units. {reelAdvice(estimate)}</p>}
+              <p>Auto recommends {chooseVideoModel(REEL_CLIP).family.label} for five-second shots. Switching models alone does not lower the app unit estimate.</p>
+              <label className="mt-2 flex items-start gap-2"><input type="checkbox" className="mt-1" checked={review} disabled={busy || job?.status === "running" || !!clipsMade} onChange={e=>setReview(e.target.checked)} />Stop Visio before animation and check clips before export</label>
+            </details>
+          )}
           {job && (
             <p role="status" data-visio-job={job.status} className="mb-8 flex items-start gap-3 border-l-2 border-gold-300/60 pl-4 text-sm text-white/80">
               <span className="min-w-0 flex-1">{job.status === "running" ? <>Visio is finishing this reel on its own, within <b className="font-medium text-white">{job.max} units</b>. It stops if anything fails.</> : job.note}</span>
               {job.status === "running"
-                ? <button type="button" onClick={() => setJob((j) => (j ? { ...j, status: "stopped", note: "Stopped. Anything already started will still finish." } : j))} className={`${styles.link} min-h-9 text-[13px]`}>Stop</button>
+                ? <button type="button" onClick={() => { budgetRef.current = null; setReviewBeforeExport(true); setJob((j) => (j ? { ...j, status: "stopped", note: "Stopped. Anything already started will still finish." } : j)) }} className={`${styles.link} min-h-9 text-[13px]`}>Stop</button>
                 : <button type="button" onClick={() => setJob(null)} aria-label="Dismiss" className="text-white/40 transition-colors hover:text-white"><X className="size-4" aria-hidden /></button>}
             </p>
           )}
@@ -1088,6 +1116,10 @@ export function ReelStudio({ uploadImage = uploadPicture }: { uploadImage?: Imag
                 </div>
               )}
 
+              {(canExport || (render.phase === "done" && render.from && runs.length && runs.length === shots.length)) ? (
+                <ClipCheck runs={runs} durations={shots.map(s => s.duration_s)} disabled={busy || job?.status === "running"} units={usageFor([{ image: null }]).videoUnits}
+                    onFix={(i, url, note) => void startClip(i, 1, {url, note})} />
+              ) : null}
               {canExport && (
                 <>
                   <div className="mt-6 grid grid-cols-3 gap-2">

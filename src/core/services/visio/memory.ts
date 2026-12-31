@@ -8,7 +8,19 @@ export const MAX_LOOK = 300
 
 export type RememberedCast = { id: string; name: string; look: string; path: string; savedAt: string }
 export type Pronunciation = { word: string; as: string }
-export type CreativeMemory = { cast: RememberedCast[]; voice: string | null; captions: boolean | null; say: Pronunciation[] }
+export const brandFields = ["product", "audience", "palette", "tone", "avoid"] as const
+export type Brand = Record<typeof brandFields[number], string>
+export function readBrand(value: unknown): Brand | undefined {
+  if (!value || typeof value !== "object") return
+  const brand = {} as Brand
+  for (const key of brandFields) {
+    const field = (value as Record<string, unknown>)[key]
+    if (typeof field !== "string" || field.length > 120 || /@|https?:|www\.|(?:\d[ .()-]?){9}/i.test(field)) return
+    brand[key] = field.trim()
+  }
+  return brand.product ? brand : undefined
+}
+export type CreativeMemory = { brand?: Brand; cast: RememberedCast[]; voice: string | null; captions: boolean | null; say: Pronunciation[] }
 export const MAX_PRONUNCIATIONS = 30
 /** A name and how to say it: single words, letters with ' or -, so they can be swapped and swapped back. */
 export const SAY_WORD = /^[\p{L}][\p{L}'’-]{0,29}$/u
@@ -48,7 +60,8 @@ export function readMemory(raw: unknown, userId: string): CreativeMemory {
     say.push({ word: m.word, as: m.as })
     if (say.length >= MAX_PRONUNCIATIONS) break
   }
-  return { cast, voice, captions, say }
+  const brand = readBrand(o.brand)
+  return { cast, voice, captions, say, ...(brand ? { brand } : {}) }
 }
 
 export function withPronunciation(memory: CreativeMemory, p: Pronunciation): CreativeMemory {

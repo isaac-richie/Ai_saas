@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (!process.env.OPENAI_API_KEY) return fail('Visual review is unavailable on this server.', 503);
   let body;
   try {
-    body = JSON.parse(await readBoundedBody(request, 3_000_000));
+    body = JSON.parse(await readBoundedBody(request, 3_500_000));
   } catch {
     return fail('Could not read the sampled frames.', 400);
   }

@@ -103,7 +103,7 @@ export async function directVisio(input: unknown): Promise<Result> {
           instructions: request.spoken
             ? creativeInstructions + ' Live voice turn. Lead with the answer. Use one or two short spoken sentences, ideally under 160 characters. Keep memory compact and preserve all prior decisions.'
             : creativeInstructions,
-          input: creativeInput(previous, request.said),
+          input: creativeInput(previous, request.said, request.context),
           text: { format: zodTextFormat(direction, 'creative_direction') },
         });
         if (!response.output_parsed)

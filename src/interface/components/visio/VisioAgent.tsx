@@ -24,7 +24,8 @@ import { voiceTimer } from "./voice-timing"
 import { directorPreferences } from "./preferences"
 import { DirectorPanel } from "./DirectorPanel"
 import { directVisio } from "@/core/actions/visio-director"
-import type { Project } from "@/core/services/visio/director"
+import { CollaborationPanel, snapshot } from "./CollaborationPanel"
+import type { Collaboration, Project } from "@/core/services/visio/director"
 import styles from "./visio.module.css"
 
 type FastVideo = Extract<VisioCommand, { kind: "fast_video" }>
@@ -70,6 +71,8 @@ const readFlag = (raw: string) => raw === "true"
 const aloud = (line: string) => line.replace(/\b16:9\b/g, "widescreen").replace(/\b9:16\b/g, "vertical").replace(/\b1:1\b/g, "square")
 
 /** What is on screen now, so "approve the pictures" means the ones the person is looking at. */
+const readWorkspace = () => snapshot(screenNow())
+
 function screenNow(): VisioScreen {
   const music = musicState(), change = reelRevisionContext() ?? musicRevisionContext() ?? filmRevisionContext()
   const path = location.pathname
@@ -146,9 +149,13 @@ export function VisioAgent({ userId, show, studio, idea, listenWith = "studio", 
   const pendingResume = useRef(initial.id)
   const [discuss, showDiscussion] = useState(false)
   // Hands-free callbacks may still belong to the render that started a discussion.
+  const [context, displayContext] = useState<Collaboration>({})
+  const shared = useRef<Collaboration>({})
+  function share(value: Collaboration) { shared.current = value; displayContext(value) }
   const discussing = useRef(false)
   function setDiscuss(on: boolean) {
     preferences.save({ discuss: on })
+    if (!on) share({})
     discussing.current = on
     showDiscussion(on)
   }
@@ -546,7 +553,8 @@ export function VisioAgent({ userId, show, studio, idea, listenWith = "studio", 
       setPhase("thinking")
       setLine("Thinking through your idea…")
       try {
-        const r = await directVisio({ op: "talk", id: current?.id ?? null, revision: current?.revision ?? 0, said: text, spoken: byVoice.current, premium: wasDiscussing && premiumChoice.current })
+        const context = wasDiscussing ? { brand: shared.current.brand, workspace: shared.current.workspace ? readWorkspace() : undefined } : undefined
+        const r = await directVisio({ op: "talk", context, id: current?.id ?? null, revision: current?.revision ?? 0, said: text, spoken: byVoice.current, premium: wasDiscussing && premiumChoice.current })
         if (turn !== listening.current) return
         if (!("project" in r)) throw new VisioProblem("error" in r ? r.error : "Please try again.")
         pickDiscussion(r.project)
@@ -920,8 +928,9 @@ export function VisioAgent({ userId, show, studio, idea, listenWith = "studio", 
                   setLine(i ? project?.data.plan.reply ?? "Pitch your idea. I’ll tell you what works, what could lose viewers and how I’d shoot it." : "What would you like to make?")
                 }}>{label}</button>)}
               </div>
+              {discuss && <CollaborationPanel active={context} change={share} read={readWorkspace} suggest={draft.trim() ? undefined : () => submit("Suggest one specific next edit for the current selection. What should I keep and what can I reuse?")} />}
               {discuss && <DirectorPanel project={project} premium={premium} setPremium={setPremium} ask={submit} hasDraft={!!draft.trim()}
-                select={next => { stopConversation(); pickDiscussion(next); setDraft(""); setLine(next?.data.plan.reply ?? "What’s the new idea?") }}
+                select={next => { stopConversation(); share({}); pickDiscussion(next); setDraft(""); setLine(next?.data.plan.reply ?? "What’s the new idea?") }}
                 handoff={brief => { stopConversation(); setDiscuss(false); setDraft(brief); setLine("Edit the brief, then send it when ready.") }} />}
               <form className={styles.form} onSubmit={(event) => { event.preventDefault(); submit(draft) }}>
                 <input value={draft} onChange={(event) => { enable(false); quiet(); setDraft(event.target.value) }} maxLength={500} aria-label={`Tell ${name} what to make`} placeholder={discuss ? "Explore an idea…" : "Or type it here"} className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/45 sm:text-[14px]" />

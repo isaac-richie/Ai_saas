@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { sampleTimes, inspection, type Samples } from '@/core/services/visio/vision';
 import { sampleVideo } from '@/interface/components/fast-video/clip-frames';
-import { ReviewDetails } from '@/interface/components/visio/VisualReview';
+import { LocalVideoReview, ReviewDetails } from '@/interface/components/visio/VisualReview';
 
 export function VisionSample() {
   const [samples, setSamples] = useState<Samples | null>(null);
@@ -12,7 +12,7 @@ export function VisionSample() {
   const [note, setNote] = useState('');
   useEffect(() => {
     const run = new AbortController();
-    sampleVideo('/reels/motion/short_film.mp4', sampleTimes, run.signal)
+    sampleVideo('/reels/motion/short_film.mp4', sampleTimes, run.signal, () => {})
       .then((frames) => {
         if (!run.signal.aborted) setSamples(inspection.parse({ frames, previous: null }));
       })
@@ -59,6 +59,7 @@ export function VisionSample() {
         'Sampling…'
       )}
       <p>{note}</p>
+      <LocalVideoReview />
     </main>
   );
 }

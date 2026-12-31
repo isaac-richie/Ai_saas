@@ -210,6 +210,7 @@ export async function prepareReelJob(
       if (!("data" in budget) || !budget.data) throw new VisioProblem(budget.error ?? "Couldn’t start the job.")
       check()
       if (!driver.startJob(budget.data)) throw new VisioProblem(changed)
+      if (state.review) return { line: "I’ll stop at the stills so you can review them before animation." }
       return { line: `On it. I’ll finish this reel within ${limit} units and stop if anything fails. You can watch or stop it in Reels.` }
     },
   }

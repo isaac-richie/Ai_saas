@@ -107,3 +107,107 @@ test('inspection requires access, sends frames once without storage and rejects 
   status = 'incomplete';
   assert.equal((await send()).status, 502);
 });
+
+const C = await loadTs('core/services/visio/cuts.ts');
+test('flash, static scenes and a uniform lighting change do not displace baseline frames', () => {
+  const base = V.sampleTimes(45),
+    times = C.probeTimes(base);
+  const picture = (invert = false, offset = 0) =>
+    new Uint8ClampedArray(
+      [30, 30, 30, 255, 200, 200, 200, 255].map((v, i) =>
+        i % 4 === 3 ? v : (invert ? 230 - v : v) + offset
+      )
+    );
+  for (const images of [
+    times.map(() => picture()),
+    times.map((_, i) => picture(i === 51)),
+    times.map((_, i) => picture(false, i > 40 ? 40 : 0)),
+  ]) {
+    assert.deepEqual(C.chooseFrames(base, C.transitions(times, images)), { times: base, cuts: [] });
+  }
+  const jump = times.map((_, i) => picture(i >= 60));
+  const picked = C.chooseFrames(base, C.transitions(times, jump));
+  assert.equal(picked.cuts.length, 1);
+  for (const j of [59, 60]) assert.ok(picked.times.includes(times[j]));
+});
+test('dense cuts preserve ends, ordered unique evidence and the image budget across short and long films', () => {
+  for (let i = 1; i <= 500; i++) {
+    const base = V.sampleTimes(0.25 + (i * i) / 600),
+      probes = C.probeTimes(base);
+    assert.ok(probes.length <= 181);
+    const candidates = probes
+      .slice(1)
+      .map((after, j) => ({ before: probes[j], after, score: (j * 53 + i) % 101 }));
+    const { times, cuts } = C.chooseFrames(base, candidates);
+    assert.equal(times.length, base.length);
+    assert.equal(times[0], base[0]);
+    assert.equal(times.at(-1), base.at(-1));
+    assert.ok(times.every((t, k) => !k || t > times[k - 1]));
+    assert.ok(cuts.length <= 3);
+    assert.ok(cuts.every((c) => times.includes(c.before) && times.includes(c.after)));
+  }
+});
+test('a character comparison can cite only a selected design and a real video frame', () => {
+  const picked = { ...samples, portraits: [image, image] };
+  const valid = (first, second, data) =>
+    V.validateReport({ ...report, findings: [{ ...finding, first, second }] }, data).success;
+  assert.ok(valid(-2, 1, picked));
+  assert.ok(valid(-1, 4, picked));
+  assert.ok(!valid(-2, 1, { ...samples, portraits: [image] }));
+  assert.ok(!valid(-1, 1, samples));
+  assert.ok(!valid(0, 1, picked));
+  assert.ok(!valid(-1, 0, picked));
+  assert.ok(!valid(-3, 1, picked));
+  assert.ok(!V.inspection.safeParse({ ...samples, portraits: [image, image, image] }).success);
+  assert.ok(
+    !V.inspection.safeParse({ ...samples, portraits: ['https://example.org/private'] }).success
+  );
+  const input = V.visualInput(picked);
+  assert.match(input[0].text, /Frame -1:/);
+  assert.match(input[2].text, /Frame -2:/);
+  assert.match(input[4].text, /Frame 1:/);
+  assert.equal(input.length, 2 * (samples.frames.length + 2));
+});
+
+test('cancellation during a seek releases video resources and never proceeds to evidence capture', async () => {
+  const { sampleVideo } = await loadTs('interface/components/fast-video/clip-frames.ts');
+  const controller = new AbortController();
+  const previousWindow = globalThis.window,
+    previousDocument = globalThis.document;
+  let released = false;
+  class FakeVideo extends EventTarget {
+    videoWidth = 320;
+    videoHeight = 240;
+    duration = 12;
+    load() {
+      if (!released) queueMicrotask(() => this.dispatchEvent(new Event('loadeddata')));
+    }
+    removeAttribute(key) {
+      if (key === 'src') released = true;
+    }
+    set currentTime(value) {
+      controller.abort();
+    }
+  }
+  try {
+    globalThis.window = { setTimeout, clearTimeout };
+    globalThis.document = {
+      createElement: (tag) => (tag === 'video' ? new FakeVideo() : { getContext: () => ({}) }),
+    };
+    await assert.rejects(
+      sampleVideo('blob:test', V.sampleTimes, controller.signal, () =>
+        assert.fail('scan completed')
+      ),
+      /play that video/
+    );
+    assert.equal(released, true);
+    await assert.rejects(sampleVideo('blob:test', V.sampleTimes, controller.signal), {
+      name: 'AbortError',
+    });
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
