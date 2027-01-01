@@ -1,3 +1,4 @@
+import { LibraryNav } from '@/interface/components/dashboard/LibraryNav';
 import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
 import { LocalVideoReview } from '@/interface/components/visio/VisualReview';
 import Link from 'next/link';
@@ -32,16 +33,16 @@ export default async function GalleryPage({
         description="Watch, download and share. Your newest work is first."
         actions={
           <>
-            {SIMPLE_STUDIO && <Link href="/dashboard/projects" className="workspace-secondary-link">Projects</Link>}
-            <Link href="/dashboard/exports" className="workspace-secondary-link">
+            {!SIMPLE_STUDIO && <Link href="/dashboard/exports" className="workspace-secondary-link">
               <Download size={16} /> Downloads
-            </Link>
+            </Link>}
             <Link href="/dashboard/fast-video" className="workspace-primary-link">
               Create a video <ArrowUpRight size={17} />
             </Link>
           </>
         }
       />
+      <LibraryNav current="gallery" projectId={projectId} />
       <LocalVideoReview />
       {projectLabel && (
         <p className="text-quiet mb-6 flex flex-wrap items-center gap-x-4 text-[15px]">

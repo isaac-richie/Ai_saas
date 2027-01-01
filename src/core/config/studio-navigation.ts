@@ -33,3 +33,10 @@ export function consumeCreateShortcut(href: string, requestedMode: string | null
   url.searchParams.delete('mode');
   return { tab, href: url.href } as const;
 }
+
+export type DownloadFilter = 'all' | 'completed' | 'active' | 'failed';
+
+export function matchesDownload(status: string, filter: DownloadFilter) {
+  if (filter === 'active') return status === 'preparing' || status === 'queued' || status === 'processing';
+  return filter === 'all' || filter === status;
+}

@@ -2709,14 +2709,18 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               </div>
             </details>
             {!subject.trim() || PROMPT_TEMPLATES.some((template) => template.prompt === subject.trim()) ? (
+              <StudioOptions title="Try an example">
               <TemplateGallery
                 templates={PROMPT_TEMPLATES}
                 activeId={PROMPT_TEMPLATES.find((template) => template.prompt === subject.trim())?.id ?? null}
                 onApply={applyTemplate}
               />
+              </StudioOptions>
             ) : null}
           </div>
 
+          <StudioOptions title="Style, camera & lighting"
+            summary={STYLE_PRESETS.find(preset => preset.id === stylePresetId)?.name || (motionPresetId || lightingPresetId ? "Custom" : "Optional")}>
           <ShotLookSection
             className="workspace-control-section space-y-3"
             style={{
@@ -2731,6 +2735,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             }}
             lighting={{ selectedId: lightingPresetId, onSelect: setLightingPresetId }}
           />
+          </StudioOptions>
 
           <div className={sectionClass}>
             <div className="space-y-3">

@@ -19,7 +19,7 @@ const STEPS: TourStep[] = [
   {
     id: "create",
     title: "Start here: Create",
-    description: "Describe an idea in a sentence, tap Create video, and get a cinematic clip in a few minutes.",
+    description: "Describe your idea, review the first image, then animate it. You can also skip straight to video.",
     selector: "[data-tour='nav-create']",
   },
   {

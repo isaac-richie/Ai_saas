@@ -566,7 +566,7 @@ test('shot settings frontend renders twelve editable shots with model-specific d
     module: result, exports: result.exports,
     require: name => name === 'react' ? React : name === 'react/jsx-runtime' ? jsxRuntime : name.endsWith('.module.css') ? { default: {} } : name.endsWith('/VideoModelPicker') ? { VideoModelPicker } : name === '@/core/config/kie-video-models' ? kieModels : name === '@/core/config/film' ? film
       // Lighting has its own tests; here the pickers render as nothing so the timing markup is checked alone.
-      : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : name === '@/core/config/lighting-presets' ? lightingModule.exports : settingsModule.exports,
+      : name.endsWith('/StudioOptions') ? { StudioOptions: ({ children }) => children } : name === './lighting-visuals' ? { LightingPicker: () => null, LightingSwatch: () => null } : name === '@/core/config/lighting-presets' ? lightingModule.exports : settingsModule.exports,
   })
   const render = (model, count = 24) => renderToStaticMarkup(React.createElement(result.exports.ProductionShotSettings, { value: Array.from({ length: count }, () => ({ model, durationSeconds: model === 'seedance' ? 15 : 10 })), onChange() {}, disabled: false }))
   const seedance = render('seedance')

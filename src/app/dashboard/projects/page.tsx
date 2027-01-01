@@ -1,3 +1,5 @@
+import { LibraryNav } from '@/interface/components/dashboard/LibraryNav';
+import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
 import { getProjects } from "@/core/actions/projects";
 import { CreateProjectDialog } from "@/interface/components/dashboard/CreateProjectDialog";
 import { ProjectList } from "@/interface/components/dashboard/ProjectList";
@@ -16,11 +18,12 @@ export default async function ProjectsPage() {
     return (
         <div className="workspace-page workspace-projects">
             <WorkspaceHeading
-                label="Projects"
+                label={SIMPLE_STUDIO ? "LIBRARY" : "Projects"}
                 title="Your projects"
                 description="Open a project to work on its scenes, or start a new one."
                 actions={<CreateProjectDialog />}
             />
+            <LibraryNav current="projects" />
             <section>
                 {result.error ? (
                     <ErrorStatePanel

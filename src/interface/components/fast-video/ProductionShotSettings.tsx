@@ -1,5 +1,6 @@
 "use client"
 
+import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import { useId, useRef, useState } from "react"
 import { FILM_ASPECT_RATIOS, filmAspectRatio, productionShotSettingsSchema, type FilmAspectRatio, type ProductionShotSettings as Settings } from "@/core/validation/production-settings"
 import { KIE_VIDEO_MODEL_FAMILIES, MIN_FAST_TRACK_SECONDS, enabledVideoModels, maxVideoSeconds, modelForChoice, type VideoModelChoice } from "@/core/config/kie-video-models"
@@ -139,6 +140,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       </div>
     </div>
 
+    <StudioOptions title="Lighting & individual shots" summary={incomplete ? "Check settings" : `${value.length} shots`} attention={Boolean(incomplete)}>
     <div className="mx-4 mt-4 rounded-2xl border border-white/[0.06] bg-black/20 p-3 sm:mx-7">
       <LightingPicker
         label="Lighting for every shot"
@@ -182,6 +184,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
         />
       </div>
     </div>
+    </StudioOptions>
     <div className={styles.footnote} aria-live="polite"><span>{incomplete ? `${incomplete} ${incomplete === 1 ? "shot needs" : "shots need"} a model or duration. Tip: set a model for all shots above.` : "All shots configured."}</span><span>Longer films use more generations.</span></div>
   </fieldset>
 }

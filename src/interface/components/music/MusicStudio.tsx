@@ -1,5 +1,6 @@
 "use client"
 
+import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import Image from "next/image"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { MAX_IDEA_CHARS, MAX_SCENE_PICTURES, MIN_SONG_SECONDS, MUSIC_MODES, MUSIC_SHAPES, MUSIC_STYLES, musicEstimate, type MusicMode, type MusicShape, type MusicStyle } from "@/core/config/music"
@@ -384,6 +385,7 @@ function Start(props: StartProps) {
           </section>
 
           <section aria-label="The singer" className={music.row}>
+            <StudioOptions title="Singer photo" summary={(props.from && props.cast) ? "Cast" : singer ? "Added" : "Optional"} attention={Boolean(singer || warning || work === "singer" || (props.from && props.cast))}>
             {props.from && props.cast ? (
               <p className="py-5 text-[14px] leading-relaxed text-white/65">Everyone in your cast stays. To change them, use Cast in Advanced.</p>
             ) : singer ? (
@@ -397,6 +399,7 @@ function Start(props: StartProps) {
               {warning && <p role="alert" data-testid="music-face" className="-mt-1 pb-4 text-[14px] leading-relaxed text-gold-200">{warning} <span className="text-white/65">Lips match best with one clear face, looking at the camera. Try another photo, or start with this one.</span></p>}
               </>
             ) : <PictureDrop big label="Add the singer" hint="A photo of one face, looking at the camera" busy={work === "singer"} icon={<UserRound className="size-6" aria-hidden />} onPick={(f) => void pickPictures(f, "singer")} />}
+            </StudioOptions>
           </section>
         </div>
 

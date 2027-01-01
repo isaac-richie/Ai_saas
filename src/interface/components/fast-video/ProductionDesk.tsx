@@ -1,5 +1,6 @@
 "use client"
 
+import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import { filmSession, saveFilmDraft } from "./film-draft"
 import { FILM_HANDOFF_KEY, joinBrief, takeIdea } from "@/core/config/handoff"
 import { useStepBack } from "@/interface/components/layout/step-back"
@@ -254,7 +255,9 @@ export function ProductionDesk({ owner = "demo" }: { owner?: string }) {
           className="mt-2 min-h-28 w-full rounded-xl border border-gold-400/20 bg-black/30 p-4 text-[15px] text-white placeholder:text-white/35 md:text-sm"
         />
         <ProductionShotSettings value={shotSettings} onChange={setShotSettings} disabled={busy} />
-        <ProductionReferences assets={assets} onChange={setAssets} disabled={busy} onBusy={setUploading} />
+        <StudioOptions title="Reference images & videos" summary={assets.length ? String(assets.length) : "Optional"} attention={uploading || assets.length > 0}>
+          <ProductionReferences assets={assets} onChange={setAssets} disabled={busy} onBusy={setUploading} />
+        </StudioOptions>
         <button data-plan="film" ref={productionForm({
           brief, write: setBrief, available: ready && !busy && !uploading && !assets.length,
           context: [selectedId, assets],
