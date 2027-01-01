@@ -3,6 +3,8 @@ import { ArrowUpRight } from '@/interface/components/ui/icons';
 import { getProjects } from '@/core/actions/projects';
 import { CreateProjectDialog } from '@/interface/components/dashboard/CreateProjectDialog';
 import { ProjectList } from '@/interface/components/dashboard/ProjectList';
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { StudioHome } from '@/interface/components/dashboard/StudioHome';
 import { StartCards } from '@/interface/components/dashboard/StartCards';
 import { StartTourButton } from '@/interface/components/onboarding/StartTourButton';
 import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading';
@@ -15,12 +17,12 @@ export default async function DashboardPage() {
   const projects = result.data || [];
 
   return (
-    <div className="workspace-page">
-      <WorkspaceHeading
+    <div className={SIMPLE_STUDIO ? "workspace-page !max-w-5xl" : "workspace-page"}>
+      {!SIMPLE_STUDIO && <WorkspaceHeading
         label="HOME"
         title="What do you want to make today?"
         description="Start with an idea, or pick a studio."
-      />
+      />}
       {result.error ? (
         <ErrorStatePanel
           compact
@@ -28,7 +30,7 @@ export default async function DashboardPage() {
           description="Refresh the page to try again. Your existing projects have not been changed."
         />
       ) : null}
-      <StartCards />
+      {SIMPLE_STUDIO ? <StudioHome /> : <StartCards />}
       {projects.length > 0 ? (
         <section id="projects" className="workspace-section">
           <div className="workspace-section-title">

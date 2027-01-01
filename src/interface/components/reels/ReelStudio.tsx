@@ -1,5 +1,7 @@
 "use client"
 
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { StudioOptions } from "@/interface/components/layout/StudioOptions"
 import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { Audition } from "../voice/VoiceStudio"
@@ -893,13 +895,16 @@ export function ReelStudio({ userId, uploadImage = uploadPicture }: { userId?:st
                   />
                   <p className="px-4 pb-2.5 text-right font-mono text-[10px] tabular-nums text-white/25">{brief.length}/{MAX_BRIEF_CHARS}</p>
                 </div>
-                {!brief && (
+                {!brief && !SIMPLE_STUDIO && (
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
                     {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setBrief(ex)} className={`${styles.link} min-h-9 text-left text-[13px]`}>{ex.split(",")[0]}</button>)}
                   </div>
                 )}
               </Question>
 
+              <div className={SIMPLE_STUDIO ? "mt-5" : "contents"}>
+              <StudioOptions title="Media, references & style" summary={vibe ?? "Optional"}
+                attention={Boolean(images.length || voice || reference || recording || uploading || pictures.busy || pictures.note || notes.voice || notes.reference)}>
               <Question title="Who or what's in it?" hint="Your product, character or photos · optional">
                 <ReelImages
                   images={images} pending={pictures.pending} note={pictures.note} busy={pictures.busy} rights={rights}
@@ -964,10 +969,12 @@ export function ReelStudio({ userId, uploadImage = uploadPicture }: { userId?:st
                 </div>
               </Question>
 
+              </StudioOptions>
+              </div>
               <input ref={referenceInput} type="file" accept="video/mp4,video/quicktime,video/webm,.m4v" hidden onChange={(e) => { void addReference(e.target.files?.[0] ?? null); e.target.value = "" }} />
               <input ref={voiceInput} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm" hidden onChange={(e) => { void setVoiceFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
 
-              <div className="mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6">
+              <div className={SIMPLE_STUDIO ? "mt-4 flex flex-wrap items-center justify-between gap-3" : "mt-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-t border-white/[0.07] pt-6"}>
                 <dl className="space-y-3">
                   <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
                     <dt className="w-16 text-[14px] text-quiet">Length</dt>

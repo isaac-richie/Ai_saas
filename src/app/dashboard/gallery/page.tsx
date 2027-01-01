@@ -1,3 +1,4 @@
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
 import { LocalVideoReview } from '@/interface/components/visio/VisualReview';
 import Link from 'next/link';
 import { ArrowUpRight, Download } from '@/interface/components/ui/icons';
@@ -26,11 +27,12 @@ export default async function GalleryPage({
   return (
     <div className="workspace-page workspace-gallery">
       <WorkspaceHeading
-        label="MY VIDEOS"
-        title="Everything you've made."
+        label={SIMPLE_STUDIO ? "LIBRARY" : "MY VIDEOS"}
+        title={SIMPLE_STUDIO ? "My videos" : "Everything you've made."}
         description="Watch, download and share. Your newest work is first."
         actions={
           <>
+            {SIMPLE_STUDIO && <Link href="/dashboard/projects" className="workspace-secondary-link">Projects</Link>}
             <Link href="/dashboard/exports" className="workspace-secondary-link">
               <Download size={16} /> Downloads
             </Link>

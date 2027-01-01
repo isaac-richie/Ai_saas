@@ -1,4 +1,6 @@
 'use client';
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { StudioOptions } from "@/interface/components/layout/StudioOptions"
 import { useVisioDraft } from '@/interface/components/visio/handoff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStepBack } from '@/interface/components/layout/step-back';
@@ -467,7 +469,7 @@ export default function StoryStudio({
                 references={mentions}
                 emptyHint="Add a character below, then type @ to name them here."
                 className={field + ' md:text-base'}
-                rows={6}
+                rows={SIMPLE_STUDIO ? 4 : 6}
                 maxLength={MAX_IDEA_CHARS}
                 placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
                 value={saved.idea}
@@ -494,6 +496,7 @@ export default function StoryStudio({
                 </p>
               )}
             </div>
+            <StudioOptions title="Cast & motion reference" attention={reading || (usable.length > 0 && picked.length > 0) || Boolean(saved.cast || saved.rhythm)}>
             <ReferenceStudy
               reading={setReading}
               busy={busy}
@@ -532,6 +535,7 @@ export default function StoryStudio({
                 }}
               />
             </label>
+            </StudioOptions>
             <fieldset disabled={busy} className="grid grid-cols-2 gap-3 text-sm [&_select]:py-2">
               <label>
                 Length
@@ -565,6 +569,7 @@ export default function StoryStudio({
             </fieldset>
           </div>
           <div className="min-w-0">
+            <StudioOptions title="Art direction" summary={saved.look || "Auto"}>
             <LookPicker
               value={saved.look}
               empty="Leave it empty and the Director will choose."
@@ -573,6 +578,7 @@ export default function StoryStudio({
                 setSaved({ ...saved, look });
               }}
             />
+          </StudioOptions>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 @3xl:col-span-2">
             <p className="text-sm text-white/65">
