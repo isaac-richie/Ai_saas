@@ -36,13 +36,13 @@ function choose(look: Look) {
     window.dispatchEvent(new Event(CHANGED))
 }
 
-/** While we decide on one colour: tap a dot and the whole site changes. */
+/** Switch the studio accent across open tabs. */
 export function LookSwitch() {
     const look = useSyncExternalStore<Look>(subscribe, current, () => "gold")
     return (
         <div role="group" aria-label="Colour" className="flex items-center">
             {LOOKS.map((item) => (
-                <button key={item.id} type="button" aria-label={item.name} title={item.name} aria-pressed={look === item.id} onClick={() => choose(item.id)} className="grid h-11 w-8 place-items-center md:h-9">
+                <button key={item.id} type="button" aria-label={item.name} title={item.name} aria-pressed={look === item.id} onClick={() => choose(item.id)} className="grid size-11 place-items-center">
                     <span className={cn("size-3.5 rounded-full outline-2 outline-offset-2 transition-[outline-color,opacity] duration-200", look === item.id ? "outline-ink-1" : "opacity-60 outline-transparent")} style={{ background: item.dot }} />
                 </button>
             ))}

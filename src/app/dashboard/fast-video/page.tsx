@@ -1,3 +1,4 @@
+import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
 import Link from 'next/link';
 import { ArrowUpRight } from '@/interface/components/ui/icons';
 import { FastVideoStudio } from '@/interface/components/fast-video/FastVideoStudio';
@@ -23,7 +24,7 @@ export default async function FastVideoPage({ searchParams }: { searchParams?: P
   const projectsWithScenes = data ?? [];
   return (
     <div className="workspace-page workspace-fast">
-      <WorkspaceHeading
+      {SIMPLE_STUDIO ? <h1 className="sr-only">Create</h1> : <WorkspaceHeading
         label="CREATE"
         title="What will you make today?"
         description="Describe it in a sentence. We'll turn it into a cinematic video."
@@ -32,7 +33,7 @@ export default async function FastVideoPage({ searchParams }: { searchParams?: P
             My videos <ArrowUpRight size={16} />
           </Link>
         }
-      />
+      />}
       <CreateModeSwitch
         initialMode={params?.mode === 'film' ? 'film' : 'quick'}
         quick={<FastVideoStudio projects={projectsWithScenes} />}

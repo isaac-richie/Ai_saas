@@ -1,3 +1,6 @@
+import { logout } from '@/core/actions/auth';
+import { LookSwitch } from '@/interface/components/layout/LookSwitch';
+import { StartTourButton } from '@/interface/components/onboarding/StartTourButton';
 import { ApiKeyList } from '@/interface/components/settings/ApiKeyList';
 import { PreferredProviderCard } from '@/interface/components/settings/PreferredProviderCard';
 import { MotionSettingsCard } from '@/interface/components/settings/MotionSettingsCard';
@@ -21,6 +24,7 @@ export default async function SettingsPage() {
       <WorkspaceHeading
         label="SETTINGS"
         title="Settings"
+        actions={<StartTourButton />}
         description="Your plan, how the studio feels, and what Visio remembers."
       />
       <nav className="studio-steps" aria-label="Settings sections">
@@ -58,6 +62,10 @@ export default async function SettingsPage() {
           <p>Pick the AI engine (Auto works for almost everyone) and how much animation you see.</p>
         </div>
         <div className="workspace-setting-controls">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-4 py-3">
+            <span className="text-sm text-ink-1">Accent colour</span>
+            <LookSwitch />
+          </div>
           <PreferredProviderCard />
           <MotionSettingsCard />
         </div>
@@ -77,8 +85,7 @@ export default async function SettingsPage() {
         <div className="workspace-setting-label">
           <h2>Your own AI keys</h2>
           <p>
-            Optional. Everything works without this: only add a key if you already pay for an AI
-            provider and want to use your own account.
+            Optional. Add a key to use your own provider account.
           </p>
           <div className="workspace-security-note">
             <ShieldCheck size={17} />
@@ -89,6 +96,9 @@ export default async function SettingsPage() {
           <ApiKeyList />
         </div>
       </section>
+      <form action={logout} className="flex justify-end pt-6 md:hidden">
+        <button type="submit" className="min-h-11 rounded-xl border border-line px-5 text-sm text-ink-1 hover:bg-ground-2">Log out</button>
+      </form>
     </div>
   );
 }

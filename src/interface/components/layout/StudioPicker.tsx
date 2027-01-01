@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { SquaresFour } from '@phosphor-icons/react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { STUDIO_LINKS } from './nav-items';
-import { LookSwitch } from './LookSwitch';
 
 export function StudioPicker() {
   return (
@@ -28,7 +27,6 @@ export function StudioPicker() {
             </DialogClose>
           ))}
         </div>
-        <div className="flex items-center justify-between border-t border-line text-sm text-quiet md:hidden">Accent colour<LookSwitch /></div>
       </DialogContent>
     </Dialog>
   );

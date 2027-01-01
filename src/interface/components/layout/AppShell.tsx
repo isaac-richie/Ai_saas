@@ -91,7 +91,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
                         <span>Visiowave Studios</span>
                         <div className="flex items-center gap-3">
                             <a href="#main-content">Back to top</a>
-                            <a href="/dashboard/settings">Help Center</a>
+                            <a href="/dashboard/settings">Settings</a>
                             <a href="/dashboard/exports">Downloads</a>
                         </div>
                     </div>

@@ -34,7 +34,8 @@ export async function prepareProduction(
   const tab = `[role="tab"][aria-controls="create-panel-${kind === "film" ? "film" : "quick"}"]`
   await stage.ready()
   if (!stage.look(tab)) openCreate()
-  const mode = await stage.find(tab)
+  // The unified tab bar can open Ads directly, without first switching to Quick video.
+  const mode = (kind !== "film" && stage.look("#create-tab-ads")) || await stage.find(tab)
   if (mode.getAttribute("aria-selected") !== "true") await stage.press(mode)
   if (kind === "film") {
     let brief: HTMLElement

@@ -10,7 +10,9 @@ async function openQuickForm(stage: Stage): Promise<HTMLTextAreaElement> {
     await stage.ready()
     const prompt = stage.look("#fast-video-prompt")
     if (prompt) return prompt as HTMLTextAreaElement
-    const quick = stage.look('[role="tab"][aria-controls="create-panel-quick"][aria-selected="false"]')
+    const quick = stage.look('#create-tab-builder')
+      ? stage.look('#create-tab-builder[aria-selected="false"]')
+      : stage.look('[role="tab"][aria-controls="create-panel-quick"][aria-selected="false"]')
     const builder = stage.look('[aria-label="Create view"] button[aria-pressed="false"]', "Create")
     if (quick) await stage.press(quick)
     else if (builder) await stage.press(builder)

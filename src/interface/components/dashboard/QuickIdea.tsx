@@ -49,17 +49,16 @@ export function QuickIdea() {
           }}
           className="block w-full resize-none !border-0 !bg-transparent px-5 pt-5 pb-2 text-[17px] leading-snug text-ink-1 !shadow-none !outline-none placeholder:text-quiet sm:px-6 md:text-[20px]"
         />
-        <div className="flex flex-wrap items-center gap-1 p-3">
-          <div role="radiogroup" aria-label="What to make" className="flex gap-1">
+        <div className="flex flex-wrap items-center gap-1 p-2 sm:p-3">
+          <div role="group" aria-label="What to make" className="flex gap-1">
             {KINDS.map(({ id, label, short }) => (
               <button
                 key={id}
                 type="button"
-                role="radio"
-                aria-checked={kind === id}
+                aria-pressed={kind === id}
                 aria-label={label}
                 onClick={() => setKind(id)}
-                className="min-h-11 rounded-lg px-3 text-[14px] text-quiet transition-colors hover:text-ink-1 aria-checked:bg-ground-2 aria-checked:text-ink-1"
+                className="min-h-11 rounded-lg px-2 text-[14px] sm:px-3 text-quiet transition-colors hover:text-ink-1 aria-pressed:bg-ground-2 aria-pressed:text-ink-1"
               >
                 <span className="sm:hidden">{short}</span>
                 <span className="max-sm:hidden">{label}</span>
@@ -70,7 +69,7 @@ export function QuickIdea() {
             <TalkButton />
             <button
               type="submit"
-              className="bg-gold-400 hover:bg-gold-300 min-h-11 rounded-lg px-5 text-[15px] font-semibold text-on-gold transition-colors"
+              className="bg-gold-400 hover:bg-gold-300 min-h-11 rounded-lg px-3 text-[15px] sm:px-5 font-semibold text-on-gold transition-colors"
             >
               {SIMPLE_STUDIO ? "Continue →" : "Create"}
             </button>

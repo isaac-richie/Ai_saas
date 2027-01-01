@@ -15,7 +15,7 @@ export function StudioOptions({ title, summary, attention, children }: {
   if (!SIMPLE_STUDIO) return <>{children}</>;
   return (
     <details
-      className="group/options min-w-0 border-y border-line"
+      className="studio-options group/options min-w-0 border-y border-line"
       ref={details}
     >
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-sm text-ink-1 [&::-webkit-details-marker]:hidden">
