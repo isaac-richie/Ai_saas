@@ -4,6 +4,7 @@ import { useTransition } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import Link from 'next/link';
+import { unstable_rethrow } from 'next/navigation';
 import { login } from '@/core/actions/auth';
 import { loginSchema, type LoginInput } from '@/core/types/auth';
 import { Form, FormField } from '@/interface/components/ui/form';
@@ -33,8 +34,13 @@ export function LoginForm({ nextPath = '/dashboard' }: { nextPath?: string }) {
   function onSubmit(data: LoginInput) {
     setError(null);
     startTransition(async () => {
-      const result = await login(data, nextPath);
-      if (result?.error) setError(humanizeAuthError(result.error));
+      try {
+        const result = await login(data, nextPath);
+        if (result?.error) setError(humanizeAuthError(result.error));
+      } catch (error) {
+        unstable_rethrow(error);
+        setError('Could not reach the sign-in service. Check your connection and try again.');
+      }
     });
   }
 

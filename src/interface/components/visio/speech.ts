@@ -40,8 +40,8 @@ let context: AudioContext | null = null
 /** Call from a tap: phones only allow sound that a tap has unlocked. */
 export function unlockSound() {
   try {
-    context ??= new AudioContext()
-    if (context.state === "suspended") void context.resume()
+    if (!context || context.state === "closed") context = new AudioContext()
+    if (context.state !== "running") void context.resume()?.catch(() => {})
   } catch { /* no sound on this device; Visio still writes everything */ }
 }
 
@@ -110,21 +110,32 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
   current = { stop() { abort?.abort(); cancel(); try { active?.stop() } catch { /* already ended */ } } }
   try {
     const key = voice + ":" + text
-    if (typeof ctx.createBuffer === "function" && typeof ctx.createGain === "function" && !spoken.has(key) && !pendingLines.has(key)) {
+    if (text.length <= 400 && typeof ctx.createBuffer === "function" && typeof ctx.createGain === "function" && !spoken.has(key) && !pendingLines.has(key)) {
       abort = new AbortController()
-      completed = await playStream(ctx, bus ?? ctx.destination, text, voice,
-        AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), () => onPlayback?.(), prepared)
-      return
+      let refused = false
+      try {
+        completed = await playStream(ctx, bus ?? ctx.destination, text, voice,
+          AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), () => {
+            playback = true
+            onPlayback?.()
+          }, prepared, () => { refused = true })
+      } catch {
+        // A failed transport can use the buffered route only before any audio started.
+      }
+      if (refused || completed || playback || mine !== turn || abort.signal.aborted) return
+      abort.abort()
     }
     const parts = speechParts(text)
-    const ready = parts.map(async part => {
+    const decode = async (part: string) => {
       const audio = await fetchLine(part, voice)
       if (!audio || mine !== turn) return null
       try { return await ctx.decodeAudioData(audio.slice(0)) } catch { return null }
-    })
-    for (const pending of ready) {
+    }
+    let pending = decode(parts[0])
+    for (let i = 0; i < parts.length; i++) {
       const buffer = await Promise.race([pending, cancelled])
       if (mine !== turn || !buffer) return
+      if (i + 1 < parts.length) pending = decode(parts[i + 1])
       const source = ctx.createBufferSource()
       active = source
       source.buffer = buffer
@@ -155,8 +166,21 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
   }
 }
 
-// At most two synthesis requests. Never split a number, short acknowledgement or abbreviation.
+// The speech API accepts 400 UTF-16 code units. Keep long replies in order.
 export function speechParts(text: string) {
+  if (text.length > 400) {
+    const chunks: string[] = []
+    let remaining = text.trim()
+    while (remaining.length > 400) {
+      const prefix = remaining.slice(0, 400)
+      const boundary = prefix.search(/\s+\S*$/u)
+      const cut = boundary >= 200 ? boundary : /[\uD800-\uDBFF]$/.test(prefix) ? 399 : 400
+      chunks.push(remaining.slice(0, cut).trim())
+      remaining = remaining.slice(cut).trimStart()
+    }
+    if (remaining) chunks.push(remaining)
+    return chunks
+  }
   if (text.length >= 125) {
     const match = /^(.{28,145}?[.!?])\s+(?=\p{Lu})/u.exec(text)
     if (match && !/\b(?:Dr|Mr|Ms|Mrs|e\.g|i\.e|[A-Z])\.$/.test(match[1]) && text.length - match[0].length >= 25)
@@ -244,7 +268,7 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
       heard.getFloatTimeDomainData(inp)
       if (talking(rms(out), rms(inp))) { finish(true); onVoice() }
     }, 50)
-  })()
+  })().catch(() => finish(false))
   return () => finish(false)
 }
 
@@ -376,6 +400,13 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         ? new Promise<void>((resolve) => { arrived = resolve; setTimeout(resolve, 150); recorder!.requestData() }).finally(() => { arrived = null })
         : null
       recorder.onerror = () => done({ error: "unavailable" })
+      // A removed headset can stop MediaRecorder without producing a usable turn.
+      stream.getAudioTracks?.().forEach(track => track.addEventListener?.("ended", () => {
+        if (!over && !send && recorder?.state === "recording") {
+          upload.abort()
+          done({ error: "device", ...(kind === "request" && soFar ? { partial: soFar } : {}) })
+        }
+      }, { once: true }))
       recorder.onstop = async () => {
         if (over) return
         release()
@@ -409,12 +440,20 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       }
 
       unlockSound()
-      const analyser = context?.createAnalyser()
-      if (context && analyser) {
-        // About 40 ms, enough for two waves of a deep voice.
-        analyser.fftSize = (context.sampleRate || 48_000) > 32_000 ? 2048 : 1024
-        meter = context.createMediaStreamSource(stream)
-        meter.connect(analyser)
+      let analyser: AnalyserNode | undefined
+      try {
+        analyser = context?.createAnalyser()
+        if (context && analyser) {
+          // About 40 ms, enough for two waves of a deep voice.
+          analyser.fftSize = (context.sampleRate || 48_000) > 32_000 ? 2048 : 1024
+          meter = context.createMediaStreamSource(stream)
+          meter.connect(analyser)
+        }
+      } catch {
+        // A working recorder can still use the transcript-based silence detector.
+        analyser = undefined
+        meter?.disconnect()
+        meter = null
       }
       const samples = new Float32Array(analyser?.fftSize ?? 1024)
       if (chat && realtime && typeof RTCPeerConnection !== "undefined") {

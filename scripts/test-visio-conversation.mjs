@@ -257,7 +257,7 @@ async function playTurn({ quick=false, conversational = false, flush = false, fi
     AudioContext: class {
       state = engine === "suspended" ? "suspended" : "running"
       resume() { return Promise.resolve() }
-      createAnalyser() { return { getFloatTimeDomainData: array => engine === "dead" ? array.fill(0) : (typeof level === "number" ? sound(array, level) : sound(array, level.voice, level.room)) } }
+      createAnalyser() { if (engine === "broken") throw Error("Analyser unavailable"); return { getFloatTimeDomainData: array => engine === "dead" ? array.fill(0) : (typeof level === "number" ? sound(array, level) : sound(array, level.voice, level.room)) } }
       createMediaStreamSource() { return { connect() {}, disconnect() {} } }
     },
     MediaRecorder: class {
@@ -447,7 +447,7 @@ test("sound that never stops can't hold a finished request open", async () => {
 
 test("when the browser's sound engine is off, the words show when someone has finished", async () => {
   const said = spoken("Make a video of a dog surfing on big waves at sunset.", [600, 4600])
-  for (const engine of ["suspended", "dead"]) {
+  for (const engine of ["suspended", "dead", "broken"]) {
     const { reply, doneAt } = await playTurn({ engine, loud: () => 0, words: said })
     assert.match(reply.text, /at sunset/, engine)
     assert.ok(doneAt - 4600 <= 6000, `${engine}: waited ${doneAt - 4600} ms`)
@@ -781,4 +781,67 @@ test("browser dictation can only create an editable draft, never approve or exec
   assert.match(draft, /listen\("browser"[\s\S]*editTranscript\(/)
   assert.doesNotMatch(draft, /\b(?:submit|run|finish|answer)\(/)
   assert.match(agent, /onClick=\{dictateDraft\}>Dictate with browser/)
+})
+
+test("long spoken replies preserve the whole script within the speech route limit", () => {
+  const {speechParts} = load("speech")
+  const script = "First, open Create. Then choose the vertical shot. ".repeat(24).trim()
+  const parts = speechParts(script)
+  assert.equal(parts.join(" "), script)
+  assert.ok(parts.every(p => p.length <= 400))
+  const word = "x".repeat(399) + "🔥" + "x".repeat(440)
+  const chunks = speechParts(word)
+  assert.equal(chunks.join(""), word)
+  assert.ok(chunks.every(p => p.length <= 400 && p.isWellFormed()))
+})
+
+test("stream fallback is limited to transient failures before playback", async () => {
+  const {loadTs} = await import("./load-ts.mjs")
+  const stream = await loadTs("interface/components/visio/stream.ts")
+  for (const mode of ["network","after-start","denied","cancel"]) {
+    const results = []
+    let buffers = 0, starts = 0
+    const {say,unlockSound,hush} = load("speech", {
+      require: key => key === "./stream" ? {...stream, playStream:async (...args)=>{
+        if(mode==="after-start") args[5]()
+        if(mode==="denied") args[7]()
+        if(mode==="cancel") hush()
+        throw Error("Disconnected")
+      }} : load(key.slice(2)),
+      AbortSignal,AbortController,setTimeout,clearTimeout,
+      fetch: async () => { buffers++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)} },
+      AudioContext:class {
+        state="running"
+        createBuffer(){}
+        createGain(){}
+        async decodeAudioData(){ return {duration:1} }
+        createBufferSource(){return {connect(){},start(){this.onended()},disconnect(){}}}
+      }
+    })
+    unlockSound()
+    await say("Confirm?",{muted:false,voice:"test",onPlayback:()=>starts++,onFinish:r=>results.push(r)})
+    assert.equal(buffers,mode==="network"?1:0,mode)
+    assert.equal(starts,["network","after-start"].includes(mode)?1:0,mode)
+    assert.deepEqual(results,[mode==="network"?"Completed":"Stopped"])
+  }
+})
+
+test("losing a microphone ends the turn once without sending the interrupted recording",async()=>{
+  let lost, stopped=0
+  const replies=[]
+  const track={stop(){stopped++},addEventListener(event,fn){if(event==="ended")lost=fn}}
+  const {listen}=load("speech",{
+    AbortController,setTimeout,clearTimeout,clearInterval,setInterval,
+    navigator:{mediaDevices:{getUserMedia:async()=>({getAudioTracks:()=>[track],getTracks:()=>[track]})}},
+    performance,MediaRecorder:class{
+      static isTypeSupported(){return true}
+      start(){this.state="recording"}
+    }
+  })
+  listen("studio",{onDone:v=>replies.push(v.error),onLevel(){},onThinking(){},onInterim(){}})
+  await new Promise(resolve=>setImmediate(resolve))
+  lost()
+  lost()
+  assert.deepEqual(replies,["device"])
+  assert.equal(stopped,1)
 })

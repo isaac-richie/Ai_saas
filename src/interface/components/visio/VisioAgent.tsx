@@ -237,13 +237,16 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   const speakOpen = useCallback((text: string, open: boolean, prepared?: PreparedAudio) => {
     const clock = timing.current
     if (sound.current.muted) clock?.muted()
+    let started = false
+    let heardQuestion = false
     const run = ++speechRun.current
     setReplay("")
     return say(aloud(text), { ...sound.current, prepared, bargeIn: open && capture === listen,
-      onPlayback: () => clock?.mark("playback"),
+      onPlayback: () => { started = true; clock?.mark("playback") },
       onFinish: reason => {
+        heardQuestion = started && (reason === "Completed" || reason === "Interrupted")
         if (run === speechRun.current && reason !== "Completed") setReplay(text)
-        clock?.finish(reason); window.dispatchEvent(new Event("visio-playback-ended")) } })
+        clock?.finish(reason); window.dispatchEvent(new Event("visio-playback-ended")) } }).then(() => heardQuestion)
   }, [capture])
   const [conversation] = useState(() => new Conversation())
   const [handsFree, setHandsFree] = useState(false)
@@ -331,7 +334,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
 
   useImperativeHandle(ref, () => ({
     tell(message, clip) {
-      if (conversation.active || settings || draft || stage.current) return false
+      if (conversation.active || settings || draft || stage.current || micStatus || hearing) return false
       if (phase !== "closed" && phase !== "done" && phase !== "ask") return false
       setPhase("done")
       setSettings(false)
@@ -340,7 +343,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       void speak(message)
       return true
     },
-  }), [phase, speak, conversation, settings, draft])
+  }), [phase, speak, conversation, settings, draft, micStatus, hearing])
 
   const pause = useCallback((on: boolean) => {
     stage.current?.setPaused(on)
@@ -557,8 +560,8 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   async function askAgain(mine: Stage, tries: number, message = "Say go, or stop.") {
     if (tries >= 2) { enable(false); return }
     const current = conversation.turn()
-    await speakOpen(message, conversation.active)
-    if (current()) hearAnswer(mine, tries + 1)
+    const spoken = await speakOpen(message, conversation.active)
+    if (spoken && current()) hearAnswer(mine, tries + 1)
   }
 
   function hearAnswer(mine: Stage, tries = 0) {
@@ -724,8 +727,8 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
           durationSeconds: command.seconds, aspectRatio: command.ratio ?? "9:16", modelOverride: null,
         }, 0, false)
         const expected = aloud(sayBack(command) + action + "? This only requests a plan for review. No video will be generated.")
-        prepared = prepareAudio(expected, sound.current.voice)
-        mine.onCancel(prepared.cancel)
+        if (expected.length <= 400) prepared = prepareAudio(expected, sound.current.voice)
+        if (prepared) mine.onCancel(prepared.cancel)
       }
       activeFinish.current = command.kind === "fast_video" ? show.finish : studio!.finish
       const narrate = (line: string) => { if (stage.current === mine && !finishing.current) setLine(line) }
@@ -740,15 +743,15 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       setLine(question)
       setPhase("confirm")
       const current = conversation.turn()
-      await speakOpen(question, conversation.active, prepared)
+      const spoken = await speakOpen(question, conversation.active, prepared)
       // Listen only once Visio has stopped talking, or it hears itself. A tap on Go may have come first.
-      if (current() && byVoice.current && !finishing.current) hearAnswer(mine)
+      if (spoken && current() && byVoice.current && !finishing.current) hearAnswer(mine)
     } catch (error) { failed(error, mine) } finally { prepared?.cancel() }
   }
 
   function replyAndListen(message: string) {
     timing.current?.mark("response")
-    void conversation.reply(() => speakOpen(message, conversation.active), () => startListening(true))
+    void conversation.reply(async () => { await speakOpen(message, conversation.active) }, () => startListening(true))
   }
 
   async function resumeDiscussion(id: string) {
@@ -792,16 +795,13 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   }
 
   function startListening(followUp = false, prefix = "") {
-    if (phase === "closed" && !followUp && pendingResume.current && preferences.read().discuss) {
-      setDiscuss(true)
-      void resumeDiscussion(pendingResume.current)
-      return
-    }
+    // Capture immediately on a mic tap, even while the last discussion is loading.
+    const resumeId = phase === "closed" && !followUp && preferences.read().discuss ? pendingResume.current : null
     intent.current?.cancel()
     const prediction = previewIntent()
     let preflight: number | undefined
     intent.current = prediction
-    const clock = voiceTimer(userId, sendVoiceSample)
+    const clock = voiceTimer(userId, capture === listen && listenWith === "studio" && userId !== "visio-demo" ? sendVoiceSample : undefined)
     timing.current = clock
     setCountdown(0)
     setSecondsLeft(45)
@@ -820,6 +820,8 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     setMicStatus("opening")
     setSettings(false)
     const current = conversation.turn()
+    const restoring = resumeId ? directVisio({ op: "read", id: resumeId }).catch(() => null) : null
+    if (restoring) setDiscuss(true)
     ears.current = capture(listenWith, {
       kind: "request", realtime, backup, words: [name, ...names.current], sensitivity, extraPause, quick, manual: tapToFinish, conversational: true,
       onVerified: text => {
@@ -843,13 +845,29 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       onInterim: (text) => { if (current()) setHeard(text) },
       onLevel: (v) => { if (current()) level(v) },
       onThinking: () => { if (current()) setMicStatus("reading") },
-      onDone: (reply) => {
+      onDone: async (reply) => {
         if (!current()) return
+        if ("text" in reply && reply.text.trim()) {
+          clock.mark("transcript")
+          if (restoring && !endsConversation(reply.text, name)) {
+            setMicStatus("reading")
+            let timeout: ReturnType<typeof setTimeout> | undefined
+            const saved = await Promise.race([
+              restoring,
+              new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 4000) }),
+            ]).finally(() => clearTimeout(timeout))
+            if (!current()) return
+            if (!saved || !("project" in saved)) {
+              setFollowing(false)
+              return editTranscript(reply.text, "Couldn’t reopen your discussion. Your words are saved here for review.")
+            }
+            pickDiscussion(saved.project)
+          }
+        }
         conversation.invalidate()
         setFollowing(false)
         setMicStatus(null)
         if ("text" in reply && reply.text.trim()) {
-          clock.mark("transcript")
           if (reply.backup) return editTranscript([prefix,reply.text].filter(Boolean).join(" "), "ElevenLabs transcribed this backup. Check it before sending.")
           if (prefix || reply.atLimit) return editTranscript([prefix, reply.text].filter(Boolean).join(" "),
             reply.atLimit ? "Time’s up. Continue recording to finish your request." : undefined)
@@ -981,6 +999,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
               }}>Replay last reply</button>
             )}
           </div>
+          {phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && <VoiceReport userId={userId} />}
           {phase === "confirm" && hearing ? <p className={styles.hearing}><span aria-hidden />Listening for “go”</p> : null}
 
           {canSet && settings ? (
@@ -1125,6 +1144,6 @@ function VoiceReport({ userId }: { userId?: string }) {
         <dt>{label}</dt><dd className="shrink-0 tabular-nums">{value}</dd>
       </div>)}
     </dl>
-    <p className="mt-2 text-white/60">This tab only. Audio timing excludes acknowledgements.</p>
+    <p className="mt-2 text-white/60">Audio timing excludes acknowledgements. Anonymous measurements are shared with the studio monitor.</p>
   </details>
 }

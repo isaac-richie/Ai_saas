@@ -57,7 +57,8 @@ export async function playStream(
   voice: string,
   signal: AbortSignal,
   started: () => void,
-  prepared?: PreparedAudio
+  prepared?: PreparedAudio,
+  refuseRetry?: () => void
 ) {
   const sources = new Set<AudioBufferSourceNode>();
   let next = 0;
@@ -81,6 +82,10 @@ export async function playStream(
   try {
     const response = await (prepared?.take(text, voice, signal) ?? requestAudio(text, voice, signal));
     if (signal.aborted) return false;
+    if (response && response.status >= 400 && response.status < 500) {
+      refuseRetry?.();
+      return false;
+    }
     if (
       !response?.ok ||
       !response.body ||

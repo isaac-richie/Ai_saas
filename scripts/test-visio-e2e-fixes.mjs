@@ -205,7 +205,8 @@ test("the mic is smaller, moves off buttons and words, and tucks into the edge w
   assert.match(agent, /probes.current.querySelector/)
   assert.match(agent, /:hover, :focus-visible, :active/)
   assert.match(agent, /cursor.visible && working && !paused/)
-  assert.equal(agent.match(/<VoiceReport /g)?.length, 1)
+  assert.equal(agent.match(/<VoiceReport /g)?.length, 2)
+  assert.match(agent, /phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && <VoiceReport /)
   assert.match(agent, /Microphone and timing[\s\S]*<VoiceReport /)
   // Only moves while Visio is closed, so it never jumps out from under a finger.
   assert.match(agent, /if \(!button \|\| opened\) return/)
