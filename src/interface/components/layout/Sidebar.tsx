@@ -9,7 +9,10 @@ import { LogOut, Lock } from "@/interface/components/ui/icons"
 import { motion } from "framer-motion"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
 import { logout } from "@/core/actions/auth"
-import { NAV_ITEMS } from "./nav-items"
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { NAV_ITEMS, PRIMARY_NAV } from "./nav-items"
+
+const links = SIMPLE_STUDIO ? PRIMARY_NAV : NAV_ITEMS
 
 /** A quiet label above the first item of each group. */
 const GROUPS: Record<string, string> = { "/dashboard/reels": "Studios", "/dashboard/edit": "Finish" }
@@ -40,8 +43,8 @@ export function Sidebar({ isOpen }: SidebarProps) {
             </div>
 
             <div className="flex h-[calc(100%-4rem)] flex-col justify-between py-4">
-                <nav className="px-2">
-                    {NAV_ITEMS.map((item, index) => {
+                <nav aria-label="Main" className={SIMPLE_STUDIO ? "space-y-2 px-2" : "px-2"}>
+                    {links.map((item, index) => {
                         const isActive = item.isActive(pathname)
                         const isDisabled = Boolean(item.disabled)
 
@@ -51,7 +54,7 @@ export function Sidebar({ isOpen }: SidebarProps) {
                             !isOpen && "md:justify-center md:px-2"
                         )
 
-                        const label = isOpen && GROUPS[item.href] ? <span className="workspace-nav-label">{GROUPS[item.href]}</span> : null
+                        const label = !SIMPLE_STUDIO && isOpen && GROUPS[item.href] ? <span className="workspace-nav-label">{GROUPS[item.href]}</span> : null
 
                         if (isDisabled) {
                             return (
@@ -97,7 +100,7 @@ export function Sidebar({ isOpen }: SidebarProps) {
                                             transition={{ type: "spring", stiffness: 420, damping: 36 }}
                                         />
                                     ) : null}
-                                    <item.icon className={cn("size-5 shrink-0", isOpen && "hidden")} weight={isActive ? "fill" : "regular"} />
+                                    <item.icon className={cn("size-5 shrink-0", !SIMPLE_STUDIO && isOpen && "hidden")} weight={isActive ? "fill" : "regular"} />
                                     <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 text-[12px] font-normal text-faint">{item.badge}</span> : null}</span>
                                 </Link>
                             </motion.div>

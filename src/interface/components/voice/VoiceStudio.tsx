@@ -1,4 +1,6 @@
 'use client';
+import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
+import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { WorkspaceHeading } from '../layout/WorkspaceHeading';
 import { useEffect, useRef, useState } from 'react';
@@ -193,6 +195,8 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
   const setText = (text: string) => save(JSON.stringify({ ...draft, text }));
   const setVoice = (voice: VoiceId) => save(JSON.stringify({ ...draft, voice }));
   const setSpeed = (speed: number) => save(JSON.stringify({ ...draft, speed }));
+  const [choosing, setChoosing] = useState(false);
+  const changeVoice = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Tab>(start);
   // Scenes read what this browser remembered, so they are only drawn once asked for, then kept.
@@ -230,7 +234,13 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
       key={id}
       type="button"
       aria-pressed={voice === id}
-      onClick={() => pick(id)}
+      onClick={() => {
+        pick(id);
+        if (choosing) {
+          setChoosing(false);
+          changeVoice.current?.focus();
+        }
+      }}
       className="block min-h-14 w-full min-w-0 rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-white/35 aria-pressed:border-gold-300 aria-pressed:bg-gold-300/10 motion-safe:transition-colors md:p-4 md:text-base"
     >
       <span className="block break-words">{title}</span>
@@ -279,7 +289,14 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
         hidden={open !== 'choose'}
         className="grid gap-4 md:grid-cols-[minmax(230px,320px)_minmax(0,860px)] md:gap-10 [&[hidden]]:hidden"
       >
-        <aside className="grid grid-cols-2 content-start gap-2 md:grid-cols-1">
+        {SIMPLE_STUDIO && (
+          <button ref={changeVoice} type="button" className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-ground-1 px-4 text-left md:hidden"
+            aria-controls="voice-list" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+            <span className="truncate">{label}</span>
+            <span className="shrink-0 text-sm text-gold-200">{choosing ? "Close list" : "Change voice"}</span>
+          </button>
+        )}
+        <aside id="voice-list" className={`grid grid-cols-2 content-start gap-2 md:grid-cols-1 ${SIMPLE_STUDIO && !choosing ? 'max-md:hidden' : ''}`}>
           <input
             className="col-span-full w-full rounded-xl border border-white/15 bg-transparent p-3"
             aria-label="Search voices"
@@ -320,6 +337,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
             onChange={(e) => setText(e.target.value)}
           />
           <p className="mb-2 text-right text-xs text-white/60">{text.length} / 1500</p>
+          <StudioOptions title="Voice speed" summary={speed === 1 ? 'Normal' : `${speed}×`}>
           <label className="flex items-center gap-4">
             Pace{' '}
             <input
@@ -333,6 +351,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
             />
             {speed < 0.97 ? 'Slower' : speed > 1.03 ? 'Faster' : 'Normal'}
           </label>
+          </StudioOptions>
           <p className="mt-3 text-sm break-words text-white/65">Preview · {previewLine(text)}</p>
           {!chosen && !STUDIO_VOICES.some(v => v.id === voice) ? (
             <p role="status">{mine.canCreate === null && !mine.error ? 'Loading your voice…' : 'That voice is unavailable. Choose another voice to read your script.'}</p>

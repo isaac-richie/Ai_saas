@@ -1,5 +1,6 @@
 "use client"
 
+import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import { useStepBack } from "@/interface/components/layout/step-back"
 import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -415,11 +416,13 @@ export function MimicStudio({ actions = DEFAULT_MIMIC_ACTIONS }: { actions?: Mim
           {!selected || !draft ? (
             <div className="studio-panel">
               <h2 className={"text-xl font-medium text-white"}>Cast it, approve it</h2>
+              <StudioOptions title="How Mimic works">
               <ol className="mt-4 space-y-3 text-sm text-white/65">
                 {[["Who or what changes", "Point at a person or object in your take and give it a reference image."], ["Review the call sheet", "See exactly what changes, what stays, the sound and the cost."], ["Generate", "Your movement and timing stay; the look changes. Your recording is never altered."]].map(([title, body], i) => (
                   <li key={title} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full border border-gold-300/30 text-[11px] text-gold-200">{i + 2}</span><span><span className="block text-white/90">{title}</span>{body}</span></li>
                 ))}
               </ol>
+              </StudioOptions>
             </div>
           ) : (
             <>

@@ -1,3 +1,5 @@
+import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
+import { ErrorStatePanel } from '@/interface/components/ui/state-panels';
 import Link from "next/link";
 import { Metadata } from "next";
 import { CreateProjectDialog } from "@/interface/components/dashboard/CreateProjectDialog";
@@ -36,11 +38,12 @@ export default async function StudioPage() {
             return {
                 projectId: project.id,
                 scenes: scenesResult.data || [],
+                loaded: !scenesResult.error,
             };
         })
     );
 
-    const sceneMap = new Map(sceneBatches.map((entry) => [entry.projectId, entry.scenes]));
+    const sceneMap = new Map(sceneBatches.filter(entry => entry.loaded).map((entry) => [entry.projectId, entry.scenes]));
     const projectById = new Map(projects.map((project) => [project.id, project]));
     const recentScenes = sceneBatches
         .flatMap((entry) => {
@@ -63,10 +66,12 @@ export default async function StudioPage() {
                 label="SCENE STUDIO"
                 title="Build your film, shot by shot."
                 description="Plan the scenes, pick the best image for every shot, then bring each one to life."
-                actions={<CreateProjectDialog />}
+                actions={<>{SIMPLE_STUDIO && <Link href="/dashboard/projects" className={quietLink}>All projects</Link>}<CreateProjectDialog /></>}
             />
 
-            {projects.length === 0 ? (
+            {projectsResult.error ? (
+                <ErrorStatePanel title="Projects couldn’t load" description="Refresh to try again. Your saved scenes are unchanged." />
+            ) : projects.length === 0 ? (
                 <section className="space-y-4">
                     <ol className="grid gap-3 md:grid-cols-3">
                         {[
@@ -121,15 +126,15 @@ export default async function StudioPage() {
                     </div>
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {projects.map((project) => {
-                            const scenes = sceneMap.get(project.id) || [];
-                            const firstScene = scenes[0];
+                            const scenes = sceneMap.get(project.id);
+                            const firstScene = scenes?.[0];
                             return (
                                 <article key={project.id} className="lux-lift flex flex-col gap-3 rounded-[20px] bg-ground-1 p-5">
                                     <div>
                                         <h3 className="line-clamp-1 text-[18px] text-ink-1">{project.name}</h3>
                                         <p className="mt-1 line-clamp-2 text-[14px] text-quiet">{project.description || "No description yet."}</p>
                                     </div>
-                                    <p className="text-[13px] text-quiet">{scenes.length === 0 ? "No scenes yet" : `${scenes.length} scene${scenes.length === 1 ? "" : "s"}`}</p>
+                                    <p className="text-[13px] text-quiet">{!scenes ? "Open the project to see its scenes" : scenes.length === 0 ? "No scenes yet" : `${scenes.length} scene${scenes.length === 1 ? "" : "s"}`}</p>
                                     <div className="mt-auto flex flex-wrap gap-2">
                                         {firstScene ? (
                                             <Link href={`/dashboard/projects/${project.id}/scenes/${firstScene.id}`} className={openLink}>
@@ -137,7 +142,7 @@ export default async function StudioPage() {
                                             </Link>
                                         ) : null}
                                         <Link href={`/dashboard/projects/${project.id}`} className={firstScene ? quietLink : openLink}>
-                                            {firstScene ? "All scenes" : "Add the first scene"}
+                                            {!scenes ? "Open project" : firstScene ? "All scenes" : "Add the first scene"}
                                         </Link>
                                         <span className="ml-auto self-center"><DeleteProjectButton id={project.id} name={project.name} /></span>
                                     </div>

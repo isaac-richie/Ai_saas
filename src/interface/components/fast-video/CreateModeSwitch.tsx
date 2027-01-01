@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useSearchParams } from "next/navigation"
 import type * as React from "react"
 import { OnScreen } from "@/interface/components/layout/step-back"
 import { Clapperboard, Sparkles } from "@/interface/components/ui/icons"
@@ -17,7 +17,8 @@ const MODES: { id: CreateMode; label: string; hint: string; icon: typeof Sparkle
  * planner sits one tap away. Both stay mounted so switching never loses work.
  */
 export function CreateModeSwitch({ initialMode, quick, film }: { initialMode: CreateMode; quick: React.ReactNode; film: React.ReactNode }) {
-  const [mode, setMode] = useState<CreateMode>(initialMode)
+  const params = useSearchParams()
+  const mode = params ? (params.get("mode") === "film" ? "film" : "quick") : initialMode
   return (
     <div className="space-y-5">
       <div role="tablist" aria-label="What are you making?" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-line bg-black/30 p-1.5 sm:inline-grid sm:min-w-[440px]">
@@ -31,10 +32,9 @@ export function CreateModeSwitch({ initialMode, quick, film }: { initialMode: Cr
               aria-selected={active}
               aria-controls={`create-panel-${id}`}
               onClick={() => {
-                setMode(id)
                 const url = new URL(window.location.href)
                 if (id === "film") url.searchParams.set("mode", "film")
-                else url.searchParams.delete("mode")
+                else url.searchParams.set("mode", "quick")
                 window.history.replaceState(null, "", url)
               }}
               className={`flex min-h-[56px] items-center gap-2.5 rounded-xl px-3 py-2 text-left sm:gap-3 sm:px-3.5 transition-all duration-300 ${

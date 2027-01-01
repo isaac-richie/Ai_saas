@@ -1,5 +1,7 @@
 "use client"
 
+import { consumeCreateShortcut, requestedCreateTab, SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { StudioOptions } from "@/interface/components/layout/StudioOptions"
 import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { ugcBudget } from "@/interface/components/visio/budget-hooks"
@@ -9,7 +11,7 @@ import { productionForm, quickForm } from "./production-form"
 import type * as React from "react"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/interface/components/ui/card"
 import { Button } from "@/interface/components/ui/button"
@@ -145,6 +147,7 @@ import {
 export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [requestPreview, setRequestPreview] = useState<{ prompt: string; model: string | null; referenceDelivery: { label: string; as: string }[] } | null>(null)
   const router = useRouter()
+  const requestedMode = useSearchParams().get("mode")
   const { saveContinuity, loadContinuity } = useContinuitySync()
 
   const [subject, setSubject] = useState("")
@@ -172,7 +175,8 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [finalPrompt, setFinalPrompt] = useState<string>("")
   const [savedClips, setSavedClips] = useState<SavedFastClip[]>([])
   const [storyboardItems, setStoryboardItems] = useState<StoryboardItem[]>([])
-  const [activeTab, setActiveTab] = useState<"builder" | "ads" | "storyboard">("builder")
+  const [savedTab, setActiveTab] = useState<"builder" | "ads" | "storyboard">("builder")
+  const activeTab = requestedCreateTab(requestedMode) ?? savedTab
   const [continuityEnabled, setContinuityEnabled] = useState(false)
   const [continuityLocks, setContinuityLocks] = useState<Record<ContinuityKey, boolean>>({
     character: false,
@@ -2126,6 +2130,20 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     generationSnapshotRef.current = null
   }
 
+  // Explicit studio links take precedence over the last open tab. Leave
+  // unrelated drafts, references and pending generations mounted.
+  useEffect(() => {
+    if (!sessionRestored || !requestedCreateTab(requestedMode)) return
+    // Consume a shortcut once, after draft recovery. Later tab changes must survive reloads.
+    const frame = requestAnimationFrame(() => {
+      const shortcut = consumeCreateShortcut(window.location.href, requestedMode)
+      if (!shortcut) return
+      setActiveTab(shortcut.tab)
+      window.history.replaceState(null, "", shortcut.href)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [requestedMode, sessionRestored])
+
   // Prompt handed over from Home, or from Scene Builder ("Make video in Fast Track").
   useEffect(() => {
     if (!sessionRestored) return
@@ -2691,14 +2709,18 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               </div>
             </details>
             {!subject.trim() || PROMPT_TEMPLATES.some((template) => template.prompt === subject.trim()) ? (
+              <StudioOptions title="Try an example">
               <TemplateGallery
                 templates={PROMPT_TEMPLATES}
                 activeId={PROMPT_TEMPLATES.find((template) => template.prompt === subject.trim())?.id ?? null}
                 onApply={applyTemplate}
               />
+              </StudioOptions>
             ) : null}
           </div>
 
+          <StudioOptions title="Style, camera & lighting"
+            summary={STYLE_PRESETS.find(preset => preset.id === stylePresetId)?.name || (motionPresetId || lightingPresetId ? "Custom" : "Optional")}>
           <ShotLookSection
             className="workspace-control-section space-y-3"
             style={{
@@ -2713,6 +2735,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             }}
             lighting={{ selectedId: lightingPresetId, onSelect: setLightingPresetId }}
           />
+          </StudioOptions>
 
           <div className={sectionClass}>
             <div className="space-y-3">
@@ -3466,7 +3489,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <h2 className="text-xl font-light tracking-[-0.02em] text-white">Ads &amp; UGC</h2>
             <p className="mt-1 text-[13px] text-quiet">Social ads from a product brief, or a voiced motion ad from a storyboard.</p>
           </div>
-          <details data-production="ugc" className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
+          <details data-production="ugc" open={SIMPLE_STUDIO || requestedMode === "ads" || undefined} className="group/campaign -mx-2 rounded-xl transition-colors open:bg-white/[0.02]">
             <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
               <span className="min-w-0 flex-1">
@@ -3489,6 +3512,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               </div>
             </div>
             {campaignHistory.length > 0 ? (
+              <StudioOptions title="Recent ad sets" summary={String(campaignHistory.length)}>
               <div className="space-y-1.5 rounded-xl border border-line bg-white/[0.03] p-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[13px] font-medium text-gold-300/80">Recent ad sets</p>
@@ -3522,6 +3546,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
                   ))}
                 </div>
               </div>
+              </StudioOptions>
             ) : null}
             <CampaignBriefInput
               ref={campaignBriefInput}
@@ -3531,6 +3556,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               placeholder="Describe your product or idea (type @ to tag a character or product)"
               className="studio-field min-h-20 resize-none rounded-xl text-white placeholder:text-white/35"
             />
+            <StudioOptions title="References & style"
+              summary={`${campaignSettings.aspectRatio} · ${campaignSettings.durationSeconds}s`}
+              attention={campaignHasReferences || isCampaignReferenceBusy}>
             <CampaignReferencesPanel
               value={campaignReferences}
               onChange={setCampaignReferences}
@@ -3543,6 +3571,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               onInsertTag={(tag) => campaignBriefInput.current?.insertTag(tag)}
               disabled={isPlanningCampaign || isGeneratingCampaign}
             />
+            </StudioOptions>
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[12px] font-medium text-quiet">How many ads</p>

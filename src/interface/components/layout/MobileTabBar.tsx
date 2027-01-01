@@ -3,7 +3,10 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/core/utils"
-import { NAV_ITEMS } from "./nav-items"
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { NAV_ITEMS, PRIMARY_NAV } from "./nav-items"
+
+const links = SIMPLE_STUDIO ? PRIMARY_NAV : NAV_ITEMS
 
 /**
  * Phone navigation: a bottom tab bar within thumb reach, with Create raised in
@@ -11,8 +14,8 @@ import { NAV_ITEMS } from "./nav-items"
  */
 export function MobileTabBar() {
     const pathname = usePathname()
-    const primary = NAV_ITEMS.find((item) => item.primary)!
-    const others = NAV_ITEMS.filter((item) => !item.primary && !item.disabled && !item.desktopOnly)
+    const primary = links.find((item) => item.primary)!
+    const others = links.filter((item) => !item.primary && !item.disabled && !item.desktopOnly)
     const slots = [others[0], others[1], primary, others[2], others[3]].filter(Boolean)
 
     return (

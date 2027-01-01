@@ -1,5 +1,6 @@
 "use client"
 
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/interface/components/ui/button"
@@ -18,14 +19,14 @@ const STEPS: TourStep[] = [
   {
     id: "create",
     title: "Start here: Create",
-    description: "Describe an idea in a sentence, tap Create video, and get a cinematic clip in a few minutes.",
+    description: "Describe your idea, review the first image, then animate it. You can also skip straight to video.",
     selector: "[data-tour='nav-create']",
   },
   {
     id: "studio",
-    title: "Scene Studio, for longer stories",
-    description: "Build your film shot by shot: choose the best image for each shot, then animate it.",
-    selector: "[data-tour='nav-studio']",
+    title: SIMPLE_STUDIO ? "Find your studio" : "Scene Studio, for longer stories",
+    description: SIMPLE_STUDIO ? "Open Reels, Ads & UGC, Voice Studio and more from here." : "Build your film shot by shot: choose the best image for each shot, then animate it.",
+    selector: SIMPLE_STUDIO ? "[data-tour='studios']" : "[data-tour='nav-studio']",
   },
   {
     id: "edit",
@@ -35,7 +36,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "videos",
-    title: "My videos",
+    title: SIMPLE_STUDIO ? "Library" : "My videos",
     description: "Everything you make lands here, ready to watch, download and share.",
     selector: "[data-tour='nav-videos']",
   },
@@ -57,7 +58,9 @@ export function GuidedTour() {
   const step = STEPS[stepIndex]
 
   useEffect(() => {
-    const completed = window.localStorage.getItem(STORAGE_KEY) === "1"
+    if (SIMPLE_STUDIO) return
+    let completed = false
+    try { completed = window.localStorage.getItem(STORAGE_KEY) === "1" } catch { return }
     if (!completed && pathname.startsWith("/dashboard")) {
       const timer = window.setTimeout(() => setOpen(true), 0)
       return () => window.clearTimeout(timer)
@@ -148,7 +151,7 @@ export function GuidedTour() {
             type="button"
             className="underline decoration-white/25 underline-offset-4 hover:text-white"
             onClick={() => {
-              window.localStorage.setItem(STORAGE_KEY, "1")
+              try { window.localStorage.setItem(STORAGE_KEY, "1") } catch { /* optional */ }
               setOpen(false)
             }}
           >
@@ -170,7 +173,7 @@ export function GuidedTour() {
             className="rounded-lg border border-line bg-white/10 text-white hover:bg-gold-400/[0.12] hover:text-gold-50"
             onClick={() => {
               if (stepIndex >= STEPS.length - 1) {
-                window.localStorage.setItem(STORAGE_KEY, "1")
+                try { window.localStorage.setItem(STORAGE_KEY, "1") } catch { /* optional */ }
                 setOpen(false)
                 return
               }

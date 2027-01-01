@@ -1,5 +1,6 @@
 'use client';
 
+import { CREATE_PATHS, SIMPLE_STUDIO } from "@/core/config/studio-navigation"
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FAST_TRACK_HANDOFF_KEY, FILM_HANDOFF_KEY, sendIdea } from '@/core/config/handoff';
@@ -23,7 +24,7 @@ export function QuickIdea() {
   function go() {
     const film = kind === 'film';
     sendIdea(film ? FILM_HANDOFF_KEY : FAST_TRACK_HANDOFF_KEY, idea);
-    router.push(film ? '/dashboard/fast-video?mode=film' : '/dashboard/fast-video');
+    router.push(film ? '/dashboard/fast-video?mode=film' : SIMPLE_STUDIO ? CREATE_PATHS.quick : '/dashboard/fast-video');
   }
   return (
     <div>
@@ -36,9 +37,9 @@ export function QuickIdea() {
       >
         <textarea
           aria-label="Describe your video"
-          placeholder="Describe your video…"
+          placeholder={SIMPLE_STUDIO && kind === "film" ? "Who is your story about, and what changes?" : "Describe your video…"}
           maxLength={2000}
-          rows={2}
+          rows={SIMPLE_STUDIO ? 3 : 2}
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
           onKeyDown={(e) => {
@@ -48,7 +49,7 @@ export function QuickIdea() {
           }}
           className="block w-full resize-none !border-0 !bg-transparent px-5 pt-5 pb-2 text-[17px] leading-snug text-ink-1 !shadow-none !outline-none placeholder:text-quiet sm:px-6 md:text-[20px]"
         />
-        <div className="flex items-center gap-1 p-3">
+        <div className="flex flex-wrap items-center gap-1 p-3">
           <div role="radiogroup" aria-label="What to make" className="flex gap-1">
             {KINDS.map(({ id, label, short }) => (
               <button
@@ -71,12 +72,12 @@ export function QuickIdea() {
               type="submit"
               className="bg-gold-400 hover:bg-gold-300 min-h-11 rounded-lg px-5 text-[15px] font-semibold text-on-gold transition-colors"
             >
-              Create
+              {SIMPLE_STUDIO ? "Continue →" : "Create"}
             </button>
           </div>
         </div>
       </form>
-      <div className="mt-3 flex flex-wrap gap-x-6 max-sm:hidden">
+      {SIMPLE_STUDIO ? <p className="mt-2 text-[13px] text-quiet">Review your idea before spending credits.</p> : <div className="mt-3 flex flex-wrap gap-x-6 max-sm:hidden">
         {IDEAS.map((text) => (
           <button
             key={text}
@@ -87,7 +88,7 @@ export function QuickIdea() {
             {text}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

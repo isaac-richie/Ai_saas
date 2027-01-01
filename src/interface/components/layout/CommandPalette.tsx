@@ -3,6 +3,7 @@
 import type * as React from "react"
 
 import { useEffect, useMemo, useState } from "react"
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent, DialogTitle } from "@/interface/components/ui/dialog"
 import { Input } from "@/interface/components/ui/input"
@@ -45,10 +46,11 @@ export function CommandPalette() {
       ...(process.env.NEXT_PUBLIC_MUSIC_VIDEO === "true" ? [{ id: "music", label: "Make a music video", hint: "Music Video", keywords: "music video song sing lyrics singer lip sync", run: () => router.push("/dashboard/music") }] : []),
       { id: "voice", label: "Open Voice Studio", hint: "Narration", keywords: "speak voiceover speech narration mp3", run: () => router.push("/dashboard/voice") },
       { id: "reels", label: "Make a reel", hint: "Reels", keywords: "reels reel tiktok shorts instagram vertical viral short", run: () => router.push("/dashboard/reels") },
+      ...(SIMPLE_STUDIO ? [{ id: "ads", label: "Make an ad", hint: "Ads & UGC", keywords: "ugc ads product commercial", run: () => router.push("/dashboard/fast-video?mode=ads") }] : []),
       { id: "film", label: "Plan a longer film", hint: "Several shots", keywords: "film story shots plan storyboard", run: () => router.push("/dashboard/fast-video?mode=film") },
       { id: "dashboard", label: "Go home", hint: "Home", keywords: "dashboard overview home", run: () => router.push("/dashboard") },
       { id: "studio", label: "Open Scene Studio", hint: "Scenes and shots", keywords: "studio scene shots", run: () => router.push("/dashboard/studio") },
-      { id: "gallery", label: "Open my videos", hint: "Everything you've made", keywords: "gallery assets images videos my", run: () => router.push("/dashboard/gallery") },
+      { id: "gallery", label: "Open my videos", hint: "Everything you've made", keywords: "library gallery assets images videos my", run: () => router.push("/dashboard/gallery") },
       { id: "exports", label: "Open downloads", hint: "Exports", keywords: "exports downloads queue", run: () => router.push("/dashboard/exports") },
       { id: "projects", label: "Open projects", hint: "All projects", keywords: "projects list", run: () => router.push("/dashboard/projects") },
       {

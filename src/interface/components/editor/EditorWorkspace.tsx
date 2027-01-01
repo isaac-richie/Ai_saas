@@ -1,5 +1,6 @@
 'use client';
 
+import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
 import type { KieVideoModelFamilyId } from '@/core/config/kie-video-models';
 import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -337,7 +338,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const activeTab = TABS.find((t) => t.id === tab)!;
 
   const header = (
-    <header className="relative z-20 grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 md:h-16 md:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <header className={`relative z-20 grid shrink-0 items-center gap-2 px-2 md:h-16 md:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${SIMPLE_STUDIO ? 'grid-cols-1 py-1 md:grid-cols-[minmax(0,1fr)_auto] md:py-0' : 'h-14 grid-cols-[minmax(0,1fr)_auto]'}`}>
       <div className="flex min-w-0 items-center gap-2">
         <Link href={props.backHref} className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.08] bg-white/[0.03] text-ink-2 transition-all hover:border-white/20 hover:text-white active:scale-90" aria-label="Back">
           <ArrowLeft size={17} />
@@ -368,7 +369,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-1.5">
+      <div className={`flex items-center gap-1.5 ${SIMPLE_STUDIO ? 'max-md:flex-wrap max-md:justify-between md:justify-end' : 'justify-end'}`}>
         {!desktop && <ModeSwitch mode={mode} onChange={setMode} compact />}
         <div className="flex items-center rounded-full border border-white/[0.07] bg-white/[0.025] p-0.5">
           <button onClick={timelineStore.undo} disabled={history.past.length === 0} className={iconButton} aria-label="Undo" title="Undo (⌘Z)">
@@ -397,7 +398,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
           <button
             onClick={() => setReviewsOpen(true)}
             className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors hover:bg-white/5 ${openNotes > 0 ? 'border-gold-300/50 text-gold-100' : 'border-white/[0.1] text-ink-2'}`}
-            title="Review notes"
+            aria-label="Review notes" title="Review notes"
           >
             <MessageSquare size={14} /> {openNotes > 0 ? `${openNotes}${phone ? '' : ` note${openNotes === 1 ? '' : 's'}`}` : phone ? '' : 'Notes'}
           </button>
@@ -594,9 +595,9 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                     onSettings={() => setSheet('clip')}
                   />
                 ) : (
-                  <motion.nav key="dock" initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 16, opacity: 0 }} transition={spring} aria-label="Editing tools" className={dockClass}>
+                  <motion.nav key="dock" initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 16, opacity: 0 }} transition={spring} aria-label="Editing tools" className={`${dockClass} overflow-x-auto`}>
                     {TABS.filter((t) => t.id !== 'clip').map(({ id, label, icon: Icon }) => (
-                      <button key={id} data-editor-tool={id} onClick={() => setSheet(id)} className="group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-ink-2 active:scale-95">
+                      <button key={id} data-editor-tool={id} onClick={() => setSheet(id)} className="group flex min-w-11 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-medium text-ink-2 active:scale-95">
                         <span className={`grid size-9 place-items-center rounded-xl transition-colors group-hover:bg-white/[0.06] ${id === 'ai' ? 'bg-gold-500/15' : 'text-ink-1'}`}>
                           {id === 'ai' ? <span className="ed-orb block size-5" aria-hidden /> : <Icon size={19} strokeWidth={1.7} />}
                         </span>
@@ -604,8 +605,8 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                       </button>
                     ))}
                     {phone && (
-                      <button {...voiceAction('editor_export', 'Render the current timeline as a video?', [props.projectId, clips, props.render.status], !busy)} onClick={makeVideo} disabled={shots.length === 0} className="ed-gold ml-1 flex h-12 shrink-0 items-center gap-1.5 rounded-2xl px-4 text-sm font-semibold disabled:opacity-45">
-                        <Clapperboard size={16} /> Make
+                      <button {...voiceAction('editor_export', 'Render the current timeline as a video?', [props.projectId, clips, props.render.status], !busy)} onClick={makeVideo} disabled={shots.length === 0} className="ed-gold sticky right-0 ml-1 flex h-12 shrink-0 items-center gap-1.5 rounded-2xl px-2 text-sm font-semibold disabled:opacity-45">
+                        <Clapperboard size={16} /> {SIMPLE_STUDIO ? "Export" : "Make"}
                       </button>
                     )}
                   </motion.nav>

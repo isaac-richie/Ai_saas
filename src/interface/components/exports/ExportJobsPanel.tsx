@@ -1,5 +1,6 @@
 "use client"
 
+import { SIMPLE_STUDIO, matchesDownload, type DownloadFilter } from '@/core/config/studio-navigation';
 import type * as React from "react"
 
 import { useEffect, useMemo, useState } from "react"
@@ -27,6 +28,7 @@ const profileLabels: Record<string, string> = {
 
 const statusLabels: Record<string, string> = {
     completed: "Ready",
+    preparing: "Starting",
     processing: "Being prepared",
     queued: "Waiting",
     failed: "Didn't finish",
@@ -46,6 +48,8 @@ const quietButton = "min-h-10 rounded-xl bg-ground-2 px-4 text-[14px] text-ink-1
 
 export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
     const router = useRouter()
+    const [filter, setFilter] = useState<DownloadFilter>("all")
+    const visible = jobs.filter(job => matchesDownload(job.status, filter))
     const [expandedJobId, setExpandedJobId] = useState<string | null>(null)
     const [itemsByJob, setItemsByJob] = useState<Record<string, ExportJobItemRow[]>>({})
     const [loadingItemsFor, setLoadingItemsFor] = useState<string | null>(null)
@@ -58,7 +62,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                 acc.total += 1
                 if (job.status === "completed") acc.completed += 1
                 else if (job.status === "failed") acc.failed += 1
-                else if (job.status === "processing") acc.processing += 1
+                else if (job.status === "processing" || job.status === "preparing") acc.processing += 1
                 else acc.queued += 1
                 return acc
             },
@@ -67,7 +71,7 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
     }, [jobs])
 
     useEffect(() => {
-        const hasActive = jobs.some((job) => job.status === "queued" || job.status === "processing")
+        const hasActive = jobs.some((job) => matchesDownload(job.status, "active"))
         if (!hasActive) return
 
         const timer = window.setInterval(() => {
@@ -87,8 +91,10 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
         if (itemsByJob[jobId]) return
 
         setLoadingItemsFor(jobId)
-        const res = await getExportJobItems(jobId)
-        setLoadingItemsFor(null)
+        const res = await getExportJobItems(jobId).catch(() => ({
+            data: [], error: "Couldn't load the files. Check your connection and try again.",
+        }))
+        setLoadingItemsFor(current => current === jobId ? null : current)
 
         if (res.error) {
             toast.error(res.error)
@@ -100,8 +106,10 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     const handleRetry = async (jobId: string) => {
         setActioningJobId(jobId)
-        const res = await retryExportJob(jobId)
-        setActioningJobId(null)
+        const res = await retryExportJob(jobId).catch(() => ({
+            error: "Couldn't confirm the change. Refresh to check the export status.",
+        }))
+        setActioningJobId(current => current === jobId ? null : current)
 
         if (res.error) {
             toast.error(res.error)
@@ -142,8 +150,10 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     const handleCancel = async (jobId: string) => {
         setActioningJobId(jobId)
-        const res = await cancelExportJob(jobId)
-        setActioningJobId(null)
+        const res = await cancelExportJob(jobId).catch(() => ({
+            error: "Couldn't confirm the change. Refresh to check the export status.",
+        }))
+        setActioningJobId(current => current === jobId ? null : current)
 
         if (res.error) {
             toast.error(res.error)
@@ -166,14 +176,14 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
 
     return (
         <div className="space-y-4">
-            <section className="flex flex-wrap items-center justify-between gap-3">
+            {(!SIMPLE_STUDIO || stats.queued > 0 || stats.processing > 0) && <section className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[14px] text-quiet">Files are prepared one at a time. You can start the next one now.</p>
                 <div className="flex items-center gap-2">
                     <Button
                         size="sm"
                         variant="ghost"
                         className={quietButton}
-                        onClick={() => window.location.reload()}
+                        onClick={() => router.refresh()}
                     >
                         <RefreshCcw className="h-4 w-4" />
                         Refresh
@@ -183,14 +193,28 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                         variant="ghost"
                         className={quietButton}
                         onClick={() => handleProcessQueue()}
-                        disabled={processingQueue}
+                        disabled={processingQueue || !stats.queued}
                     >
                         {processingQueue ? <Loader2 className="h-4 w-4 animate-spin" /> : "Prepare now"}
                     </Button>
                 </div>
-            </section>
+            </section>}
 
-            <p className="text-[15px] text-quiet">
+            {SIMPLE_STUDIO ? (
+                <div role="group" aria-label="Download status" className="flex flex-wrap gap-2">
+                    {([
+                        ["all", "All", stats.total],
+                        ["completed", "Ready", stats.completed],
+                        ["active", "In progress", stats.processing + stats.queued],
+                        ["failed", "Failed", stats.failed],
+                    ] as const).map(([key, title, count]) => (
+                        <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={key === filter}
+                            className="min-h-11 rounded-full border border-line px-3 text-sm text-quiet aria-pressed:border-gold-300/40 aria-pressed:text-gold-200">
+                            {title} · {count}
+                        </button>
+                    ))}
+                </div>
+            ) : <p className="text-[15px] text-quiet">
                 {[
                     `${stats.total} in total`,
                     stats.processing ? `${stats.processing} being prepared` : "",
@@ -198,10 +222,11 @@ export function ExportJobsPanel({ jobs }: ExportJobsPanelProps) {
                     stats.completed ? `${stats.completed} ready` : "",
                     stats.failed ? `${stats.failed} failed` : "",
                 ].filter(Boolean).join(" · ")}
-            </p>
+            </p>}
 
             <section className="lux-stagger space-y-3">
-                {jobs.map((job, jobIndex) => {
+                {!visible.length && <p role="status" className="text-quiet">No downloads with this status. <button type="button" className="underline" onClick={() => setFilter("all")}>Show all</button></p>}
+                {visible.map((job, jobIndex) => {
                     const items = itemsByJob[job.id] || []
                     const isExpanded = expandedJobId === job.id
                     const isBusy = actioningJobId === job.id

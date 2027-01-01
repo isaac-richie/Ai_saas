@@ -12,7 +12,10 @@ export function StartBlankEdit() {
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
-    const result = await startBlankEdit();
+    const result = await startBlankEdit().catch(() => ({
+      projectId: undefined,
+      error: 'Check your connection and try again.',
+    }));
     if (!result.projectId) {
       setBusy(false);
       toast.error("Couldn't start a new edit", { description: result.error });

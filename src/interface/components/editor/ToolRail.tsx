@@ -25,17 +25,17 @@ export function ToolRail({ tab, open, onPick, onToggle, onShortcuts }: {
   onShortcuts?: () => void;
 }) {
   return (
-    <nav aria-label="Editing tools" className="ed-glass flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-[20px] py-2.5">
-      <div role="tablist" aria-orientation="vertical" className="flex w-full flex-col items-center gap-1 px-2">
+    <nav aria-label="Editing tools" className="ed-glass flex min-h-0 w-[76px] shrink-0 overflow-y-auto overscroll-contain flex-col items-center gap-1 rounded-[20px] py-2.5">
+      <div role="group" aria-label="Choose a tool" className="flex w-full flex-col items-center gap-1 px-2">
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = open && tab === id;
           return (
             <button
               key={id}
-              role="tab"
-              aria-selected={active}
+              type="button"
+              aria-pressed={active}
               onClick={() => onPick(id)}
-              title={TABS.find((t) => t.id === id)!.title}
+              title={TABS.find((t) => t.id === id)!.blurb}
               className={`group relative flex w-full flex-col items-center gap-1 rounded-2xl py-2.5 text-[10.5px] font-medium tracking-wide transition-colors ${
                 active ? 'text-gold-50' : 'text-quiet hover:text-white'
               }`}

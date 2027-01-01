@@ -7,6 +7,8 @@ import { ArrowLeft, Menu, HelpCircle } from "@/interface/components/ui/icons"
 import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
+import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { StudioPicker } from "./StudioPicker"
 import { LookSwitch } from "./LookSwitch"
 import { CommandPalette } from "./CommandPalette"
 import { wayBack, seePage, useBackStep } from "./step-back"
@@ -47,7 +49,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
         if (pathname.includes("/reels")) return "Reels"
         if (pathname.includes("/scenes/")) return "Scene"
         if (pathname.includes("/studio")) return "Scene Studio"
-        if (pathname.includes("/gallery")) return "My videos"
+        if (pathname.includes("/gallery")) return SIMPLE_STUDIO ? "Library" : "My videos"
         if (pathname.includes("/exports")) return "Downloads"
         if (pathname.includes("/projects")) return "Project"
         return "Home"
@@ -86,7 +88,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
                 </div>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-                <LookSwitch />
+                {SIMPLE_STUDIO ? <><StudioPicker /><div className="hidden md:block"><LookSwitch /></div></> : <LookSwitch />}
                 <CommandPalette />
                 <Button
                     type="button"

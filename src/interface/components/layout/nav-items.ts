@@ -1,6 +1,7 @@
 // Phosphor duotone: an outline plus a soft filled accent, like the editor's own glyphs. Active items turn solid.
+import { CREATE_PATHS, studioSection } from "@/core/config/studio-navigation"
 import type { ComponentType } from "react"
-import { PencilLine, Waveform, DeviceMobileCamera, FilmReel, FilmSlate, GearSix, House, MaskHappy, MusicNotes, Scissors, type IconWeight } from "@phosphor-icons/react"
+import { Megaphone, PencilLine, Waveform, DeviceMobileCamera, FilmReel, FilmSlate, GearSix, House, MaskHappy, MusicNotes, Scissors, type IconWeight } from "@phosphor-icons/react"
 import { CreateGlyph } from "@/interface/components/ui/icons"
 import { musicVideoOn } from "@/core/config/music"
 import { MIMIC_ENABLED, STUDIO_ENABLED } from "@/core/config/feature-flags"
@@ -36,4 +37,22 @@ export const NAV_ITEMS: NavItem[] = [
     { name: "Scene Studio", href: "/dashboard/studio", icon: FilmSlate, tour: "nav-studio", disabled: !STUDIO_ENABLED, desktopOnly: true, isActive: (pathname) => pathname.startsWith("/dashboard/studio") || pathname.startsWith("/dashboard/projects") || pathname.startsWith("/dashboard/sequences") },
     { name: "My videos", href: "/dashboard/gallery", icon: FilmReel, tour: "nav-videos", isActive: (pathname) => pathname.startsWith("/dashboard/gallery") || pathname.startsWith("/dashboard/exports") },
     { name: "Settings", href: "/dashboard/settings", icon: GearSix, tour: "nav-settings", isActive: (pathname) => pathname.startsWith("/dashboard/settings") || pathname.startsWith("/settings") },
+]
+
+export const PRIMARY_NAV: NavItem[] = NAV_ITEMS
+    .filter(item => ['nav-home', 'nav-create', 'nav-edit', 'nav-videos', 'nav-settings'].includes(item.tour))
+    .map(item => {
+        const name = item.tour === 'nav-videos' ? 'Library' : item.name
+        return { ...item, name, desktopOnly: false, isActive: path => studioSection(path) === name }
+    })
+
+export const STUDIO_LINKS = [
+    { name: 'Quick video', href: CREATE_PATHS.quick, icon: CreateGlyph, hint: 'Make one clip' },
+    { name: 'Longer film', href: CREATE_PATHS.film, icon: FilmSlate, hint: 'Plan a connected story' },
+    { name: 'Ads & UGC', href: CREATE_PATHS.ads, icon: Megaphone, hint: 'Showcase a product' },
+    ...NAV_ITEMS.filter(item => !item.disabled && !PRIMARY_NAV.some(primary => primary.tour === item.tour))
+        .map(item => ({ name: item.name, href: item.href, icon: item.icon, hint: ({
+            'nav-reels': 'Create a vertical short', 'nav-anime': 'Animate a story', 'nav-music': 'Bring a song to life',
+            'nav-voice': 'Read a script', 'nav-mimic': 'Transform a performance', 'nav-studio': 'Build shot by shot',
+        } as Record<string, string>)[item.tour] })),
 ]
