@@ -168,3 +168,11 @@ test('a keyboard shortcut badge never shows on phones, and closing New project r
   assert.doesNotMatch(palette, /className="[^"]*lux-kbd[^"]*hidden/);
   assert.match(palette, /returnFocus=\{trigger\}/);
 });
+
+test("Longer film shows its lighting presets, shots and references without opening anything", () => {
+  const read = name => readFileSync(new URL(`../src/interface/components/fast-video/${name}`, import.meta.url), "utf8")
+  assert.doesNotMatch(read("ProductionShotSettings.tsx"), /StudioOptions/)
+  assert.doesNotMatch(read("ProductionDesk.tsx"), /StudioOptions/)
+  assert.match(read("ProductionShotSettings.tsx"), /label="Lighting for every shot"/)
+  assert.doesNotMatch(read("ProductionDesk.module.css"), /deskIn/)
+})

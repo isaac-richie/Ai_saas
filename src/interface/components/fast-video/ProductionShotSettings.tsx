@@ -1,6 +1,5 @@
 "use client"
 
-import { StudioOptions } from '@/interface/components/layout/StudioOptions';
 import { useId, useRef, useState } from "react"
 import { FILM_ASPECT_RATIOS, filmAspectRatio, productionShotSettingsSchema, type FilmAspectRatio, type ProductionShotSettings as Settings } from "@/core/validation/production-settings"
 import { KIE_VIDEO_MODEL_FAMILIES, MIN_FAST_TRACK_SECONDS, enabledVideoModels, maxVideoSeconds, modelForChoice, type VideoModelChoice } from "@/core/config/kie-video-models"
@@ -115,7 +114,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
 
     <div className={styles.frame}>
       <span className={styles.label}>Aspect ratio</span>
-      <div role="group" aria-label="Aspect ratio for every shot" className={styles.lengths}>{FILM_ASPECT_RATIOS.map(ratio => <button key={ratio} type="button" aria-pressed={frame === ratio} title={FRAMES[ratio].hint} onClick={() => setFrame(ratio)}><span className="inline-flex items-center justify-center gap-1.5"><FrameIcon ratio={ratio} />{FRAMES[ratio].label}<small className="hidden opacity-70 xl:inline">· {FRAMES[ratio].hint}</small></span></button>)}</div>
+      <div role="group" aria-label="Aspect ratio for every shot" className={`${styles.lengths} ${styles.ratios}`}>{FILM_ASPECT_RATIOS.map(ratio => <button key={ratio} type="button" aria-pressed={frame === ratio} title={FRAMES[ratio].hint} onClick={() => setFrame(ratio)}><span className="inline-flex items-center justify-center gap-1.5"><FrameIcon ratio={ratio} />{FRAMES[ratio].label}<small className="hidden opacity-70 xl:inline">· {FRAMES[ratio].hint}</small></span></button>)}</div>
     </div>
 
     <div className={styles.setup}>
@@ -140,8 +139,7 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
       </div>
     </div>
 
-    <StudioOptions title="Lighting & individual shots" summary={incomplete ? "Check settings" : `${value.length} shots`} attention={Boolean(incomplete)}>
-    <div className="mx-4 mt-4 rounded-2xl border border-white/[0.06] bg-black/20 p-3 sm:mx-7">
+    <div className={styles.lighting}>
       <LightingPicker
         label="Lighting for every shot"
         noneLabel={sharedLighting === null ? "Mixed: set per shot below" : "The crew lights each shot"}
@@ -184,7 +182,6 @@ export function ProductionShotSettings({ value, onChange, disabled }: { value: S
         />
       </div>
     </div>
-    </StudioOptions>
     <div className={styles.footnote} aria-live="polite"><span>{incomplete ? `${incomplete} ${incomplete === 1 ? "shot needs" : "shots need"} a model or duration. Tip: set a model for all shots above.` : "All shots configured."}</span><span>Longer films use more generations.</span></div>
   </fieldset>
 }

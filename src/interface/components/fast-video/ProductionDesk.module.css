@@ -86,7 +86,6 @@
     inset 0 1px 0 #ffffff08,
     0 40px 90px -50px #000,
     0 0 0 1px #00000040;
-  animation: deskIn .9s cubic-bezier(.22, 1, .36, 1) both;
 }
 .header {
   background:
@@ -174,11 +173,10 @@
 .emptyScreen p { font-weight: 300; }
 .progress { background: linear-gradient(90deg, color-mix(in srgb, var(--gold-400) 5.1%, transparent), transparent 60%); color: var(--gold-200); }
 .progress > span { background: var(--gold-400); box-shadow: none; }
-@keyframes deskIn { from { opacity: 0; transform: translateY(16px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes goldDrift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.05); } }
 @media (prefers-reduced-motion: reduce) {
-  .desk, .header em, .shotStrip button, .emptyScreen::before, .departments details[open] > :not(summary) { animation: none; }
+  .header em, .shotStrip button, .emptyScreen::before, .departments details[open] > :not(summary) { animation: none; }
 }
 
 /* ── Calm pass: one type family, neutral structure, gold only where it means something ── */
@@ -206,3 +204,8 @@
   .briefGrid { gap: 18px; }
   .briefGrid p:not(.eyebrow) { display: none; }
 }
+
+/* The brief runs the full width, so the presets and shots have room. */
+.briefGrid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.briefGrid p:not(.eyebrow) { max-width: 68ch; }
+.briefGrid textarea { min-height: 150px; }
