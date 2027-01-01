@@ -37,7 +37,7 @@ import { Loader2, Plus, Sparkles, Copy, Check, Wand2, Clapperboard, X, ChevronDo
 import { ShotFlowPanel, type FlowSequence, type FlowShot } from "@/interface/components/shots/ShotFlowPanel"
 import { StyleSwatch } from "@/interface/components/fast-video/preset-visuals"
 import { toast } from "sonner"
-import { FAST_TRACK_HANDOFF_KEY } from "@/core/config/handoff"
+import { FAST_TRACK_HANDOFF_KEY, sendIdea } from "@/core/config/handoff"
 
 const numericOptionalZod = z.coerce.number().optional()
 
@@ -584,7 +584,7 @@ export function ShotBuilder({ projectId, sceneId, onShotCreated, shots = [], seq
     const handleSendToFastTrack = () => {
         const prompt = (form.getValues("subject") || "").trim() || promptPreview.trim()
         if (!prompt) { toast.error("Build a prompt first."); return }
-        try { sessionStorage.setItem(FAST_TRACK_HANDOFF_KEY, prompt.slice(0, 4000)) } catch { /* storage blocked: Fast Track opens empty */ }
+        sendIdea(FAST_TRACK_HANDOFF_KEY, prompt.slice(0, 4000))
         router.push("/dashboard/fast-video")
     }
 

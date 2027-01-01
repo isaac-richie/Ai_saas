@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FAST_TRACK_HANDOFF_KEY, FILM_HANDOFF_KEY } from '@/core/config/handoff';
+import { FAST_TRACK_HANDOFF_KEY, FILM_HANDOFF_KEY, sendIdea } from '@/core/config/handoff';
 import { TalkButton } from '@/interface/components/visio/TalkButton';
 
 const IDEAS = [
@@ -22,12 +22,7 @@ export function QuickIdea() {
   const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('quick');
   function go() {
     const film = kind === 'film';
-    try {
-      if (idea.trim() && film) sessionStorage.setItem(FILM_HANDOFF_KEY, idea.trim());
-      else if (idea.trim()) sessionStorage.setItem(FAST_TRACK_HANDOFF_KEY, idea.trim());
-    } catch {
-      // Storage blocked: Create opens empty.
-    }
+    sendIdea(film ? FILM_HANDOFF_KEY : FAST_TRACK_HANDOFF_KEY, idea);
     router.push(film ? '/dashboard/fast-video?mode=film' : '/dashboard/fast-video');
   }
   return (

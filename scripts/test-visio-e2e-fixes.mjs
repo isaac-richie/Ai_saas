@@ -189,7 +189,7 @@ test("sign-in keeps its safety rules after the redesign", () => {
 
 test("Home hands an idea to Create without starting anything", () => {
   const idea = src("interface/components/dashboard/QuickIdea.tsx")
-  assert.match(idea, /sessionStorage\.setItem\(FAST_TRACK_HANDOFF_KEY/)
+  assert.match(idea, /sendIdea\(film \? FILM_HANDOFF_KEY : FAST_TRACK_HANDOFF_KEY, idea\)/)
   assert.doesNotMatch(idea, /fetch\(|core\/actions/)
   assert.match(src("interface/components/dashboard/ProjectList.tsx"), /project\.thumbnail_url && !failed\.has\(project\.id\)/)
 })

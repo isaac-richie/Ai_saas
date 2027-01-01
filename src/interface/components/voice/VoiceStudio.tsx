@@ -2,6 +2,8 @@
 import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { WorkspaceHeading } from '../layout/WorkspaceHeading';
 import { useEffect, useRef, useState } from 'react';
+import { useStoredValue } from '@/interface/hooks/use-stored-value';
+import { DEFAULT_DRAFT, readVoiceDraft, SAMPLE_SCRIPT } from './voice-draft';
 import { STUDIO_VOICES } from '@/core/config/voices';
 import { useStepBack } from '@/interface/components/layout/step-back';
 import ScenesPanel, { type CastApi } from './ScenesPanel';
@@ -185,11 +187,12 @@ const TABS = [
 type Tab = (typeof TABS)[number]['id'];
 
 export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: string; start?: Tab; cast?: CastApi; takes?: TakeApi }) {
-  const [voice, setVoice] = useState<VoiceId>('stefanie');
-  const [text, setText] = useState(
-    'The last train had gone. Then the station clock began to run backwards.'
-  );
-  const [speed, setSpeed] = useState(1);
+  const [raw, save] = useStoredValue(`visiowave.voice.single.v1:${owner ?? 'demo'}`, '', value => value);
+  const draft = readVoiceDraft(raw) ?? DEFAULT_DRAFT;
+  const { voice, text, speed } = draft;
+  const setText = (text: string) => save(JSON.stringify({ ...draft, text }));
+  const setVoice = (voice: VoiceId) => save(JSON.stringify({ ...draft, voice }));
+  const setSpeed = (speed: number) => save(JSON.stringify({ ...draft, speed }));
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Tab>(start);
   // Scenes read what this browser remembered, so they are only drawn once asked for, then kept.
@@ -205,7 +208,7 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
     if (start === 'scenes') setScenes(true);
   }, [start]);
   useVisioDraft("voice", script => {
-    if (text.trim() && text !== "The last train had gone. Then the station clock began to run backwards.") return false
+    if (text.trim() && text !== SAMPLE_SCRIPT) return false
     show("choose")
     setText(script)
     return true
@@ -331,7 +334,9 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
             {speed < 0.97 ? 'Slower' : speed > 1.03 ? 'Faster' : 'Normal'}
           </label>
           <p className="mt-3 text-sm break-words text-white/65">Preview · {previewLine(text)}</p>
-          <Audition voice={voice} label={label} text={text} speed={speed} allowFull onFull={account.on ? (t) => account.keep(t.key, t.label, t.text, t.bytes) : undefined} />
+          {!chosen && !STUDIO_VOICES.some(v => v.id === voice) ? (
+            <p role="status">{mine.canCreate === null && !mine.error ? 'Loading your voice…' : 'That voice is unavailable. Choose another voice to read your script.'}</p>
+          ) : <Audition voice={voice} label={label} text={text} speed={speed} allowFull onFull={account.on ? (t) => account.keep(t.key, t.label, t.text, t.bytes) : undefined} />}
           {chosen && (
             <MyVoiceTools
               key={chosen.id}

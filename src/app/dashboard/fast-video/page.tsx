@@ -36,7 +36,7 @@ export default async function FastVideoPage({ searchParams }: { searchParams?: P
       <CreateModeSwitch
         initialMode={params?.mode === 'film' ? 'film' : 'quick'}
         quick={<FastVideoStudio projects={projectsWithScenes} />}
-        film={<ProductionDesk />}
+        film={<ProductionDesk key={user?.id} owner={user?.id} />}
       />
     </div>
   );

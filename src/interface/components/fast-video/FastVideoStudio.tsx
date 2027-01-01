@@ -112,7 +112,7 @@ import { CampaignReferencesPanel, type CampaignOutputSettings } from "./Campaign
 import { CampaignBriefInput, type CampaignBriefInputHandle } from "./CampaignBriefInput"
 import { fitAdSettings, planAdsAction, type AdSettings } from "./ad-form"
 import { CampaignAssetMeta } from "./CampaignAssetMeta"
-import { FAST_TRACK_HANDOFF_KEY } from "@/core/config/handoff"
+import { FAST_TRACK_HANDOFF_KEY, takeIdea } from "@/core/config/handoff"
 import { captureVideoFrame, fetchImageBlob, uploadFrameImage } from "./frame-capture"
 import { QuickFlowSteps, QuickImageCard, useQuickImage } from "./QuickImage"
 import { quickFlowStep } from "@/core/config/quick-flow"
@@ -243,7 +243,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const campaignHasReferences = campaignMode(campaignReferences) !== "generic"
   // Reference campaigns default to Seedance (works with one image); generic keeps the planner's choice.
   const campaignModel = recommendedCampaignModel(campaignReferences, campaignSettings.modelOverride)
-  const [campaignAssetCount, setCampaignAssetCount] = useState(3)
+  const [campaignAssetCount, setCampaignAssetCount] = useState(1)
   const [campaignPlan, setCampaignPlan] = useState<StudioAdCampaignPlan | null>(null)
   const [campaignItems, setCampaignItems] = useState<CampaignBatchItem[]>([])
   const [isPlanningCampaign, setIsPlanningCampaign] = useState(false)
@@ -570,7 +570,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
         }
       }
       if (typeof parsed.campaignBrief === "string") setCampaignBrief(parsed.campaignBrief)
-      if (typeof parsed.campaignAssetCount === "number") setCampaignAssetCount(Math.max(1, Math.min(5, parsed.campaignAssetCount)))
+      if (typeof parsed.campaignAssetCount === "number" && Number.isInteger(parsed.campaignAssetCount) && parsed.campaignAssetCount >= 1 && parsed.campaignAssetCount <= 5) setCampaignAssetCount(parsed.campaignAssetCount)
       if (parsed.campaignPlan) setCampaignPlan(parsed.campaignPlan)
       if (Array.isArray(parsed.campaignItems)) setCampaignItems(recoverInterruptedItems(parsed.campaignItems))
       if (typeof parsed.campaignEngineModel === "string" || parsed.campaignEngineModel === null) setCampaignEngineModel(parsed.campaignEngineModel ?? null)
@@ -1452,7 +1452,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     && !campaignItems.some((item) => item.status === "queued" || item.status === "processing")
   const startNewCampaign = () => {
     const before = { campaignId, campaignBrief, campaignAssetCount, campaignPlan, campaignItems, campaignEngineModel, campaignReferences, campaignSettings }
-    setCampaignId(null); setCampaignBrief(""); setCampaignPlan(null); setCampaignItems([]); setCampaignEngineModel(null)
+    setCampaignId(null); setCampaignAssetCount(1); setCampaignBrief(""); setCampaignPlan(null); setCampaignItems([]); setCampaignEngineModel(null)
     setCampaignReferences(EMPTY_CAMPAIGN_REFERENCES)
     return () => {
       setCampaignId(before.campaignId); setCampaignBrief(before.campaignBrief); setCampaignAssetCount(before.campaignAssetCount)
@@ -2128,16 +2128,13 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
 
   // Prompt handed over from Home, or from Scene Builder ("Make video in Fast Track").
   useEffect(() => {
-    let prompt: string | null = null
-    try {
-      prompt = sessionStorage.getItem(FAST_TRACK_HANDOFF_KEY)
-      sessionStorage.removeItem(FAST_TRACK_HANDOFF_KEY)
-    } catch { prompt = null }
-    if (!prompt?.trim()) return
+    if (!sessionRestored) return
+    const prompt = takeIdea(FAST_TRACK_HANDOFF_KEY)
+    if (!prompt) return
     setActiveTab("builder")
     setSubject(prompt.trim())
     toast.success("Your idea is ready", { id: "fast-track-handoff", description: "Pick a model and press Generate." })
-  }, [])
+  }, [sessionRestored])
 
   const handleGenerateRef = useRef(handleGenerate)
   useEffect(() => { handleGenerateRef.current = handleGenerate })
@@ -3473,7 +3470,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
             <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-gold-300"><ListChecks className="size-4" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium text-ink-1">Make a set of ads</span>
+                <span className="block text-[13.5px] font-medium text-ink-1">Make an ad or a set</span>
                 <span className="block text-[12.5px] text-quiet">UGC · Describe your product, get one social ad, or up to five at once.</span>
               </span>
               <ChevronDown className="size-4 shrink-0 text-quiet transition-transform duration-300 group-open/campaign:rotate-180" />
@@ -3531,7 +3528,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
               value={campaignBrief}
               onChange={setCampaignBrief}
               references={campaignReferences}
-              placeholder="Create 3 ads for... (type @ to tag Character 1, Product 1…)"
+              placeholder="Describe your product or idea (type @ to tag a character or product)"
               className="studio-field min-h-20 resize-none rounded-xl text-white placeholder:text-white/35"
             />
             <CampaignReferencesPanel

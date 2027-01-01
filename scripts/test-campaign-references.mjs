@@ -236,7 +236,7 @@ test("references, plan fields and review flags persist; a missing migration degr
 // ─── UI is additive ──────────────────────────────────────────────────────
 test("Campaign References sits between the brief and the asset controls; actions keep references", () => {
   const studio = read("../src/interface/components/fast-video/FastVideoStudio.tsx")
-  const brief = studio.indexOf('placeholder="Create 3 ads for...')
+  const brief = studio.indexOf('placeholder="Describe your product or idea')
   const panel = studio.indexOf("<CampaignReferencesPanel")
   const assets = studio.indexOf("[1, 2, 3, 4, 5].map((count)")
   assert.ok(brief > 0 && brief < panel && panel < assets)
