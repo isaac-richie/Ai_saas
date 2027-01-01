@@ -150,3 +150,17 @@
 .runtime > span { font-size: 12px; color: var(--quiet); }
 @media (max-width: 560px) { .editor { padding: 18px 16px; } }
 @container (max-width: 400px) { .editor { margin-inline: 0; padding: 18px 16px; } }
+
+/* ── Everything in view: presets and shots sit on the page, with room between them ── */
+.frame { padding-bottom: 16px; }
+.ratios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lighting { min-width: 0; padding: 22px 28px 4px; }
+.durationControl { grid-column: 1 / -1; }
+.timeline { scroll-padding-inline: 28px; }
+.editorTitle > span:last-child { font-size: 12.5px; }
+.shot strong small { font-size: 12px; }
+.shotModel { font-size: 12.5px; }
+@media (max-width: 760px) { .lighting { padding: 18px 16px 2px; } .timeline { scroll-padding-inline: 16px; } .lengths button, .counter button { min-height: 40px; } .counter button { min-width: 40px; } }
+@container (max-width: 480px) { .setup > div:first-child { grid-column: 1 / -1; } .setup > div:nth-child(2) { grid-column: 1 / -1; justify-self: start; } .lengths:not(.ratios) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.runtime { flex-shrink: 0; }
+@container (max-width: 400px) { .frame, .setup, .lighting { padding-inline: 16px; } .timeline { scroll-padding-inline: 16px; } }
