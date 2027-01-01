@@ -10,7 +10,7 @@ const adsView = studio.slice(studio.indexOf(') : activeTab === "ads" ? ('), stud
 
 test("the ad tools are in the Ads & UGC tab, not in Create", () => {
   assert.ok(createView.length > 1000 && adsView.length > 1000)
-  for (const marker of ["Make a set of ads", "<MotionAdCard />", "handleGenerateCampaign", "handleUseCampaignItem(item)"]) {
+  for (const marker of ["Make an ad or a set", "<MotionAdCard />", "handleGenerateCampaign", "handleUseCampaignItem(item)"]) {
     assert.ok(!createView.includes(marker), `Create no longer has ${marker}`)
     assert.ok(adsView.includes(marker), `Ads & UGC has ${marker}`)
   }

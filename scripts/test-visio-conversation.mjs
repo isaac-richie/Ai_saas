@@ -135,7 +135,7 @@ test("only brief transcription gets one bounded retry, never an approval or canc
 })
 
 test("permission, authentication and rate errors have separate recovery messages without replay",async()=>{
-  for(const [code,reason] of [[401,"session"],[403,"access"],[429,"limit"],[415,"format"],[413,"format"]]){
+  for(const [code,reason] of [[401,"session"],[402,"quota"],[503,"busy"],[403,"access"],[429,"limit"],[415,"format"],[413,"format"]]){
     const t=transcriber([code,200])
     assert.equal((await t.run(()=>{})).error,reason)
     assert.equal(t.calls.length,1)
@@ -246,7 +246,7 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
 })
 
 /** Plays a turn on a pretend clock. `loud(t)` is the room, `words(t)` what a recording cut at t contains. */
-async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000, engine = "running" }) {
+async function playTurn({ quick=false, conversational = false, flush = false, finalWords, holdAt, finishAt, loud, words, reads = 1500, interimOk = true, interimStatus = 429, extraPause = false, until = 46000, engine = "running" }) {
   let time = 0, tick, level = 0, reply, doneAt
   const waiting = [], calls = { interim: 0, full: 0 }
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -257,33 +257,37 @@ async function playTurn({ loud, words, reads = 1500, interimOk = true, extraPaus
     AudioContext: class {
       state = engine === "suspended" ? "suspended" : "running"
       resume() { return Promise.resolve() }
-      createAnalyser() { return { getFloatTimeDomainData: array => engine === "dead" ? array.fill(0) : (typeof level === "number" ? sound(array, level) : sound(array, level.voice, level.room)) } }
+      createAnalyser() { if (engine === "broken") throw Error("Analyser unavailable"); return { getFloatTimeDomainData: array => engine === "dead" ? array.fill(0) : (typeof level === "number" ? sound(array, level) : sound(array, level.voice, level.room)) } }
       createMediaStreamSource() { return { connect() {}, disconnect() {} } }
     },
     MediaRecorder: class {
+      requestData = flush ? () => this.ondataavailable({ data: new Blob(["sample"]) }) : undefined
       static isTypeSupported() { return true }
       start() { this.state = "recording" }
       stop() { this.state = "inactive"; this.ondataavailable({ data: new Blob(["end"]) }); void this.onstop() }
     },
     fetch: (url, options) => {
-      const interim = url.includes("interim"), text = words(time)
+      const interim = url.includes("interim"), text = !interim && finalWords ? finalWords : words(time)
       calls[interim ? "interim" : "full"]++
       return new Promise((resolve, reject) => {
         options.signal.addEventListener("abort", () => reject(new Error("aborted")))
         const ok = !interim || interimOk
-        waiting.push({ at: time + reads, go: () => resolve({ ok, status: ok ? 200 : 429, json: async () => ({ text }) }) })
+        waiting.push({ at: time + reads, go: () => resolve({ ok, status: ok ? 200 : interimStatus, json: async () => ({ text }) }) })
       })
     },
   })
-  listen("studio", { extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
+  let end, resumed = 0
+  const recording = listen("studio", { onCaptureEnd: e => { end = e }, onResume: () => resumed++, quick, conversational, extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
   await settle()
   for (time = 60; time <= until && !reply; time += 60) {
+    if (time === holdAt) recording.hold()
+    if (time === finishAt) recording.finish()
     level = loud(time)
     tick()
     for (const one of waiting.filter(w => w.at <= time)) { waiting.splice(waiting.indexOf(one), 1); one.go() }
     await settle()
   }
-  return { reply, doneAt, calls }
+  return { reply, doneAt, calls, end, resumed }
 }
 // Speech dips between words; a steady level is a fan.
 const talk = (...spans) => t => spans.some(([a, b]) => t >= a && t < b) ? (t % 420 < 90 ? 0.004 : 0.06) : 0.0005
@@ -443,7 +447,7 @@ test("sound that never stops can't hold a finished request open", async () => {
 
 test("when the browser's sound engine is off, the words show when someone has finished", async () => {
   const said = spoken("Make a video of a dog surfing on big waves at sunset.", [600, 4600])
-  for (const engine of ["suspended", "dead"]) {
+  for (const engine of ["suspended", "dead", "broken"]) {
     const { reply, doneAt } = await playTurn({ engine, loud: () => 0, words: said })
     assert.match(reply.text, /at sunset/, engine)
     assert.ok(doneAt - 4600 <= 6000, `${engine}: waited ${doneAt - 4600} ms`)
@@ -481,4 +485,363 @@ test("a wavering reading is the same request; one more word is not", () => {
   assert.equal(said("A woman with a red umbr", "A woman with a red umbrella"), false)
   assert.equal(said("Go", "No"), false)
   assert.equal(said("", ""), false)
+})
+
+test("conversation waits through a thinking pause and keeps the next phrase", async () => {
+  const full = "Open with a quiet shot of the harbour"
+  const r = await playTurn({ conversational: true, extraPause: true, loud: talk([500, 2700], [7800, 9800]),
+    words: t => t < 7900 ? "Open with" : full })
+  assert.equal(r.reply.text, full)
+  assert.ok(r.doneAt >= 18200 && r.doneAt < 18700)
+})
+
+test("hands-free allows a delayed follow-up and gives short replies the full grace period", async () => {
+  const r = await playTurn({ conversational: true, loud: talk([11000, 12300]), reads: 300, words: () => "Okay." })
+  assert.equal(r.reply.text, "Okay.")
+  assert.ok(r.doneAt >= 17200 && r.doneAt < 18100)
+})
+
+test("keep listening overrides automatic turn endings until Done", async () => {
+  const r = await playTurn({ conversational: true, holdAt: 2400, finishAt: 15000,
+    loud: talk([500, 2100], [12100, 14000]), words: t => t < 12200 ? "Rain" : "Rain at dawn" })
+  assert.equal(r.reply.text, "Rain at dawn")
+  assert.ok(r.doneAt >= 15000)
+})
+
+test("UGC brief survives a late restart and stale previews, including brand and duration", async () => {
+  const finalWords = "I'm thinking about a UGC ad for Coca-Cola, twenty seconds."
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500], [6100, 8100]),
+    words: () => "I'm thinking about a UCG.", finalWords, reads: 250 })
+  assert.equal(r.reply.text, finalWords)
+  assert.equal(r.calls.full, 2)
+  // Last voiced sample is at 7920 ms, followed by a dip in the simulated voice.
+  assert.ok(r.doneAt >= 12920 && r.doneAt < 13400, String(r.doneAt))
+})
+
+test("five seconds of quiet sends automatically and matching reads avoid another network trip", async () => {
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500]),
+    words: () => "A twenty-second ad", reads: 1000 })
+  assert.equal(r.reply.text, "A twenty-second ad")
+  assert.equal(r.calls.full, 1)
+  assert.ok(r.doneAt >= 7400 && r.doneAt < 7700, String(r.doneAt))
+})
+
+test("speaking during the last second invalidates verified words and restarts the clock", async () => {
+  const r = await playTurn({ conversational: true, flush: true, loud: talk([500, 2500], [7000, 8400]),
+    words: t => t < 7100 ? "An ad" : "An ad for Coca-Cola", reads: 500 })
+  assert.equal(r.reply.text, "An ad for Coca-Cola")
+  assert.equal(r.end.reason, "Automatic")
+  assert.equal(r.resumed, 1)
+  assert.ok(r.end.stopped - r.end.lastVoice >= 5000 && r.end.stopped - r.end.lastVoice < 5060)
+  assert.ok(r.doneAt >= 13300 && r.doneAt < 13600, String(r.doneAt))
+})
+
+test("persistent room noise cannot hold an unchanged conversation until 45 seconds", async () => {
+  const r = await playTurn({ conversational: true, loud: t => Math.floor(t / 240) % 2 ? 0.07 : 0.004,
+    words: t => t < 3000 ? "A perfume" : "A perfume bottle on marble.", reads: 500 })
+  assert.equal(r.reply.text, "A perfume bottle on marble.")
+  assert.ok(r.doneAt >= 8000 && r.doneAt < 12000, String(r.doneAt))
+})
+
+test("tapping Done records a manual finish and does not claim five seconds", async () => {
+  const r = await playTurn({ conversational: true, finishAt: 3000, loud: talk([500,2400]), words: () => "An ad" })
+  assert.equal(r.end.reason, "Tapped")
+  assert.equal(r.end.stopped, 3000)
+  assert.ok(r.end.stopped - r.end.lastVoice < 1000)
+})
+
+test("voice timing separates detection, waiting and playback, with no words saved", () => {
+  let now = 6000
+  const store = new Map()
+  const {voiceTimer} = load("voice-timing", { performance: {now: () => now}, sessionStorage: {
+    getItem: k => store.get(k), setItem: (k,v) => store.set(k,v),
+  }})
+  const clock = voiceTimer("one")
+  clock.begin({reason:"Automatic", lastVoice:1000, stopped:6000, prepared:true, said:"private words"})
+  clock.mark("transcript")
+  now += 5
+  clock.mark("sent")
+  now += 350
+  clock.mark("response")
+  now += 200
+  clock.mark("playback")
+  now += 2100
+  clock.finish("Completed")
+  clock.finish("Stopped")
+  const rows = Object.fromEntries(voiceTimer("one").read())
+  assert.equal(rows["Reply playback"], "Completed")
+  assert.equal(rows["Audio played"], "2100 ms")
+  assert.equal(rows["Detected pause"], "5000 ms")
+  assert.equal(rows["Submission to reply or action"], "350 ms")
+  assert.equal(rows["Last speech to reply audio"], "5555 ms")
+  assert.equal(voiceTimer("two").read().length, 0)
+  assert.ok(![...store.values()][0].includes("private words"))
+})
+
+test("early interpretation is reused only for matching words, page and context", async () => {
+  let calls = 0
+  const location = {pathname:"/dashboard", search:""}
+  const {previewIntent} = load("understand-client", {location, URLSearchParams, AbortController, AbortSignal,
+    fetch: async () => { calls++; return {ok:true,json:async()=>({say:"Ready"})} }})
+  const ctx = {editing:false,previous:null}
+  const first = previewIntent()
+  first.prepare("make an ad",ctx)
+  first.prepare("make an ad",ctx)
+  assert.equal((await first.take("make an ad",ctx)).say,"Ready")
+  assert.equal(calls,1)
+  const second = previewIntent()
+  second.prepare("make an ad",ctx)
+  assert.equal(second.take("make an ad for tea",ctx),null)
+  const third = previewIntent()
+  third.prepare("make an ad",ctx)
+  location.pathname = "/dashboard/editor"
+  assert.equal(third.take("make an ad",ctx),null)
+  const last = previewIntent()
+  last.prepare("make an ad",ctx)
+  last.cancel()
+  assert.equal(last.take("make an ad",ctx),null)
+})
+
+test("playback reports natural completion or cancellation exactly once even with a late end event", async () => {
+  const results = []
+  let source
+  const {unlockSound, say, hush} = load("speech", {
+    AbortSignal, setTimeout, clearTimeout,
+    fetch: async () => ({ok:true, arrayBuffer:async () => new ArrayBuffer(1)}),
+    AudioContext: class {
+      state = "running"
+      async decodeAudioData(){ return {duration:1} }
+      createBufferSource(){ return source = {connect(){}, start(){}, stop(){}} }
+    },
+  })
+  unlockSound()
+  for (const cancel of [false,true]) {
+    let started
+    const playing = new Promise(resolve => {started = resolve})
+    const line = say("Confirm?", {voice:"test",muted:false,onPlayback:started,onFinish:r=>results.push(r)})
+    await playing
+    if (cancel) hush()
+    source.onended()
+    await line
+  }
+  assert.deepEqual(results, ["Completed","Stopped"])
+})
+
+test("hands-free hands the beginning of an interruption to the recorder and releases both tracks", async () => {
+  let tick, stopped = 0, volume = 0.01, channels = 0, delay
+  const stream = () => {
+    const tracks = [{readyState:"live",stop(){ stopped++ }}]
+    return {getTracks:()=>tracks,getAudioTracks:()=>tracks}
+  }
+  const node = {connect(){}, disconnect(){}}
+  let armed
+  const watching = new Promise(resolve => {armed = resolve})
+  const {unlockSound,say,releaseWarmMic} = load("speech", {
+    AbortSignal, setTimeout, clearTimeout, clearInterval(){}, performance,
+    setInterval(fn){tick=fn;armed();return 1},
+    navigator:{permissions:{query:async()=>({state:"granted"})},mediaDevices:{getUserMedia: async()=>stream()}},
+    fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)}),
+    AudioContext:class {
+      state="running"
+      async decodeAudioData(){return {duration:2}}
+      createBufferSource(){return {...node,start(){},stop(){}}}
+      createMediaStreamSource(){return node}
+      createMediaStreamDestination(){return {stream:stream()}}
+      createDelay(){return delay={...node,delayTime:{}}}
+      createAnalyser(){
+        const output = channels++ === 0
+        return {...node,getFloatTimeDomainData(data){data.fill(output?0.1:volume)}}
+      }
+    },
+  })
+  unlockSound()
+  let result
+  const line=say("Ready?",{muted:false,voice:"test",bargeIn:true,onFinish:r=>result=r})
+  await watching
+  for(let i=0;i<20;i++)tick()
+  assert.equal(result,undefined)
+  volume=0.3
+  for(let i=0;i<4;i++)tick()
+  await line
+  assert.equal(result,"Interrupted")
+  assert.equal(delay.delayTime.value,0.35)
+  assert.equal(stopped,0)
+  releaseWarmMic()
+  assert.equal(stopped,2)
+})
+
+test("quick mode keeps unfinished phrases and extra pauses, speeds up complete turns",async()=>{
+ for(const [words,extraPause,delay] of [["A twenty second ad",false,3000],["An ad for",false,5000],["A twenty second ad",true,7000]]){
+ const r=await playTurn({conversational:true,quick:true,extraPause,flush:true,loud:talk([500,2500]),words:()=>words,reads:500})
+ assert.equal(r.end.reason,"Automatic")
+ assert.ok(Math.abs(r.doneAt-2500-delay)<250,JSON.stringify(r))
+ }
+ const r=await playTurn({conversational:true,quick:true,flush:true,loud:talk([500,2500],[5150,6000]),words:t=>t<5150?"Make an ad":"Make an ad for Coca-Cola",reads:500})
+ assert.equal(r.reply.text,"Make an ad for Coca-Cola")
+ assert.ok(r.doneAt>8800)
+})
+
+test("two-part speech starts before the tail arrives and interruption never restarts the tail",async()=>{
+ const text="Start with a close shot of the bottle opening on ice. Hold this moment while the sound of the crowd rises and reveal the stadium in one move."
+ for(const interrupt of [false,true]){
+ let release,starts=0
+ const sources=[],results=[]
+ const audio={ok:true,arrayBuffer:async()=>new ArrayBuffer(1)}
+ const {say,speechParts,hush,unlockSound}=load("speech",{AbortSignal,setTimeout,clearTimeout,
+ fetch:async(_,opts)=>JSON.parse(opts.body).text.startsWith("Start")?audio:new Promise(r=>{release=r}),
+ AudioContext:class{state="running";async decodeAudioData(){return {duration:5}} createBufferSource(){const s={start(){},stop(){},connect(){},disconnect(){}};sources.push(s);return s}}})
+ assert.equal(speechParts(text).join(" "),text)
+ assert.equal(speechParts("Ready?").length,1)
+ unlockSound()
+ const line=say(text,{muted:false,voice:"test",onPlayback:()=>starts++,onFinish:r=>results.push(r)})
+ await new Promise(r=>setImmediate(r))
+ assert.equal(sources.length,1)
+ sources[0].onended()
+ if(interrupt)hush()
+ release(audio)
+ await new Promise(r=>setImmediate(r))
+ if(!interrupt)sources[1].onended()
+ await line
+ assert.equal(starts,1)
+ assert.equal(sources.length,interrupt?1:2)
+ assert.deepEqual(results,[interrupt?"Stopped":"Completed"])
+ }
+})
+
+test("exhausted studio credits end the current turn without resending audio or accepting a command", async () => {
+  const { reply, calls } = await playTurn({ loud: talk([500, 7000]), words: () => "go", interimOk: false, interimStatus: 402, reads: 100 })
+  assert.equal(reply.error, "quota")
+  assert.equal(reply.text, undefined)
+  assert.equal(calls.interim, 1)
+  assert.equal(calls.full, 0)
+})
+
+test("only explicit provider billing failures are reported as exhausted credits", async () => {
+  const { loadTs } = await import("./load-ts.mjs")
+  const { providerFailure } = await loadTs("core/services/provider-failure.ts")
+  for (const cause of [{ error: { code: "insufficient_quota" } }, new Error("429 You have no credits remaining."), { code: "credit_balance_exhausted" }])
+    assert.equal(providerFailure(cause), "quota")
+  assert.equal(providerFailure({ status: 429 }), "throttled")
+  assert.equal(providerFailure({ status: 502 }), "unavailable")
+  assert.equal(providerFailure(null), "unavailable")
+})
+
+test("the listen route separates credit, throttle and transport failures without leaking provider text", async () => {
+  const { loadTs } = await import("./load-ts.mjs")
+  const failure = await loadTs("core/services/provider-failure.ts")
+  const source = readFileSync("src/app/api/visio/listen/route.ts", "utf8")
+  let error, calls = 0, backups = 0
+  class Client {
+    static APIError = Error
+    static BadRequestError = class extends Error {}
+    constructor(options) { assert.equal(options.maxRetries, 0) }
+    audio = { transcriptions: { create() { calls++; throw error } } }
+  }
+  const imports = {
+    "openai": { default: Client, toFile: async () => ({}) },
+    "next/server": { NextResponse: Response },
+    "@/core/services/health/store": {recordHealth() {}},
+    "@/core/services/speech/transcribe": {async transcribeWords(){backups++;return {text:"go"}}},
+    "@/core/services/provider-failure": failure,
+    "@/core/services/visio/gate": { visioGate: async () => null },
+    "@/core/utils/security/bounded-body": { readBoundedBytes: async () => new Uint8Array(600) },
+    "@/core/services/visio/heard": { hearingKeywords() {}, hearingLanguages() {}, readHeard(text){return {text}} },
+    "@/core/config/speech-models": { plainTranscriptionModel() {} },
+  }
+  const exports = {}, logs = []
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { exports, require: name => imports[name], URL, AbortSignal, process: { env: {OPENAI_API_KEY:"test",ELEVENLABS_API_KEY:"test"} }, console: { error: (...args) => logs.push(args) } })
+  for (const [status, code, expected] of [[429, "insufficient_quota", 402], [429, "rate_limit_exceeded", 503], [500, "", 502]]) {
+    error = Object.assign(new Error("private details"), { status, code })
+    const response = await exports.POST(new Request("https://example.test/listen", { method: "POST", headers: { "content-type": "audio/webm" } }))
+    assert.equal(response.status, expected)
+    assert.doesNotMatch(await response.text(), /private details/)
+  }
+  assert.equal(calls, 3)
+  assert.equal(backups,0)
+  const headers={"content-type":"audio/webm","x-visio-backup":"elevenlabs"}
+  await exports.POST(new Request("https://example.test/listen?interim=1",{method:"POST",headers}))
+  assert.equal(backups,0)
+  const final=await exports.POST(new Request("https://example.test/listen",{method:"POST",headers}))
+  assert.deepEqual(await final.json(),{text:"go",backup:true,unsure:true})
+  assert.equal(backups,1)
+  assert.doesNotMatch(JSON.stringify(logs), /private details/)
+})
+
+test("a throttled interim read waits for the final recording and keeps later words", async () => {
+  const { reply, calls } = await playTurn({ loud: talk([500, 8200]), words: () => "Make an ad for twenty seconds.", interimOk: false, interimStatus: 503, reads: 100 })
+  assert.equal(reply.text, "Make an ad for twenty seconds.")
+  assert.equal(calls.interim, 1)
+  assert.equal(calls.full, 1)
+})
+
+test("browser dictation can only create an editable draft, never approve or execute a request", () => {
+  const agent = readFileSync("src/interface/components/visio/VisioAgent.tsx", "utf8")
+  const draft = agent.slice(agent.indexOf("function dictateDraft("), agent.indexOf("function startListening("))
+  assert.match(draft, /listen\("browser"[\s\S]*editTranscript\(/)
+  assert.doesNotMatch(draft, /\b(?:submit|run|finish|answer)\(/)
+  assert.match(agent, /onClick=\{dictateDraft\}>Dictate with browser/)
+})
+
+test("long spoken replies preserve the whole script within the speech route limit", () => {
+  const {speechParts} = load("speech")
+  const script = "First, open Create. Then choose the vertical shot. ".repeat(24).trim()
+  const parts = speechParts(script)
+  assert.equal(parts.join(" "), script)
+  assert.ok(parts.every(p => p.length <= 400))
+  const word = "x".repeat(399) + "🔥" + "x".repeat(440)
+  const chunks = speechParts(word)
+  assert.equal(chunks.join(""), word)
+  assert.ok(chunks.every(p => p.length <= 400 && p.isWellFormed()))
+})
+
+test("stream fallback is limited to transient failures before playback", async () => {
+  const {loadTs} = await import("./load-ts.mjs")
+  const stream = await loadTs("interface/components/visio/stream.ts")
+  for (const mode of ["network","after-start","denied","cancel"]) {
+    const results = []
+    let buffers = 0, starts = 0
+    const {say,unlockSound,hush} = load("speech", {
+      require: key => key === "./stream" ? {...stream, playStream:async (...args)=>{
+        if(mode==="after-start") args[5]()
+        if(mode==="denied") args[7]()
+        if(mode==="cancel") hush()
+        throw Error("Disconnected")
+      }} : load(key.slice(2)),
+      AbortSignal,AbortController,setTimeout,clearTimeout,
+      fetch: async () => { buffers++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)} },
+      AudioContext:class {
+        state="running"
+        createBuffer(){}
+        createGain(){}
+        async decodeAudioData(){ return {duration:1} }
+        createBufferSource(){return {connect(){},start(){this.onended()},disconnect(){}}}
+      }
+    })
+    unlockSound()
+    await say("Confirm?",{muted:false,voice:"test",onPlayback:()=>starts++,onFinish:r=>results.push(r)})
+    assert.equal(buffers,mode==="network"?1:0,mode)
+    assert.equal(starts,["network","after-start"].includes(mode)?1:0,mode)
+    assert.deepEqual(results,[mode==="network"?"Completed":"Stopped"])
+  }
+})
+
+test("losing a microphone ends the turn once without sending the interrupted recording",async()=>{
+  let lost, stopped=0
+  const replies=[]
+  const track={stop(){stopped++},addEventListener(event,fn){if(event==="ended")lost=fn}}
+  const {listen}=load("speech",{
+    AbortController,setTimeout,clearTimeout,clearInterval,setInterval,
+    navigator:{mediaDevices:{getUserMedia:async()=>({getAudioTracks:()=>[track],getTracks:()=>[track]})}},
+    performance,MediaRecorder:class{
+      static isTypeSupported(){return true}
+      start(){this.state="recording"}
+    }
+  })
+  listen("studio",{onDone:v=>replies.push(v.error),onLevel(){},onThinking(){},onInterim(){}})
+  await new Promise(resolve=>setImmediate(resolve))
+  lost()
+  lost()
+  assert.deepEqual(replies,["device"])
+  assert.equal(stopped,1)
 })

@@ -1,3 +1,4 @@
+import { ratings } from "@/core/services/visio/outcomes"
 /**
  * The Reels page's state rules, kept pure so they are tested without a browser: which step the
  * creator is on, what each shot becomes once a hook is picked, what the reel will use up, and what
@@ -19,6 +20,8 @@ export type Job = {
   own?: boolean
   /** The still before a change was asked for; it comes back if the change fails. */
   previous?: string | null
+  rating?: Omit<import("@/core/services/visio/outcomes").Rating,"kept">
+  budgeted?: boolean
 }
 export const IDLE: Job = { status: "idle" }
 
@@ -57,7 +60,7 @@ export function clipsReady(runs: ShotRun[]) {
 /** A failed clip is tried once more on its own (a failed generation is refunded, so the retry is free). */
 export const MAX_CLIP_ATTEMPTS = 2
 export function shouldRetryClip(job: Job) {
-  return job.status === "failed" && (job.attempts ?? 1) < MAX_CLIP_ATTEMPTS
+  return job.status === "failed" && !job.previous && !job.budgeted && (job.attempts ?? 1) < MAX_CLIP_ATTEMPTS
 }
 
 /**
@@ -72,9 +75,16 @@ export function sanitizeRuns(raw: unknown): ShotRun[] {
     const status = o.status === "ready" || o.status === "working" || o.status === "failed" ? o.status : "idle"
     const str = (v: unknown) => (typeof v === "string" && v.length < 2000 ? v : null)
     // Something "working" with no task to check can't be resumed; start it again.
-    if (status === "working" && !str(o.taskId)) return IDLE
+    if (status === "working" && !str(o.taskId)) {
+      const url = str(o.previous)
+      if (url) return { status: "ready", url, error: "The earlier version is back. Check activity before retrying." }
+      if (o.budgeted === true) return { status: "failed", error: "Lost contact during submission. Check activity before retrying." }
+      return IDLE
+    }
     if (status === "ready" && !str(o.url)) return IDLE
-    return { status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true, previous: str(o.previous) }
+    const valid = ratings([{...(o.rating as object),kept:false}])[0]
+    const rating = valid ? {take:valid.take,model:valid.model,profile:valid.profile,units:valid.units} : undefined
+    return { ...(rating ? {rating} : {}), status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true, previous: str(o.previous), ...(o.budgeted === true ? { budgeted: true } : {}) }
   }
   return raw.slice(0, 16).map((r) => {
     const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>
@@ -120,4 +130,8 @@ export function sanitizePortraits(raw: unknown): Record<string, Job> {
 
 export function formatSeconds(s: number) {
   return `${Math.round(s * 10) / 10} s`
+}
+
+export function replacementFailure(previous: string | null | undefined, error: string): Job {
+  return previous ? {status:"ready", url:previous, previous:null, taskId:null, error:error+" Original clip kept."} : {status:"failed",error}
 }

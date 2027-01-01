@@ -46,3 +46,11 @@ export function rememberBrief<T>(value: T) {
 export function asksToRepeat(text: string) {
   return /^(?:please )?(?:repeat(?: that)?|say that again|what did you say|one more time)(?: please)?[?.!]*$/i.test(text.trim().replace(/,/g, ""))
 }
+
+/** Route explicit requests for creative feedback away from production tools. */
+export function asksForDirection(raw: string, name: string) {
+  const text = raw.trim().toLowerCase().replace(/^hey +/, "")
+  const greeting = [name.toLowerCase(), "visio"].find(n => n && text.startsWith(n) && /^[, ]/.test(text.slice(n.length)))
+  const request = greeting ? text.slice(greeting.length).replace(/^[, ]+/, "") : text
+  return /^(?:(?:please|can you|could you) )?(?:let[’']?s brainstorm|brainstorm|help me brainstorm|let[’']?s discuss|give me (?:some |three |3 )?(?:creative )?ideas|(?:challenge|critique|review|improve) (?:my|this|the) (?:idea|pitch|concept|brief|story|script|hook)|give me (?:a stronger|two better) (?:hook|hooks|concept|concepts)|what[’']?s weak about (?:my|this) (?:idea|pitch|concept))\b/i.test(request)
+}

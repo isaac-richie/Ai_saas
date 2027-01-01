@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { STUDIO_VOICE_IDS } from "@/core/config/voices"
 import { visioGate } from "@/core/services/visio/gate"
+import { streamSpeech } from "@/core/services/speech/stream"
 import { speak } from "@/core/services/speech/speak"
 import { readBoundedBody } from "@/core/utils/security/bounded-body"
 import { createClient } from "@/infrastructure/supabase/server"
@@ -25,14 +26,19 @@ const schema = z.object({ text: z.string().trim().min(1).max(400), voice: z.enum
 /** One line of Visio's, read aloud in a studio voice. */
 export async function POST(request: Request) {
   // The local demo has no sign-in; it runs on the developer's own machine with their own key.
+  let names: ReturnType<typeof rememberedPronunciations> | undefined
   if (process.env.NODE_ENV !== "development") {
-    const blocked = await visioGate("speak", 30)
+    const blocked = await visioGate("speak", 30, (db, id) => { names = rememberedPronunciations(db, id) })
     if (blocked) return blocked
   }
   let input: z.infer<typeof schema>
   try { input = schema.parse(JSON.parse(await readBoundedBody(request, 4_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   try {
-    const audio = await speak({ text: sayAsRemembered(input.text, await pronunciations()), voice: input.voice, style: "conversation" })
+    if (request.headers.get("accept") === "audio/pcm") {
+      const stream = await streamSpeech(sayAsRemembered(input.text, await (names ?? pronunciations())), input.voice, request.signal)
+      return new NextResponse(stream, { headers: { "Content-Type": "audio/pcm", "Cache-Control": "private, no-store", "X-Accel-Buffering": "no" } })
+    }
+    const audio = await speak({ text: sayAsRemembered(input.text, await (names ?? pronunciations())), voice: input.voice, style: "conversation" })
     return new NextResponse(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" } })
   } catch {
     return NextResponse.json({ error: "The voice service isn't available." }, { status: 503 })

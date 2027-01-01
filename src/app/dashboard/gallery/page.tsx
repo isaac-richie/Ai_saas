@@ -1,3 +1,4 @@
+import { LocalVideoReview } from '@/interface/components/visio/VisualReview';
 import Link from 'next/link';
 import { ArrowUpRight, Download } from '@/interface/components/ui/icons';
 import { MediaGallery } from '@/interface/components/media/MediaGallery';
@@ -39,9 +40,12 @@ export default async function GalleryPage({
           </>
         }
       />
+      <LocalVideoReview />
       {projectLabel && (
-        <p className="mb-6 flex flex-wrap items-center gap-x-4 text-[15px] text-quiet">
-          <span>From <span className="text-ink-1">{projectLabel}</span></span>
+        <p className="text-quiet mb-6 flex flex-wrap items-center gap-x-4 text-[15px]">
+          <span>
+            From <span className="text-ink-1">{projectLabel}</span>
+          </span>
           <Link href="/dashboard/gallery" className="workspace-text-link">
             Show everything
           </Link>

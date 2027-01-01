@@ -1,3 +1,6 @@
+import { StudioShell } from "@/interface/components/layout/AppShell"
+import { VISIO_ENABLED } from "@/core/config/feature-flags"
+import { VisioDock } from "@/interface/components/visio/VisioDock"
 import { redirect } from "next/navigation"
 import { createClient } from "@/infrastructure/supabase/server"
 import { hasBetaAccess } from "@/core/services/beta-access"
@@ -21,9 +24,12 @@ export default async function DashboardLayout({
 
   // Private beta: only admins and approved Inner Circle members get the studio.
   if (!(await hasBetaAccess(user.email))) {
-    return <BetaComing email={user.email ?? ""} />
+    return <StudioShell><BetaComing email={user.email ?? ""} /></StudioShell>
   }
 
-  return <>{children}</>
+  return <>
+    <StudioShell>{children}</StudioShell>
+    {VISIO_ENABLED && <VisioDock key={user.id} userId={user.id} />}
+  </>
 }
 

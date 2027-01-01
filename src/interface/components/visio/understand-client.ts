@@ -10,13 +10,13 @@ export function currentPage(): string {
 }
 
 /** Asks the server what the creator meant. Null only when it can't be reached, so Visio falls back to its rules. */
-export async function understandSaid(said: string, context: { editing: boolean; previous: { said: string; asked: string } | null; screen?: VisioScreen | null }, timeoutMs = 9_000): Promise<Understood | null> {
+export async function understandSaid(said: string, context: { editing: boolean; previous: { said: string; asked: string } | null; screen?: VisioScreen | null }, timeoutMs = 9_000, cancel?: AbortSignal): Promise<Understood | null> {
   try {
     const response = await fetch("/api/visio/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ said: said.slice(0, 600), page: currentPage(), editing: context.editing, screen: context.screen ?? null, previous: context.previous && { said: context.previous.said.slice(-600), asked: context.previous.asked.slice(0, 300) } }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: cancel ? AbortSignal.any([cancel, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     })
     // It was read and made no sense: the rules would only guess, so ask.
     if (response.status === 422) return { say: NOT_CLEAR }
@@ -61,4 +61,24 @@ let acknowledged = 0
 /** A different acknowledgement each time, so it doesn't sound like a recording. */
 export function nextAcknowledgement(): string {
   return ACKNOWLEDGEMENTS[acknowledged++ % ACKNOWLEDGEMENTS.length]
+}
+
+/** One read-only prediction per recording. No command is run until the final transcript matches. */
+export function previewIntent() {
+  const controller = new AbortController()
+  let pending: { key: string; result: ReturnType<typeof understandSaid> } | undefined
+  type Context = Parameters<typeof understandSaid>[1]
+  const key = (text: string, context: Context) => JSON.stringify([currentPage(), text, context])
+  return {
+    prepare(text: string, context: Context) {
+      if (pending || controller.signal.aborted) return
+      pending = { key: key(text, context), result: understandSaid(text, context, 9000, controller.signal) }
+    },
+    take(text: string, context: Context) {
+      if (!controller.signal.aborted && pending?.key === key(text, context)) return pending.result
+      controller.abort()
+      return null
+    },
+    cancel() { controller.abort() },
+  }
 }

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client"
 
+import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { Card } from "@/interface/components/ui/card"
 import { Input } from "@/interface/components/ui/input"
 import { Dialog, DialogContent, DialogTitle } from "@/interface/components/ui/dialog"
@@ -536,6 +537,7 @@ export function MediaGallery({ assets, projectOptions = [], pendingIds = [], uns
                                 </div>
 
                                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+                                    {activeAsset.type === "video" && <VisualReview url={activeAsset.url} />}
                                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
                                         {([["Project", activeAsset.projectName], ["Scene", activeAsset.sceneName], ["Shot type", activeAsset.shotType], ["Lens", activeAsset.lensName]] as const).filter(([, value]) => value).map(([label, value]) => (
                                             <div key={label} className="contents">

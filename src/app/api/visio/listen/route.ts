@@ -1,3 +1,6 @@
+import { recordHealth } from "@/core/services/health/store"
+import { transcribeWords } from "@/core/services/speech/transcribe"
+import { providerFailure, quotaOperation } from "@/core/services/provider-failure"
 import { NextResponse } from "next/server"
 import OpenAI, { toFile } from "openai"
 import { plainTranscriptionModel } from "@/core/config/speech-models"
@@ -32,7 +35,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ text: "" })
   }
   try {
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 1 })
+    if (!process.env.OPENAI_API_KEY && process.env.ELEVENLABS_API_KEY) throw new Error("Primary unavailable")
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 })
     const keywords = hearingKeywords(request.headers.get("x-visio-words"))
     const read = async (hints: object) => client.audio.transcriptions.create({
       file: await toFile(audio, `request.${extension}`, { type }),
@@ -47,7 +51,23 @@ export async function POST(request: Request) {
     if (!text && !interim) console.warn(`Visio heard nothing: no words in the recording, bytes=${audio.byteLength};type=${type};${facts}`)
     return NextResponse.json({ text, unsure })
   } catch (error) {
-    console.error("Visio could not hear:", error instanceof OpenAI.APIError ? error.status : "transport error")
+    const reason = providerFailure(error)
+    console.error("[visio] transcription failed", { reason, interim, status: error instanceof OpenAI.APIError ? error.status : undefined })
+    if (reason === "quota") recordHealth({provider:"OpenAI",operation:quotaOperation(error,"Listening quota"),outcome:"quota",duration_ms:0})
+    const backup = process.env.ELEVENLABS_API_KEY
+    const status = error instanceof OpenAI.APIError ? error.status : undefined
+    if (!interim && backup && request.headers.get("x-visio-backup") === "elevenlabs" &&
+        !request.signal.aborted && (!status || status === 429 || status === 402 || status >= 500 || status === 408)) {
+      try {
+        const result = await transcribeWords({ bytes: audio, filename: `request.${extension}`, tidy:false, timeoutMs:10000 }, {elevenKey:backup})
+        const {text} = readHeard(result.text)
+        return NextResponse.json({ text, backup:true, unsure:true })
+      } catch {
+        return NextResponse.json({ error:"Both transcription services are unavailable." },{status:503})
+      }
+    }
+    if (reason === "quota") return NextResponse.json({ error: "Voice transcription is unavailable." }, { status: 402 })
+    if (reason === "throttled" || (!process.env.OPENAI_API_KEY && backup)) return NextResponse.json({ error: "Voice transcription is busy." }, { status: 503 })
     return NextResponse.json({ error: "The listening service is busy." }, { status: 502 })
   }
 }

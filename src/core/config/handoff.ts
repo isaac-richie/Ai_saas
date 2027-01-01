@@ -9,3 +9,26 @@ export function joinBrief(saved: string, idea: string) {
   if (!added || before.endsWith(added)) return saved
   return before ? `${before}\n\n${added}` : added
 }
+
+// Home and Create share a client runtime across Next.js navigations. Keep a
+// one-use copy for browsers that block storage. Never put the brief in a URL.
+const pending = new Map<string, string>()
+export function sendIdea(key: string, idea: string) {
+  const text = idea.trim()
+  if (!text) return
+  pending.set(key, text)
+  try {
+    window.sessionStorage.removeItem(key)
+    window.sessionStorage.setItem(key, text)
+  } catch { /* the in-memory handoff still works */ }
+}
+
+export function takeIdea(key: string) {
+  let text = pending.get(key)
+  pending.delete(key)
+  try {
+    text ??= window.sessionStorage.getItem(key) ?? undefined
+    window.sessionStorage.removeItem(key)
+  } catch { /* keep any text already read */ }
+  return text?.trim() ?? ""
+}

@@ -1,6 +1,7 @@
 "use client"
 
-import { FILM_HANDOFF_KEY, joinBrief } from "@/core/config/handoff"
+import { filmSession, saveFilmDraft } from "./film-draft"
+import { FILM_HANDOFF_KEY, joinBrief, takeIdea } from "@/core/config/handoff"
 import { useStepBack } from "@/interface/components/layout/step-back"
 import { voiceAction } from "../visio/continuation"
 import { productionForm, takeFilmApproval } from "./production-form"
@@ -42,14 +43,13 @@ export function productionMentions(assets: ProductionAsset[]): MentionReference[
 type Production = { planning_context?: { shotSettings?: ShotSettingDraft[]; findingsRepairUsed?: boolean; revisionScope?: { shots: number[] } }; parent_job_id?: string | null; id: string; brief: string; status: "brief" | "awaiting_approval" | "approved"; plan: ProductionPlan | null; reference_assets?: unknown; project_id?: string | null; scene_id?: string | null; sequence_id?: string | null; planning_stage?: "brief" | "story" | "departments" | "shots" | "complete"; planning_error?: string | null; revision_number?: number; created_at?: string | null }
 type ProductionView = "brief" | "direction" | "takes"
 
-const PRODUCTION_DESK_STORAGE_KEY = "aisas.production-desk.v1"
-
 /** A plain request, so the films load beside the page's server actions instead of after them. */
 async function savedFilms(): Promise<{ data?: unknown; error?: string }> {
   return (await fetch("/api/production/list", { cache: "no-store" })).json()
 }
 
-export function ProductionDesk() {
+export function ProductionDesk({ owner = "demo" }: { owner?: string }) {
+  const [draftReady, setDraftReady] = useState(false)
   const [jobs, setJobs] = useState<Production[]>([])
   const [shotSettings, setShotSettings] = useState<ShotSettingDraft[]>(emptyShotSettings)
   const [brief, setBrief] = useState("")
@@ -97,21 +97,15 @@ export function ProductionDesk() {
 
   // The brief is ready to type in at once; the saved films can take several seconds. An idea typed on Home
   // goes after anything already being written, and nothing typed meanwhile is replaced.
-  const fromHome = useRef(false)
+  const showBrief = useRef(false)
   useEffect(() => {
-    let saved = ""
-    let idea = ""
-    try {
-      const raw = JSON.parse(window.localStorage.getItem(PRODUCTION_DESK_STORAGE_KEY) || "null") as { brief?: unknown } | null
-      if (typeof raw?.brief === "string") saved = raw.brief
-    } catch { /* a malformed cache: start from an empty brief */ }
-    try {
-      idea = window.sessionStorage.getItem(FILM_HANDOFF_KEY)?.trim() ?? ""
-      window.sessionStorage.removeItem(FILM_HANDOFF_KEY)
-    } catch { /* storage blocked: the brief opens as it was */ }
-    if (idea) fromHome.current = true
+    const draft = filmSession(owner)
+    const saved = typeof draft?.brief === "string" ? draft.brief : ""
+    const idea = takeIdea(FILM_HANDOFF_KEY)
+    if (idea || saved.trim()) showBrief.current = true
     setBrief(current => joinBrief(current || saved, idea))
-  }, [])
+    setDraftReady(true)
+  }, [owner])
 
   useEffect(() => {
     let active = true
@@ -124,8 +118,12 @@ export function ProductionDesk() {
         let savedView: ProductionView = "brief"
         let hasSavedSession = false
         try {
-          const raw = window.localStorage.getItem(PRODUCTION_DESK_STORAGE_KEY)
-          const saved = raw ? JSON.parse(raw) as { selectedId?: string | null; view?: ProductionView; assets?: unknown; shotSettings?: unknown } : null
+          const saved = filmSession(owner, productions)
+          if (typeof saved?.brief === "string" && saved.brief && !filmSession(owner)) {
+            const legacyBrief = saved.brief
+            setBrief(current => current || legacyBrief)
+            showBrief.current = true
+          }
           const restoredSettings = productionShotSettingsSchema.safeParse(saved?.shotSettings)
           if (restoredSettings.success) setShotSettings(restoredSettings.data)
           const restoredAssets = productionAssetsSchema.safeParse(saved?.assets)
@@ -141,7 +139,7 @@ export function ProductionDesk() {
         setJobs(productions)
         setSelectedId(restored?.id || null)
         const restoredHasShots = restored ? productions.some(other => (other.parent_job_id || other.id) === (restored.parent_job_id || restored.id) && other.project_id) : false
-        setView(restored && !fromHome.current ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
+        setView(restored && !showBrief.current ? (!hasSavedSession ? "direction" : savedView === "takes" && !restoredHasShots ? "direction" : savedView) : "brief")
         setReady(true)
         setSessionRestored(true)
       }
@@ -149,16 +147,15 @@ export function ProductionDesk() {
       if (active) setError("Could not load productions. Please reload.")
     })
     return () => { active = false }
-  }, [])
+  }, [owner])
 
   useEffect(() => {
-    if (!sessionRestored) return
-    try {
-      window.localStorage.setItem(PRODUCTION_DESK_STORAGE_KEY, JSON.stringify({ brief, selectedId, view, assets, shotSettings }))
-    } catch {
-      // Server state remains authoritative when browser storage is unavailable.
+    if (!draftReady || (!sessionRestored && !brief && !filmSession(owner))) return
+    const metadata = sessionRestored ? { selectedId, view, assets, shotSettings } : undefined
+    if (!saveFilmDraft(owner, brief, metadata)) {
+      toast.error("Your film brief couldn't be saved in this browser. Copy it before leaving.", { id: "film-draft" })
     }
-  }, [brief, selectedId, sessionRestored, view, assets, shotSettings])
+  }, [owner, draftReady, brief, selectedId, sessionRestored, view, assets, shotSettings])
 
   useStepBack(view === "brief" ? null : view === "takes" && selected ? { to: "the direction", off: busy, go: () => setView("direction") } : { to: "the brief", off: busy, go: () => setView("brief") })
 
@@ -250,7 +247,7 @@ export function ProductionDesk() {
           minLength={8}
           maxLength={50000}
           value={brief}
-          onChange={setBrief}
+          onChange={value => { showBrief.current = true; setBrief(value) }}
           references={productionMentions(assets)}
           emptyHint="No references yet. Add images or videos below, then type @ to use them."
           placeholder="A quiet fashion film at dawn. One protagonist, an ivory coat, and a city coming to life… Type @ to use a reference."

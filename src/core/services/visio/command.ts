@@ -304,7 +304,14 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
       const capped = task[3].match(/^(.*?)[ ,;.-]+(?:and )?(?:for|within|under|with|spending|using|on)(?: a)?(?: budget of| limit of| max(?:imum)? of)? (?:up to |at most |no more than |max |maximum )?(\d{1,3}|[a-z]+) (?:units?|credits?)(?: max| maximum| tops)?$/i)
       const limitWord = capped?.[2].toLowerCase()
       const limit = limitWord ? (/^\d+$/.test(limitWord) ? Number(limitWord) : NUMBER_WORDS[limitWord]) : undefined
-      const prompt = capped && limit ? capped[1].trim() : task[3]
+      let prompt = capped && limit ? capped[1].trim() : task[3]
+      // A spoken addendum can be entirely settings. Keep creative instructions intact.
+      const addendum = prompt.match(/^(.+?)[ ,]+(?:and )?make it (.+)$/i)
+      if (addendum) {
+        const tail = takeDetails(addendum[2])
+        if ((tail.seconds || tail.ratio) && !tail.rest && (!tail.seconds || tail.seconds === details?.seconds)
+          && (!tail.ratio || tail.ratio === details?.ratio)) prompt = addendum[1]
+      }
       const extra = { ...(capped && limit ? { limit } : {}), ...said }
       if (task[1] && !/(seconds?|minutes?)/i.test(task[1])) {
         const word = task[1].trim().toLowerCase()
@@ -408,6 +415,7 @@ export function saysMore(raw: string): boolean {
  * alongside them makes it not a tweak, so it can't quietly drop part of what the person asked.
  */
 export function parseVisioTweak(raw: string): { seconds?: number; ratio?: "16:9" | "9:16" | "1:1" } | null {
+  if (/\d[.,]\d/.test(raw)) return null
   let text = raw.toLowerCase().replace(/’/g, "'").replace(/[.,!?;]+/g, " ")
   const tweak: { seconds?: number; ratio?: "16:9" | "9:16" | "1:1" } = {}
   text = text.replace(new RegExp(`\\b(${NUMBER})[ -]?(?:seconds?|secs?|s)\\b`, "i"), (_, n: string) => {
@@ -417,11 +425,18 @@ export function parseVisioTweak(raw: string): { seconds?: number; ratio?: "16:9"
   const shapes: [RegExp, "16:9" | "9:16" | "1:1"][] = [
     [/\b(?:vertical|portrait|9:16|tall)\b/, "9:16"], [/\b(?:widescreen|wide|landscape|horizontal|16:9)\b/, "16:9"], [/\b(?:square|1:1)\b/, "1:1"],
   ]
-  for (const [pattern, ratio] of shapes) if (pattern.test(text)) { tweak.ratio = ratio; text = text.replace(pattern, " ") }
+  for (const [pattern, ratio] of shapes) if (pattern.test(text)) { if (tweak.ratio) return null; tweak.ratio = ratio; text = text.replace(pattern, " ") }
   if (tweak.seconds === undefined && !tweak.ratio) return null
   if (tweak.seconds !== undefined && !(tweak.seconds > 0)) return null
   const filler = /^(?:actually|no|nope|sorry|oh|um|uh|hmm|wait|make|it|that|this|change|switch|go|to|instead|please|rather|let's|lets|do|a|an|the|video|clip|one|in|as|format|shape|mode|long|and|but|i|mean|meant|hey|visio|okay|ok)$/
   return text.split(/\s+/).filter(Boolean).every((word) => filler.test(word)) ? tweak : null
+}
+
+/** Only revise a draft awaiting confirmation. Never execute a follow-up as approval. */
+export function revisePendingBrief(command: VisioCommand | null, raw: string): VisioCommand | null {
+  if (!command || !["fast_video", "ugc", "motion_ad", "film"].includes(command.kind)) return null
+  const tweak = parseVisioTweak(raw)
+  return tweak ? { ...command, ...tweak } : null
 }
 
 /** The name people give their assistant: short, and only characters that can be said and matched. */

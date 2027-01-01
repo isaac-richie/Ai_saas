@@ -90,7 +90,7 @@ export type StudioAdPacket = z.infer<typeof studioAdPacketSchema>;
 
 export const studioAdCampaignRequestSchema = z.object({
   userIntent: z.string().min(8).max(50000),
-  assetCount: z.number().int().min(1).max(5).default(3),
+  assetCount: z.number().int().min(1).max(5).default(1),
   outputType: z.literal('video').default('video'),
   providerTarget: z.string().min(2).max(80).optional().default('kie'),
   campaignType: z.enum(['ugc', 'product_ad', 'narrative_sequence']).default('ugc'),

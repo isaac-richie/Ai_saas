@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { onVideoSubmitted, type VideoSubmitted } from "@/interface/lib/video-events"
@@ -34,10 +34,9 @@ function pressCreate(button: HTMLElement): Promise<VideoSubmitted> {
 }
 
 /** Visio on every studio page, plus the "your video is ready" notice for videos finished on the server. */
-export function VisioDock() {
+export function VisioDock({ userId }: { userId: string }) {
   const pathname = usePathname()
   const router = useRouter()
-  const [allowed, setAllowed] = useState(false)
   const agent = useRef<VisioHandle>(null)
   const path = useRef(pathname)
   const mine = useRef(new Set<string>())
@@ -69,7 +68,6 @@ export function VisioDock() {
         const response = await fetch("/api/videos/background", { method: "POST" })
         if (stopped) return
         if (response.ok) {
-          setAllowed(true)
           const { videos } = (await response.json()) as { videos: BackgroundVideo[] }
           if (stopped) return
           waiting = videos.some((video) => video.status === "processing")
@@ -111,11 +109,11 @@ export function VisioDock() {
     (path) => router.push(path),
     (line) => { agent.current?.tell(line) },
   ), [router])
-  if (!allowed) return null
+  // DashboardLayout already checked user and beta access. Background jobs may take minutes.
   const idea = pathname.startsWith("/dashboard/editor") ? "edit this video, fade in the first clip"
     : pathname.startsWith("/dashboard/music") ? "make a late night music video about leaving the city"
     : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
     : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
     : "make a 15 second cartoon reel about a lost puppy"
-  return <VisioAgent ref={agent} show={show} studio={studio} idea={idea} />
+  return <VisioAgent warmCreate={() => router.prefetch("/dashboard/fast-video")} userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
 }

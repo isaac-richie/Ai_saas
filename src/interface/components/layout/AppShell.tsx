@@ -6,13 +6,19 @@ import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
 import { MobileTabBar } from "./MobileTabBar"
 import { cn } from "@/core/utils"
-import { VISIO_ENABLED } from "@/core/config/feature-flags"
-import { VisioDock } from "@/interface/components/visio/VisioDock"
 import { GuidedTour } from "@/interface/components/onboarding/GuidedTour"
 
 const REDUCE_MOTION_STORAGE_KEY = "aisas.motion.reduce"
 
+// The authenticated layout owns the dashboard shell. Its VisioDock must stay
+// outside both the keyed page transition and the full-screen editor switch.
 export function AppShell({ children }: { children: React.ReactNode }) {
+    const path = usePathname()
+    if (path === "/dashboard" || path.startsWith("/dashboard/")) return <>{children}</>
+    return <StudioShell>{children}</StudioShell>
+}
+
+export function StudioShell({ children }: { children: React.ReactNode }) {
     // Open from the very first paint, so the page never slides sideways after loading. Phones hide it with CSS.
     const [isSidebarOpen, setIsSidebarOpen] = useState(true)
     const pathname = usePathname()
@@ -44,7 +50,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <main id="main-content" className="h-full">
                     {children}
                 </main>
-                {VISIO_ENABLED && pathname.startsWith("/dashboard/editor") ? <VisioDock /> : null}
             </div>
         )
     }
@@ -94,7 +99,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <MobileTabBar />
             <GuidedTour />
-            {VISIO_ENABLED && pathname.startsWith("/dashboard") ? <VisioDock /> : null}
         </div>
     )
 }

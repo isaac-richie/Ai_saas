@@ -1,3 +1,4 @@
+import { providerFailure } from "../provider-failure"
 import OpenAI, { toFile } from "openai"
 import { elevenLabs } from "./elevenlabs"
 import { speechKeys, type SpeechKeys } from "./speak"
@@ -66,12 +67,12 @@ export async function transcribeWords(
       return readScribe(await response.json())
     } catch (error) {
       failure = error
-      console.error("[speech] the main transcription failed", error instanceof Error ? error.message : error)
+      console.error("[speech] the main transcription failed", providerFailure(error))
     }
   }
   if (openAiKey) {
     try { return await backup(audio, openAiKey) } catch (error) {
-      console.error("[speech] the backup transcription failed", error instanceof Error ? error.message : error)
+      console.error("[speech] the backup transcription failed", providerFailure(error))
       if (!elevenKey) failure = error
     }
   }

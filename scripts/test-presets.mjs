@@ -136,9 +136,9 @@ test('Scene Builder prompt can be generated in place or sent to Quick video', ()
   assert.match(builder, /Enhance with AI/)
   assert.match(builder, /Undo enhance/, 'AI changes can be undone')
   assert.match(builder, /continuity_image_url: continuation\.imageUrl/, 'continued shots start from the approved image')
-  assert.match(builder, /sessionStorage\.setItem\(FAST_TRACK_HANDOFF_KEY/)
+  assert.match(builder, /sendIdea\(FAST_TRACK_HANDOFF_KEY/)
   const studio = read('../src/interface/components/fast-video/FastVideoStudio.tsx')
-  assert.match(studio, /sessionStorage\.removeItem\(FAST_TRACK_HANDOFF_KEY\)/, 'handoff is read once')
+  assert.match(studio, /takeIdea\(FAST_TRACK_HANDOFF_KEY\)/, 'handoff is read once')
 })
 
 test('Scene Builder guided loop: references reach the image model and one image is the anchor', () => {

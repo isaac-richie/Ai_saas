@@ -8,7 +8,19 @@ const outcome = await loadTs("interface/components/visio/outcome.ts")
 const read = (said, context = {}) => JSON.parse(JSON.stringify(parseVisioCommand(said, "Visio", context)))
 const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8")
 
+test("UGC separates a spoken settings addendum from creative direction", () => {
+  assert.deepEqual(read("Hey Visio, make a UGC ad for Coca-Cola, make it 20 seconds, vertical."), {
+    kind: "ugc", prompt: "Coca-Cola", seconds: 20, ratio: "9:16", count: 1,
+  })
+  assert.match(read("Make a UGC ad for tea and make it playful").prompt, /make it playful/)
+})
+
 test("Visio opens pages by name", () => {
+  for (const [place, { label }] of Object.entries(VISIO_PLACES)) {
+    for (const prefix of ["Open ", "Hey Visio, take me to ", "Go to "]) {
+      assert.deepEqual(read(prefix + label), { kind: "open", place }, prefix + label)
+    }
+  }
   const cases = {
     "open mimic": "mimic", "Visio, go to my videos": "videos", "take me to scene studio": "studio", "open the editor": "editor",
     "open film": "film", "go to the reels page": "reels", "show me my projects": "projects", "open settings": "settings",
@@ -177,7 +189,7 @@ test("sign-in keeps its safety rules after the redesign", () => {
 
 test("Home hands an idea to Create without starting anything", () => {
   const idea = src("interface/components/dashboard/QuickIdea.tsx")
-  assert.match(idea, /sessionStorage\.setItem\(FAST_TRACK_HANDOFF_KEY/)
+  assert.match(idea, /sendIdea\(film \? FILM_HANDOFF_KEY : FAST_TRACK_HANDOFF_KEY, idea\)/)
   assert.doesNotMatch(idea, /fetch\(|core\/actions/)
   assert.match(src("interface/components/dashboard/ProjectList.tsx"), /project\.thumbnail_url && !failed\.has\(project\.id\)/)
 })
@@ -196,11 +208,63 @@ test("the mic is smaller, moves off buttons and words, and tucks into the edge w
   const css = src("interface/components/visio/visio.module.css")
   assert.match(css, /\.orb \{\n  pointer-events: auto; position: absolute; right: 24px; bottom: 24px;\n  display: grid; place-items: center; width: 48px; height: 48px;/)
   assert.match(css, /\.orb \{ right: 12px; bottom: calc\(92px \+ env\(safe-area-inset-bottom\)\); width: 44px; height: 44px; \}/)
-  for (const rule of ['.orb[data-spot="bl"]', '.orb[data-spot="mr"]', '.orb[data-spot="ml"]', ".orb[data-tucked] { right: 0; transform: translateX(58%)", ".orb[data-scrolling]:not([data-live]):not(:hover):not(:focus-visible) { opacity: 0.35; }"]) assert.ok(css.includes(rule), rule)
+  for (const rule of ['.orb[data-spot="bl"]', '.orb[data-spot="mr"]', '.orb[data-spot="ml"]', ".orb[data-tucked] { right: 0; transform: translateX(58%)"]) assert.ok(css.includes(rule), rule)
 
   const agent = src("interface/components/visio/VisioAgent.tsx")
-  assert.match(agent, /data-spot=\{spot\} data-tucked=\{tucked && !opened \? "true" : undefined\} data-scrolling=/)
+  assert.match(agent, /data-spot=\{spot\} data-tucked=\{tucked && !opened \? "true" : undefined\}/)
+  assert.doesNotMatch(css, /data-scrolling|animation: breathe/)
+  assert.doesNotMatch(agent, /button.dataset.spot =|delete button.dataset.tucked/)
+  assert.match(agent, /probes.current.querySelector/)
+  assert.match(agent, /:hover, :focus-visible, :active/)
+  assert.match(agent, /cursor.visible && working && !paused/)
+  assert.equal(agent.match(/<VoiceReport /g)?.length, 2)
+  assert.match(agent, /phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && <VoiceReport /)
+  assert.match(agent, /Microphone and timing[\s\S]*<VoiceReport /)
   // Only moves while Visio is closed, so it never jumps out from under a finger.
   assert.match(agent, /if \(!button \|\| opened\) return/)
   assert.match(agent, /if \(mic\?\.width && !orb\.current\?\.dataset\.hide\) keep\.push/)
+})
+
+test("dashboard navigation keeps the active Visio turn outside the page that remounts", () => {
+  const shell = src("interface/components/layout/AppShell.tsx")
+  const layout = src("app/dashboard/layout.tsx")
+  assert.match(shell, /path\.startsWith\("\/dashboard\/"\)\) return <>{children}<\/>/)
+  assert.doesNotMatch(shell, /<VisioDock/)
+  assert.match(layout, /<StudioShell>{children}<\/StudioShell>\s*{VISIO_ENABLED && <VisioDock key={user.id} userId={user.id}/)
+  assert.doesNotMatch(layout, /key={pathname}/)
+})
+
+test("Visio lands on a moving target and cancels before pressing a paused control", async () => {
+  const { Stage, VisioStopped } = await loadTs("interface/components/visio/stage.ts")
+  const oldFrame = globalThis.requestAnimationFrame
+  const oldCancel = globalThis.cancelAnimationFrame
+  globalThis.requestAnimationFrame = callback => setTimeout(callback, 8)
+  globalThis.cancelAnimationFrame = clearTimeout
+  try {
+    let left = 30, clicks = 0
+    const el = {
+      scrollIntoView() {},
+      getBoundingClientRect: () => ({ left, top: 50, width: 40, height: 20 }),
+      click() { clicks++ },
+    }
+    const points = []
+    const stage = new Stage({ x: 0, y: 0 }, false, point => {
+      points.push(point)
+      left = 60
+    }, () => {})
+    await stage.moveTo(el)
+    assert.ok(points.length > 1)
+    assert.equal(points.at(-1).x, 80)
+    assert.equal(points.at(-1).y, 60)
+    stage.setPaused(true)
+    const pending = stage.press(el)
+    stage.cancel()
+    await assert.rejects(pending, VisioStopped)
+    assert.equal(clicks, 0)
+  } finally {
+    if (oldFrame) globalThis.requestAnimationFrame = oldFrame
+    else delete globalThis.requestAnimationFrame
+    if (oldCancel) globalThis.cancelAnimationFrame = oldCancel
+    else delete globalThis.cancelAnimationFrame
+  }
 })

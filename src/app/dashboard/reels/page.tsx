@@ -1,3 +1,4 @@
+import { createClient } from '@/infrastructure/supabase/server';
 import { ReelStudio } from '@/interface/components/reels/ReelStudio';
 
 export const dynamic = 'force-dynamic';
@@ -6,10 +7,11 @@ export const maxDuration = 300;
 export const metadata = { title: 'Reels' };
 
 /** Reels: describe it, drop images or record your voice, and get a finished vertical reel. */
-export default function ReelsPage() {
+export default async function ReelsPage() {
+  const {data:{user}} = await (await createClient()).auth.getUser();
   return (
     <div className="workspace-page">
-      <ReelStudio />
+      <ReelStudio userId={user?.id} />
     </div>
   );
 }

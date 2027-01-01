@@ -23,14 +23,14 @@ test('an idea from Home never replaces a film brief already being written', () =
 });
 
 test('Home and Longer film agree on where the idea travels', () => {
-  assert.match(src('interface/components/dashboard/QuickIdea.tsx'), /setItem\(FILM_HANDOFF_KEY/);
+  assert.match(src('interface/components/dashboard/QuickIdea.tsx'), /sendIdea\(film \? FILM_HANDOFF_KEY : FAST_TRACK_HANDOFF_KEY, idea\)/);
   const desk = src('interface/components/fast-video/ProductionDesk.tsx');
-  assert.match(desk, /getItem\(FILM_HANDOFF_KEY\)/);
-  assert.match(desk, /removeItem\(FILM_HANDOFF_KEY\)/);
+  assert.match(desk, /takeIdea\(FILM_HANDOFF_KEY\)/);
   assert.match(desk, /setBrief\(current => joinBrief\(current \|\| saved, idea\)\)/);
   // It must not wait for the saved films, which can take several seconds to load.
   const load = desk.slice(desk.indexOf('savedFilms().then('), desk.indexOf('}).catch(', desk.indexOf('savedFilms().then(')));
-  assert.doesNotMatch(load, /setBrief|FILM_HANDOFF_KEY/);
+  assert.doesNotMatch(load, /FILM_HANDOFF_KEY/);
+  assert.match(load, /setBrief\(current => current \|\| legacyBrief\)/);
 });
 
 test('saved films load by themselves, close to the database', async () => {

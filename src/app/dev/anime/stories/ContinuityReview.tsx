@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { reviewAnimeFrames } from '@/core/actions/anime-review';
 import { reviewTimes } from './production';
 
@@ -70,6 +70,8 @@ async function sample(url: string, times: number[]) {
 }
 
 export default function ContinuityReview({
+  automatic,
+  onCorrect,
   drawing,
   clip,
   refs,
@@ -79,6 +81,8 @@ export default function ContinuityReview({
   hit,
   accept,
 }: {
+  automatic: boolean;
+  onCorrect: (issue: string) => void;
   drawing?: 'opening' | 'ending';
   clip: string;
   refs: string[];
@@ -94,7 +98,18 @@ export default function ContinuityReview({
   const [issues, setIssues] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const times = reviewTimes(frames, paired, hit);
+  const ran = useRef(false);
+  const run = useEffectEvent(() => {
+    void inspect(true);
+  });
+  useEffect(() => {
+    if (!automatic || ran.current) return;
+    ran.current = true;
+    run();
+  }, [automatic]);
   async function inspect(ai: boolean) {
+    if (busy) return;
+    if (ai) setIssues([]);
     setBusy(true);
     setChecked(false);
     setMessage('');
@@ -107,7 +122,7 @@ export default function ContinuityReview({
       setSamples(images);
       if (ai) {
         const result = await reviewAnimeFrames({
-          references: await Promise.all(refs.map(still)),
+          references: await Promise.all([...new Set(refs)].slice(0, 8).map(still)),
           frames: images,
           notes: notes.slice(0, 3500),
         });
@@ -157,7 +172,19 @@ export default function ContinuityReview({
       <p role="status">{message}</p>
       {issues.map((issue, i) => (
         <p className="text-gold-200" key={i}>
-          {issue}
+          {issue}{' '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              onCorrect(issue);
+              setMessage(
+                'Added to Repair only this shot. Check the correction before spending credits.'
+              );
+            }}
+          >
+            Use correction
+          </button>
         </p>
       ))}
       <label className="block">

@@ -1,5 +1,6 @@
 "use client"
 
+import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { voiceAction } from "../visio/continuation"
 import { CorrectionBox, type CorrectionClip } from "./CorrectionBox"
 import { filmDrivers, type FilmDriver } from "../visio/film-hooks"
@@ -365,6 +366,7 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
       const jobs = [...shot.generation_jobs].sort((a, b) => (b.created_at || b.id).localeCompare(a.created_at || a.id)); const job = jobs[0]
       const takes = [...shot.shot_generations].sort((a, b) => b.take_number - a.take_number)
       const shotIndex = shots.findIndex(item => item.id === shot.id)
+      const previousShot = shot.previous_shot_id ? shots.find(s => s.id === shot.previous_shot_id) : shots[shotIndex - 1]
       const continuityBlocked = shotIndex > 0 && !hasApprovedContinuityFrame(shots[shotIndex - 1])
       const isContinuityGate = continuityGate?.shotId === shot.id
       return <article id={`shot-workspace-${shot.id}`} key={shot.id} className="rounded-lg border border-line p-3">
@@ -397,6 +399,16 @@ export function ProductionRunPanel({ productionId, projectId, sceneId, sequenceI
             const audioDetected = typeof safariVideo.webkitAudioDecodedByteCount === "number" && safariVideo.webkitAudioDecodedByteCount > 0 ? true : null
             void recordTakeInspection({ takeId: take.id, duration: video.duration, width: video.videoWidth, height: video.videoHeight, audioDetected }).then(refresh)
           }} />}
+          {take.output_url && take.status === "completed" && <VisualReview url={take.output_url}
+            previous={previousShot?.shot_generations.find(t => t.id === previousShot.approved_take_id)?.last_frame_url}
+            onNote={(note) => {
+              const old = reviewNotes[take.id] || ""
+              if (old.includes(note)) return true
+              const next = [old, note].filter(Boolean).join("\n")
+              if (next.length > 4000) return false
+              setReviewNotes(current => ({ ...current, [take.id]: next }))
+              return true
+            }} />}
           {take.review_status && take.review_status !== "pending" && <p className={`mt-2 text-xs ${take.review_status === "pass" ? "text-gold-300" : "text-amber-200"}`}>Metadata review: {take.review_status}{take.review_notes ? ` / ${take.review_notes}` : ""}</p>}
           {take.status === "completed" && <button disabled={inspectingTake === take.id} onClick={() => void inspectTake(take.id)} className="mt-3 rounded-full border border-gold-300/40 bg-gold-300/10 px-3 py-1.5 text-xs font-medium text-gold-300 disabled:opacity-40">{inspectingTake === take.id ? "Inspecting keyframes..." : "Inspect keyframes with crew"}</button>}
           {take.status === "completed" && shot.approved_take_id !== take.id && take.last_frame_url && <button className={`ml-2 mt-3 rounded-full px-3 py-1.5 text-xs font-medium ${take.review_status === "rejected" ? "border border-amber-200/40 bg-amber-200/10 text-amber-100" : "bg-gold-400 text-black"}`} onClick={() => void approveContinuityTake(shot, take)}>{take.review_status === "rejected" ? "Approve anyway" : "Approve continuity take"}</button>}
