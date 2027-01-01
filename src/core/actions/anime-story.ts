@@ -1,5 +1,9 @@
 'use server';
 
+import { resilientDirector } from '@/core/services/anime/reliability';
+import { recordHealth } from '@/core/services/health/store';
+import { resolveProductionModel } from '@/core/config/production-model-routing';
+import { providerFailure, quotaOperation } from '@/core/services/provider-failure';
 import { rhythmSchema } from '@/core/services/anime/direction';
 import { z } from 'zod';
 import { createClient } from '@/infrastructure/supabase/server';
@@ -59,19 +63,35 @@ export async function planAnimeStory(
       if (saved.length !== new Set(parsed.data.saved).size)
         return { error: 'One of those characters is no longer in your cast. Choose again.' };
     }
-    const model = openAiDirectorModel(undefined, {
+    const task = {
       role: 'anime-director',
       schema: draftSchemaFor(parsed.data, true),
       name: 'anime_story',
+    };
+    const key = process.env.ANIME_BACKUP_OPENAI_API_KEY?.trim();
+    const separate = !!key && key !== process.env.OPENAI_API_KEY;
+    const alternate = process.env.ANIME_BACKUP_MODEL?.trim() || resolveProductionModel('shot-enhancer').model;
+    const backup = separate || alternate !== resolveProductionModel(task.role).model
+      ? openAiDirectorModel(key || undefined, task, alternate) : undefined;
+    let switched = false;
+    const model = resilientDirector(openAiDirectorModel(undefined,task),backup,separate,(cause)=>{
+      if(providerFailure(cause)==="quota") recordHealth({provider:"OpenAI",operation:quotaOperation(cause,"Director quota"),duration_ms:0,outcome:"quota"});
+      switched = true;
+      console.info('[anime] using backup director');
     });
     const result = await directStory(model, { ...parsed.data, saved });
+    if (switched && result.ok) result.story.notes = ['Planned with the backup Director.', ...result.story.notes].slice(0,12);
     return result.ok ? { story: result.story } : { error: result.reason };
   } catch (error) {
-    const e = error as { status?: number; name?: string };
-    console.error('[anime] planning failed', { status: e.status, name: e.name });
+    const reason = providerFailure(error);
+    console.error('[anime] planning failed', { status: (error as { status?: number })?.status, reason });
+    if (reason === 'quota') {
+      recordHealth({provider:'OpenAI',operation:quotaOperation(error,'Director quota'),duration_ms:0,outcome:'quota'});
+      return { error: 'AI planning is unavailable because the studio’s AI credits ran out. Your draft is unchanged.' };
+    }
     return {
       error:
-        e.status === 429
+        reason === 'throttled'
           ? 'The Director is busy. Try again in a minute.'
           : 'The Director couldn’t plan this story. Try again.',
     };

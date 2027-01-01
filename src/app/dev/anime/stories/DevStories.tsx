@@ -60,6 +60,7 @@ const api = {
   },
   plan: async (input: { idea: string; saved: string[] }) => {
     await wait();
+    if (input.idea.startsWith('[offline]')) return { error: 'Planning unavailable. Your draft is unchanged.' };
     const who = savedCharacters(cast).filter((c) => input.saved.includes(c.version));
     let story = sampleStory();
     // Enough roles for everyone chosen.

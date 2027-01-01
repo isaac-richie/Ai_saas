@@ -117,5 +117,5 @@ export function VisioDock({ userId }: { userId: string }) {
     : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
     : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
     : "make a 15 second cartoon reel about a lost puppy"
-  return <VisioAgent userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
+  return <VisioAgent warmCreate={() => router.prefetch("/dashboard/fast-video")} userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
 }

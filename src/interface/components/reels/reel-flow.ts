@@ -1,3 +1,4 @@
+import { ratings } from "@/core/services/visio/outcomes"
 /**
  * The Reels page's state rules, kept pure so they are tested without a browser: which step the
  * creator is on, what each shot becomes once a hook is picked, what the reel will use up, and what
@@ -19,6 +20,7 @@ export type Job = {
   own?: boolean
   /** The still before a change was asked for; it comes back if the change fails. */
   previous?: string | null
+  rating?: Omit<import("@/core/services/visio/outcomes").Rating,"kept">
   budgeted?: boolean
 }
 export const IDLE: Job = { status: "idle" }
@@ -80,7 +82,9 @@ export function sanitizeRuns(raw: unknown): ShotRun[] {
       return IDLE
     }
     if (status === "ready" && !str(o.url)) return IDLE
-    return { status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true, previous: str(o.previous), ...(o.budgeted === true ? { budgeted: true } : {}) }
+    const valid = ratings([{...(o.rating as object),kept:false}])[0]
+    const rating = valid ? {take:valid.take,model:valid.model,profile:valid.profile,units:valid.units} : undefined
+    return { ...(rating ? {rating} : {}), status, url: str(o.url), taskId: str(o.taskId), ticket: str(o.ticket), error: str(o.error), attempts: typeof o.attempts === "number" ? o.attempts : undefined, own: o.own === true, previous: str(o.previous), ...(o.budgeted === true ? { budgeted: true } : {}) }
   }
   return raw.slice(0, 16).map((r) => {
     const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>

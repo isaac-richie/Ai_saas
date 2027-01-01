@@ -30,7 +30,12 @@ const sample: typeof listen = (_, listener) => {
   return { finish, hold() { held = true; }, cancel() { ended = true; clearInterval(timer); } };
 };
 
-export function DevVisio({ demo = false }: { demo?: boolean }) {
+const outOfCredits: typeof listen = (_, listener) => {
+  const timer = setTimeout(() => listener.onDone({ error: 'quota' }), 200);
+  return { finish() {}, cancel() { clearTimeout(timer); } };
+};
+
+export function DevVisio({ demo = false, quota = false }: { demo?: boolean; quota?: boolean }) {
   const [page, setPage] = useState<'home' | 'create'>('home');
 
   const show = useMemo(() => createVideoShow({
@@ -55,7 +60,7 @@ export function DevVisio({ demo = false }: { demo?: boolean }) {
       ) : (
         <FastVideoStudio projects={[]} />
       )}
-      <VisioAgent show={show} idea="make me a fast video of a woman running" listenWith={demo ? "studio" : "browser"} capture={demo ? sample : undefined} />
+      <VisioAgent userId="visio-demo" show={show} idea="make me a fast video of a woman running" listenWith={demo ? "studio" : "browser"} capture={quota ? outOfCredits : demo ? sample : undefined} />
     </div>
   );
 }

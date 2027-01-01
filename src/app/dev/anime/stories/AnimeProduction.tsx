@@ -119,6 +119,42 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
       return 0;
     }
   });
+  const [autoReview, setAutoReview] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState('');
+  const [corrections, setCorrections] = useState<Record<number, string>>({});
+  function completed(i: number, previous: Take, next: Take) {
+    const kind = previous.job?.kind;
+    if (kind && !next.error && !next.job) {
+      const url = next[kind];
+      if (url && autoReview) setReviewTarget(i + '|' + url);
+      setCorrections((old) => ({ ...old, [i]: '' }));
+      if (previous.still) {
+        try {
+          localStorage.setItem(
+            keys[i] + '.previous',
+            JSON.stringify({ ...previous, job: undefined, error: undefined })
+          );
+        } catch {
+          setWarning(true);
+        }
+      }
+    }
+    save(i, next);
+  }
+  function restoreTake(i: number) {
+    if (pending || lock.current) return;
+    try {
+      const previous = takeSchema.parse(
+        JSON.parse(localStorage.getItem(keys[i] + '.previous') ?? 'null')
+      );
+      if (previous.job || !previous.still) throw Error();
+      localStorage.setItem(keys[i] + '.previous', JSON.stringify(takes[i]));
+      save(i, { ...previous, approved: false });
+      setNotice('Restored shot ' + (i + 1) + '. Check references and approve it again.');
+    } catch {
+      setNotice('No previous take saved for this shot.');
+    }
+  }
   const [notice, setNotice] = useState('');
   const pending = starting !== null || takes.some((t) => !!t.job);
 
@@ -130,7 +166,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
     }
     setTakes((prev) => prev.map((old, j) => (i === j ? t : old)));
   }
-  async function start(i: number, kind: 'still' | 'end' | 'clip') {
+  async function start(i: number, kind: 'still' | 'end' | 'clip', keepEnd = false) {
     const t = takes[i],
       s = shots[i];
     const anchors = shotAnchors(story, takes, i);
@@ -178,7 +214,9 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
             (used + cost) +
             '.' +
             (t.clip || (t.still && kind === 'still') || (t.end && kind === 'end')
-              ? ' Success replaces existing work for this shot.'
+              ? kind === 'clip'
+                ? ' Success replaces the animation.'
+                : ' Success clears the old animation for this shot. Reapprove the drawings before animating again.'
               : '') +
             (kind === 'clip' && !t.end ? ' No ending is locked. The final pose can drift.' : '')
         )
@@ -195,6 +233,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
     } catch {
       return setNotice('Browser storage unavailable. Generation paused to protect your budget.');
     }
+    setReviewTarget('');
     lock.current = true;
     setStarting(i);
     try {
@@ -202,6 +241,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         const r = await startQuickImage({
           prompt: [
             kind === 'end' ? s.endPrompt : s.prompt,
+            corrections[i]?.trim() && 'Continuity correction: ' + corrections[i].trim(),
             kind === 'end'
               ? anchors.instruction.replace(
                   'Use the last',
@@ -215,13 +255,25 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           references: [...s.refs, ...anchors.urls, ...(kind === 'end' ? [t.still!] : [])],
         });
         if ('error' in r) return save(i, { ...t, error: r.error });
-        save(i, { ...t, error: undefined, job: { kind, anchors: anchors.urls, ...r.data } });
+        save(i, {
+          ...t,
+          error: undefined,
+          job: {
+            kind,
+            keepEnd: keepEnd && !referenceChanged(t, anchors.urls),
+            anchors: anchors.urls,
+            ...r.data,
+          },
+        });
       } else {
         const motion = takeMotion(story, i, s, !!t.end, rhythm);
         const r = await generateFastVideo({
           request_type: 'fast_video',
           prompt_inputs: {
             text_subject:
+              (corrections[i]?.trim()
+                ? 'Continuity correction: ' + corrections[i].trim() + '\n'
+                : '') +
               motion +
               '\nMaintain these cast and prop designs unless changed by the scripted action. ' +
               continuityNotes(story, i).slice(0, Math.max(0, 1850 - motion.length)),
@@ -240,9 +292,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
         if (!r.data) return save(i, { ...t, error: r.error || 'Could not start animation.' });
         const d = r.data as { url?: string; taskId?: string };
         const job: Take['job'] = { kind, taskId: d.taskId ?? '', resolution, mouthed: s.mouthed };
-        if (d.url) save(i, finish({ ...t, job }, kind, d.url));
-        else if (d.taskId)
-          save(i, { ...t, error: undefined, job });
+        if (d.url) completed(i, { ...t, job }, finish({ ...t, job }, kind, d.url));
+        else if (d.taskId) save(i, { ...t, error: undefined, job });
         else save(i, { ...t, error: 'No video task returned. Check My videos before retrying.' });
       }
     } catch {
@@ -268,7 +319,9 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
     };
   });
   const output = refs.some((r) => r.blocked || r.changed) ? null : exportProps(story, takes, mine);
-  const unvoiced = shots.flatMap((_, i) => (takes[i].mouthed && !currentVoice(spokenLine(story, i, mine), takes[i].voice) ? [i + 1] : []));
+  const unvoiced = shots.flatMap((_, i) =>
+    takes[i].mouthed && !currentVoice(spokenLine(story, i, mine), takes[i].voice) ? [i + 1] : []
+  );
   return (
     <div className="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
       <div ref={preview} className="min-w-0 scroll-mt-24 @3xl:sticky @3xl:top-20">
@@ -283,6 +336,19 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           }
           /{takes.length} approved
         </h2>
+        <label className="block text-sm text-white/80">
+          <input
+            type="checkbox"
+            checked={autoReview}
+            disabled={pending}
+            onChange={(e) => setAutoReview(e.target.checked)}
+          />{' '}
+          Automatically check new artwork and clips
+          <span className="block text-xs text-white/60">
+            This session only. Sends samples and references to OpenAI for face, costume and pose
+            checks. API charges may apply. You approve every repair.
+          </span>
+        </label>
         <fieldset disabled={pending} className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold">New takes · {plan(0).label}</legend>
           <VideoModelPicker
@@ -292,26 +358,30 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
             disabled={pending}
             autoNote="Kling 4.5 Preview, at the quality you choose"
           />
-          {usual && <div className="grid grid-cols-3 gap-1">
-            {modes.map((m) => (
-              <button
-                type="button"
-                key={m}
-                aria-pressed={mode === m}
-                onClick={() => choose(m)}
-                className={
-                  'min-w-0 rounded-xl border py-2 text-xs ' +
-                  (mode === m
-                    ? 'border-gold-200 bg-gold-200/10 text-gold-100'
-                    : 'border-white/15 text-white/75')
-                }
-              >
-                <span className="block font-semibold">{m}</span>
-                {m === 'Balanced' ? 'Mixed' : resolutionFor(m, false)}
-                <span className="mt-1 block tabular-nums">~{estimateTakes(takes, m, high)} cr</span>
-              </button>
-            ))}
-          </div>}
+          {usual && (
+            <div className="grid grid-cols-3 gap-1">
+              {modes.map((m) => (
+                <button
+                  type="button"
+                  key={m}
+                  aria-pressed={mode === m}
+                  onClick={() => choose(m)}
+                  className={
+                    'min-w-0 rounded-xl border py-2 text-xs ' +
+                    (mode === m
+                      ? 'border-gold-200 bg-gold-200/10 text-gold-100'
+                      : 'border-white/15 text-white/75')
+                  }
+                >
+                  <span className="block font-semibold">{m}</span>
+                  {m === 'Balanced' ? 'Mixed' : resolutionFor(m, false)}
+                  <span className="mt-1 block tabular-nums">
+                    ~{estimateTakes(takes, m, high)} cr
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           {!usual && (
             <p className="text-xs text-white/75">
               ~{estimateTakes(takes, mode, high, model)} credits to finish with {plan(0).label}.
@@ -345,7 +415,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           )}
         </fieldset>
         <details className="rounded-xl border border-white/15 p-3 text-sm">
-          <summary className="cursor-pointer text-gold-100">
+          <summary className="text-gold-100 cursor-pointer">
             Budget · ~{estimateTakes(takes, mode, high, model)} Kie credits to finish
           </summary>
           <p className="my-2">
@@ -353,8 +423,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
             {usual
               ? clipCost['480p'] + ' at 480p or ' + clipCost['1080p'] + ' at 1080p'
               : plan(0).cost + ' per clip'}
-            . Excludes optional endings, retries and cast. Reuse
-            matching endings for free.
+            . Excludes optional endings, retries and cast. Reuse matching endings for free.
           </p>
           <label>
             Shot budget across stories in this browser
@@ -404,10 +473,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
           return (
             <article
               key={s.key}
-              className="flex flex-wrap items-start gap-3 rounded-2xl border border-white/10 bg-ground-1 p-4"
+              className="bg-ground-1 flex flex-wrap items-start gap-3 rounded-2xl border border-white/10 p-4"
             >
               <button
-                className="flex w-full items-center gap-3 text-left text-sm text-gold-100 hover:text-white"
+                className="text-gold-100 flex w-full items-center gap-3 text-left text-sm hover:text-white"
                 onClick={() => {
                   setJump({ index: i });
                   preview.current?.scrollIntoView({ block: 'nearest' });
@@ -443,7 +512,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
               <div className="w-full min-w-0 space-y-3 text-sm leading-relaxed text-white/80">
                 <p>{story.shots[i].action}</p>
                 <details>
-                  <summary className="cursor-pointer text-xs text-gold-100">
+                  <summary className="text-gold-100 cursor-pointer text-xs">
                     Cast, gear & choreography
                   </summary>
                   <p className="whitespace-pre-line">{continuityNotes(story, i)}</p>
@@ -453,7 +522,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                 {blocked && <p className="text-gold-200">{blocked}</p>}
                 {!blocked && changed && !t.job && (
                   <div className="space-y-2">
-                    <p className="text-sm text-gold-200">
+                    <p className="text-gold-200 text-sm">
                       Character reference changed. Compare face, outfit and proportions before
                       keeping this shot.
                     </p>
@@ -490,7 +559,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                     open={!t.stillApproved || !!(t.end && !t.endApproved)}
                     className="rounded-lg bg-black/25 p-2"
                   >
-                    <summary className="cursor-pointer text-xs text-gold-100">
+                    <summary className="text-gold-100 cursor-pointer text-xs">
                       Compare identity & poses
                     </summary>
                     <div className="mt-2 grid grid-cols-2 gap-2">
@@ -537,7 +606,7 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                   </p>
                 )}
                 {t.job ? (
-                  <Pending take={t} save={(next) => save(i, next)} />
+                  <Pending take={t} save={(next) => completed(i, t, next)} />
                 ) : starting === i ? (
                   'Starting…'
                 ) : (
@@ -550,6 +619,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                       !t.approved && (
                         <ContinuityReview
                           key={t.clip}
+                          automatic={autoReview && reviewTarget === i + '|' + t.clip}
+                          onCorrect={(issue) =>
+                            setCorrections((old) => ({ ...old, [i]: issue.slice(0, 240) }))
+                          }
                           clip={t.clip}
                           refs={[...s.refs, ...urls, t.still!, ...(t.end ? [t.end] : [])]}
                           frames={story.shots[i].frames}
@@ -563,6 +636,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                       <ContinuityReview
                         key={'opening' + t.still}
                         drawing="opening"
+                        automatic={autoReview && reviewTarget === i + '|' + t.still}
+                        onCorrect={(issue) =>
+                          setCorrections((old) => ({ ...old, [i]: issue.slice(0, 240) }))
+                        }
                         clip={t.still}
                         refs={[...s.refs, ...urls]}
                         notes={
@@ -600,7 +677,47 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                           Use previous ending · free
                         </button>
                       )}
-                    {!blocked && !changed && t.stillApproved && !t.clip && (
+                    {t.still && (
+                      <details className="w-full">
+                        <summary className="text-gold-100 cursor-pointer">
+                          Repair only this shot
+                        </summary>
+                        <label className="block">
+                          Correction for the next request
+                          <textarea
+                            maxLength={240}
+                            rows={2}
+                            value={corrections[i] ?? ''}
+                            onChange={(e) =>
+                              setCorrections({ ...corrections, [i]: e.target.value })
+                            }
+                            placeholder="Keep the original collar and brass buttons."
+                            className="mt-1 w-full rounded-lg bg-black/30 p-2"
+                          />
+                        </label>
+                        <p className="mb-2 text-xs">
+                          Changing a drawing clears this shot’s animation on success. Linked shots
+                          may need review.
+                        </p>
+                        {!blocked && !changed && t.end && (
+                          <button
+                            className={button}
+                            disabled={pending}
+                            onClick={() => start(i, 'still', true)}
+                          >
+                            Redraw opening · keep ending · ~{imageCost} cr
+                          </button>
+                        )}
+                        <button
+                          className={button}
+                          disabled={pending}
+                          onClick={() => restoreTake(i)}
+                        >
+                          Restore previous take
+                        </button>
+                      </details>
+                    )}
+                    {!blocked && !changed && t.stillApproved && (!t.clip || t.end) && (
                       <button disabled={pending} className={button} onClick={() => start(i, 'end')}>
                         {t.end ? 'Redraw ending' : 'Draw ending'} · ~{imageCost} cr
                       </button>
@@ -609,6 +726,10 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                       <ContinuityReview
                         key={'ending' + t.end}
                         drawing="ending"
+                        automatic={autoReview && reviewTarget === i + '|' + t.end}
+                        onCorrect={(issue) =>
+                          setCorrections((old) => ({ ...old, [i]: issue.slice(0, 240) }))
+                        }
                         clip={t.end}
                         refs={[...s.refs, ...urls, t.still!]}
                         notes={
@@ -627,8 +748,8 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
                         className={button}
                         onClick={() => start(i, 'clip')}
                       >
-                        {t.clip ? 'Retry animation' : 'Animate'} · {made.resolution ?? made.label} · ~
-                        {made.cost} cr
+                        {t.clip ? 'Retry animation' : 'Animate'} · {made.resolution ?? made.label} ·
+                        ~{made.cost} cr
                       </button>
                     )}
                     <button
@@ -648,9 +769,12 @@ function Production({ story, mine, user, rhythm }: Props & { user: string }) {
       {output && starting === null && (
         <div className="space-y-3 @3xl:col-span-2">
           {unvoiced.length > 0 && (
-            <p role="status" className="text-sm text-gold-200">
-              {unvoiced.length > 1 ? `Shots ${unvoiced.join(', ')} were` : `Shot ${unvoiced[0]} was`} filmed without speech and{' '}
-              {unvoiced.length > 1 ? 'have' : 'has'} no voice yet. Add {unvoiced.length > 1 ? 'the voices' : 'the voice'} above, or export without.
+            <p role="status" className="text-gold-200 text-sm">
+              {unvoiced.length > 1
+                ? `Shots ${unvoiced.join(', ')} were`
+                : `Shot ${unvoiced[0]} was`}{' '}
+              filmed without speech and {unvoiced.length > 1 ? 'have' : 'has'} no voice yet. Add{' '}
+              {unvoiced.length > 1 ? 'the voices' : 'the voice'} above, or export without.
             </p>
           )}
           <AnimeExport {...output} words={story.shots.map((shot) => shot.words)} />

@@ -81,10 +81,10 @@ export async function clipFrames(url: string, times: number[]): Promise<Blob[]> 
   }
 }
 
-function jpeg(canvas: HTMLCanvasElement) {
+function jpeg(canvas: HTMLCanvasElement, limit=260000) {
   for (const quality of [0.82,0.65,0.45]) {
     const image = canvas.toDataURL("image/jpeg",quality)
-    if (image.startsWith("data:image/jpeg;") && image.length <= 260000) return image
+    if (image.startsWith("data:image/jpeg;") && image.length <= limit) return image
   }
   throw new Error(UNREADABLE)
 }
@@ -93,9 +93,9 @@ export async function sampleVideo(url: string, times: (duration:number) => numbe
   signal.throwIfAborted()
   const video = await openClip(url,signal)
   try {
-    const canvas = canvasFor(video, 768)
-    const frames = []
     const base=times(video.duration)
+    const canvas = canvasFor(video, base.length>10 ? 600 : 768)
+    const frames = []
     let chosen=base
     if(onScan){
       const probe=document.createElement("canvas")
@@ -125,7 +125,7 @@ export async function sampleVideo(url: string, times: (duration:number) => numbe
       video.currentTime = ms / 1000
       await seek
       canvas.getContext("2d")!.drawImage(video,0,0,canvas.width,canvas.height)
-      frames.push({ms,image:jpeg(canvas)})
+      frames.push({ms,image:jpeg(canvas,base.length>10?130000:260000)})
     }
     return frames
   } finally {

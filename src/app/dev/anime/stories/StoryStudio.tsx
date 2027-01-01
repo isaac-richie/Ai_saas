@@ -1,4 +1,5 @@
 'use client';
+import { useVisioDraft } from '@/interface/components/visio/handoff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStepBack } from '@/interface/components/layout/step-back';
 import ReferenceStudy from './ReferenceStudy';
@@ -9,6 +10,7 @@ import { WorkspaceHeading } from '@/interface/components/layout/WorkspaceHeading
 import { UsersThree, ArrowRight, Check, PlayCircle } from '@phosphor-icons/react';
 import { planAnimeStory } from '@/core/actions/anime-story';
 import { FPS, reviewAnime, STORY_LENGTHS } from '@/core/services/anime/preflight';
+import { checkpoint, readVersions } from '@/core/services/anime/reliability';
 import { compileStory, storyKey } from '@/core/services/anime/compile';
 import { sampleStory } from '@/core/services/anime/sample-story';
 import {
@@ -134,6 +136,25 @@ export default function StoryStudio({
     previousStep.current = step;
   }, [step]);
   const [index, setIndex] = useState(0);
+  const historyKey = store + '.versions.v1';
+  const [versions, setVersions] = useState(() => {
+    try {
+      return readVersions(localStorage.getItem(historyKey));
+    } catch {
+      return [];
+    }
+  });
+  const [versionNote, setVersionNote] = useState('');
+  function remember(current: Story) {
+    const list = checkpoint(versions, current, Date.now());
+    setVersions(list);
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(list));
+      setVersionNote('Version saved on this browser.');
+    } catch {
+      setVersionNote('Version kept in this tab only. Browser storage is full or unavailable.');
+    }
+  }
   const [past, setPast] = useState<Story[]>([]);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,6 +162,13 @@ export default function StoryStudio({
   const [unsaved, setUnsaved] = useState(false);
   const planning = useRef(0);
   const [mine, setMine] = useState<Character[]>([]);
+  useVisioDraft('anime', (idea) => {
+    if (busy || reading || saved.story || saved.idea.trim() || idea.length > MAX_IDEA_CHARS)
+      return false;
+    setStep(0);
+    setSaved((s) => ({ ...s, idea }));
+    return true;
+  });
   const [castNote, setCastNote] = useState('');
   const usable = savedCharacters(mine);
   const picked = saved.chosen.flatMap((id) => usable.find((c) => c.character === id) ?? []);
@@ -231,6 +259,7 @@ export default function StoryStudio({
     setSaved((s) => ({ ...s, story: next }));
   }
   function open(next: Story) {
+    if (story) remember(story);
     if (story) setPast([...past.slice(-19), story]);
     setSaved((s) => ({ ...s, story: next, approved: null }));
     setIndex(0);
@@ -277,6 +306,12 @@ export default function StoryStudio({
   function stopPlanning() {
     planning.current++;
     setBusy(false);
+  }
+  // Returning to a saved plan never calls the Director. Ignore any late replacement.
+  function resumePlan(target: number) {
+    if (busy) stopPlanning();
+    setError('');
+    setStep(target);
   }
   function patchShot(patch: Partial<StoryShot>, undoable = false) {
     if (!story) return;
@@ -344,10 +379,7 @@ export default function StoryStudio({
   }
 
   return (
-    <main
-      ref={studio}
-      className="@container workspace-page scroll-mt-24 !pb-24 text-ink-1"
-    >
+    <main ref={studio} className="workspace-page text-ink-1 @container scroll-mt-24 !pb-24">
       <WorkspaceHeading
         label="Anime Studio"
         title={story?.title || 'Create your anime'}
@@ -375,6 +407,41 @@ export default function StoryStudio({
           This browser couldn’t save your story. Keep this tab open.
         </p>
       )}
+      {(story || versions.length > 0) && (
+        <details className="mb-4 rounded-xl border border-white/10 px-4 py-3 text-sm">
+          <summary className="cursor-pointer">Plan history · {versions.length} saved</summary>
+          <p className="my-2 text-white/70">
+            Keep up to 10 plans in this browser. Restoring keeps your brief and requires approval
+            again. Media links may expire.
+          </p>
+          {story && (
+            <button className={button} disabled={busy} onClick={() => remember(story)}>
+              Save version
+            </button>
+          )}
+          <p role="status">{versionNote}</p>
+          {versions.map((v) => (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-2"
+              key={storyKey(v.story)}
+            >
+              <span>
+                {v.story.title} · {new Date(v.at).toLocaleString()}
+              </span>
+              <button
+                className={button}
+                disabled={busy || reading || (!!story && storyKey(story) === storyKey(v.story))}
+                onClick={() => {
+                  open(v.story);
+                  setVersionNote('Restored. Check your cast and shots before approval.');
+                }}
+              >
+                Restore plan
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
       <nav aria-label="Steps" className="studio-steps">
         {steps.map((name, i) => (
           <button
@@ -382,7 +449,7 @@ export default function StoryStudio({
             disabled={i > 0 && !story}
             aria-current={step === i ? 'step' : undefined}
             className="studio-step"
-            onClick={() => setStep(i)}
+            onClick={() => resumePlan(i)}
           >
             {name}
           </button>
@@ -404,7 +471,10 @@ export default function StoryStudio({
                 maxLength={MAX_IDEA_CHARS}
                 placeholder="A baker finds a tiny dragon asleep in her oven the morning of the harvest festival…"
                 value={saved.idea}
-                onChange={(idea) => setSaved((s) => ({ ...s, idea }))}
+                onChange={(idea) => {
+                  if (busy) stopPlanning();
+                  setSaved((s) => ({ ...s, idea }));
+                }}
               />
               <span className="mt-1 block text-xs text-white/50">
                 <span>
@@ -456,7 +526,10 @@ export default function StoryStudio({
                 maxLength={600}
                 placeholder="Names, outfits and distinctive details…"
                 value={saved.cast}
-                onChange={(e) => setSaved({ ...saved, cast: e.target.value })}
+                onChange={(e) => {
+                  if (busy) stopPlanning();
+                  setSaved({ ...saved, cast: e.target.value });
+                }}
               />
             </label>
             <fieldset disabled={busy} className="grid grid-cols-2 gap-3 text-sm [&_select]:py-2">
@@ -495,7 +568,10 @@ export default function StoryStudio({
             <LookPicker
               value={saved.look}
               empty="Leave it empty and the Director will choose."
-              onChange={(look) => setSaved({ ...saved, look })}
+              onChange={(look) => {
+                if (busy) stopPlanning();
+                setSaved({ ...saved, look });
+              }}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 @3xl:col-span-2">
@@ -506,10 +582,18 @@ export default function StoryStudio({
               · Free to plan
             </p>
             <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+              {story && (
+                <button
+                  className={primary + ' max-sm:w-full sm:order-last'}
+                  onClick={() => resumePlan(1)}
+                >
+                  Edit existing plan
+                </button>
+              )}
               <button
                 className={
-                  primary +
-                  ' inline-flex items-center justify-center gap-2 max-sm:w-full sm:order-last'
+                  (story ? button : primary + ' sm:order-last') +
+                  ' inline-flex items-center justify-center gap-2 max-sm:w-full'
                 }
                 disabled={busy || reading || saved.idea.trim().length < 10}
                 onClick={() => void plan()}
@@ -519,7 +603,7 @@ export default function StoryStudio({
                   : busy
                     ? 'Planning your story…'
                     : story
-                      ? 'Plan it again'
+                      ? 'Generate new plan'
                       : 'Plan my story'}{' '}
                 <ArrowRight size={17} aria-hidden />
               </button>
@@ -547,7 +631,7 @@ export default function StoryStudio({
             {busy
               ? 'This can take up to a minute or two.'
               : story
-                ? 'Planning again replaces the current plan. You can undo it.'
+                ? 'Edit your current cast and shots without AI. Changes to this brief apply only when you generate a new plan, which replaces the current one.'
                 : ''}
           </p>
         </section>
@@ -598,7 +682,7 @@ export default function StoryStudio({
                 </span>
               </p>
             ) : (
-              <p className="text-sm text-gold-200">{review?.issues[0]?.message}</p>
+              <p className="text-gold-200 text-sm">{review?.issues[0]?.message}</p>
             )}
             {past.length > 0 && (
               <button className="mt-2 min-h-11 text-sm text-white/70 underline" onClick={undo}>
@@ -679,7 +763,7 @@ export default function StoryStudio({
                       </div>
                     )
                 )}
-                <p role="status" className="text-sm text-gold-100 empty:hidden">
+                <p role="status" className="text-gold-100 text-sm empty:hidden">
                   {castNote}
                 </p>
                 {story.facts.length > 0 && (
@@ -765,6 +849,10 @@ export default function StoryStudio({
                 </div>
                 <label className="block">
                   What happens in shot {at + 1}
+                  <span className="block text-xs text-white/60">
+                    Edit this shot directly. Unchanged shots keep their takes. Check linked
+                    references again after changes.
+                  </span>
                   <textarea
                     className={field}
                     rows={3}
@@ -807,7 +895,7 @@ export default function StoryStudio({
                       })}
                     </div>
                     {shot.cast.length > STEADY_CAST && (
-                      <p role="status" className="mt-2 text-sm text-gold-100">
+                      <p role="status" className="text-gold-100 mt-2 text-sm">
                         Shots with more than {STEADY_CAST} characters may look less steady.
                       </p>
                     )}
@@ -833,7 +921,7 @@ export default function StoryStudio({
                     Length · {seconds(shot.frames)}
                     <input
                       type="range"
-                      className="mt-2 h-8 w-full accent-gold-400"
+                      className="accent-gold-400 mt-2 h-8 w-full"
                       min={cutRange(story, at).min}
                       max={cutRange(story, at).max}
                       value={shot.frames}
@@ -997,7 +1085,7 @@ export default function StoryStudio({
                     ?.versions.find((x) => x.id === c.pin?.version);
                   return v && !sameLook(v.style, story.look);
                 }) && (
-                  <p className="mb-4 text-sm text-gold-100">
+                  <p className="text-gold-100 mb-4 text-sm">
                     A character was drawn in a different look. Cast & world shows who. You can still
                     approve the story.
                   </p>
@@ -1005,7 +1093,10 @@ export default function StoryStudio({
                 <button
                   className={primary}
                   disabled={!ready || approved}
-                  onClick={() => setSaved({ ...saved, approved: storyKey(story) })}
+                  onClick={() => {
+                    remember(story);
+                    setSaved({ ...saved, approved: storyKey(story) });
+                  }}
                 >
                   {approved ? 'Plan approved' : 'Approve this plan'}
                 </button>
@@ -1020,11 +1111,16 @@ export default function StoryStudio({
             </section>
           )}
 
-          {step < 3 && (
-            <button className={primary + ' mt-8'} onClick={() => setStep(step + 1)}>
-              Next: {steps[step + 1]}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+            <button className={button} onClick={() => resumePlan(step - 1)}>
+              Back to {steps[step - 1]}
             </button>
-          )}
+            {step < 3 && (
+              <button className={primary} onClick={() => setStep(step + 1)}>
+                Next: {steps[step + 1]}
+              </button>
+            )}
+          </div>
           {savedJobs && (
             <details className="mt-12 border-t border-white/10 pt-5">
               <summary className="cursor-pointer text-sm">
@@ -1091,7 +1187,7 @@ function CastTools({
             </button>
           )}
           {clash && !waiting && (
-            <p className="w-full text-gold-100">
+            <p className="text-gold-100 w-full">
               {member.name} was drawn in {lookName(drawn!.style)}, but this film is in{' '}
               {lookName(look)}. They need new pictures to match.{' '}
               <button className="min-h-11 underline" onClick={onRestyle}>

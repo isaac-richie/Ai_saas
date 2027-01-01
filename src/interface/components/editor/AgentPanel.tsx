@@ -1,5 +1,6 @@
 'use client';
 
+import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUp, Check, Eye, History, Music2, RefreshCw, Sun, Timer, Undo2, Wand2 } from '@/interface/components/ui/icons';
@@ -77,6 +78,11 @@ export function AgentPanel({ onSend, onAutoEdit, onNewTake, onRestoreVersion, ha
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
+  useVisioDraft("editor", text => {
+    if (draft.trim() || busy) return false
+    setDraft(text)
+    return true
+  })
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 

@@ -2,7 +2,7 @@
 export function probeTimes(base: number[]) {
   const start = base[0],
     span = base[base.length - 1] - start;
-  const steps = Math.min(180, Math.ceil(span / 250));
+  const steps = base.length > 10 ? Math.min(300, Math.ceil(span / 85)) : Math.min(180, Math.ceil(span / 250));
   if (steps < base.length) return [];
   return Array.from({ length: steps + 1 }, (_, i) => start + Math.round((i * span) / steps));
 }
@@ -14,7 +14,7 @@ export function difference(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   return sum / ((a.length / 4) * 3);
 }
 
-// Retain the ends and fill uncovered stretches. At most three transition pairs.
+// Retain the ends and fill uncovered stretches. Up to six transition pairs for detailed scans.
 export function chooseFrames(base: number[], candidates: Cut[]) {
   const selected = new Set([base[0], base[base.length - 1]]);
   const cuts: Cut[] = [];
@@ -25,7 +25,7 @@ export function chooseFrames(base: number[], candidates: Cut[]) {
     (scores[Math.floor(scores.length / 2)] ?? 0) * 1.6
   );
   for (const c of [...candidates].sort((a, b) => b.score - a.score)) {
-    if (cuts.length >= 3 || selected.size + 2 > base.length) break;
+    if (cuts.length >= (base.length > 10 ? 6 : 3) || selected.size + 2 > base.length) break;
     if (
       c.score < threshold ||
       c.before < base[0] ||

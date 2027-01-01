@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { STUDIO_VOICE_IDS } from "@/core/config/voices"
 import { visioGate } from "@/core/services/visio/gate"
+import { streamSpeech } from "@/core/services/speech/stream"
 import { speak } from "@/core/services/speech/speak"
 import { readBoundedBody } from "@/core/utils/security/bounded-body"
 import { createClient } from "@/infrastructure/supabase/server"
@@ -33,6 +34,10 @@ export async function POST(request: Request) {
   let input: z.infer<typeof schema>
   try { input = schema.parse(JSON.parse(await readBoundedBody(request, 4_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   try {
+    if (request.headers.get("accept") === "audio/pcm") {
+      const stream = await streamSpeech(sayAsRemembered(input.text, await (names ?? pronunciations())), input.voice, request.signal)
+      return new NextResponse(stream, { headers: { "Content-Type": "audio/pcm", "Cache-Control": "private, no-store", "X-Accel-Buffering": "no" } })
+    }
     const audio = await speak({ text: sayAsRemembered(input.text, await (names ?? pronunciations())), voice: input.voice, style: "conversation" })
     return new NextResponse(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" } })
   } catch {

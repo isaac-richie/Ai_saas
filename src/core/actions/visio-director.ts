@@ -96,6 +96,7 @@ export async function directVisio(input: unknown): Promise<Result> {
       if (!process.env.OPENAI_API_KEY) return { error: 'OpenAI is not configured.' };
       const model = request.premium ? ASTRA : resolveProductionModel('story-director').model;
       try {
+        const prompt = creativeInput(previous, request.said, request.context)
         const response = await new OpenAI({ maxRetries: 0, timeout: 45000 }).responses.parse({
           model,
           store: false,
@@ -103,7 +104,13 @@ export async function directVisio(input: unknown): Promise<Result> {
           instructions: request.spoken
             ? creativeInstructions + ' Live voice turn. Lead with the answer. Use one or two short spoken sentences, ideally under 160 characters. Keep memory compact and preserve all prior decisions.'
             : creativeInstructions,
-          input: creativeInput(previous, request.said, request.context),
+          input: request.frames ? [{role:"user",content:[
+            {type:"input_text",text:prompt},
+            ...request.frames.flatMap(f=>[
+              {type:"input_text" as const,text:"Playback at "+f.ms+" ms"},
+              {type:"input_image" as const,image_url:f.image,detail:"low" as const}
+            ])
+          ]}] : prompt,
           text: { format: zodTextFormat(direction, 'creative_direction') },
         });
         if (!response.output_parsed)

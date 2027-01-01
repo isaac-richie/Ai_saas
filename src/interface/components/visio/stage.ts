@@ -11,7 +11,7 @@ export class Stage {
   private undo: (() => void)[] = []
   private at: Point
 
-  constructor(start: Point, private readonly reduced: boolean, private readonly draw: (cursor: CursorState) => void, private readonly glow: (rect: DOMRect | null) => void) {
+  constructor(start: Point, private readonly reduced: boolean, private readonly draw: (cursor: CursorState) => void, private readonly glow: (rect: DOMRect | null) => void, private readonly voice = false) {
     this.at = start
   }
 
@@ -55,11 +55,12 @@ export class Stage {
 
   /** The first visible match, waiting for pages that are still opening. */
   async find(selector: string, text?: string): Promise<HTMLElement> {
-    for (let tries = 0; tries < 60; tries++) {
+    const interval = this.voice ? 32 : 100
+    for (let tries = 0; tries * interval < 6000; tries++) {
       await this.ready()
       const match = this.look(selector, text)
       if (match) return match
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await new Promise((resolve) => setTimeout(resolve, interval))
     }
     throw new Error(`Visio couldn't find ${text ?? selector}`)
   }
@@ -68,18 +69,25 @@ export class Stage {
     el.scrollIntoView({ block: "center", behavior: this.reduced ? "auto" : "smooth" })
     await this.settle(el)
     const from = this.at
-    const frames = this.reduced ? 1 : 42
-    for (let i = 1; i <= frames; i++) {
+    const target = el.getBoundingClientRect()
+    const distance = Math.hypot(target.left + target.width * across - from.x, target.top + Math.min(target.height / 2, 60) - from.y)
+    // Short moves should feel precise. Keep the travel time independent of refresh rate.
+    const duration = Math.min(480, 160 + distance * 0.32)
+    let elapsed = 0
+    while (true) {
       await this.ready()
       // Measured each frame, so a page that shifts under the cursor is still hit.
       const rect = el.getBoundingClientRect()
       const to = { x: rect.left + rect.width * across, y: rect.top + Math.min(rect.height / 2, 60) }
-      const t = i / frames
+      const start = performance.now()
+      const t = this.reduced ? 1 : elapsed / duration
       const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-      const bow = this.reduced ? 0 : Math.sin(Math.PI * t) * Math.min(60, Math.abs(to.x - from.x) * 0.12)
+      const bow = this.reduced ? 0 : Math.sin(Math.PI * t) * Math.min(26, Math.abs(to.x - from.x) * 0.06)
       this.at = { x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease - bow }
       this.draw({ ...this.at, visible: true, pressing: false })
+      if (t === 1) break
       await frame()
+      elapsed = Math.min(duration, elapsed + Math.max(1, performance.now() - start))
     }
     this.glow(el.getBoundingClientRect())
     await this.wait(160)
@@ -97,6 +105,17 @@ export class Stage {
   }
 
   async press(el: HTMLElement, act: (el: HTMLElement) => void = (target) => target.click()) {
+    // Voice turns need the React commit, not the cursor choreography.
+    if (this.voice) {
+      await this.ready()
+      el.scrollIntoView({ block: "nearest", behavior: "instant" })
+      await this.ready()
+      act(el)
+      await frame()
+      await frame()
+      await this.ready()
+      return
+    }
     await this.moveTo(el)
     this.draw({ ...this.at, visible: true, pressing: true })
     await this.wait(170)

@@ -308,6 +308,15 @@ describe('saving and access', () => {
     assert.equal(animeStoriesOn({ VERCEL_ENV: 'preview', NODE_ENV: 'production' }), true);
     assert.equal(animeStoriesOn({ NODE_ENV: 'development' }), true);
   });
+  it('back and resume keep the saved story and invalidate late planning results', () => {
+    const ui = read('app/dev/anime/stories/StoryStudio.tsx');
+    assert.match(ui, /onClick=\{\(\) => resumePlan\(1\)\}\s*>\s*Edit existing plan/);
+    assert.match(ui, /resumePlan\(step - 1\)/);
+    const resume = ui.slice(ui.indexOf('function resumePlan'), ui.indexOf('function patchShot'));
+    assert.match(resume, /stopPlanning\(\)[\s\S]*setStep\(target\)/);
+    assert.doesNotMatch(resume, /api\.|setSaved|open\(/);
+    assert.match(ui, /if \(run !== planning.current\) return;[\s\S]*else open\(result.story\)/);
+  });
   it('planning checks access before calling the model, and saved jobs stay development-only', () => {
     const plan = read('core/actions/anime-story.ts');
     const order = ['animeStoriesOn()', 'auth.getUser()', 'hasBetaAccess(', 'checkRateLimit(', 'directStory('].map((t) => plan.lastIndexOf(t));

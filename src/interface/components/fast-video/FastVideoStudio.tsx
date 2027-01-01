@@ -1,5 +1,6 @@
 "use client"
 
+import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { VisualReview } from "@/interface/components/visio/VisualReview"
 import { ugcBudget } from "@/interface/components/visio/budget-hooks"
 import { voiceAction } from "../visio/continuation"
@@ -251,6 +252,16 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [campaignId, setCampaignId] = useState<string | null>(null)
   const [campaignHistory, setCampaignHistory] = useState<StudioAdCampaignWithItems[]>([])
   const [isCampaignHistoryLoading, setIsCampaignHistoryLoading] = useState(false)
+  useVisioDraft("ugc", text => {
+    if (campaignBrief.trim() || campaignPlan || isPlanningCampaign || isGeneratingCampaign) return false
+    setActiveTab("ads")
+    setCampaignBrief(text)
+    requestAnimationFrame(() => {
+      const form = document.querySelector<HTMLDetailsElement>('details[data-production="ugc"]')
+      if (form) { form.open = true; form.scrollIntoView({block:"center"}) }
+    })
+    return true
+  })
   const [isAddingCampaignToStoryboard, setIsAddingCampaignToStoryboard] = useState(false)
   const [editingCampaignItemId, setEditingCampaignItemId] = useState<string | null>(null)
   const [editingPromptValue, setEditingPromptValue] = useState("")

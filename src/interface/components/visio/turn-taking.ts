@@ -177,7 +177,8 @@ export function turnDelay(kind: TurnKind, words: string, extraPause: boolean) {
 }
 
 /** A partial transcript cannot tell us whether the speaker is finished. */
-export function conversationDelay(extra: boolean) {
+export function conversationDelay(extra: boolean, quick = false, words = "") {
+  if (!extra && quick && words.trim() && !unfinished(words)) return 3000
   return extra ? 7000 : 5000
 }
 

@@ -1,3 +1,5 @@
+import { liveCaptions } from "./realtime"
+import { playStream, type PreparedAudio } from "./stream"
 import type { CaptureEnd, StopReason } from "./voice-timing"
 import type { StudioVoiceId } from "@/core/config/voices"
 import { conversationDelay, bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
@@ -8,14 +10,17 @@ import { conversationDelay, bargeInDetector, unfinished, hasPitch, ownVoiceDelay
  * Listening is "studio" (works in every browser with a microphone) or "browser" (the local demo).
  */
 export type ListenMode = "studio" | "browser"
-export type Heard = { text: string; atLimit?: boolean; /** The service was mostly guessing. */ unsure?: boolean; overlapping?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
+export type Heard = { text: string; backup?: boolean; atLimit?: boolean; /** The service was mostly guessing. */ unsure?: boolean; overlapping?: boolean } | { error: "unavailable" | "blocked" | "silent" | "busy" | "quota" | "device" | "inUse" | "session" | "access" | "limit" | "offline" | "format" | "quiet"; partial?: string }
 type Listener = {
   onInterim: (text: string) => void; onLevel: (level: number) => void; onThinking: () => void; onDone: (heard: Heard) => void
   /** A request gets time to think and shows its words as they come; an answer ends quickly. */
   kind?: TurnKind
   sensitivity?: MicSensitivity
+  backup?: boolean
   manual?: boolean
+  realtime?: boolean
   conversational?: boolean
+  quick?: boolean
   onVerified?: (text: string) => void
   onResume?: () => void
   onCaptureEnd?: (end: CaptureEnd) => void
@@ -84,39 +89,80 @@ export function prepareLine(text: string, voice: StudioVoiceId) { void fetchLine
  * With `bargeIn`, someone starting to talk cuts the line short, and their microphone is kept open
  * for the listening that follows.
  */
-export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish }: { onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: () => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
+export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish, prepared }: { prepared?: PreparedAudio; onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: () => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
   hush()
-  if (muted || !context) return
+  if (muted) return
+  if (!context) { onFinish?.("Stopped"); return }
   const mine = turn
-  const audio = await fetchLine(text, voice)
-  if (mine !== turn || !audio) return
+  const ctx = context
+  // Keep one interruption monitor across both sentences, including while audio is pending.
+  const bus = bargeIn && ctx.createGain ? ctx.createGain() : null
+  bus?.connect(ctx.destination)
+  let interrupted = false
+  const interrupt = () => { if (mine === turn) { interrupted = true; hush() } }
+  const unwatch = bus ? watchForVoice(bus, interrupt) : () => {}
+  let playback = false
+  let completed = false
+  let cancel!: () => void
+  const cancelled = new Promise<null>(resolve => { cancel = () => resolve(null) })
+  let active: AudioBufferSourceNode | undefined
+  let abort: AbortController | undefined
+  current = { stop() { abort?.abort(); cancel(); try { active?.stop() } catch { /* already ended */ } } }
   try {
-    // decodeAudioData takes the buffer away, so it gets a copy.
-    const buffer = await context.decodeAudioData(audio.slice(0))
-    if (mine !== turn) return
-    const source = context.createBufferSource()
-    source.buffer = buffer
-    source.connect(context.destination)
-    let interrupted = false
-    const unwatch = bargeIn ? watchForVoice(source, () => { if (mine === turn) { interrupted = true; hush() } }) : () => {}
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => { if (mine === turn) hush(); else resolve() }, buffer.duration * 1000 + 1500)
-      let ended = false
-      const end = (natural = false) => {
-        if (ended) return
-        ended = true
-        clearTimeout(timer)
-        unwatch()
-        if (mine === turn) current = null
-        resolve()
-        onFinish?.(natural ? "Completed" : interrupted ? "Interrupted" : "Stopped")
-      }
-      source.onended = () => end(mine === turn)
-      current = { stop: () => { try { source.stop() } catch { /* already ended */ } end() } }
-      try { source.start() } catch { end(); return }
-      if (context?.state === "running") onPlayback?.()
+    const key = voice + ":" + text
+    if (typeof ctx.createBuffer === "function" && typeof ctx.createGain === "function" && !spoken.has(key) && !pendingLines.has(key)) {
+      abort = new AbortController()
+      completed = await playStream(ctx, bus ?? ctx.destination, text, voice,
+        AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), () => onPlayback?.(), prepared)
+      return
+    }
+    const parts = speechParts(text)
+    const ready = parts.map(async part => {
+      const audio = await fetchLine(part, voice)
+      if (!audio || mine !== turn) return null
+      try { return await ctx.decodeAudioData(audio.slice(0)) } catch { return null }
     })
-  } catch { /* the line is on screen either way */ }
+    for (const pending of ready) {
+      const buffer = await Promise.race([pending, cancelled])
+      if (mine !== turn || !buffer) return
+      const source = ctx.createBufferSource()
+      active = source
+      source.buffer = buffer
+      source.connect(bus ?? ctx.destination)
+      const off = bargeIn && !bus ? watchForVoice(source, interrupt) : () => {}
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const ended = new Promise<boolean>(resolve => {
+          source.onended = () => resolve(mine === turn)
+          timer = setTimeout(() => resolve(false), buffer.duration * 1000 + 1500)
+        })
+        source.start()
+        if (!playback && ctx.state === "running") { playback = true; onPlayback?.() }
+        if (!await Promise.race([ended, cancelled]) || mine !== turn) return
+      } finally {
+        clearTimeout(timer)
+        off()
+        try { source.disconnect() } catch { /* detached */ }
+      }
+    }
+    completed = true
+  } catch { /* the complete reply is also on screen */ }
+  finally {
+    unwatch()
+    bus?.disconnect()
+    if (mine === turn) current = null
+    onFinish?.(completed ? "Completed" : interrupted ? "Interrupted" : "Stopped")
+  }
+}
+
+// At most two synthesis requests. Never split a number, short acknowledgement or abbreviation.
+export function speechParts(text: string) {
+  if (text.length >= 125) {
+    const match = /^(.{28,145}?[.!?])\s+(?=\p{Lu})/u.exec(text)
+    if (match && !/\b(?:Dr|Mr|Ms|Mrs|e\.g|i\.e|[A-Z])\.$/.test(match[1]) && text.length - match[0].length >= 25)
+      return [match[1], text.slice(match[0].length)]
+  }
+  return [text]
 }
 
 // ── Hearing someone over Visio's own voice ───────────────────────────────────────────────────────
@@ -207,20 +253,20 @@ function watchForVoice(output: AudioNode, onVoice: () => void): () => void {
 const wordsHeader = (words: string[] = []): Record<string, string> => (words.length ? { "X-Visio-Words": encodeURIComponent(words.join("|")).slice(0, 900) } : {})
 
 /** Retry a brief once on a transient transport fault. Never replay a confirmation. */
-export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void, about = "", words: string[] = []): Promise<Heard> {
-  const errors = { 401: "session", 403: "access", 413: "format", 415: "format", 429: "limit" } as const
+export async function transcribeTurn(audio: Blob, signal: AbortSignal, onRetry?: () => void, about = "", words: string[] = [], backup = false): Promise<Heard> {
+  const errors = { 401: "session", 402: "quota", 403: "access", 413: "format", 415: "format", 429: "limit" } as const
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) return { error: "busy" }
     try {
       const response = await fetch("/api/visio/listen", {
-        method: "POST", headers: { "Content-Type": audio.type, ...(about ? { "X-Visio-Audio": about } : {}), ...wordsHeader(words) }, body: audio,
+        method: "POST", headers: { "Content-Type": audio.type, ...(backup ? { "X-Visio-Backup": "elevenlabs" } : {}), ...(about ? { "X-Visio-Audio": about } : {}), ...wordsHeader(words) }, body: audio,
         signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
       })
       if (response.ok) {
         const body = await response.json().catch(() => null)
         if (typeof body?.text !== "string") return { error: "busy" }
         const text = body.text.trim()
-        return text ? { text, ...(body.unsure === true ? { unsure: true } : {}) } : { error: "silent" }
+        return text ? { text, ...(body.backup === true ? { backup:true } : {}), ...(body.unsure === true ? { unsure: true } : {}) } : { error: "silent" }
       }
       if (response.status in errors) return { error: errors[response.status as keyof typeof errors] }
       if (![502, 504].includes(response.status)) return { error: "busy" }
@@ -256,7 +302,7 @@ export function listen(mode: ListenMode, listener: Listener): Ears {
 }
 
 /** Records until the person stops talking, then has it transcribed. */
-function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, manual, conversational, onVerified, onResume, onCaptureEnd, onCountdown, onRemaining, sensitivity, extraPause = false, kind = "request", words = [] }: Listener): Ears {
+function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry, backup, manual, conversational, realtime, quick, onVerified, onResume, onCaptureEnd, onCountdown, onRemaining, sensitivity, extraPause = false, kind = "request", words = [] }: Listener): Ears {
   let over = false
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
@@ -266,7 +312,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   // A browser can leave the permission prompt unanswered indefinitely.
   let permissionTimer: ReturnType<typeof setTimeout> | undefined
   const upload = new AbortController()
+  let streamed = false
+  let live: ReturnType<typeof liveCaptions> | undefined
   const release = () => {
+    live?.close()
     clearTimeout(permissionTimer)
     clearInterval(timer)
     meter?.disconnect()
@@ -280,7 +329,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   let ready = "", readyUnsure = false
   const chat = conversational && kind === "request"
   const silenceLimit = chat ? 18000 : NO_SPEECH_MS
-  const delay = (text: string) => chat ? conversationDelay(extraPause) : turnDelay(kind, text, extraPause)
+  const delay = (text: string) => chat ? conversationDelay(extraPause, quick, text) : turnDelay(kind, text, extraPause)
   const voice = speechMeter(sensitivity)
   let metered = false, startedAt = 0
   /** Loudness and length only, so the server can say why a recording had no words in it. */
@@ -291,7 +340,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     clearInterval(timer)
     if (withSpeech) onCaptureEnd?.({ reason: atLimit ? "Time limit" : reason,
       lastVoice: reason === "Automatic" || reason === "Tapped" ? lastVoice : null,
+      captions: streamed ? "Live stream" : realtime ? "Fallback" : "Recorder",
       firstWordsMs, stopped: performance.now(), prepared: Boolean(known) })
+    live?.close()
     ready = known
     send = withSpeech
     recorder.stop()
@@ -332,7 +383,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         onThinking()
         if (ready) { upload.abort(); return done({ text: ready, ...(readyUnsure ? { unsure: true } : {}) }) }
         const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
-        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts(), words)
+        const result = await transcribeTurn(audio, upload.signal, kind === "request" ? onRetry : undefined, soundFacts(), words, backup && kind === "request")
         // A second pass can only offer an editable draft. Never retry spoken approvals.
         if (!over && kind === "request" && "error" in result && result.error === "silent" &&
             !soFar && voice.speechMs >= MIN_SPEECH_MS && !voice.tooQuiet && context) {
@@ -366,6 +417,14 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         meter.connect(analyser)
       }
       const samples = new Float32Array(analyser?.fftSize ?? 1024)
+      if (chat && realtime && typeof RTCPeerConnection !== "undefined") {
+        live = liveCaptions(stream, text => {
+          if (over || recorder?.state !== "recording" || settled === quietSince || soFar.length > text.length) return
+          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
+          streamed = true
+          onInterim(text)
+        })
+      }
       const started = performance.now()
       const longest = longestTurn(kind)
       // The words so far: shown while someone talks, and a hint that they're mid-sentence.
@@ -388,7 +447,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       const finished = wordsStopped()
       // A word takes a moment to be heard, so sound from just before a reading may not be in its words yet.
       const soundSince = (at: number) => resumed > at - 500 && performance.now() - quietSince < 150
+      let pauseInterim = false
       const peek = async (silence = -1, verify = false) => {
+        if (pauseInterim) return
         reading++
         const at = lastPeek = performance.now(), voiceAt = personAt
         try {
@@ -397,6 +458,14 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (over) return
           const audio = new Blob(parts, { type: recorder!.mimeType || type || "audio/webm" })
           const response = await fetch(verify ? "/api/visio/listen" : "/api/visio/listen?interim=1", { method: "POST", headers: { "Content-Type": audio.type, ...wordsHeader(words) }, body: audio, signal: AbortSignal.any([upload.signal, AbortSignal.timeout(8_000)]) })
+          // Stop speculative uploads during throttling, but keep recording for one final request.
+          if (response.status === 503 || response.status === 429) pauseInterim = true
+          // A provider credit failure applies to the whole turn. Never submit an interim guess.
+          if (response.status === 402 && !over && recorder?.state === "recording") {
+            if (backup && kind === "request") { pauseInterim = true; return }
+            upload.abort()
+            return done({ error: "quota", ...(soFar ? { partial: soFar } : {}) })
+          }
           const body = (await response.json().catch(() => ({}))) as { text?: string; unsure?: boolean }
           if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
           if (verify && !body.unsure && !readyUnsure && flushed && silence === quietSince &&
@@ -505,7 +574,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
             if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
-            } else if (speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            } else if (!live?.showing() && speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= silenceLimit) return stop(false)
         }
@@ -551,7 +620,11 @@ function listenBrowser({ onInterim, onDone, onReady }: Listener): Ears {
     clearTimeout(timer)
     onDone(heard)
   }
-  const rec = new Ctor()
+  let rec: Recognition
+  try { rec = new Ctor() } catch {
+    onDone({ error: "unavailable" })
+    return { cancel: () => {}, finish: () => {} }
+  }
   let text = ""
   rec.lang = navigator.language || "en-US"
   rec.interimResults = true

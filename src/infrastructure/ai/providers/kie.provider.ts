@@ -1,3 +1,9 @@
+// Kie can return a rejected task inside HTTP 200. Only the failure category leaves this module.
+function reportTaskFailure(message: string) {
+    const host = globalThis as typeof globalThis & { reportKieFailure?: (quota: boolean) => void };
+    host.reportKieFailure?.(/credits? insufficient|insufficient credits?|out of credits?|no credits remaining/i.test(message));
+}
+
 import { BaseProvider } from "../base.provider";
 import { GenerationRequest, GenerationResult } from "../types";
 import {
@@ -663,6 +669,7 @@ export class KieProvider extends BaseProvider {
 
             // Check if API returned a logical error within a 200 OK wrapper
             if (data.code !== 200 && data.code !== 0 && !taskId && data.msg) {
+                reportTaskFailure(String(data.msg));
                 throw new Error(data.msg);
             }
 
@@ -831,6 +838,7 @@ export class KieProvider extends BaseProvider {
                 }
 
                 if (isFailedState) {
+                    reportTaskFailure(String(taskData?.failMsg || taskData?.error || data?.msg || ""));
                     return {
                         id: pollId,
                         content_type: outputType,

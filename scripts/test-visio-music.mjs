@@ -310,7 +310,11 @@ test("news says what is ready and what to say next", () => {
 
 test("the page's music stops whenever Visio listens", () => {
   const agent = src("interface/components/visio/VisioAgent.tsx")
-  assert.equal(agent.match(/announceListening\(\)/g).length, 2)
+  for (const name of ["hearAnswer", "dictateDraft", "startListening"]) {
+    const start = agent.indexOf("function " + name + "(")
+    const body = agent.slice(start, agent.indexOf("\n  }", start))
+    assert.match(body, /announceListening\(\)[\s\S]*ears.current = /, name)
+  }
   assert.equal((src("interface/components/music/MusicStudio.tsx") + src("interface/components/music/MusicBoard.tsx")).match(/onVisioListening\(/g).length, 3)
 })
 

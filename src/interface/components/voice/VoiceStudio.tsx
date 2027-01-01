@@ -1,4 +1,5 @@
 'use client';
+import { useVisioDraft } from "@/interface/components/visio/handoff"
 import { WorkspaceHeading } from '../layout/WorkspaceHeading';
 import { useEffect, useRef, useState } from 'react';
 import { STUDIO_VOICES } from '@/core/config/voices';
@@ -203,6 +204,12 @@ export function VoiceStudio({ owner, start = 'choose', cast, takes }: { owner?: 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (start === 'scenes') setScenes(true);
   }, [start]);
+  useVisioDraft("voice", script => {
+    if (text.trim() && text !== "The last train had gone. Then the station clock began to run backwards.") return false
+    show("choose")
+    setText(script)
+    return true
+  })
   const [notice, setNotice] = useState('');
   const mine = useMyVoices();
   const account = useTakes(takes);

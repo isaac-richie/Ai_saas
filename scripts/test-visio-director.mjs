@@ -256,3 +256,95 @@ test('live workspace follows selection, counts only video and excludes media, ID
   assert.deepEqual(read('reel'),{area:'reel',shots:4,picked:2,stillsNeeded:2,clipsNeeded:4,estimatedUnits:7});
   assert.deepEqual(read('film'),{area:'film',shots:6,picked:2,take:4});
 });
+
+const production=await loadTs('core/services/visio/production.ts')
+test('routing protects first frames, durations, manual choices and the enabled model set',async()=>{
+ const {KIE_VIDEO_MODEL_FAMILIES:families}=await loadTs('core/config/kie-video-models.ts')
+ const shot={cast:[],motion:'slow pan',visual:'tree'}
+ for(let mask=0;mask<32;mask++){
+ const active=families.filter((_,i)=>mask&(1<<i))
+ for(const id of ['auto',...families.map(f=>f.id)]){
+ const choice=production.routeShot(shot,id,active)
+ if(!choice){assert.ok(!active.some(m=>m.exactFrame));continue}
+ assert.ok(active.includes(choice.model)&&choice.model.exactFrame)
+ assert.ok(choice.model.minSeconds<=5&&choice.model.maxSeconds>=5)
+ assert.equal(choice.units,1)
+ if(active.some(m=>m.exactFrame&&m.id===id)) assert.equal(choice.model.id,id)
+ }}
+ assert.equal(production.routeShot({...shot,motion:'rapid chase'},'auto',families).model.id,'seedance')
+ assert.equal(production.routeShot(shot,'auto',families).model.id,'kling')
+})
+
+test('local checks flag wardrobe drift for a shared cast, prop readability and crowded timing',()=>{
+ const shot={image:null,cast:['Ara'],visual:'She reads a letter in a red coat',motion:'rise then run',duration_s:2,prop_text:'',voiceover:'a much longer sentence than this beat can hold'}
+ const prior={...shot,visual:'a blue coat'}
+ assert.equal(production.shotChecks(shot,prior).length,4)
+ assert.equal(production.shotChecks(shot,{...prior,cast:['Other']}).length,3)
+ assert.equal(production.shotChecks({...shot,voiceover:'',prop_text:'Home',duration_s:5},shot).length,0)
+ assert.equal(production.briefChecks('Same hero reads a message at 4K').length,3)
+})
+test('preferences are bounded and newer corrections replace prior choices',()=>{
+ let all=[]
+ for(let i=0;i<50;i++)all=production.learn(all,{kind:'keep',text:'idea '+i})
+ all=production.learn(all,{kind:'avoid',text:'Idea 49'})
+ assert.equal(all.length,8)
+ assert.equal(all[0].kind,'avoid')
+ assert.equal(production.learn(all,{kind:'fix',text:'me@example.org'}),all)
+ assert.ok(D.collaboration.safeParse({lessons:all}).success)
+ assert.ok(!D.collaboration.safeParse({lessons:[...all,all[0]]}).success)
+ assert.ok(!D.collaboration.safeParse({playback:{second:1,cuts:0,still:false,dark:false,observed:true,image:'secret'}}).success)
+})
+test('the production route passes drafts to mounted destinations only',async()=>{
+ assert.deepEqual(production.routeFor('Anime with narration'),['anime','voice','editor'])
+ assert.deepEqual(production.routeFor('a UGC ad'),['ugc','editor'])
+ assert.deepEqual(production.routeFor('city sunrise'),['reels','editor'])
+ const code=readFileSync('src/interface/components/visio/handoff.ts','utf8')
+ const out={};let off,received=''
+ new Function('exports','require',ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(out,()=>({useEffect:f=>{off=f()}}))
+ for(const studio of Object.keys(production.studios)){
+ assert.equal(out.transfer(studio,'hello'),false)
+ out.useVisioDraft(studio,t=>{received=t;return true})
+ assert.equal(out.transfer(studio,'a'.repeat(501)),false)
+ assert.equal(out.transfer(studio,studio),true)
+ assert.equal(received,studio)
+ off();assert.equal(out.transfer(studio,'again'),false)
+ }
+})
+test('playback drops pixel information and resets movement signals on seek',async()=>{
+ const {frameSignals}=await loadTs('interface/components/visio/playback.ts')
+ const sample=frameSignals(),black=new Uint8ClampedArray(16),white=new Uint8ClampedArray(16).fill(255)
+ for(let i=0;i<6;i++)sample(i*.4,black)
+ assert.equal(sample(2.4,black).still,true)
+ assert.equal(sample(2.8,white).cuts,1)
+ assert.equal(sample(20,black).cuts,0)
+ assert.deepEqual(sample(20.5),{second:20,observed:false,cuts:0,still:false,dark:false})
+})
+test('review batches prioritise risk, cap requests, cancel and stop on failure',async()=>{
+ const {reviewBatch}=await loadTs('interface/components/visio/auto-review.ts')
+ assert.deepEqual(production.reviewOrder([0,0,1,0,3,0]),[4,2,0])
+ const checks=[1,1,3,4,5].map(index=>({index}))
+ const output=[],controller=new AbortController()
+ await reviewBatch(checks,controller.signal,r=>output.push(r.index),async c=>c)
+ assert.deepEqual(output,[1,3,4])
+ let count=0
+ await assert.rejects(reviewBatch(checks,controller.signal,assert.fail,async()=>{count++;throw Error('busy')}))
+ assert.equal(count,1)
+ await assert.rejects(reviewBatch(checks,controller.signal,assert.fail,async c=>{controller.abort();return c}))
+})
+
+test('the director uses live frames only for that request, never persisting pixels',async()=>{
+ const f=fixture()
+ const image="data:image/jpeg;base64,/9j/AA=="
+ const base={op:"talk",said:"What could change?",id:null,revision:0,premium:false}
+ const frames=[{image,ms:20},{image,ms:620}]
+ for(const bad of [[{image:"https://example.org/private",ms:1}],frames.slice().reverse(),Array(5).fill(frames[0]),[{ms:1,image:image+"A".repeat(90000)}]]){
+  assert.ok((await f.call({...base,frames:bad})).error)
+ }
+ assert.equal(f.calls.length,0)
+ const {project}=await f.call({...base,frames})
+ assert.equal(f.calls[0].input[0].content.filter(c=>c.type==="input_image").length,2)
+ assert.ok(!JSON.stringify(project).includes(image))
+ await f.call({...base,id:project.id,revision:1})
+ assert.equal(typeof f.calls[1].input,"string")
+ assert.ok(!f.calls[1].input.includes(image))
+})

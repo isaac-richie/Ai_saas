@@ -31,6 +31,7 @@ export function VisualReview(props: Props) {
 }
 
 function Review({ url, previous, trim, onNote }: Props) {
+  const [detailed,setDetailed]=useState(false)
   const [portraits, setPortraits] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [prepared, setPrepared] = useState<{
@@ -57,7 +58,7 @@ function Review({ url, previous, trim, onNote }: Props) {
         let cuts: Cut[] = [];
         const frames = await sampleVideo(
           media(url),
-          (seconds) => sampleTimes(Math.min(seconds, trim?.current ?? seconds)),
+          (seconds) => sampleTimes(Math.min(seconds, trim?.current ?? seconds),detailed),
           signal,
           (found) => {
             cuts = found;
@@ -114,13 +115,14 @@ function Review({ url, previous, trim, onNote }: Props) {
     <ReviewDetails
       {...{ result, busy, error, inspect, onNote, previous, copied, setCopied }}
       picker={
-        !busy && (
+        !busy && (<>
+          {!prepared && <label className="my-2 flex items-center gap-2"><input type="checkbox" checked={detailed} onChange={e=>setDetailed(e.target.checked)} />Detailed review · up to 20 frames, higher AI usage</label>}
           <PortraitPicker
             images={portraits}
             change={setPortraits}
             loading={loading}
             setLoading={setLoading}
-          />
+          /></>
         )
       }
       loading={loading}
@@ -211,7 +213,7 @@ export function ReviewDetails({
             </>
           ) : (
             <p className="my-2">
-              Find up to 10 frames on this device. Preview them before sending anything for AI
+              Find frames on this device. Preview them before sending anything for AI
               review.
             </p>
           )}

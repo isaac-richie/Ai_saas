@@ -169,6 +169,7 @@ export const takeSchema = z.object({
     .discriminatedUnion('kind', [
       z.object({
         kind: z.literal('still'),
+        keepEnd: z.boolean().optional(),
         anchors: z.array(media).max(MAX_CAST).optional(),
         taskId: z.string(),
         ticket: z.string(),
@@ -191,7 +192,10 @@ export function finish(t: Take, kind: 'still' | 'end' | 'clip', url: string): Ta
   const refs = anchors?.length ? { anchors } : {};
   // The line is the same whatever is drawn, so its voice stays.
   const voice = t.voice ? { voice: t.voice } : {};
-  if (kind === 'still') return { ...refs, ...voice, still: url };
+  if (kind === 'still') {
+    const keepEnd = t.job?.kind === 'still' && t.job.keepEnd && t.end;
+    return { ...refs, ...voice, still: url, ...(keepEnd ? {end:t.end,endApproved:false} : {}) };
+  }
   const base = { ...refs, ...voice, still: t.still, stillApproved: true, linkedFrom: t.linkedFrom };
   if (kind === 'end') return { ...base, end: url, endApproved: false };
   const mouthed = t.job?.kind === 'clip' && t.job.mouthed === true;

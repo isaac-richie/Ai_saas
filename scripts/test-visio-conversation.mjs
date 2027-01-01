@@ -135,7 +135,7 @@ test("only brief transcription gets one bounded retry, never an approval or canc
 })
 
 test("permission, authentication and rate errors have separate recovery messages without replay",async()=>{
-  for(const [code,reason] of [[401,"session"],[403,"access"],[429,"limit"],[415,"format"],[413,"format"]]){
+  for(const [code,reason] of [[401,"session"],[402,"quota"],[503,"busy"],[403,"access"],[429,"limit"],[415,"format"],[413,"format"]]){
     const t=transcriber([code,200])
     assert.equal((await t.run(()=>{})).error,reason)
     assert.equal(t.calls.length,1)
@@ -246,7 +246,7 @@ test("tap to talk survives long pauses and only sends at Done or the stated limi
 })
 
 /** Plays a turn on a pretend clock. `loud(t)` is the room, `words(t)` what a recording cut at t contains. */
-async function playTurn({ conversational = false, flush = false, finalWords, holdAt, finishAt, loud, words, reads = 1500, interimOk = true, extraPause = false, until = 46000, engine = "running" }) {
+async function playTurn({ quick=false, conversational = false, flush = false, finalWords, holdAt, finishAt, loud, words, reads = 1500, interimOk = true, interimStatus = 429, extraPause = false, until = 46000, engine = "running" }) {
   let time = 0, tick, level = 0, reply, doneAt
   const waiting = [], calls = { interim: 0, full: 0 }
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -272,12 +272,12 @@ async function playTurn({ conversational = false, flush = false, finalWords, hol
       return new Promise((resolve, reject) => {
         options.signal.addEventListener("abort", () => reject(new Error("aborted")))
         const ok = !interim || interimOk
-        waiting.push({ at: time + reads, go: () => resolve({ ok, status: ok ? 200 : 429, json: async () => ({ text }) }) })
+        waiting.push({ at: time + reads, go: () => resolve({ ok, status: ok ? 200 : interimStatus, json: async () => ({ text }) }) })
       })
     },
   })
   let end, resumed = 0
-  const recording = listen("studio", { onCaptureEnd: e => { end = e }, onResume: () => resumed++, conversational, extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
+  const recording = listen("studio", { onCaptureEnd: e => { end = e }, onResume: () => resumed++, quick, conversational, extraPause, onInterim() {}, onLevel() {}, onThinking() {}, onDone: r => { reply = r; doneAt = time } })
   await settle()
   for (time = 60; time <= until && !reply; time += 60) {
     if (time === holdAt) recording.hold()
@@ -668,4 +668,117 @@ test("hands-free hands the beginning of an interruption to the recorder and rele
   assert.equal(stopped,0)
   releaseWarmMic()
   assert.equal(stopped,2)
+})
+
+test("quick mode keeps unfinished phrases and extra pauses, speeds up complete turns",async()=>{
+ for(const [words,extraPause,delay] of [["A twenty second ad",false,3000],["An ad for",false,5000],["A twenty second ad",true,7000]]){
+ const r=await playTurn({conversational:true,quick:true,extraPause,flush:true,loud:talk([500,2500]),words:()=>words,reads:500})
+ assert.equal(r.end.reason,"Automatic")
+ assert.ok(Math.abs(r.doneAt-2500-delay)<250,JSON.stringify(r))
+ }
+ const r=await playTurn({conversational:true,quick:true,flush:true,loud:talk([500,2500],[5150,6000]),words:t=>t<5150?"Make an ad":"Make an ad for Coca-Cola",reads:500})
+ assert.equal(r.reply.text,"Make an ad for Coca-Cola")
+ assert.ok(r.doneAt>8800)
+})
+
+test("two-part speech starts before the tail arrives and interruption never restarts the tail",async()=>{
+ const text="Start with a close shot of the bottle opening on ice. Hold this moment while the sound of the crowd rises and reveal the stadium in one move."
+ for(const interrupt of [false,true]){
+ let release,starts=0
+ const sources=[],results=[]
+ const audio={ok:true,arrayBuffer:async()=>new ArrayBuffer(1)}
+ const {say,speechParts,hush,unlockSound}=load("speech",{AbortSignal,setTimeout,clearTimeout,
+ fetch:async(_,opts)=>JSON.parse(opts.body).text.startsWith("Start")?audio:new Promise(r=>{release=r}),
+ AudioContext:class{state="running";async decodeAudioData(){return {duration:5}} createBufferSource(){const s={start(){},stop(){},connect(){},disconnect(){}};sources.push(s);return s}}})
+ assert.equal(speechParts(text).join(" "),text)
+ assert.equal(speechParts("Ready?").length,1)
+ unlockSound()
+ const line=say(text,{muted:false,voice:"test",onPlayback:()=>starts++,onFinish:r=>results.push(r)})
+ await new Promise(r=>setImmediate(r))
+ assert.equal(sources.length,1)
+ sources[0].onended()
+ if(interrupt)hush()
+ release(audio)
+ await new Promise(r=>setImmediate(r))
+ if(!interrupt)sources[1].onended()
+ await line
+ assert.equal(starts,1)
+ assert.equal(sources.length,interrupt?1:2)
+ assert.deepEqual(results,[interrupt?"Stopped":"Completed"])
+ }
+})
+
+test("exhausted studio credits end the current turn without resending audio or accepting a command", async () => {
+  const { reply, calls } = await playTurn({ loud: talk([500, 7000]), words: () => "go", interimOk: false, interimStatus: 402, reads: 100 })
+  assert.equal(reply.error, "quota")
+  assert.equal(reply.text, undefined)
+  assert.equal(calls.interim, 1)
+  assert.equal(calls.full, 0)
+})
+
+test("only explicit provider billing failures are reported as exhausted credits", async () => {
+  const { loadTs } = await import("./load-ts.mjs")
+  const { providerFailure } = await loadTs("core/services/provider-failure.ts")
+  for (const cause of [{ error: { code: "insufficient_quota" } }, new Error("429 You have no credits remaining."), { code: "credit_balance_exhausted" }])
+    assert.equal(providerFailure(cause), "quota")
+  assert.equal(providerFailure({ status: 429 }), "throttled")
+  assert.equal(providerFailure({ status: 502 }), "unavailable")
+  assert.equal(providerFailure(null), "unavailable")
+})
+
+test("the listen route separates credit, throttle and transport failures without leaking provider text", async () => {
+  const { loadTs } = await import("./load-ts.mjs")
+  const failure = await loadTs("core/services/provider-failure.ts")
+  const source = readFileSync("src/app/api/visio/listen/route.ts", "utf8")
+  let error, calls = 0, backups = 0
+  class Client {
+    static APIError = Error
+    static BadRequestError = class extends Error {}
+    constructor(options) { assert.equal(options.maxRetries, 0) }
+    audio = { transcriptions: { create() { calls++; throw error } } }
+  }
+  const imports = {
+    "openai": { default: Client, toFile: async () => ({}) },
+    "next/server": { NextResponse: Response },
+    "@/core/services/health/store": {recordHealth() {}},
+    "@/core/services/speech/transcribe": {async transcribeWords(){backups++;return {text:"go"}}},
+    "@/core/services/provider-failure": failure,
+    "@/core/services/visio/gate": { visioGate: async () => null },
+    "@/core/utils/security/bounded-body": { readBoundedBytes: async () => new Uint8Array(600) },
+    "@/core/services/visio/heard": { hearingKeywords() {}, hearingLanguages() {}, readHeard(text){return {text}} },
+    "@/core/config/speech-models": { plainTranscriptionModel() {} },
+  }
+  const exports = {}, logs = []
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { exports, require: name => imports[name], URL, AbortSignal, process: { env: {OPENAI_API_KEY:"test",ELEVENLABS_API_KEY:"test"} }, console: { error: (...args) => logs.push(args) } })
+  for (const [status, code, expected] of [[429, "insufficient_quota", 402], [429, "rate_limit_exceeded", 503], [500, "", 502]]) {
+    error = Object.assign(new Error("private details"), { status, code })
+    const response = await exports.POST(new Request("https://example.test/listen", { method: "POST", headers: { "content-type": "audio/webm" } }))
+    assert.equal(response.status, expected)
+    assert.doesNotMatch(await response.text(), /private details/)
+  }
+  assert.equal(calls, 3)
+  assert.equal(backups,0)
+  const headers={"content-type":"audio/webm","x-visio-backup":"elevenlabs"}
+  await exports.POST(new Request("https://example.test/listen?interim=1",{method:"POST",headers}))
+  assert.equal(backups,0)
+  const final=await exports.POST(new Request("https://example.test/listen",{method:"POST",headers}))
+  assert.deepEqual(await final.json(),{text:"go",backup:true,unsure:true})
+  assert.equal(backups,1)
+  assert.doesNotMatch(JSON.stringify(logs), /private details/)
+})
+
+test("a throttled interim read waits for the final recording and keeps later words", async () => {
+  const { reply, calls } = await playTurn({ loud: talk([500, 8200]), words: () => "Make an ad for twenty seconds.", interimOk: false, interimStatus: 503, reads: 100 })
+  assert.equal(reply.text, "Make an ad for twenty seconds.")
+  assert.equal(calls.interim, 1)
+  assert.equal(calls.full, 1)
+})
+
+test("browser dictation can only create an editable draft, never approve or execute a request", () => {
+  const agent = readFileSync("src/interface/components/visio/VisioAgent.tsx", "utf8")
+  const draft = agent.slice(agent.indexOf("function dictateDraft("), agent.indexOf("function startListening("))
+  assert.match(draft, /listen\("browser"[\s\S]*editTranscript\(/)
+  assert.doesNotMatch(draft, /\b(?:submit|run|finish|answer)\(/)
+  assert.match(agent, /onClick=\{dictateDraft\}>Dictate with browser/)
 })

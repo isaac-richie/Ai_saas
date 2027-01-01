@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-export const sampleTimes = (seconds: number) => {
+export const sampleTimes = (seconds: number, detailed = false) => {
   if (!Number.isFinite(seconds) || seconds < 0.25)
     throw new Error('Could not read video duration.');
-  const count = Math.min(10, Math.max(4, Math.ceil(seconds * 1.5)));
+  const count = detailed ? Math.min(20, Math.max(8, Math.ceil(seconds * 4))) : Math.min(10, Math.max(4, Math.ceil(seconds * 1.5)));
   const inset = Math.min(0.08, seconds / 10);
   return Array.from({ length: count }, (_, i) =>
     Math.round(1000 * (inset + ((seconds - inset * 2) * i) / (count - 1)))
@@ -21,7 +21,7 @@ export const inspection = z
     frames: z
       .array(z.strictObject({ ms: z.number().int().nonnegative().safe(), image: jpeg }))
       .min(4)
-      .max(10),
+      .max(20),
   })
   .refine(({ frames }) => frames.every((frame, i) => !i || frame.ms > frames[i - 1].ms));
 
@@ -39,8 +39,8 @@ export const visualReport = z.strictObject({
           'Spatial continuity',
           'Frame artifact',
         ]),
-        first: z.number().int().min(-2).max(10),
-        second: z.number().int().min(1).max(10),
+        first: z.number().int().min(-2).max(20),
+        second: z.number().int().min(1).max(20),
         evidence: z.string().trim().min(1).max(240),
         confidence: z.enum(['Likely', 'Possible']),
         correction: z.string().trim().min(1).max(260),

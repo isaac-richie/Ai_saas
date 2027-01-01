@@ -1,3 +1,4 @@
+import { providerFailure } from "@/core/services/provider-failure"
 import OpenAI from "openai"
 import { STUDIO_VOICES, type StudioVoiceId } from "@/core/config/voices"
 import { elevenLabs } from "./elevenlabs"
@@ -16,9 +17,10 @@ const pace = (speed: number) => (speed <= 0.8 ? "very slow, unhurried pace" : sp
 type Style = keyof typeof MODELS
 type Backup = (request: { text: string; voice: string; style: Style; speed: number; direction?: string; key: string }) => Promise<ArrayBuffer>
 
+export const backupVoiceModel = () => process.env.OPENAI_BACKUP_VOICE_MODEL?.trim() || "gpt-4o-mini-tts"
 const openAi: Backup = async ({ text, voice, style, speed, direction, key }) => {
   const speech = await new OpenAI({ apiKey: key, maxRetries: 0 }).audio.speech.create(
-    { model: "gpt-4o-mini-tts", voice, input: text, instructions: direction ? `${BACKUP_STYLE[style]} For this passage the delivery is: ${direction}.` : BACKUP_STYLE[style], response_format: "mp3", speed },
+    { model: backupVoiceModel(), voice, input: text, instructions: direction ? `${BACKUP_STYLE[style]} For this passage the delivery is: ${direction}.` : BACKUP_STYLE[style], response_format: "mp3", speed },
     { signal: AbortSignal.timeout(TIMEOUT_MS[style]) },
   )
   return speech.arrayBuffer()
@@ -51,14 +53,14 @@ export async function speak(
       if (audio.byteLength) return audio
       failure = new Error("The voice service sent nothing back.")
     } catch (error) { failure = error }
-    console.error("[speech] the main voice failed", failure instanceof Error ? failure.message : failure)
+    console.error("[speech] the main voice failed", providerFailure(failure))
   }
   if (openAiKey && voice.backup) {
     try {
       const audio = await backup({ text, voice: voice.backup, style, speed, direction, key: openAiKey })
       if (audio.byteLength) return audio
     } catch (error) {
-      console.error("[speech] the backup voice failed", error instanceof Error ? error.message : error)
+      console.error("[speech] the backup voice failed", providerFailure(error))
       if (!elevenKey) failure = error
     }
   }

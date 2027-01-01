@@ -4,6 +4,7 @@
     "PRODUCTION_CREW_MODEL": "gpt-6-astra"
   },
   "crons": [
+    { "path": "/api/ai-health", "schedule": "15 4 * * *" },
     {
       "path": "/api/exports/worker",
       "schedule": "0 3 * * *"

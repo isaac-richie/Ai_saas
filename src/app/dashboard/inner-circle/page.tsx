@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/infrastructure/supabase/admin';
 import { createClient } from '@/infrastructure/supabase/server';
@@ -64,5 +65,5 @@ export default async function InnerCircleDashboardPage() {
 
   const [rows, allowance] = await Promise.all([loadWaitlist(), loadAllowance()]);
 
-  return <InnerCircleAdminView rows={rows} now={requestTime()} siteBaseUrl={getAppBaseUrl()} allowance={allowance} />;
+  return <><Link className="inline-flex px-6 py-3 text-sm text-gold-200 underline" href="/dashboard/ai-health">AI Health Monitor</Link><InnerCircleAdminView rows={rows} now={requestTime()} siteBaseUrl={getAppBaseUrl()} allowance={allowance} /></>;
 }
