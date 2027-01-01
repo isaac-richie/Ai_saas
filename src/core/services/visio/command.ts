@@ -304,7 +304,14 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
       const capped = task[3].match(/^(.*?)[ ,;.-]+(?:and )?(?:for|within|under|with|spending|using|on)(?: a)?(?: budget of| limit of| max(?:imum)? of)? (?:up to |at most |no more than |max |maximum )?(\d{1,3}|[a-z]+) (?:units?|credits?)(?: max| maximum| tops)?$/i)
       const limitWord = capped?.[2].toLowerCase()
       const limit = limitWord ? (/^\d+$/.test(limitWord) ? Number(limitWord) : NUMBER_WORDS[limitWord]) : undefined
-      const prompt = capped && limit ? capped[1].trim() : task[3]
+      let prompt = capped && limit ? capped[1].trim() : task[3]
+      // A spoken addendum can be entirely settings. Keep creative instructions intact.
+      const addendum = prompt.match(/^(.+?)[ ,]+(?:and )?make it (.+)$/i)
+      if (addendum) {
+        const tail = takeDetails(addendum[2])
+        if ((tail.seconds || tail.ratio) && !tail.rest && (!tail.seconds || tail.seconds === details?.seconds)
+          && (!tail.ratio || tail.ratio === details?.ratio)) prompt = addendum[1]
+      }
       const extra = { ...(capped && limit ? { limit } : {}), ...said }
       if (task[1] && !/(seconds?|minutes?)/i.test(task[1])) {
         const word = task[1].trim().toLowerCase()

@@ -8,7 +8,19 @@ const outcome = await loadTs("interface/components/visio/outcome.ts")
 const read = (said, context = {}) => JSON.parse(JSON.stringify(parseVisioCommand(said, "Visio", context)))
 const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8")
 
+test("UGC separates a spoken settings addendum from creative direction", () => {
+  assert.deepEqual(read("Hey Visio, make a UGC ad for Coca-Cola, make it 20 seconds, vertical."), {
+    kind: "ugc", prompt: "Coca-Cola", seconds: 20, ratio: "9:16", count: 1,
+  })
+  assert.match(read("Make a UGC ad for tea and make it playful").prompt, /make it playful/)
+})
+
 test("Visio opens pages by name", () => {
+  for (const [place, { label }] of Object.entries(VISIO_PLACES)) {
+    for (const prefix of ["Open ", "Hey Visio, take me to ", "Go to "]) {
+      assert.deepEqual(read(prefix + label), { kind: "open", place }, prefix + label)
+    }
+  }
   const cases = {
     "open mimic": "mimic", "Visio, go to my videos": "videos", "take me to scene studio": "studio", "open the editor": "editor",
     "open film": "film", "go to the reels page": "reels", "show me my projects": "projects", "open settings": "settings",
