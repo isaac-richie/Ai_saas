@@ -347,18 +347,6 @@
   padding: 6px 0 0;
   margin-bottom: 40px;
 }
-.workspace-heading > div:first-child > * {
-  animation: luxRise 0.8s var(--ws-ease) both;
-}
-.workspace-heading > div:first-child > :nth-child(2) {
-  animation-delay: 0.08s;
-}
-.workspace-heading > div:first-child > :nth-child(3) {
-  animation-delay: 0.16s;
-}
-.workspace-heading .workspace-actions {
-  animation: luxRise 0.8s var(--ws-ease) 0.22s both;
-}
 .workspace-crumbs {
   display: flex;
   flex-wrap: wrap;
@@ -608,7 +596,6 @@
   border-bottom: 1px solid var(--ws-line);
   padding-block: 40px;
   scroll-margin-top: 100px;
-  animation: luxRise 0.8s var(--ws-ease) both;
 }
 .workspace-setting-label h2 {
   margin: 0 0 8px;
@@ -1027,4 +1014,14 @@
   .workspace-section-title { flex-wrap: wrap; align-items: center; gap: 12px; }
   .workspace-section-title > div:last-child { width: 100%; justify-content: space-between; }
   .workspace-section-title .workspace-text-link { white-space: nowrap; }
+}
+
+/* Two folded rows in a row share one line, with no blank strip between them. */
+.workspace-control-section:has(> .studio-options:last-child) {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-block-end: 0;
+}
+.workspace-control-section:has(> .studio-options:last-child) + .studio-options {
+  border-top: 0;
 }

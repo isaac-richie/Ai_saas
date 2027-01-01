@@ -10,7 +10,8 @@ import { productionForm, quickForm } from "./production-form"
 
 import type * as React from "react"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { CreateTabs } from "./CreateModeSwitch"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/interface/components/ui/card"
@@ -114,7 +115,7 @@ import { CampaignReferencesPanel, type CampaignOutputSettings } from "./Campaign
 import { CampaignBriefInput, type CampaignBriefInputHandle } from "./CampaignBriefInput"
 import { fitAdSettings, planAdsAction, type AdSettings } from "./ad-form"
 import { CampaignAssetMeta } from "./CampaignAssetMeta"
-import { FAST_TRACK_HANDOFF_KEY, takeIdea } from "@/core/config/handoff"
+import { FAST_TRACK_HANDOFF_KEY, joinBrief, takeIdea } from "@/core/config/handoff"
 import { captureVideoFrame, fetchImageBlob, uploadFrameImage } from "./frame-capture"
 import { QuickFlowSteps, QuickImageCard, useQuickImage } from "./QuickImage"
 import { quickFlowStep } from "@/core/config/quick-flow"
@@ -175,7 +176,12 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
   const [finalPrompt, setFinalPrompt] = useState<string>("")
   const [savedClips, setSavedClips] = useState<SavedFastClip[]>([])
   const [storyboardItems, setStoryboardItems] = useState<StoryboardItem[]>([])
-  const [savedTab, setActiveTab] = useState<"builder" | "ads" | "storyboard">("builder")
+  const tabs = useContext(CreateTabs)
+  const setCount = tabs?.setCount
+  useEffect(() => { setCount?.(storyboardItems.length) }, [setCount, storyboardItems.length])
+  const [localTab, setLocalTab] = useState<"builder" | "ads" | "storyboard">("builder")
+  const savedTab = tabs?.savedTab ?? localTab
+  const setActiveTab = tabs?.setActiveTab ?? setLocalTab
   const activeTab = requestedCreateTab(requestedMode) ?? savedTab
   const [continuityEnabled, setContinuityEnabled] = useState(false)
   const [continuityLocks, setContinuityLocks] = useState<Record<ContinuityKey, boolean>>({
@@ -598,7 +604,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     } finally {
       setSessionRestored(true)
     }
-  }, [projects])
+  }, [projects, setActiveTab])
 
   useEffect(() => {
     if (!sessionRestored) return
@@ -2142,7 +2148,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
       window.history.replaceState(null, "", shortcut.href)
     })
     return () => cancelAnimationFrame(frame)
-  }, [requestedMode, sessionRestored])
+  }, [requestedMode, sessionRestored, setActiveTab])
 
   // Prompt handed over from Home, or from Scene Builder ("Make video in Fast Track").
   useEffect(() => {
@@ -2150,9 +2156,9 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
     const prompt = takeIdea(FAST_TRACK_HANDOFF_KEY)
     if (!prompt) return
     setActiveTab("builder")
-    setSubject(prompt.trim())
-    toast.success("Your idea is ready", { id: "fast-track-handoff", description: "Pick a model and press Generate." })
-  }, [sessionRestored])
+    setSubject(current => joinBrief(current, prompt))
+    toast.success("Your idea is ready", { id: "fast-track-handoff", description: "Review your draft before generating." })
+  }, [sessionRestored, setActiveTab])
 
   const handleGenerateRef = useRef(handleGenerate)
   useEffect(() => { handleGenerateRef.current = handleGenerate })
@@ -2631,7 +2637,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <div className="workspace-builder-tabs flex flex-wrap items-center gap-2" role="group" aria-label="Create view">
+      {!tabs && <div className="workspace-builder-tabs flex flex-wrap items-center gap-2" role="group" aria-label="Create view">
         <Button
           type="button"
           variant={activeTab === "builder" ? "liquidMetalCyan" : "liquidMetal"}
@@ -2661,7 +2667,7 @@ export function FastVideoStudio({ projects }: FastVideoStudioProps) {
           Storyboard ({storyboardItems.length})
         </Button>
         ) : null}
-      </div>
+      </div>}
 
       {activeTab === "builder" ? (
     <div className="workspace-builder-grid">

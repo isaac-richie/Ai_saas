@@ -114,3 +114,11 @@ test("pages don't jump or blink after loading", () => {
   assert.doesNotMatch(css, /reveal-ready/)
   assert.doesNotMatch(css, /var\(--font-archivo\)/, "our font is named even if its variable is missing")
 })
+
+test("headings, the menu, the logo and the sign-in form are there from the first paint", () => {
+  const css = read("src/app/workspace.css")
+  for (const [, rule] of css.matchAll(/\.workspace-(?:heading|setting-group)[^{}]*\{([^}]*)\}/g)) assert.doesNotMatch(rule, /animation/)
+  assert.doesNotMatch(read("src/interface/components/layout/Sidebar.tsx"), /opacity: 0/)
+  assert.doesNotMatch(read("src/interface/components/branding/AnimatedBrandMark.tsx"), /opacity: 0/)
+  assert.doesNotMatch(read("src/interface/components/auth/AuthFrame.tsx"), /lux-rise/)
+})

@@ -29,12 +29,12 @@ export function Sidebar({ isOpen }: SidebarProps) {
         <aside
             data-open={isOpen}
             className={cn(
-                "workspace-sidebar fixed left-0 top-0 z-40 h-screen border-r text-white transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "workspace-sidebar fixed left-0 top-0 z-40 h-dvh overflow-y-auto border-r text-white transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
                 isOpen ? "translate-x-0 w-72" : "-translate-x-full w-72 md:translate-x-0 md:w-20"
             )}
         >
             <div className="flex h-16 items-center px-4">
-                <Link href="/dashboard" className="group flex items-center gap-3">
+                <Link href="/dashboard" aria-label="Visiowave home" className="group flex items-center gap-3">
                     <AnimatedBrandMark className="h-9 w-9 transition-transform duration-500 group-hover:scale-105" />
                     <span className={cn("leading-none transition-all", !isOpen && "md:hidden")}>
                         <span className="wide block text-[17px] font-medium text-ink-1">Visiowave</span>
@@ -42,9 +42,9 @@ export function Sidebar({ isOpen }: SidebarProps) {
                 </Link>
             </div>
 
-            <div className="flex h-[calc(100%-4rem)] flex-col justify-between py-4">
+            <div className="flex min-h-[calc(100%-4rem)] flex-col justify-between gap-4 py-4">
                 <nav aria-label="Main" className={SIMPLE_STUDIO ? "space-y-2 px-2" : "px-2"}>
-                    {links.map((item, index) => {
+                    {links.map((item) => {
                         const isActive = item.isActive(pathname)
                         const isDisabled = Boolean(item.disabled)
 
@@ -79,17 +79,13 @@ export function Sidebar({ isOpen }: SidebarProps) {
                         }
 
                         return (
-                            <motion.div
-                                key={item.href}
-                                initial={{ opacity: 0, x: -8 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ duration: 0.5, delay: 0.04 * index, ease: [0.22, 1, 0.36, 1] }}
-                            >
+                            <div key={item.href}>
                                 {label}
                                 <Link
                                     href={item.href}
                                     aria-current={isActive ? "page" : undefined}
                                     title={item.name}
+                                    aria-label={item.name}
                                     data-tour={item.tour}
                                     className={itemClassName}
                                 >
@@ -103,7 +99,7 @@ export function Sidebar({ isOpen }: SidebarProps) {
                                     <item.icon className={cn("size-5 shrink-0", !SIMPLE_STUDIO && isOpen && "hidden")} weight={isActive ? "fill" : "regular"} />
                                     <span className={cn("transition-all", !isOpen && "md:hidden")}>{item.name}{item.badge ? <span className="ml-2 text-[12px] font-normal text-faint">{item.badge}</span> : null}</span>
                                 </Link>
-                            </motion.div>
+                            </div>
                         )
                     })}
                 </nav>
@@ -111,6 +107,7 @@ export function Sidebar({ isOpen }: SidebarProps) {
                 <div className="px-2">
                     <Button
                         variant="ghost"
+                        aria-label="Log out"
                         className={cn(
                             "w-full justify-start gap-3 text-[15px] font-normal text-quiet",
                             !isOpen && "md:justify-center md:px-2"

@@ -18,7 +18,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </header>
         {/* On phones the shot sits behind the logo and fades into the page. */}
         <div className="h-[clamp(20px,9svh,90px)] shrink-0 lg:hidden" aria-hidden="true" />
-        <div className="lux-rise mx-auto my-auto w-full max-w-[400px] py-6 lg:py-12">
+        <div className="mx-auto my-auto w-full max-w-[400px] py-6 lg:py-12">
           {children}
         </div>
         <footer className="mx-auto flex w-full max-w-[400px] gap-6 text-[13px] text-quiet">

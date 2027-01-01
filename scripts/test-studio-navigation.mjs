@@ -127,3 +127,44 @@ test('editor keeps every project accessible and offers search for multiple edits
   for (const item of work) assert.ok(html.includes('/dashboard/editor?project=' + item.projectId));
   assert.doesNotMatch(renderToStaticMarkup(react.createElement(EditList, { work: work.slice(1) })), /type="search"/);
 });
+
+test('search ranks exact titles, supports reordered words and wraps keyboard navigation', async () => {
+  const { searchStudio, moveSelection } = await loadTs('interface/components/layout/studio-search.ts');
+  const choices = [
+    { label: 'New project', keywords: 'edit project' },
+    { label: 'Edit', keywords: 'timeline editor' },
+    { label: 'Quick video', keywords: 'fast', hint: 'One clip' },
+    { label: 'Ads & UGC', keywords: 'brand commercial' },
+  ];
+  assert.equal(searchStudio(choices, 'edit')[0].label, 'Edit');
+  assert.equal(searchStudio(choices, '  CLIP   quick ')[0].label, 'Quick video');
+  assert.equal(searchStudio(choices, 'ugc-ads')[0].label, 'Ads & UGC');
+  assert.deepEqual(searchStudio(choices, 'unavailable'), []);
+  assert.equal(moveSelection(0, 4, -1), 3);
+  assert.equal(moveSelection(3, 4, 1), 0);
+  assert.equal(moveSelection(0, 0, 1), 0);
+});
+
+test('Create has one selected tab, an exact Visio Ads target and keeps both panels mounted', () => {
+  for (const [mode, tab] of [['quick', 'builder'], ['film', 'film'], ['ads', 'ads'], [null, 'builder']]) {
+    const { CreateModeSwitch } = load('../fast-video/CreateModeSwitch.tsx', true, {
+      'next/navigation': { useSearchParams: () => ({ get: () => mode }) },
+      '@/interface/components/layout/step-back': { OnScreen: react.createContext(true) },
+    });
+    const html = renderToStaticMarkup(react.createElement(CreateModeSwitch, { initialMode: 'quick', quick: 'clip draft', film: 'film draft' }));
+    assert.equal(html.match(/aria-selected="true"/g)?.length, 1);
+    assert.match(html, new RegExp('id="create-tab-' + tab + '"[^>]+aria-selected="true"'));
+    assert.match(html, /aria-label="Create view"/);
+    assert.match(html, />Ads &amp; UGC<\/button>/);
+    assert.ok(html.includes('clip draft') && html.includes('film draft'));
+    assert.equal(/id="create-panel-film"[^>]+hidden/.test(html), mode !== 'film');
+    assert.equal(/id="create-panel-quick"[^>]+hidden/.test(html), mode === 'film');
+  }
+});
+
+test('a keyboard shortcut badge never shows on phones, and closing New project returns to search', () => {
+  const palette = readFileSync(new URL('../src/interface/components/layout/CommandPalette.tsx', import.meta.url), 'utf8');
+  // .lux-kbd sets its own display, which beats `hidden` on the same element.
+  assert.doesNotMatch(palette, /className="[^"]*lux-kbd[^"]*hidden/);
+  assert.match(palette, /returnFocus=\{trigger\}/);
+});

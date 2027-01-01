@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/interface/components/ui/button"
-import { ArrowLeft, Menu, HelpCircle } from "@/interface/components/ui/icons"
+import { ArrowLeft, Menu } from "@/interface/components/ui/icons"
 import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
@@ -51,6 +51,10 @@ export function Header({ toggleSidebar }: HeaderProps) {
         if (pathname.includes("/studio")) return "Scene Studio"
         if (pathname.includes("/gallery")) return SIMPLE_STUDIO ? "Library" : "My videos"
         if (pathname.includes("/exports")) return "Downloads"
+        if (pathname === "/dashboard/projects") return "Projects"
+        if (pathname === "/dashboard/ai-health") return "AI Health"
+        if (pathname === "/dashboard/inner-circle") return "Inner Circle"
+        if (pathname.includes("/sequences/")) return "Sequence"
         if (pathname.includes("/projects")) return "Project"
         return "Home"
     }, [pathname])
@@ -67,9 +71,9 @@ export function Header({ toggleSidebar }: HeaderProps) {
                     </Link>
                 ) : (
                     <button type="button" data-back={step ? "step" : "page"} onClick={goBack} disabled={step?.off} aria-label={step ? `Back to ${step.to}` : "Back to the page before"} title={step ? `Back to ${step.to}` : "Back"}
-                        className="-ml-1 inline-flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-xl px-2 text-[13px] text-ink-2 transition-colors duration-200 enabled:hover:text-gold-100 disabled:opacity-50 md:ml-0">
+                        className="-ml-1 inline-flex h-11 min-w-11 shrink-0 justify-center items-center gap-2 rounded-xl px-2 text-[13px] text-ink-2 transition-colors duration-200 enabled:hover:text-gold-100 disabled:opacity-50 md:ml-0">
                         <ArrowLeft className="size-4 shrink-0" aria-hidden />
-                        <span>Back{step && <span className="hidden md:inline"> to {step.to}</span>}</span>
+                        <span className="hidden sm:inline">Back{step && <span className="hidden lg:inline"> to {step.to}</span>}</span>
                     </button>
                 )}
                 <div className="relative min-w-0 overflow-hidden">
@@ -87,21 +91,9 @@ export function Header({ toggleSidebar }: HeaderProps) {
                     </AnimatePresence>
                 </div>
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-                {SIMPLE_STUDIO ? <><StudioPicker /><div className="hidden md:block"><LookSwitch /></div></> : <LookSwitch />}
+            <div className="ml-auto flex shrink-0 items-center gap-1 pl-1 sm:gap-2">
+                {SIMPLE_STUDIO ? <StudioPicker /> : <LookSwitch />}
                 <CommandPalette />
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="workspace-topbar-pill px-2 sm:px-3"
-                    onClick={() => window.dispatchEvent(new CustomEvent("aisas:start-tour"))}
-                    title="Start tour"
-                    aria-label="Start product tour"
-                >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    <span className="hidden lg:inline">Tour</span>
-                </Button>
             </div>
         </header>
     )
