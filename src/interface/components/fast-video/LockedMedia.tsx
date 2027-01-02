@@ -157,7 +157,7 @@ const modelName = (model: string) => getKieVideoModelFamilyByModel(model)?.label
 function StatusChip({ status }: { status?: ShotLockStatus }) {
   if (!status || status.status === "none") return <span className="truncate text-white/45">Not checked</span>
   if (status.status === "mapped") return <span className="truncate text-[#8fd1b9]" title="Mapped: included in the outgoing request. It doesn't guarantee how closely the result follows it.">{status.requiredImageCount + status.videoCount} mapped · {modelName(status.model)}</span>
-  // Say why in plain words (for example "face.png is over 10 MB, the Kling 3.0 Pro limit"), not just that it can't.
+  // Say why in plain words (for example "face.png is over the 30 MB library limit"), not just that it can't.
   const reason = status.issues[0] ?? `${modelName(status.model)} can't take these inputs.`
   return <span className="min-w-0 basis-full text-amber-200" title={status.issues.join(" ")}>Can&apos;t generate yet: {reason}{status.issues.length > 1 ? ` (+${status.issues.length - 1} more)` : ""}</span>
 }
@@ -265,7 +265,7 @@ export function LockedMediaEditor({ productionId, shotNumber, shotCount, shotTit
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           <p className="text-[13px] leading-relaxed text-white/65">
-            Locked images are sent to the video model as actual image inputs; if the model can&apos;t take the whole set, the shot won&apos;t generate. Video references are sent the same way, as the selected range of the clip, to guide the shot; they are never placed in the finished film. Locked audio plays in the finished export exactly as approved. Nothing is dropped, swapped or stretched. This guarantees the inputs, not perfect likeness, movement or lip-sync.
+            Visiowave automatically sizes a copy for the selected model. Your originals stay unchanged. Locked images are sent to the video model as actual image inputs; if the model can&apos;t take the whole set, the shot won&apos;t generate. Video references are sent the same way, as the selected range of the clip, to guide the shot; they are never placed in the finished film. Locked audio plays in the finished export exactly as approved. Nothing is dropped, swapped or stretched. This guarantees the inputs, not perfect likeness, movement or lip-sync.
           </p>
 
           <div role="tablist" aria-label="Apply to" className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 text-sm">

@@ -72,14 +72,14 @@ test("references from another account are refused", () => {
   assert.equal(validateOwnedCampaignReferences(refs({ character: character() }), user).character.name, "Maya")
 })
 
-test("Seedance accepts single-image references; Kling explains its 2-image and JPG/PNG rules instead of dropping them", () => {
+test("Seedance accepts single-image references; Kling still requires two images but accepts convertible WebP", () => {
   const single = refs({ character: character({ assetPaths: [path(1)] }) })
   assert.equal(campaignReferenceIssues(single, "seedance").length, 0)
   const kling = campaignReferenceIssues(single, "kling")
   assert.equal(kling.length, 1)
   assert.match(kling[0], /Add 1 more image or switch to Seedance/)
   const webp = campaignReferenceIssues(refs({ product: product({ assetPaths: [path(3, "webp"), path(4)] }) }), "kling")
-  assert.ok(webp.some((issue) => /must be JPG or PNG/.test(issue)))
+  assert.equal(webp.length, 0)
   assert.equal(campaignReferenceIssues(refs({ character: character(), product: product() }), "kling").length, 0)
 })
 

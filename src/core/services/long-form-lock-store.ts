@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { probeImage, type ImageProbe } from "@/core/utils/image-probe"
 import type { LockBinding, LockRole, ResolvedBinding } from "@/core/services/long-form-locks"
 
-/** Largest image the app will pin; Seedance's own cap. Kling's 10 MB cap is checked at planning. */
+/** Largest image the app will pin; Seedance's own cap. Smaller provider limits apply to submission copies. */
 export const MAX_LOCK_IMAGE_BYTES = 30 * 1024 * 1024
 /**
  * Operational safety limit, separate from any model capability: how many bindings one scope may save.
@@ -52,6 +52,11 @@ export type FetchedImage = { sha256: string; byteSize: number; probe: ImageProbe
 
 /** Downloads one image (bounded) and reads its checksum, real type and size. Throws a plain message. */
 export async function fetchImage(url: string, name: string): Promise<FetchedImage> {
+  const { sha256, byteSize, probe } = await readReferenceImage(url, name)
+  return { sha256, byteSize, probe }
+}
+
+export async function readReferenceImage(url: string, name: string) {
   let response: Response
   try {
     response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store" })
@@ -76,7 +81,7 @@ export async function fetchImage(url: string, name: string): Promise<FetchedImag
   const bytes = Buffer.concat(chunks)
   const probe = probeImage(bytes)
   if (!probe) throw new Error(`${name} isn't a JPG, PNG or WebP image.`)
-  return { sha256: createHash("sha256").update(bytes).digest("hex"), byteSize: bytes.byteLength, probe }
+  return { bytes, sha256: createHash("sha256").update(bytes).digest("hex"), byteSize: bytes.byteLength, probe }
 }
 
 /**
