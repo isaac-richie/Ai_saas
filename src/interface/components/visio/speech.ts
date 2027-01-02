@@ -1,6 +1,7 @@
 import { liveCaptions } from "./realtime"
 import { playStream, type PreparedAudio } from "./stream"
 import type { CaptureEnd, StopReason } from "./voice-timing"
+import { adEssentials } from "@/core/services/visio/ad-details"
 import type { StudioVoiceId } from "@/core/config/voices"
 import { conversationDelay, bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
 
@@ -356,6 +357,15 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   let send = false, atLimit = false
   /** The whole recording's words, when a pause already had them read. */
   let ready = "", readyUnsure = false
+  let pausedText = ""
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+  // A name can be wrong even when the surrounding sentence is very confident.
+  // Never substitute a brand. Let the creator correct conflicting complete reads.
+  function disputedAd(text: string) {
+    const isAd = /\b(?:ad|ugc|commercial|advertisement)\b/i
+    return isAd.test(pausedText) && isAd.test(text) &&
+      adEssentials(pausedText) !== adEssentials(text)
+  }
   const chat = conversational && kind === "request"
   const silenceLimit = chat ? 18000 : NO_SPEECH_MS
   const delay = (text: string) => chat ? conversationDelay(extraPause, quick, text) : turnDelay(kind, text, extraPause)
@@ -441,6 +451,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         }
         if ("error" in result && result.error === "silent" && metered && voice.tooQuiet) result.error = "quiet"
         if ("error" in result && kind === "request" && soFar) result.partial = soFar
+        if (chat && "text" in result && disputedAd(result.text)) result.unsure = true
         if (atLimit && "text" in result) result.atLimit = true
         done(result)
       }
@@ -518,10 +529,16 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           const body = (await response.json().catch(() => ({}))) as { text?: string; unsure?: boolean }
           if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
-          if (verify && !body.unsure && !readyUnsure && flushed && silence === quietSince &&
-              settled === silence && body.text.trim().length >= soFar.trim().length && !trailed) {
-            verifiedAt = silence
-            if (!manual && body.text === soFar) onVerified?.(body.text)
+          if (chat && silence === quietSince && flushed && !trailed) {
+            if (!verify) pausedText = body.text
+            else if (settled === silence && pausedText && !readyUnsure && !body.unsure) {
+              const sameWords = normalize(body.text) === normalize(pausedText)
+              if (sameWords || body.text.trim().length >= pausedText.trim().length) {
+                verifiedAt = silence
+                if (disputedAd(body.text)) body.unsure = true
+                if (!manual && sameWords) onVerified?.(body.text)
+              }
+            }
           }
           newest = at
           soFar = body.text
@@ -592,6 +609,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           if (talking || (chat && (voice.person || voice.trailing))) {
             if (chat) {
+              pausedText = ""
               live?.activity()
               ending = null
               if (verifiedAt !== -1) onResume?.()
@@ -642,9 +660,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           if (!chat && kind === "request" && speechMs >= MIN_SPEECH_MS && voice.known && !manual && alone >= READ_OWN_MS && askedOwn !== personAt && !(asked === quietSince && quietSince - personAt < 200) && reading <= MAX_READS) { askedOwn = personAt; void peek() }
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
-            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
+            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince &&
+                (!chat || lastPeek === started || now - lastPeek >= 350)) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
-            } else if ((!live?.showing() || now - captionAt >= PEEK_EVERY_MS) && speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            } else if ((!live?.showing() || now - captionAt >= PEEK_EVERY_MS) && speechMs >= 800 && reading < (chat ? 1 : MAX_READS) && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= silenceLimit) return stop(false)
         }

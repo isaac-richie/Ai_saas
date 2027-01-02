@@ -322,3 +322,37 @@ test('short speech before WebRTC opens queues one caption commit, never a comman
   active.close();
   resumed.close();
 });
+
+test('caption commits wait for outbound audio and never retry an empty pause without new speech',async t=>{
+  const events = {readyState:'open',send:()=>{sent++}}
+  let sent=0, packets=0
+  const before = globalThis.RTCPeerConnection
+  t.after(()=>{globalThis.RTCPeerConnection=before})
+  globalThis.RTCPeerConnection = class {
+    addTransceiver(){return {sender:{getStats:async()=>[{type:'outbound-rtp',kind:'audio',packetsSent:packets}]}}}
+    createDataChannel(){return events}
+    async createOffer(){return {sdp:'offer'}}
+    async setLocalDescription(){}
+    async setRemoteDescription(){}
+    close(){}
+  }
+  t.mock.method(globalThis,'fetch',async()=>new Response('answer'))
+  const live=liveCaptions({getAudioTracks:()=>[{}]},()=>{})
+  t.after(()=>live.close())
+  await new Promise(r=>setImmediate(r))
+  live.activity()
+  live.commit()
+  await new Promise(r=>setImmediate(r))
+  assert.equal(sent,0)
+  packets=50
+  await new Promise(r=>setTimeout(r,260))
+  assert.equal(sent,1)
+  events.onmessage({data:JSON.stringify({type:'error',error:{code:'input_audio_buffer_commit_empty'}})})
+  packets=90
+  await new Promise(r=>setTimeout(r,410))
+  assert.equal(sent,1)
+  live.activity()
+  live.commit()
+  await new Promise(r=>setImmediate(r))
+  assert.equal(sent,2)
+})

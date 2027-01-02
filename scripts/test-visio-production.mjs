@@ -172,3 +172,13 @@ test("Home waits for the mounted Ads tab before preparing a spoken brief", async
   assert.match(result.question, /No video will be generated/)
   assert.equal(clicks.length, 0)
 })
+
+test("a cold Create route gets extra time and a missing form never submits", async () => {
+  const { stage, clicks } = setup("ugc")
+  stage.look = () => null
+  let waited
+  stage.find = async (_, __, ms) => { waited = ms; throw Error("late mount") }
+  await assert.rejects(prepareProduction(stage, { kind:"ugc", prompt:"Coca-Cola", seconds:20, count:1 }, () => {}), /couldn’t open Create/)
+  assert.equal(waited,15000)
+  assert.equal(clicks.length,0)
+})

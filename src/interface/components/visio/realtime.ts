@@ -33,7 +33,11 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
   let outstanding = false;
   let opened: number | undefined, first: number | undefined;
   let text = '';
-  let dirty = false, pending = false, retried = false;
+  let dirty = false, pending = false;
+  let empty = false;
+  let sender: RTCRtpSender | undefined;
+  let checking = false;
+  let packets = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const segments = new Map<string, string>();
   const complete = new Set<string>();
@@ -53,13 +57,34 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
 
   // Speech and even a pause can precede the data channel. Keep the request
   // queued until it opens and has had time to receive audio packets.
-  function flush() {
+  async function flush() {
     if (serverTurns || outstanding || !pending || controller.signal.aborted || channel?.readyState !== 'open') return;
     const wait = opened == null ? 0 : opened + 300 - elapsed();
     if (wait > 0) {
       clearTimeout(timer);
       timer = setTimeout(flush, wait);
       return;
+    }
+    // A connected data channel does not imply that microphone RTP has arrived.
+    // Avoid committing a pre-connection pause or the same packets twice.
+    if (checking) return;
+    if (sender?.getStats) {
+      checking = true;
+      let sent: number | undefined;
+      try {
+        const stats = await sender.getStats();
+        stats.forEach(row => {
+          if (row.type === 'outbound-rtp' && row.kind === 'audio') sent = row.packetsSent;
+        });
+      } catch { /* Stats are optional on older browsers. */ }
+      finally { checking = false; }
+      if (controller.signal.aborted || !pending || serverTurns || channel.readyState !== 'open') return;
+      if (sent != null && sent < packets + 6) {
+        clearTimeout(timer);
+        timer = setTimeout(flush, 200);
+        return;
+      }
+      if (sent != null) packets = sent;
     }
     try {
       channel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
@@ -73,7 +98,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     const track = stream.getAudioTracks()[0];
     if (!track || typeof RTCPeerConnection === 'undefined') return fail('Unsupported');
     const pc = (peer = new RTCPeerConnection());
-    pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
+    sender = pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] })?.sender;
     const events = channel = pc.createDataChannel('oai-events');
     // Some transports deliver the JSON as binary frames. Receive ArrayBuffers
     // so decoding stays synchronous and events cannot overtake each other.
@@ -101,10 +126,10 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
           // Empty commits can race a speech restart or a server-side commit.
           // A recoverable event must never close the entire transcription stream.
           if (issue === 'Empty audio') {
-            if (committing && !retried && !dirty && !serverTurns) {
-              retried = pending = true;
-              timer = setTimeout(flush, 350);
-            }
+            // Let the recorder supply this turn. Retry only after fresh speech.
+            empty = true;
+            state = 'Open';
+            if (pending && dirty) void flush();
             return;
           }
           if (issue === 'Invalid event' && committing) {
@@ -124,7 +149,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
         const id = event.item_id ?? 'current';
         if (event.type === 'input_audio_buffer.committed') {
           outstanding = false;
-          retried = false;
+          empty = false;
           committed.add(id);
           if (!segments.has(id)) segments.set(id, '');
           flush();
@@ -142,6 +167,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
         } else return;
         const next = [...segments.values()].join(' ').trim().slice(-1500);
         if (!next || next === text) return;
+        empty = false;
         first ??= elapsed();
         text = next;
         display(text);
@@ -183,7 +209,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
       pending = false;
       dirty = true;
     },
-    showing: () => !!text && !controller.signal.aborted,
+    showing: () => !empty && !!text && !controller.signal.aborted,
     diagnostics: () => ({ rtc: state, rtcIssue: issue, rtcOpen: opened, rtcFirst: first }),
   };
 }

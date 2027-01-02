@@ -59,6 +59,10 @@ export const ACKNOWLEDGEMENTS = ["Let me see.", "Okay, one sec.", "One moment."]
 let acknowledged = 0
 
 /** A different acknowledgement each time, so it doesn't sound like a recording. */
+export function pendingAcknowledgement(): string {
+  return ACKNOWLEDGEMENTS[acknowledged % ACKNOWLEDGEMENTS.length]
+}
+
 export function nextAcknowledgement(): string {
   return ACKNOWLEDGEMENTS[acknowledged++ % ACKNOWLEDGEMENTS.length]
 }

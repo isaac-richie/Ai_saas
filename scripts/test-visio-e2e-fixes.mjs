@@ -281,3 +281,16 @@ test("only explicit single spoken UGC requests bypass model interpretation", asy
     assert.ok(!directSpokenAd(text, read(text)), text)
   }
 })
+
+test("natural ad requests keep the name verbatim and use the single plan path", async () => {
+  const { directSpokenAd } = await loadTs("core/services/visio/command.ts")
+  for (const name of ["Coca-Cola", "Quackula", "Green Tea"]) {
+    for (const lead of ["let’s make", "let's create", "make"]) {
+      const text = "Hey Visio, " + lead + " a 20-second ad for " + name + "."
+      const command = read(text)
+      assert.deepEqual(command, {kind:"ugc", prompt:name, count:1, seconds:20})
+      assert.ok(directSpokenAd(text, command), text)
+      assert.equal(directSpokenAd(text, {...command,limit:2}),false)
+    }
+  }
+})

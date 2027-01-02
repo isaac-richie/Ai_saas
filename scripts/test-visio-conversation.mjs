@@ -3,13 +3,16 @@ import assert from "node:assert/strict"
 import vm from "node:vm"
 import { readFileSync } from "node:fs"
 import ts from "typescript"
+import { loadTs } from "./load-ts.mjs"
 
+/** Shared with the server, so it is loaded from its own folder. */
+const SHARED = { "@/core/services/visio/ad-details": await loadTs("core/services/visio/ad-details.ts") }
 function load(file, globals = {}) {
   const exports = {}
   const source = readFileSync(new URL(`../src/interface/components/visio/${file}.ts`, import.meta.url), "utf8")
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-  } }).outputText, { exports, require: (key) => key.startsWith("./") ? load(key.slice(2)) : undefined, ...globals })
+  } }).outputText, { exports, require: (key) => key.startsWith("./") ? load(key.slice(2)) : SHARED[key], ...globals })
   return exports
 }
 const { Conversation, endsConversation } = load("conversation")
@@ -807,7 +810,7 @@ test("stream fallback is limited to transient failures before playback", async (
         if(mode==="denied") args[7]()
         if(mode==="cancel") hush()
         throw Error("Disconnected")
-      }} : load(key.slice(2)),
+      }} : SHARED[key] ?? load(key.slice(2)),
       AbortSignal,AbortController,setTimeout,clearTimeout,
       fetch: async () => { buffers++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)} },
       AudioContext:class {
@@ -864,4 +867,22 @@ test("Coca-Cola standard voice sends at five seconds with the verified full requ
   assert.ok(r.end.stopped - r.end.lastVoice >= 5000 && r.end.stopped - r.end.lastVoice < 5060)
   assert.ok(r.end.prepared)
   assert.ok(r.doneAt - r.end.stopped < 100)
+})
+
+test("disputed brand names need review even if the final transcript sounds confident", async () => {
+  const finalWords = "Hey Visio, let's make a 20-second ad for Quackula."
+  const r = await playTurn({conversational:true,flush:true,loud:talk([500,3500]),reads:500,
+    words: () => "Hey Visio, let's make a 20-second ad for Coca-Cola.",finalWords})
+  assert.equal(r.reply.text,finalWords)
+  assert.equal(r.reply.unsure,true)
+  assert.equal(r.end.reason,"Automatic")
+  assert.equal(r.end.prepared,false)
+})
+
+test("the same ad written two ways is accepted without a second question", async () => {
+  const finalWords = "Hey Visio, let us make a twenty-second ad for Coca Cola."
+  const r = await playTurn({conversational:true,flush:true,loud:talk([500,3500]),reads:500,
+    words: () => "Um, hey Visio, let's make a 20 second ad for Coca-Cola.",finalWords})
+  assert.equal(r.reply.text,finalWords)
+  assert.ok(!r.reply.unsure)
 })

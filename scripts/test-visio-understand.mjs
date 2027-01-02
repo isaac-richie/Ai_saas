@@ -111,13 +111,15 @@ test("Visio wakes the model's connection when it opens, at most every four minut
 
 test("Visio says a quick acknowledgement while it thinks, ready ahead and not repeated", async () => {
   const client = await loadTs("interface/components/visio/understand-client.ts")
+  const pending = client.pendingAcknowledgement()
   const said = [client.nextAcknowledgement(), client.nextAcknowledgement(), client.nextAcknowledgement(), client.nextAcknowledgement()]
   assert.deepEqual(said.slice(0, 3).sort(), [...client.ACKNOWLEDGEMENTS].sort())
+  assert.equal(pending, said[0])
   assert.equal(said[3], said[0])
   for (const line of client.ACKNOWLEDGEMENTS) assert.ok(line.length <= 20, line)
   const agent = src("interface/components/visio/VisioAgent.tsx")
   // Fetched when Visio opens, so it plays at once.
-  assert.match(agent, /warmUp\(\)\n    if \(!sound\.current\.muted\) for \(const line of ACKNOWLEDGEMENTS\) prepareLine\(line, sound\.current\.voice\)/)
+  assert.match(agent, /warmUp\(\)\n    if \(!sound\.current\.muted\) prepareLine\(pendingAcknowledgement\(\), sound\.current\.voice\)/)
   // Said before the model is asked, and "On it." is skipped after it.
   assert.ok(agent.indexOf("void speak(ack)") < agent.indexOf("await understandSaid(text, { editing, previous"))
   assert.match(agent, /if \(!acked && !directAd\) void speak\("On it\."\)/)
