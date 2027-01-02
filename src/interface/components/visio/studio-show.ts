@@ -16,7 +16,7 @@ import { awaitOutcome, pageAlerts, plainProblem } from "./outcome"
 type Request = Exclude<VisioCommand, {kind:"fast_video" | "unsupported" | "unclear"}>
 const changed = "The project or request changed. Please ask again."
 
-export function studioShow(openReels: () => void, openCreate: () => void, openMimic: () => void, go: (path: string) => void = (path) => { location.href = path }, tell: (line: string) => void = () => {}): VisioShow<Request> {
+export function studioShow(openReels: () => void, openCreate: (ads?: boolean) => void, openMimic: () => void, go: (path: string) => void = (path) => { location.href = path }, tell: (line: string) => void = () => {}): VisioShow<Request> {
   const pending = new WeakMap<Stage, (narrate: (line: string) => void) => Promise<{ line: string }>>()
   return {
     async prepare(stage, command, narrate) {

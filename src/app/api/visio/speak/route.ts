@@ -34,12 +34,14 @@ export async function POST(request: Request) {
   let input: z.infer<typeof schema>
   try { input = schema.parse(JSON.parse(await readBoundedBody(request, 4_000))) } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }) }
   try {
+    const headers: Record<string, string> = { "Cache-Control": "private, no-store" }
+    const selected = (provider: "ElevenLabs" | "OpenAI") => { headers["X-Visio-Voice"] = provider }
     if (request.headers.get("accept") === "audio/pcm") {
-      const stream = await streamSpeech(sayAsRemembered(input.text, await (names ?? pronunciations())), input.voice, request.signal)
-      return new NextResponse(stream, { headers: { "Content-Type": "audio/pcm", "Cache-Control": "private, no-store", "X-Accel-Buffering": "no" } })
+      const stream = await streamSpeech(sayAsRemembered(input.text, await (names ?? pronunciations())), input.voice, request.signal, selected)
+      return new NextResponse(stream, { headers: { ...headers, "Content-Type": "audio/pcm", "X-Accel-Buffering": "no" } })
     }
-    const audio = await speak({ text: sayAsRemembered(input.text, await (names ?? pronunciations())), voice: input.voice, style: "conversation" })
-    return new NextResponse(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" } })
+    const audio = await speak({ text: sayAsRemembered(input.text, await (names ?? pronunciations())), voice: input.voice, style: "conversation", selected })
+    return new NextResponse(audio, { headers: { ...headers, "Content-Type": "audio/mpeg" } })
   } catch {
     return NextResponse.json({ error: "The voice service isn't available." }, { status: 503 })
   }

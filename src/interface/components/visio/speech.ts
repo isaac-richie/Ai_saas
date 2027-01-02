@@ -1,6 +1,7 @@
 import { liveCaptions } from "./realtime"
 import { playStream, type PreparedAudio } from "./stream"
 import type { CaptureEnd, StopReason } from "./voice-timing"
+import { adEssentials } from "@/core/services/visio/ad-details"
 import type { StudioVoiceId } from "@/core/config/voices"
 import { conversationDelay, bargeInDetector, unfinished, hasPitch, ownVoiceDelay, recoveryWav, longestTurn, speechMeter, turnDelay, wordsStopped, WORDS_WAIT_MS, type MicSensitivity, type TurnKind } from "./turn-taking"
 
@@ -47,6 +48,7 @@ export function unlockSound() {
 
 // ── Speaking ─────────────────────────────────────────────────────────────────────────────────────
 
+const audioProviders = new WeakMap<ArrayBuffer, string>()
 const spoken = new Map<string, ArrayBuffer>()
 let current: { stop: () => void } | null = null
 let turn = 0
@@ -76,6 +78,8 @@ async function requestLine(text: string, voice: StudioVoiceId): Promise<ArrayBuf
     if (!response.ok) return null
     const audio = await response.arrayBuffer()
     if (spoken.size > 40) spoken.delete(spoken.keys().next().value!)
+    const provider = response.headers?.get?.("X-Visio-Voice")
+    if (provider) audioProviders.set(audio, provider)
     spoken.set(key, audio)
     return audio
   } catch { return null }
@@ -89,7 +93,7 @@ export function prepareLine(text: string, voice: StudioVoiceId) { void fetchLine
  * With `bargeIn`, someone starting to talk cuts the line short, and their microphone is kept open
  * for the listening that follows.
  */
-export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish, prepared }: { prepared?: PreparedAudio; onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: () => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
+export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish, prepared }: { prepared?: PreparedAudio; onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: (provider?: string | null) => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
   hush()
   if (muted) return
   if (!context) { onFinish?.("Stopped"); return }
@@ -115,9 +119,9 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
       let refused = false
       try {
         completed = await playStream(ctx, bus ?? ctx.destination, text, voice,
-          AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), () => {
+          AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), provider => {
             playback = true
-            onPlayback?.()
+            onPlayback?.(provider)
           }, prepared, () => { refused = true })
       } catch {
         // A failed transport can use the buffered route only before any audio started.
@@ -126,9 +130,11 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
       abort.abort()
     }
     const parts = speechParts(text)
+    let firstProvider: string | undefined
     const decode = async (part: string) => {
       const audio = await fetchLine(part, voice)
       if (!audio || mine !== turn) return null
+      if (!playback) firstProvider = audioProviders.get(audio)
       try { return await ctx.decodeAudioData(audio.slice(0)) } catch { return null }
     }
     let pending = decode(parts[0])
@@ -148,7 +154,7 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
           timer = setTimeout(() => resolve(false), buffer.duration * 1000 + 1500)
         })
         source.start()
-        if (!playback && ctx.state === "running") { playback = true; onPlayback?.() }
+        if (!playback && ctx.state === "running") { playback = true; onPlayback?.(firstProvider) }
         if (!await Promise.race([ended, cancelled]) || mine !== turn) return
       } finally {
         clearTimeout(timer)
@@ -351,6 +357,15 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
   let send = false, atLimit = false
   /** The whole recording's words, when a pause already had them read. */
   let ready = "", readyUnsure = false
+  let pausedText = ""
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+  // A name can be wrong even when the surrounding sentence is very confident.
+  // Never substitute a brand. Let the creator correct conflicting complete reads.
+  function disputedAd(text: string) {
+    const isAd = /\b(?:ad|ugc|commercial|advertisement)\b/i
+    return isAd.test(pausedText) && isAd.test(text) &&
+      adEssentials(pausedText) !== adEssentials(text)
+  }
   const chat = conversational && kind === "request"
   const silenceLimit = chat ? 18000 : NO_SPEECH_MS
   const delay = (text: string) => chat ? conversationDelay(extraPause, quick, text) : turnDelay(kind, text, extraPause)
@@ -365,6 +380,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     if (withSpeech) onCaptureEnd?.({ reason: atLimit ? "Time limit" : reason,
       lastVoice: reason === "Automatic" || reason === "Tapped" ? lastVoice : null,
       captions: streamed ? "Live stream" : realtime ? "Fallback" : "Recorder",
+      ...(live?.diagnostics() ?? (realtime && chat ? { rtc: "Unsupported" as const } : {})),
       firstWordsMs, stopped: performance.now(), prepared: Boolean(known) })
     live?.close()
     ready = known
@@ -435,6 +451,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         }
         if ("error" in result && result.error === "silent" && metered && voice.tooQuiet) result.error = "quiet"
         if ("error" in result && kind === "request" && soFar) result.partial = soFar
+        if (chat && "text" in result && disputedAd(result.text)) result.unsure = true
         if (atLimit && "text" in result) result.atLimit = true
         done(result)
       }
@@ -456,11 +473,14 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         meter = null
       }
       const samples = new Float32Array(analyser?.fftSize ?? 1024)
+      let captionAt = -Infinity
       if (chat && realtime && typeof RTCPeerConnection !== "undefined") {
         live = liveCaptions(stream, text => {
-          if (over || recorder?.state !== "recording" || settled === quietSince || soFar.length > text.length) return
-          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
+          if (over || recorder?.state !== "recording") return
+          captionAt = performance.now()
           streamed = true
+          if (settled === quietSince || soFar.length > text.length) return
+          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
           onInterim(text)
         })
       }
@@ -484,6 +504,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       /** The browser can switch its sound engine off (a call, a headset connecting); then nothing hears the silence. */
       let hearing = false, nudged = started
       const finished = wordsStopped()
+      let unchanged = "", unchangedSince = 0, matchingReads = 0
+      let committedAt = -1, lastPitch = -Infinity
       // A word takes a moment to be heard, so sound from just before a reading may not be in its words yet.
       const soundSince = (at: number) => resumed > at - 500 && performance.now() - quietSince < 150
       let pauseInterim = false
@@ -507,10 +529,16 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           const body = (await response.json().catch(() => ({}))) as { text?: string; unsure?: boolean }
           if (!response.ok || !body.text || over || at < newest || recorder?.state !== "recording") return
-          if (verify && !body.unsure && !readyUnsure && flushed && silence === quietSince &&
-              settled === silence && body.text.trim().length >= soFar.trim().length && !trailed) {
-            verifiedAt = silence
-            if (!manual && body.text === soFar) onVerified?.(body.text)
+          if (chat && silence === quietSince && flushed && !trailed) {
+            if (!verify) pausedText = body.text
+            else if (settled === silence && pausedText && !readyUnsure && !body.unsure) {
+              const sameWords = normalize(body.text) === normalize(pausedText)
+              if (sameWords || body.text.trim().length >= pausedText.trim().length) {
+                verifiedAt = silence
+                if (disputedAd(body.text)) body.unsure = true
+                if (!manual && sameWords) onVerified?.(body.text)
+              }
+            }
           }
           newest = at
           soFar = body.text
@@ -528,8 +556,20 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (chat && hearing) {
             // A fan can keep the level meter active. Require stable words and no
             // renewed voice before falling back to a full recording.
-            if (!manual && !body.unsure && silence < 0 && finished(body.text, at, full) &&
-                at - Math.max(resumed, personBack) >= full &&
+            // Intermittent background sound can repeatedly reset both amplitude clocks.
+            // Require independent, identical full-prefix reads and a fresh final pass.
+            const key = body.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+            if (body.unsure || !key || key !== unchanged) {
+              unchanged = body.unsure ? "" : key
+              unchangedSince = at
+              matchingReads = 1
+            } else matchingReads++
+            const stable = matchingReads >= 3 && at - unchangedSince >= full &&
+              at - captionAt >= full && performance.now() - lastPitch >= 800 &&
+              !unfinished(body.text)
+            const continuous = silence < 0 && finished(body.text, at, full) &&
+              at - Math.max(resumed, personBack, captionAt) >= full
+            if (!manual && !body.unsure && (stable || continuous) &&
                 performance.now() - quietSince < READ_AHEAD_MS) stop(true, "", "Noise fallback")
             return
           }
@@ -559,7 +599,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         if (running && (hearing || now - started < 2_500)) {
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
           metered = true
-          const talking = voice.add(loud, step, loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000))
+          const pitched = loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000)
+          const talking = voice.add(loud, step, pitched)
+          if (pitched && (voice.person || voice.trailing)) lastPitch = now
           if (voice.person) {
             // A voice after a second of none is this person adding something, not a TV carrying on.
             if (now - personAt >= 1_000) personBack = now
@@ -567,6 +609,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           if (talking || (chat && (voice.person || voice.trailing))) {
             if (chat) {
+              pausedText = ""
+              live?.activity()
               ending = null
               if (verifiedAt !== -1) onResume?.()
               verifiedAt = -1
@@ -587,6 +631,11 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const natural = delay(known), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
+          // A caption boundary is independent of submitting the recording.
+          if (chat && speechMs >= MIN_SPEECH_MS && silence >= 900 && committedAt !== quietSince) {
+            committedAt = quietSince
+            live?.commit()
+          }
           if (chat && !manual && speechMs >= MIN_SPEECH_MS) {
             const left = silence < 500 ? 0 : Math.max(0, Math.ceil((wait - silence) / 1000))
             if (left !== countdown) { countdown = left; onCountdown?.(left) }
@@ -611,9 +660,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           if (!chat && kind === "request" && speechMs >= MIN_SPEECH_MS && voice.known && !manual && alone >= READ_OWN_MS && askedOwn !== personAt && !(asked === quietSince && quietSince - personAt < 200) && reading <= MAX_READS) { askedOwn = personAt; void peek() }
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
-            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
+            if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince &&
+                (!chat || lastPeek === started || now - lastPeek >= 350)) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
-            } else if (!live?.showing() && speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            } else if ((!live?.showing() || now - captionAt >= PEEK_EVERY_MS) && speechMs >= 800 && reading < (chat ? 1 : MAX_READS) && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= silenceLimit) return stop(false)
         }

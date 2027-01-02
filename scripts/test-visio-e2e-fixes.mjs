@@ -218,7 +218,7 @@ test("the mic is smaller, moves off buttons and words, and tucks into the edge w
   assert.match(agent, /:hover, :focus-visible, :active/)
   assert.match(agent, /cursor.visible && working && !paused/)
   assert.equal(agent.match(/<VoiceReport /g)?.length, 2)
-  assert.match(agent, /phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && <VoiceReport /)
+  assert.match(agent, /phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && [\s\S]*Heard “\{heard\}”[\s\S]*<VoiceReport /)
   assert.match(agent, /Microphone and timing[\s\S]*<VoiceReport /)
   // Only moves while Visio is closed, so it never jumps out from under a finger.
   assert.match(agent, /if \(!button \|\| opened\) return/)
@@ -266,5 +266,31 @@ test("Visio lands on a moving target and cancels before pressing a paused contro
     else delete globalThis.requestAnimationFrame
     if (oldCancel) globalThis.cancelAnimationFrame = oldCancel
     else delete globalThis.cancelAnimationFrame
+  }
+})
+
+test("only explicit single spoken UGC requests bypass model interpretation", async () => {
+  const { directSpokenAd } = await loadTs("core/services/visio/command.ts")
+  for (const text of ["Hey Visio, make a 20 seconds Coca-Cola ad.", "Hey Visio, create a 20-second UGC ad for Coca-Cola.", "Hey Visual, make a twenty second U G C add for Coca Cola.", "Create a UGC ad for Coca-Cola 20 seconds"]) {
+    const command = read(text)
+    assert.match(command.prompt, /^Coca[- ]Cola$/)
+    assert.equal(command.seconds, 20)
+    assert.ok(directSpokenAd(text, command), text)
+  }
+  for (const text of ["Make a 20 second Coca-Cola ad and generate it", "Make a Coca-Cola ad", "Do not create a 20-second UGC ad for Coca-Cola", "Create a UGC ad for tea", "Create two 20-second UGC ads for tea", "Make a 20-second UGC ad for tea and generate it", "Create a 20-second UGC ad for tea, budget 3 units"]) {
+    assert.ok(!directSpokenAd(text, read(text)), text)
+  }
+})
+
+test("natural ad requests keep the name verbatim and use the single plan path", async () => {
+  const { directSpokenAd } = await loadTs("core/services/visio/command.ts")
+  for (const name of ["Coca-Cola", "Quackula", "Green Tea"]) {
+    for (const lead of ["let’s make", "let's create", "make"]) {
+      const text = "Hey Visio, " + lead + " a 20-second ad for " + name + "."
+      const command = read(text)
+      assert.deepEqual(command, {kind:"ugc", prompt:name, count:1, seconds:20})
+      assert.ok(directSpokenAd(text, command), text)
+      assert.equal(directSpokenAd(text, {...command,limit:2}),false)
+    }
   }
 })

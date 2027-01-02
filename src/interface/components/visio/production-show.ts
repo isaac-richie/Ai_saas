@@ -1,3 +1,4 @@
+import { consumeCreateShortcut } from "@/core/config/studio-navigation"
 import { productionForms, pressFilmPlan } from "../fast-video/production-form"
 import { VisioProblem } from "./VisioAgent"
 import type { Stage } from "./stage"
@@ -12,7 +13,7 @@ const changed = "The draft or settings changed. Please ask again."
 export async function prepareProduction(
   stage: Stage,
   command: { kind: "ugc" | "motion_ad" | "film"; prompt: string; count?: number; limit?: number; seconds?: number; ratio?: string; model?: string },
-  openCreate: () => void,
+  openCreate: (ads?: boolean) => void,
 ): Promise<{ question: string; submit: () => Promise<{ line: string }> }> {
   const { kind } = command
   if (command.count !== undefined && (!Number.isInteger(command.count) || command.count < 1 || command.count > 5)) {
@@ -33,9 +34,20 @@ export async function prepareProduction(
   if (prompt.length > max) throw new VisioProblem(`That brief is too long. Keep it under ${max.toLocaleString("en")} characters.`)
   const tab = `[role="tab"][aria-controls="create-panel-${kind === "film" ? "film" : "quick"}"]`
   await stage.ready()
-  if (!stage.look(tab)) openCreate()
+  if (!stage.look(tab)) openCreate(kind !== "film")
   // The unified tab bar can open Ads directly, without first switching to Quick video.
-  const mode = (kind !== "film" && stage.look("#create-tab-ads")) || await stage.find(tab)
+  // On Home the tab does not exist until the route mounts. Resolve Ads after that wait.
+  // A cold navigation can take longer than a control appearing on an open page.
+  // Wait for the actual tab, then use the already mounted form if it is ready.
+  const waitFor = async (selector: string, label: string, timeout = 6000) => {
+    try { return await stage.find(selector, undefined, timeout) }
+    catch {
+      await stage.ready() // preserve cancellation
+      throw new VisioProblem(`I couldn’t open ${label}. Your request is still here. Wait for Create to load and try again.`)
+    }
+  }
+  const mounted = await waitFor(tab, "Create", 15000)
+  const mode = (kind !== "film" && stage.look("#create-tab-ads")) || mounted
   if (mode.getAttribute("aria-selected") !== "true") await stage.press(mode)
   if (kind === "film") {
     let brief: HTMLElement
@@ -46,16 +58,16 @@ export async function prepareProduction(
     }
     if (!stage.look(fields.film)) await stage.press(brief)
   } else {
-    if (!stage.look("#ads-ugc")) await stage.press(await stage.find('[aria-label="Create view"] button', "Ads & UGC"))
+    if (!stage.look("#create-tab-ads") && !stage.look("#ads-ugc")) await stage.press(await stage.find('[aria-label="Create view"] button', "Ads & UGC"))
     const card = `details[data-production="${kind}"]`
-    await stage.find("#ads-ugc")
+    await waitFor("#ads-ugc", "Ads & UGC")
     if (!stage.look(card)) throw new VisioProblem("This ad tool isn't available here.")
     if (!stage.look(card + "[open]")) await stage.press(await stage.find(card + " > summary"))
   }
 
-  const field = await stage.find(fields[kind]) as HTMLTextAreaElement
+  const field = await waitFor(fields[kind], "the brief") as HTMLTextAreaElement
   const selector = `button[data-plan="${kind}"]`
-  const button = await stage.find(selector) as HTMLButtonElement
+  const button = await waitFor(selector, "the planning controls") as HTMLButtonElement
   let draft = productionForms.get(button)
   // Finished ads that are saved don't stand in the way of the next one.
   let submitted = false
@@ -92,10 +104,14 @@ export async function prepareProduction(
   const count = command.count ?? originalCount
   const context = JSON.stringify(draft.context)
   const url = location.href
+  // FastVideoStudio consumes ?mode=ads after restoring drafts, sometimes between
+  // our write and the next React commit. Only that exact transition is safe.
+  const afterShortcut = kind !== "film" && url.includes("mode=ads")
+    ? consumeCreateShortcut(url, "ads")?.href : undefined
   function matches(value: string, original = false) {
     const current = productionForms.get(button)
     return current?.available && current.count === (original ? originalCount : count) && current.brief === value && field.value === value && !field.disabled && !field.readOnly
-      && location.href === url && stage.look(fields[kind]) === field && stage.look(selector) === button
+      && (location.href === url || location.href === afterShortcut) && stage.look(fields[kind]) === field && stage.look(selector) === button
       && JSON.stringify(current.context) === context && same(current.settings, original ? originalSettings : settings)
   }
 

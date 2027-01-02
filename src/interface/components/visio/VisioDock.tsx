@@ -102,9 +102,15 @@ export function VisioDock({ userId }: { userId: string }) {
     },
   }), [])
 
+  // Warm the actual Ads route from Home without mounting or modifying a draft.
+  useEffect(() => {
+    if (pathname === "/dashboard" && typeof router.prefetch === "function")
+      router.prefetch("/dashboard/fast-video?mode=ads")
+  }, [pathname, router])
+
   const studio = useMemo(() => studioShow(
     () => router.push("/dashboard/reels"),
-    () => router.push("/dashboard/fast-video"),
+    ads => router.push(ads ? "/dashboard/fast-video?mode=ads" : "/dashboard/fast-video"),
     () => router.push("/dashboard/mimic"),
     (path) => router.push(path),
     (line) => { agent.current?.tell(line) },
@@ -115,5 +121,5 @@ export function VisioDock({ userId }: { userId: string }) {
     : pathname.startsWith("/dashboard/mimic") ? "mimic this performance with a sunset backdrop"
     : pathname.startsWith("/dashboard/fast-video") ? "make a UGC ad for a handmade coffee mug"
     : "make a 15 second cartoon reel about a lost puppy"
-  return <VisioAgent warmCreate={() => router.prefetch("/dashboard/fast-video")} userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
+  return <VisioAgent warmCreate={() => router.prefetch("/dashboard/fast-video?mode=ads")} userId={userId} ref={agent} show={show} studio={studio} idea={idea} />
 }

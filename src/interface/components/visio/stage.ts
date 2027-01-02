@@ -54,9 +54,9 @@ export class Stage {
   }
 
   /** The first visible match, waiting for pages that are still opening. */
-  async find(selector: string, text?: string): Promise<HTMLElement> {
+  async find(selector: string, text?: string, waitMs = 6000): Promise<HTMLElement> {
     const interval = this.voice ? 32 : 100
-    for (let tries = 0; tries * interval < 6000; tries++) {
+    for (let tries = 0; tries * interval < waitMs; tries++) {
       await this.ready()
       const match = this.look(selector, text)
       if (match) return match

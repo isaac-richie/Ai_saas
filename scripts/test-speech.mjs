@@ -112,3 +112,42 @@ test("retiring models appear only as the backups", () => {
   const users = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && /["'](?:whisper-1|gpt-4o-mini-tts|gpt-4o-mini-transcribe|gpt-audio-mini|tts-1(?:-hd)?)["']/.test(readFileSync(new URL(f, src), "utf8")))
   assert.deepEqual(users.sort(), ["core/services/speech/speak.ts", "core/services/speech/transcribe.ts"])
 })
+
+test("Visio identifies the audio returned even when the main voice was denied", async () => {
+  const providers = []
+  const request = { text: "Hello", voice: "stefanie", style: "conversation", selected: name => providers.push(name) }
+  const keys = { elevenKey: "test", openAiKey: "test", backup: async () => mp3 }
+  await speak(request, { ...keys, fetcher: async () => new Response(mp3) })
+  await speak(request, { ...keys, fetcher: refuse(401, "missing_permissions") })
+  assert.deepEqual(providers, ["ElevenLabs", "OpenAI"])
+})
+
+test("the startup deadline does not cut off a long reply, and audio stays ordered", async () => {
+  const {firstAudio} = await loadTs("core/services/speech/first-audio.ts")
+  const lifetime = new AbortController()
+  let upstream, transport
+  const active = await firstAudio(async signal => {
+    transport = signal
+    return new ReadableStream({start(controller) {
+      upstream = controller
+      controller.enqueue(new Uint8Array())
+      controller.enqueue(Uint8Array.of(1,2))
+    }})
+  },lifetime.signal,20)
+  await new Promise(resolve=>setTimeout(resolve,55))
+  assert.equal(transport.aborted,false)
+  upstream.enqueue(Uint8Array.of(3,4))
+  upstream.close()
+  assert.deepEqual([...new Uint8Array(await new Response(active).arrayBuffer())],[1,2,3,4])
+  lifetime.abort()
+  assert.equal(transport.aborted,true)
+})
+
+test("a silent stream times out before playback and an empty one can fall back", async () => {
+  const {firstAudio} = await loadTs("core/services/speech/first-audio.ts")
+  const lifetime = new AbortController()
+  await assert.rejects(firstAudio(async signal=>new ReadableStream({
+    start(c){ signal.addEventListener("abort",()=>c.error(signal.reason)) }
+  }),lifetime.signal,20),{name:"AbortError"})
+  await assert.rejects(firstAudio(async()=>new ReadableStream({start(c){c.close()}}),lifetime.signal,100),/Empty voice/)
+})

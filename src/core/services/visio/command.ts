@@ -38,7 +38,7 @@ const SPOKEN_SHAPES: [RegExp, Shape][] = [
   [/[ ,]*\b(?:in |as )?(?:an? )?(?:square (?:format|shape|mode|video|ad)|1:1)(?=\W|$)/i, "1:1"],
 ]
 
-function spokenNumber(word: string): number | null {
+export function spokenNumber(word: string): number | null {
   const w = word.toLowerCase()
   if (w.startsWith("half")) return 0.5
   if (w === "a" || w === "an") return 1
@@ -66,6 +66,19 @@ export function takeDetails(text: string): { seconds: number | null; ratio: Shap
     break
   }
   return { seconds, ratio, rest: rest.replace(/\s+/g, " ").replace(/ ([,.!?])/g, "$1").replace(/^[ ,]+|[ ,]+$/g, "") }
+}
+
+/** Only a single, explicit, duration-bound ad. Never infer approval or a budget. */
+export function directSpokenAd(text: string, command: VisioCommand): boolean {
+  if (command.kind !== "ugc" || command.count !== 1 || !command.seconds || command.model || command.limit != null) return false
+  const request = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please |let['’]s )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?/iu)
+  if (!request) return false
+  const body = text.trim().slice(request[0].length)
+  const match = body.match(/^(?:(?:\d+|[a-z]+(?:[ -][a-z]+)?)[ -]seconds? )?u[. -]*g[. -]*c\.? (?:ad|add) (?:for|of) ([\p{L}\d][\p{L}\d'’& -]{0,65}?)(?:[, ]+(?:\d+|[a-z]+(?:[ -][a-z]+)?)[ -]seconds?)?[.!]?$/iu)
+    ?? body.match(/^(?:\d+|[a-z]+(?:[ -][a-z]+)?)[ -]seconds? ad (?:for|of) ([\p{L}][\p{L}'’&-]{1,35}(?: [\p{L}][\p{L}'’&-]{1,35})?)[.!]?$/iu)
+    ?? body.match(/^(?:\d+|[a-z]+(?:[ -][a-z]+)?)[ -]seconds? ([\p{L}][\p{L}'’&-]{1,35}(?: [\p{L}][\p{L}'’&-]{1,35})?) ad[.!]?$/iu)
+  return !!match && !/\b(?:and|or|instead|except|without|but|then|not)\b/i.test(match[1]) &&
+    match[1].toLowerCase() === command.prompt.toLowerCase()
 }
 
 /** "Make a Coca-Cola ad" is one ad; "some ads" and "UGC for my perfume" leave the number open. */
@@ -234,12 +247,14 @@ const NEW_NAMED_WORK = /^(?:make|create|generate|build|plan|give|do|write|produc
  */
 export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number; editing?: boolean; /** The Music Video page is on screen. */ music?: boolean } = {}): VisioCommand {
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  let text = raw.replace(/\s+/g, " ").trim()
+  let text = raw.replace(/\s+/g, " ").trim().replace(/\blet’s\b/gi, "let's")
   // Speech recognition often hears "Visio" as "visual" or "vizio".
   text = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name}|visio|vizio)\\b[ ,.!:]*`, "i"), "")
   // "Visual effects of fire" is an idea, not a greeting.
   text = text.replace(/^(?:(?:hey|hi|hello|ok|okay)[ ,]+visual\b|visual(?=[,.!:]| (?:make|create|generate|build|plan|open|go|can|could|please|i|let's|show|use|edit|film|start|stop|next|finish)\b))[ ,.!:]*/i, "")
   text = text.replace(/^(?:hey|hi|hello|ok|okay)\b[ ,.!]*/i, "")
+  // Dictation often separates the letters or hears "ad" as "add".
+  text = text.replace(/\bu[. -]*g[. -]*c\.?\s+(?:add|ad)\b/i, "UGC ad")
   if (!text) return { kind: "unclear" }
 
   const request = text.replace(/^(?:please |can you |could you |would you |i want you to |i want |i need |i'd like |let's )+/i, "")
@@ -288,7 +303,9 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (edit) return edit[1].length >= 3 ? { kind: "edit", prompt: edit[1] } : { kind: "unclear" }
 
   const target = action.replace(/^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)?\s+/i, "").replace(/^(?:an?|the|new)\s+/i, "")
-  const task = target.match(/^((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|\d+[ -]seconds?|\d+[ -]minutes?) )?(motion (?:ads?|advertisement)|(?:u[ .]?g[ .]?c|ucg|user[- ]generated content)(?: (?:ads?|videos?|campaign))?|(?:product |video )?(?:ads?|advertisement|commercial|campaign)|(?:long(?:er)?(?:[ -]form)? |short |feature )?(?:films?|movies?)|long(?:er)?(?:[ -]form)? video|mimic(?: take)?|(?:quick )?(?:image|photo|picture|still))\b[ ,:.-]*(?:(?:of|for|about|showing|with|where|to) )?(.*)$/i)
+  const taskTarget = target.replace(/^([a-z]+(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?)(?=[ -](?:seconds?|minutes?)\b)/i,
+    (said) => /^an?$/i.test(said) ? said : String(spokenNumber(said) ?? said))
+  const task = taskTarget.match(/^((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|\d+[ -]seconds?|\d+[ -]minutes?) )?(motion (?:ads?|advertisement)|(?:u[ .]?g[ .]?c|ucg|user[- ]generated content)(?: (?:ads?|videos?|campaign))?|(?:product |video )?(?:ads?|advertisement|commercial|campaign)|(?:long(?:er)?(?:[ -]form)? |short |feature )?(?:films?|movies?)|long(?:er)?(?:[ -]form)? video|mimic(?: take)?|(?:quick )?(?:image|photo|picture|still))\b[ ,:.-]*(?:(?:of|for|about|showing|with|where|to) )?(.*)$/i)
   if (task && !/^reel\b/i.test(task[3])) {
     const tool = task[2].toLowerCase()
     const kind = tool.startsWith("motion") ? "motion_ad" : tool.startsWith("mimic") ? "mimic"

@@ -35,7 +35,7 @@ export const canUseSpeech = ({ elevenKey, openAiKey }: SpeechKeys = speechKeys()
  * main service's error when nobody could, so a "busy" or "out of credit" reply reaches the person.
  */
 export async function speak(
-  { text, voice: id, style, speed = 1, direction }: { text: string; voice: StudioVoiceId | { eleven: string }; style: Style; speed?: number; direction?: string },
+  { text, voice: id, style, speed = 1, direction, selected }: { selected?: (provider: "ElevenLabs" | "OpenAI") => void; text: string; voice: StudioVoiceId | { eleven: string }; style: Style; speed?: number; direction?: string },
   { elevenKey, openAiKey, fetcher = fetch, backup = openAi }: SpeechKeys & { fetcher?: typeof fetch; backup?: Backup } = speechKeys(),
 ): Promise<ArrayBuffer> {
   // A creator's own voice has no stand-in: a stranger's voice would be worse than an error.
@@ -50,7 +50,7 @@ export async function speak(
         json: true, timeoutMs: TIMEOUT_MS[style],
       }, fetcher)
       const audio = await response.arrayBuffer()
-      if (audio.byteLength) return audio
+      if (audio.byteLength) { selected?.("ElevenLabs"); return audio }
       failure = new Error("The voice service sent nothing back.")
     } catch (error) { failure = error }
     console.error("[speech] the main voice failed", providerFailure(failure))
@@ -58,7 +58,7 @@ export async function speak(
   if (openAiKey && voice.backup) {
     try {
       const audio = await backup({ text, voice: voice.backup, style, speed, direction, key: openAiKey })
-      if (audio.byteLength) return audio
+      if (audio.byteLength) { selected?.("OpenAI"); return audio }
     } catch (error) {
       console.error("[speech] the backup voice failed", providerFailure(error))
       if (!elevenKey) failure = error

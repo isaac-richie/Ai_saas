@@ -148,3 +148,50 @@ test("the recording is read with hints, still read if they are refused, and a gu
   assert.match(route, /BadRequestError\) \{ console\.warn\([^)]*\); return read\(\{\}\) \}/)
   assert.match(src("interface/components/visio/VisioAgent.tsx"), /if \(reply\.unsure && parseVisioAnswer\(reply\.text\) !== "stop"\)/)
 })
+
+test("an uncertain brand is not hidden by a confident lead-in", () => {
+  const words = "Hey Visio, let's make a twenty second ad for"
+  const tokens = words.split(" ").map(token => ({token,logprob:-0.01}))
+  const heard = (token, logprob) => h.readHeard(words+" "+token,[...tokens,{token,logprob}])
+  assert.equal(heard("Quackula", -3).unsure, true)
+  assert.equal(heard("Quackula", -0.05).unsure, false)
+  assert.equal(heard("Coca-Cola", -0.05).unsure, false)
+  assert.equal(heard(".", -4).unsure, false)
+})
+
+test("a shaky small word never makes Visio question a clear ad request", () => {
+  // Scored in pieces of words, with the spaces, the way the speech model sends them.
+  const pieces = ["Hey", " Vis", "io", ",", " let", "'s", " make", " a", " ", "20", "-second", " ad", " for", " Qu", "ack", "ula", " with", " no", " music", " and", " a", " dog", " running", "."]
+  const unsure = (shaky) => h.readHeard(pieces.join(""), pieces.map((token, i) => ({ token, logprob: i === shaky ? -3.5 : -0.01 }))).unsure
+  const at = (piece) => pieces.indexOf(piece)
+  for (const small of ["Hey", " Vis", "io", ",", " let", "'s", " make", " a", "-second", " ad", " for", " with", " running", "."]) assert.equal(unsure(at(small)), false, small)
+  for (const matters of ["20", " Qu", "ack", "ula", " no"]) assert.equal(unsure(at(matters)), true, matters)
+})
+
+test("two readings of an ad agree unless the name, a number or a refusal differs", async () => {
+  const { adEssentials } = await loadTs("core/services/visio/ad-details.ts")
+  const base = "Hey Visio, let's make a 20-second ad for Coca-Cola."
+  for (const same of ["Hey Visio, let us make a twenty-second ad for Coca Cola", "Um, make a twenty second add for, uh, Coca-Cola.", "Create one 20 second U.G.C. ad for the Coca-Cola", "Make a Coca-Cola ad, 20 seconds", "Hey Nova, make a 20 second ad for Coca-Cola"])
+    assert.equal(adEssentials(same), adEssentials(base), same)
+  for (const other of ["Make a 20-second ad for Quackula", "Make a 30-second ad for Coca-Cola", "Make a twenty five second ad for Coca-Cola", "Make two 20-second ads for Coca-Cola", "Make a 20-second ad for Coca-Cola without music", "Make a 20-second ad for Coca-Cola for up to 10 units", "Make a vertical 20-second ad for Coca-Cola", "Make a 20-second ad"])
+    assert.notEqual(adEssentials(other), adEssentials(base), other)
+  const agree = (a, b) => assert.equal(adEssentials(a), adEssentials(b), a)
+  agree("An ad for Seven Up", "an ad for 7 Up")
+  agree("A one minute ad for Nestlé", "a 60 second ad for Nestle")
+  agree("An ad for Nike showing a woman run", "An ad for Nike showing one woman running")
+  // The name can come after the description.
+  assert.notEqual(adEssentials("an ad showing a dog running for Nike"), adEssentials("an ad showing a dog running for Nikon"))
+  // Names in other scripts are still compared.
+  assert.notEqual(adEssentials("an ad for 可乐"), adEssentials("an ad for 百事"))
+})
+
+test("lengths said in words take the same quick path as digits", () => {
+  for (const [said, seconds] of [["twenty", 20], ["twenty five", 25], ["forty-five", 45], ["fifteen", 15], ["30", 30]]) {
+    for (const text of [`Make a ${said} second ad for Nike`, `Let's create a ${said}-second Nike ad.`, `Make a ${said} second UGC ad for Nike`]) {
+      const command = plain(c.parseVisioCommand(text))
+      assert.deepEqual(command, { kind: "ugc", prompt: "Nike", count: 1, seconds }, text)
+      assert.ok(c.directSpokenAd(text, command), text)
+    }
+  }
+  for (const text of ["make a second ad for Nike", "make two ads for Nike", "make ten second-hand clothes ads"]) assert.ok(!c.directSpokenAd(text, c.parseVisioCommand(text)), text)
+})

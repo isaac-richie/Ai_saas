@@ -144,3 +144,51 @@ test('the intake endpoint enforces auth, bounded JSON and an allowlist before re
   assert.equal(events[0].duration_ms, 2000);
   assert.deepEqual(JSON.parse(events[0].operation), sample);
 });
+
+test('missing playback from a stalled turn is counted as a failure, never a fast reply', () => {
+  const stats = voiceSummary([{ reason: 'Tapped', result: 'Incomplete', submit: 5974, action: 3451 }]);
+  assert.equal(stats.failures, 1);
+  assert.equal(stats.replies, 0);
+  assert.equal(stats.automatic, 0);
+});
+
+test('caption diagnostics allow only known connection states and elapsed times', () => {
+  const data = { ...sample, rtc: 'Final', rtcIssue: 'Empty audio', rtcOpen: 200, rtcFirst: 800 };
+  assert.deepEqual(parseVoice(JSON.stringify(data)), data);
+  assert.equal(parseVoice(JSON.stringify({ ...data, rtc: 'private speech' })), undefined);
+  assert.equal(parseVoice(JSON.stringify({ ...data, rtcFirst: -1 })), undefined);
+  assert.equal(parseVoice(JSON.stringify({ ...data, rtcIssue: 'private recording' })), undefined);
+  assert.equal(parseVoice(JSON.stringify({ ...data, sdp: 'private' })), undefined);
+});
+
+test('answering a question consumes its clock once, even before the audio arrives', () => {
+  for (const speaker of [undefined, 'ElevenLabs', 'OpenAI']) {
+    const rows = [];
+    const t = voiceTimer('private', s => rows.push(s));
+    t.begin({reason: 'Automatic', stopped: performance.now(), lastVoice: null, prepared: true});
+    t.mark('sent');
+    if (speaker) t.mark('playback', speaker);
+    t.answered();
+    t.finish('Stopped');
+    t.mark('playback', 'OpenAI');
+    t.finish('Completed');
+    assert.equal(rows.length, 1);
+    const row = parseVoice(JSON.stringify(rows[0]));
+    assert.equal(row.result, 'Answered');
+    assert.equal(row.speaker, speaker);
+    assert.equal(row.audio != null, !!speaker);
+    assert.equal(parseVoice(JSON.stringify({...row, speaker: 'arbitrary'})), undefined);
+  }
+});
+
+test('hands-free does not start another recording after failed playback', async () => {
+  const { Conversation } = await loadTs('interface/components/visio/conversation.ts');
+  const session = new Conversation();
+  session.setActive(true);
+  await session.reply(async () => false, () => assert.fail('mic reopened'), () => session.setActive(false));
+  assert.equal(session.active, false);
+  session.setActive(true);
+  let heard = 0;
+  await session.reply(async () => true, () => heard++);
+  assert.equal(heard, 1);
+});

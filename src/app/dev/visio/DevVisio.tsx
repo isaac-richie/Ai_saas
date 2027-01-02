@@ -5,6 +5,7 @@ import { FastVideoStudio } from '@/interface/components/fast-video/FastVideoStud
 import { VisioAgent } from '@/interface/components/visio/VisioAgent';
 import { createVideoShow } from '@/interface/components/visio/create-video-show';
 
+import { conversationDelay } from '@/interface/components/visio/turn-taking';
 import type { listen } from '@/interface/components/visio/speech';
 
 // A deterministic microphone substitute for testing the real panel without recording anyone.
@@ -22,9 +23,19 @@ const sample: typeof listen = (_, listener) => {
   };
   const timer = setInterval(() => {
     tick++;
-    listener.onLevel(0.15 + Math.abs(Math.sin(tick * .4)) * .7);
-    if (listener.kind !== 'answer' && tick % 5 === 0) listener.onInterim(words.slice(0, tick / 5).join(' '));
-    if ((!held && tick >= 60) || tick >= 600) finish();
+    if (listener.kind === 'answer') {
+      if (tick >= 60) finish();
+      return;
+    }
+    const elapsed = (tick - words.length * 5) * 75;
+    listener.onLevel(elapsed > 0 ? 0 : 0.15 + Math.abs(Math.sin(tick * .4)) * .7);
+    if (elapsed <= 0 && tick % 5 === 0) listener.onInterim(words.slice(0, tick / 5).join(' '));
+    if (!held && elapsed >= 0) {
+      const remaining = conversationDelay(!!listener.extraPause, listener.quick, words.join(' ')) - elapsed;
+      if (remaining <= 0) return finish();
+      listener.onCountdown?.(Math.ceil(remaining / 1000));
+    }
+    if (tick >= 600) finish();
   }, 75);
   listener.onReady?.();
   return { finish, hold() { held = true; }, cancel() { ended = true; clearInterval(timer); } };

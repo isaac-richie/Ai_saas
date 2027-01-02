@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import Link from "next/link"
 import { AnimatedBrandMark } from "@/interface/components/branding/AnimatedBrandMark"
 import { SIMPLE_STUDIO } from "@/core/config/studio-navigation"
+import { MicSlot } from "../visio/MicSlot"
 import { StudioPicker } from "./StudioPicker"
 import { LookSwitch } from "./LookSwitch"
 import { CommandPalette } from "./CommandPalette"
@@ -94,6 +95,7 @@ export function Header({ toggleSidebar }: HeaderProps) {
             <div className="ml-auto flex shrink-0 items-center gap-1 pl-1 sm:gap-2">
                 {SIMPLE_STUDIO ? <StudioPicker /> : <LookSwitch />}
                 <CommandPalette />
+                <MicSlot />
             </div>
         </header>
     )

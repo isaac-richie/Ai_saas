@@ -52,11 +52,45 @@ test('live captions transmit audio only, never accept command or approval events
     delta('Hello');
     delta(' there');
     assert.deepEqual(heard, ['Hello', 'Hello there']);
+    assert.equal(events.binaryType, 'arraybuffer');
+    events.onmessage({ data: 'invalid' });
+    assert.equal(live.diagnostics().rtcIssue, 'Unreadable event');
+    assert.equal(closed, false);
     assert.ok(live.showing());
+    const sent = [];
+    events.readyState = 'open';
+    events.send = raw => sent.push(JSON.parse(raw).type);
+    live.commit();
+    live.commit();
+    assert.deepEqual(sent, ['input_audio_buffer.commit']);
+    const completed = (item_id, transcript) => events.onmessage({data: JSON.stringify({
+      type: 'conversation.item.input_audio_transcription.completed', item_id, transcript,
+    })});
+    const emit = event => events.onmessage({data: new TextEncoder().encode(JSON.stringify(event)).buffer});
+    emit({type:'error', error: {code:'input_audio_buffer_commit_empty', message:'private text'}});
+    assert.equal(live.diagnostics().rtcIssue, 'Empty audio');
+    assert.equal(closed, false);
+    live.activity();
+    await new Promise(resolve => setTimeout(resolve, 380));
+    assert.equal(sent.length, 1, 'resuming speech cancels an empty-buffer retry');
+    live.commit();
+    assert.equal(sent.length, 2);
+    emit({type:'error', error: {code:'invalid_event'}});
+    assert.equal(closed, false);
+    emit({type:'conversation.item.input_audio_transcription.completed', item_id:'current', transcript:'Hello there.'});
+    assert.equal(heard.at(-1), 'Hello there.');
+    assert.equal(live.diagnostics().rtc, 'Final');
+    assert.equal(live.diagnostics().rtcIssue, 'Invalid event');
+    assert.doesNotMatch(JSON.stringify(live.diagnostics()), /private/);
+    completed('second', 'Make a Coca-Cola ad.');
+    assert.equal(heard.at(-1), 'Hello there. Make a Coca-Cola ad.');
+    emit({ type: 'error', error: {code:'insufficient_quota'} });
+    assert.equal(live.diagnostics().rtcIssue, 'Quota');
+    assert.equal(closed, true);
     live.close();
     delta(' stale');
     assert.ok(signal.aborted && closed && !live.showing());
-    assert.equal(heard.length, 2);
+    assert.equal(heard.length, 4);
   } finally {
     globalThis.fetch = fetch;
     if (old) globalThis.RTCPeerConnection = old;
@@ -230,3 +264,95 @@ test('ratings are bounded, unique and cannot count unusable samples', () => {
     100
   );
 });
+
+test('short speech before WebRTC opens queues one caption commit, never a command', async (t) => {
+  const prior = globalThis.RTCPeerConnection;
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    if (prior) globalThis.RTCPeerConnection = prior;
+    else delete globalThis.RTCPeerConnection;
+    globalThis.fetch = originalFetch;
+  });
+  const channels = [];
+  globalThis.RTCPeerConnection = class {
+    addTransceiver() {}
+    createDataChannel() {
+      const ch = { readyState: 'connecting', sent: [], send(s) { this.sent.push(JSON.parse(s).type); } };
+      channels.push(ch);
+      return ch;
+    }
+    async createOffer() { return { sdp: 'offer' }; }
+    async setLocalDescription() { this.localDescription = { sdp: 'local' }; }
+    async setRemoteDescription() {}
+    close() {}
+  };
+  globalThis.fetch = async (_, options) => {
+    assert.equal(options.body, 'local');
+    return new Response('answer');
+  };
+  const heard = [];
+  const start = () => liveCaptions({ getAudioTracks: () => [{}] }, text => heard.push(text));
+  const active = start(), resumed = start(), cancelled = start();
+  await new Promise(resolve => setImmediate(resolve));
+  for (const [i, turn] of [active, resumed, cancelled].entries()) {
+    turn.activity();
+    turn.commit();
+    assert.deepEqual(channels[i].sent, []);
+    channels[i].readyState = 'open';
+    channels[i].onopen();
+  }
+  resumed.activity();
+  cancelled.close();
+  await new Promise(resolve => setTimeout(resolve, 390));
+  assert.deepEqual(channels.map(c => c.sent), [['input_audio_buffer.commit'], [], []]);
+  assert.equal(active.diagnostics().rtc, 'Committed');
+  assert.equal(active.diagnostics().rtcFirst, undefined);
+  const send = e => channels[0].onmessage({data: JSON.stringify(e)});
+  for (const item_id of ['a', 'b']) send({ type: 'input_audio_buffer.committed', item_id });
+  const type = 'conversation.item.input_audio_transcription.completed';
+  send({type, item_id:'b', transcript:'for Coca-Cola.'});
+  send({type, item_id:'a', transcript:'Make a 20-second UGC ad'});
+  assert.equal(heard.at(-1), 'Make a 20-second UGC ad for Coca-Cola.');
+  assert.ok(active.diagnostics().rtcFirst >= active.diagnostics().rtcOpen);
+  assert.equal(active.diagnostics().rtc, 'Final');
+  resumed.commit();
+  assert.equal(channels[1].sent.length, 1);
+  channels[1].onerror();
+  assert.equal(resumed.diagnostics().rtc, 'Channel failed');
+  active.close();
+  resumed.close();
+});
+
+test('caption commits wait for outbound audio and never retry an empty pause without new speech',async t=>{
+  const events = {readyState:'open',send:()=>{sent++}}
+  let sent=0, packets=0
+  const before = globalThis.RTCPeerConnection
+  t.after(()=>{globalThis.RTCPeerConnection=before})
+  globalThis.RTCPeerConnection = class {
+    addTransceiver(){return {sender:{getStats:async()=>[{type:'outbound-rtp',kind:'audio',packetsSent:packets}]}}}
+    createDataChannel(){return events}
+    async createOffer(){return {sdp:'offer'}}
+    async setLocalDescription(){}
+    async setRemoteDescription(){}
+    close(){}
+  }
+  t.mock.method(globalThis,'fetch',async()=>new Response('answer'))
+  const live=liveCaptions({getAudioTracks:()=>[{}]},()=>{})
+  t.after(()=>live.close())
+  await new Promise(r=>setImmediate(r))
+  live.activity()
+  live.commit()
+  await new Promise(r=>setImmediate(r))
+  assert.equal(sent,0)
+  packets=50
+  await new Promise(r=>setTimeout(r,260))
+  assert.equal(sent,1)
+  events.onmessage({data:JSON.stringify({type:'error',error:{code:'input_audio_buffer_commit_empty'}})})
+  packets=90
+  await new Promise(r=>setTimeout(r,410))
+  assert.equal(sent,1)
+  live.activity()
+  live.commit()
+  await new Promise(r=>setImmediate(r))
+  assert.equal(sent,2)
+})

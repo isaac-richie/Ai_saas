@@ -5,8 +5,20 @@ export const voiceSchema = z
     reason: z
       .enum(['Automatic', 'Tapped', 'Noise fallback', 'Transcript fallback', 'Time limit'])
       .optional(),
+    speaker: z.enum(['ElevenLabs', 'OpenAI']).optional(),
     captions: z.enum(['Live stream', 'Recorder', 'Fallback']).optional(),
+    rtc: z.enum([
+      'Unsupported', 'Setup', 'Signalling', 'Connecting', 'Open', 'Committed', 'Streaming', 'Final',
+      'Offer rejected', 'Signalling failed', 'Connection failed', 'Channel failed', 'Session error', 'Transcription error',
+    ]).optional(),
+    rtcIssue: z.enum([
+      'Empty audio', 'Invalid event', 'Invalid session', 'Model unavailable', 'Access denied',
+      'Rate limited', 'Quota', 'Provider error', 'Unreadable event', 'Unknown error',
+    ]).optional(),
+    rtcOpen: ms,
+    rtcFirst: ms,
     result: z.enum([
+      'Answered',
       'Completed',
       'Interrupted',
       'Stopped',
@@ -43,6 +55,7 @@ export const voiceSchema = z
     played: ms,
   })
   .refine((v) => (v.result === 'Capture failed' ? !!v.issue : !!v.reason && !v.issue))
+  .refine((v) => !v.speaker || v.audio !== undefined)
   .refine((v) => v.audio === undefined || v.submit !== undefined)
   .refine(
     (v) => !['Completed', 'Interrupted', 'Stopped'].includes(v.result) || v.audio !== undefined
@@ -61,7 +74,7 @@ export function voiceSummary(samples: VoiceSample[]) {
     slow: replies.filter((v) => v > 2000).length,
     replies: replies.length,
     p95: replies[Math.ceil(replies.length * 0.95) - 1],
-    failures: samples.filter((v) => v.issue || v.result === 'No audio').length,
+    failures: samples.filter((v) => v.issue || v.result === 'No audio' || v.result === 'Incomplete').length,
     interrupted: samples.filter((v) => v.result === 'Interrupted').length,
   };
 }

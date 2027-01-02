@@ -81,7 +81,7 @@ test('leaving a page takes its Visio away without removing the next one', () => 
 test('a page talk button never cuts into work or an approval', () => {
   const agent = src('interface/components/visio/VisioAgent.tsx');
   assert.match(agent, /!micStatus && !working && phase !== "confirm" && phase !== "thinking" && phase !== "review"\) startListening\(\)/);
-  assert.match(agent, /data-hide=\{\(aside && !opened\) \|\|/);
+  assert.match(agent, /data-hide=\{\(!dock && aside && !opened\) \|\|/);
 });
 
 test('the collapsed preset grid still shows the current pick', () => {

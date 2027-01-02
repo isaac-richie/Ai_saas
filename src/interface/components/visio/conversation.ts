@@ -17,10 +17,12 @@ export class Conversation {
     return () => id === this.generation
   }
 
-  async reply(play: () => Promise<void>, listen: () => void) {
+  async reply(play: () => Promise<void | boolean>, listen: () => void, unavailable?: () => void) {
     const current = this.turn()
-    await play()
-    if (current() && this.enabled) listen()
+    const heard = await play()
+    if (!current() || !this.enabled) return
+    if (heard === false) unavailable?.()
+    else listen()
   }
 }
 

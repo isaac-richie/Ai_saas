@@ -2,18 +2,21 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import vm from "node:vm"
+import { loadTs } from "./load-ts.mjs"
+const navigation = await loadTs("core/config/studio-navigation.ts")
+const location = { href: "https://studio.test/create" }
 import ts from "typescript"
 
 function load(file, imports = {}) {
   const exports = {}
   const source = readFileSync(new URL("../src/interface/components/" + file + ".ts", import.meta.url), "utf8")
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
-  vm.runInNewContext(outputText, { exports, require: key => imports[key], location: { href: "/create" }, setTimeout, document: { querySelector: () => null } })
+  vm.runInNewContext(outputText, { exports, require: key => imports[key], location, setTimeout, document: { querySelector: () => null } })
   return exports
 }
 const forms = load("fast-video/production-form")
 const { prepareProduction } = load("visio/production-show", {
-  "../fast-video/production-form": forms, "./VisioAgent": { VisioProblem: Error },
+  "@/core/config/studio-navigation": navigation, "../fast-video/production-form": forms, "./VisioAgent": { VisioProblem: Error },
   "./outcome": { pageAlerts: () => new Set(), awaitOutcome: async () => ({ ok: "slow" }) },
 })
 const prompt = "A sunrise over Lagos"
@@ -147,4 +150,53 @@ test('Quick image says so when Create refuses or fails the still at once', async
   const next = await prepareImage(stage, 'Mountain landscape', assert.fail)
   await assert.rejects(next.submit(), /didn’t start the still/)
   assert.equal(clicks,1)
+})
+
+test("Home waits for the mounted Ads tab before preparing a spoken brief", async () => {
+  const { stage, draft, clicks } = setup("ugc")
+  const { look, find, press } = stage
+  draft.count = 1
+  draft.settings = { seconds: 10 }
+  draft.fit = ({ seconds }) => ({ settings: { seconds } })
+  draft.setSettings = settings => { draft.settings = settings; draft.action = "Plan one UGC ad, " + settings.seconds + " seconds" }
+  let mounted = false, selected = false, adsRequested
+  const ads = { getAttribute: () => String(selected) }
+  stage.look = key => !mounted ? null : key === "#create-tab-ads" ? ads : look(key)
+  stage.find = async key => { mounted = true; return find(key) }
+  stage.press = (el, act) => {
+    if (el === ads) { selected = true; return }
+    assert.ok(selected)
+    press(el, act)
+  }
+  const result = await prepareProduction(stage, { kind: "ugc", prompt: "Coca-Cola", seconds: 20, count: 1 }, ads => { adsRequested = ads })
+  assert.equal(adsRequested, true)
+  assert.match(result.question, /Plan one UGC ad, 20 seconds/)
+  assert.equal(draft.brief, "Coca-Cola")
+  assert.match(result.question, /No video will be generated/)
+  assert.equal(clicks.length, 0)
+})
+
+test("a cold Create route gets extra time and a missing form never submits", async () => {
+  const { stage, clicks } = setup("ugc")
+  stage.look = () => null
+  let waited
+  stage.find = async (_, __, ms) => { waited = ms; throw Error("late mount") }
+  await assert.rejects(prepareProduction(stage, { kind:"ugc", prompt:"Coca-Cola", seconds:20, count:1 }, () => {}), /couldn’t open Create/)
+  assert.equal(waited,15000)
+  assert.equal(clicks.length,0)
+})
+
+test("consuming the Ads shortcut between write and commit preserves the confirmation only on the same project", async () => {
+  const original = location.href
+  try {
+    for (const target of ["?project=a", "?project=b", "?project=a&mode=film"]) {
+      const f = setup("ugc")
+      location.href = original + "?project=a&mode=ads"
+      const write = f.draft.write
+      f.draft.write = value => { write(value); location.href = original + target }
+      if (target === "?project=a") assert.match((await f.prepare()).question,/Plan/)
+      else await assert.rejects(f.prepare(), /changed/)
+      assert.equal(f.clicks.length,0)
+    }
+  } finally { location.href = original }
 })
