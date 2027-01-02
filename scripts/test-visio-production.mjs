@@ -148,3 +148,27 @@ test('Quick image says so when Create refuses or fails the still at once', async
   await assert.rejects(next.submit(), /didn’t start the still/)
   assert.equal(clicks,1)
 })
+
+test("Home waits for the mounted Ads tab before preparing a spoken brief", async () => {
+  const { stage, draft, clicks } = setup("ugc")
+  const { look, find, press } = stage
+  draft.count = 1
+  draft.settings = { seconds: 10 }
+  draft.fit = ({ seconds }) => ({ settings: { seconds } })
+  draft.setSettings = settings => { draft.settings = settings; draft.action = "Plan one UGC ad, " + settings.seconds + " seconds" }
+  let mounted = false, selected = false, adsRequested
+  const ads = { getAttribute: () => String(selected) }
+  stage.look = key => !mounted ? null : key === "#create-tab-ads" ? ads : look(key)
+  stage.find = async key => { mounted = true; return find(key) }
+  stage.press = (el, act) => {
+    if (el === ads) { selected = true; return }
+    assert.ok(selected)
+    press(el, act)
+  }
+  const result = await prepareProduction(stage, { kind: "ugc", prompt: "Coca-Cola", seconds: 20, count: 1 }, ads => { adsRequested = ads })
+  assert.equal(adsRequested, true)
+  assert.match(result.question, /Plan one UGC ad, 20 seconds/)
+  assert.equal(draft.brief, "Coca-Cola")
+  assert.match(result.question, /No video will be generated/)
+  assert.equal(clicks.length, 0)
+})

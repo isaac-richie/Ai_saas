@@ -68,6 +68,14 @@ export function takeDetails(text: string): { seconds: number | null; ratio: Shap
   return { seconds, ratio, rest: rest.replace(/\s+/g, " ").replace(/ ([,.!?])/g, "$1").replace(/^[ ,]+|[ ,]+$/g, "") }
 }
 
+/** Only a single, explicit, duration-bound ad. Never infer approval or a budget. */
+export function directSpokenAd(text: string, command: VisioCommand): boolean {
+  if (command.kind !== "ugc" || command.count !== 1 || !command.seconds || command.model || command.limit != null) return false
+  const match = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?(?:(?:\d+|[a-z]+)[ -]seconds? )?u[. -]*g[. -]*c\.? (?:ad|add) (?:for|of) ([\p{L}\d][\p{L}\d'’& -]{0,65}?)(?:[, ]+(?:\d+|[a-z]+)[ -]seconds?)?[.!]?$/iu)
+  return !!match && !/\b(?:and|or|instead|except|without|but|then|not)\b/i.test(match[1]) &&
+    match[1].toLowerCase() === command.prompt.toLowerCase()
+}
+
 /** "Make a Coca-Cola ad" is one ad; "some ads" and "UGC for my perfume" leave the number open. */
 export function oneAd(said: string): boolean {
   // A number only counts next to what it counts: "9 PM" and "7 Up" are names, "20 seconds" a length.
@@ -240,6 +248,8 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   // "Visual effects of fire" is an idea, not a greeting.
   text = text.replace(/^(?:(?:hey|hi|hello|ok|okay)[ ,]+visual\b|visual(?=[,.!:]| (?:make|create|generate|build|plan|open|go|can|could|please|i|let's|show|use|edit|film|start|stop|next|finish)\b))[ ,.!:]*/i, "")
   text = text.replace(/^(?:hey|hi|hello|ok|okay)\b[ ,.!]*/i, "")
+  // Dictation often separates the letters or hears "ad" as "add".
+  text = text.replace(/\bu[. -]*g[. -]*c\.?\s+(?:add|ad)\b/i, "UGC ad")
   if (!text) return { kind: "unclear" }
 
   const request = text.replace(/^(?:please |can you |could you |would you |i want you to |i want |i need |i'd like |let's )+/i, "")
@@ -288,7 +298,9 @@ export function parseVisioCommand(raw: string, agentName = "Visio", context: { r
   if (edit) return edit[1].length >= 3 ? { kind: "edit", prompt: edit[1] } : { kind: "unclear" }
 
   const target = action.replace(/^(?:make|create|generate|build|plan|give|do|write|produce|shoot|draft|draw|paint)(?: me| us)?\s+/i, "").replace(/^(?:an?|the|new)\s+/i, "")
-  const task = target.match(/^((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|\d+[ -]seconds?|\d+[ -]minutes?) )?(motion (?:ads?|advertisement)|(?:u[ .]?g[ .]?c|ucg|user[- ]generated content)(?: (?:ads?|videos?|campaign))?|(?:product |video )?(?:ads?|advertisement|commercial|campaign)|(?:long(?:er)?(?:[ -]form)? |short |feature )?(?:films?|movies?)|long(?:er)?(?:[ -]form)? video|mimic(?: take)?|(?:quick )?(?:image|photo|picture|still))\b[ ,:.-]*(?:(?:of|for|about|showing|with|where|to) )?(.*)$/i)
+  const taskTarget = target.replace(/^([a-z]+)(?=[ -]seconds? ugc ad\b)/i,
+    word => String(NUMBER_WORDS[word.toLowerCase()] ?? word))
+  const task = taskTarget.match(/^((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|\d+[ -]seconds?|\d+[ -]minutes?) )?(motion (?:ads?|advertisement)|(?:u[ .]?g[ .]?c|ucg|user[- ]generated content)(?: (?:ads?|videos?|campaign))?|(?:product |video )?(?:ads?|advertisement|commercial|campaign)|(?:long(?:er)?(?:[ -]form)? |short |feature )?(?:films?|movies?)|long(?:er)?(?:[ -]form)? video|mimic(?: take)?|(?:quick )?(?:image|photo|picture|still))\b[ ,:.-]*(?:(?:of|for|about|showing|with|where|to) )?(.*)$/i)
   if (task && !/^reel\b/i.test(task[3])) {
     const tool = task[2].toLowerCase()
     const kind = tool.startsWith("motion") ? "motion_ad" : tool.startsWith("mimic") ? "mimic"

@@ -456,11 +456,14 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         meter = null
       }
       const samples = new Float32Array(analyser?.fftSize ?? 1024)
+      let captionAt = -Infinity
       if (chat && realtime && typeof RTCPeerConnection !== "undefined") {
         live = liveCaptions(stream, text => {
-          if (over || recorder?.state !== "recording" || settled === quietSince || soFar.length > text.length) return
-          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
+          if (over || recorder?.state !== "recording") return
+          captionAt = performance.now()
           streamed = true
+          if (settled === quietSince || soFar.length > text.length) return
+          if (firstVoice != null) firstWordsMs ??= performance.now() - firstVoice
           onInterim(text)
         })
       }
@@ -484,6 +487,8 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
       /** The browser can switch its sound engine off (a call, a headset connecting); then nothing hears the silence. */
       let hearing = false, nudged = started
       const finished = wordsStopped()
+      let unchanged = "", unchangedSince = 0, matchingReads = 0
+      let committedAt = -1, lastPitch = -Infinity
       // A word takes a moment to be heard, so sound from just before a reading may not be in its words yet.
       const soundSince = (at: number) => resumed > at - 500 && performance.now() - quietSince < 150
       let pauseInterim = false
@@ -528,8 +533,20 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (chat && hearing) {
             // A fan can keep the level meter active. Require stable words and no
             // renewed voice before falling back to a full recording.
-            if (!manual && !body.unsure && silence < 0 && finished(body.text, at, full) &&
-                at - Math.max(resumed, personBack) >= full &&
+            // Intermittent background sound can repeatedly reset both amplitude clocks.
+            // Require independent, identical full-prefix reads and a fresh final pass.
+            const key = body.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+            if (body.unsure || !key || key !== unchanged) {
+              unchanged = body.unsure ? "" : key
+              unchangedSince = at
+              matchingReads = 1
+            } else matchingReads++
+            const stable = matchingReads >= 3 && at - unchangedSince >= full &&
+              at - captionAt >= full && performance.now() - lastPitch >= 800 &&
+              !unfinished(body.text)
+            const continuous = silence < 0 && finished(body.text, at, full) &&
+              at - Math.max(resumed, personBack, captionAt) >= full
+            if (!manual && !body.unsure && (stable || continuous) &&
                 performance.now() - quietSince < READ_AHEAD_MS) stop(true, "", "Noise fallback")
             return
           }
@@ -559,7 +576,9 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
         if (running && (hearing || now - started < 2_500)) {
           const loud = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length)
           metered = true
-          const talking = voice.add(loud, step, loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000))
+          const pitched = loud > 0.002 && hasPitch(samples, context!.sampleRate || 48_000)
+          const talking = voice.add(loud, step, pitched)
+          if (pitched && (voice.person || voice.trailing)) lastPitch = now
           if (voice.person) {
             // A voice after a second of none is this person adding something, not a TV carrying on.
             if (now - personAt >= 1_000) personBack = now
@@ -567,6 +586,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           }
           if (talking || (chat && (voice.person || voice.trailing))) {
             if (chat) {
+              live?.activity()
               ending = null
               if (verifiedAt !== -1) onResume?.()
               verifiedAt = -1
@@ -588,6 +608,10 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const natural = delay(known), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
           if (chat && !manual && speechMs >= MIN_SPEECH_MS) {
+            if (silence >= 1400 && committedAt !== quietSince) {
+              committedAt = quietSince
+              live?.commit()
+            }
             const left = silence < 500 ? 0 : Math.max(0, Math.ceil((wait - silence) / 1000))
             if (left !== countdown) { countdown = left; onCountdown?.(left) }
             if (silence >= 1400 && silence < wait - 500 && known && !trailed &&
@@ -613,7 +637,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (kind === "request" && speechMs >= MIN_SPEECH_MS) {
             if (!manual && silence >= READ_AHEAD_MS && asked !== quietSince) {
               if (reading < MAX_READS) { asked = quietSince; trailed = false; void peek(quietSince) }
-            } else if (!live?.showing() && speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
+            } else if ((!live?.showing() || now - captionAt >= PEEK_EVERY_MS) && speechMs >= 800 && reading < MAX_READS && (manual || !silence) && now - lastPeek >= PEEK_EVERY_MS && quietSince > lastPeek) void peek()
           }
           if (!manual && speechMs < MIN_SPEECH_MS && now - started >= silenceLimit) return stop(false)
         }

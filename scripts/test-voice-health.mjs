@@ -144,3 +144,10 @@ test('the intake endpoint enforces auth, bounded JSON and an allowlist before re
   assert.equal(events[0].duration_ms, 2000);
   assert.deepEqual(JSON.parse(events[0].operation), sample);
 });
+
+test('missing playback from a stalled turn is counted as a failure, never a fast reply', () => {
+  const stats = voiceSummary([{ reason: 'Tapped', result: 'Incomplete', submit: 5974, action: 3451 }]);
+  assert.equal(stats.failures, 1);
+  assert.equal(stats.replies, 0);
+  assert.equal(stats.automatic, 0);
+});

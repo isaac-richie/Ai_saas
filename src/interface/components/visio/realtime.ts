@@ -4,6 +4,10 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
   const controller = new AbortController();
   let peer: RTCPeerConnection | undefined;
   let text = '';
+  let channel: RTCDataChannel | undefined;
+  let dirty = false;
+  const segments = new Map<string, string>();
+  const complete = new Set<string>();
   const close = () => {
     if (controller.signal.aborted) return;
     controller.abort();
@@ -14,7 +18,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     if (!track) return;
     const pc = (peer = new RTCPeerConnection());
     pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
-    const events = pc.createDataChannel('oai-events');
+    const events = channel = pc.createDataChannel('oai-events');
     events.onmessage = ({ data }) => {
       if (controller.signal.aborted) return;
       try {
@@ -24,12 +28,16 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
           event.type === 'conversation.item.input_audio_transcription.failed'
         )
           return close();
-        if (
-          event.type !== 'conversation.item.input_audio_transcription.delta' ||
-          typeof event.delta !== 'string'
-        )
-          return;
-        text = (text + event.delta).slice(-1500);
+        const id = event.item_id ?? 'current';
+        if (complete.has(id)) return;
+        if (event.type === 'conversation.item.input_audio_transcription.completed' && typeof event.transcript === 'string') {
+          segments.set(id, event.transcript);
+          complete.add(id);
+        } else if (event.type === 'conversation.item.input_audio_transcription.delta' && typeof event.delta === 'string') {
+          segments.set(id, (segments.get(id) ?? '') + event.delta);
+          dirty = true;
+        } else return;
+        text = [...segments.values()].join(' ').trim().slice(-1500);
         if (text.trim()) display(text.trim());
       } catch {
         close();
@@ -53,5 +61,15 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     controller.signal.throwIfAborted();
     await pc.setRemoteDescription({ type: 'answer', sdp });
   })().catch(close);
-  return { close, showing: () => !!text.trim() && !controller.signal.aborted };
+  // Commit only the caption buffer. The local recorder stays open across pauses.
+  const commit = () => {
+    if (controller.signal.aborted || channel?.readyState !== 'open' || !dirty) return;
+    try {
+      channel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+      dirty = false;
+    } catch { close(); }
+  };
+  return { close, commit, activity: () => {
+    if (channel?.readyState === 'open') dirty = true;
+  }, showing: () => !!text.trim() && !controller.signal.aborted };
 }

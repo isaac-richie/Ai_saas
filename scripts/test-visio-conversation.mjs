@@ -845,3 +845,23 @@ test("losing a microphone ends the turn once without sending the interrupted rec
   assert.deepEqual(replies,["device"])
   assert.equal(stopped,1)
 })
+
+test("repeated short background bursts cannot keep the Coca-Cola request recording", async () => {
+  const text = "Create a 20-second UGC ad for Coca-Cola."
+  const r = await playTurn({ conversational: true, flush: true, reads: 450,
+    loud: t => t < 3000 ? {voice: 0.13, room: 0.001} : {voice: 0, room: t % 1800 < 330 ? 0.08 : 0.002},
+    words: t => t < 3000 ? "Create a 20-second" : text })
+  assert.equal(r.reply.text, text)
+  assert.ok(r.doneAt >= 7900 && r.doneAt < 12000, String(r.doneAt))
+})
+
+test("Coca-Cola standard voice sends at five seconds with the verified full request", async () => {
+  const text = "Hey Visio, create a 20-second UGC ad for Coca-Cola."
+  const r = await playTurn({ conversational: true, flush: true, reads: 900,
+    loud: talk([500,4500]), words: spoken(text, [500,4500]) })
+  assert.equal(r.reply.text, text)
+  assert.equal(r.end.reason, "Automatic")
+  assert.ok(r.end.stopped - r.end.lastVoice >= 5000 && r.end.stopped - r.end.lastVoice < 5060)
+  assert.ok(r.end.prepared)
+  assert.ok(r.doneAt - r.end.stopped < 100)
+})

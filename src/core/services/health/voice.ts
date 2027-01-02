@@ -61,7 +61,7 @@ export function voiceSummary(samples: VoiceSample[]) {
     slow: replies.filter((v) => v > 2000).length,
     replies: replies.length,
     p95: replies[Math.ceil(replies.length * 0.95) - 1],
-    failures: samples.filter((v) => v.issue || v.result === 'No audio').length,
+    failures: samples.filter((v) => v.issue || v.result === 'No audio' || v.result === 'Incomplete').length,
     interrupted: samples.filter((v) => v.result === 'Interrupted').length,
   };
 }

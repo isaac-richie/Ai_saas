@@ -26,6 +26,7 @@ import { useMicSlot } from "./MicSlot"
 import { offerTalk, talkInView } from "./talk"
 import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } from "./placement"
 import { previewIntent, ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
+import { directSpokenAd } from "@/core/services/visio/command"
 import { plainlyAsked, rulesAreEnough, type VisioScreen } from "@/core/services/visio/understand"
 import { getCreativeMemory } from "@/core/actions/creative-memory"
 import { voiceTimer, sendVoiceSample } from "./voice-timing"
@@ -95,6 +96,17 @@ function screenNow(): VisioScreen {
 }
 
 /** Said back before asking to go ahead, so a mishearing is caught before it costs anything. */
+// Only prefetch the ordinary single-ad confirmation. The actual form must
+// produce identical words before the audio stream can be played.
+function adConfirmation(command: VisioCommand) {
+  if (command.kind !== "ugc" || !command.seconds || command.model || command.limit != null) return
+  const action = planAdsAction(command.count ?? 1, {
+    durationSeconds: command.seconds, aspectRatio: command.ratio ?? "9:16", modelOverride: null,
+  }, 0, false)
+  const expected = aloud(sayBack(command) + action + "? This only requests a plan for review. No video will be generated.")
+  return expected.length <= 400 ? expected : undefined
+}
+
 function sayBack(command: VisioCommand): string {
   if (!("prompt" in command) || command.kind === "music_video" || !command.prompt) return ""
   const words = command.prompt.split(/\s+/)
@@ -158,6 +170,11 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   // Voice requests get a voice confirmation; typed ones use the buttons.
   const byVoice = useRef(false)
   const intent = useRef<ReturnType<typeof previewIntent> | null>(null)
+  const preVoice = useRef<{text: string; audio: PreparedAudio} | null>(null)
+  const clearPreVoice = useCallback(() => {
+    preVoice.current?.audio.cancel()
+    preVoice.current = null
+  }, [])
   const timing = useRef<ReturnType<typeof voiceTimer> | null>(null)
   const pendingBrief = useRef<VisioCommand | null>(null)
   const recent = useRef<{ at: number; value: FastVideo } | null>(null)
@@ -274,6 +291,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   useEffect(() => {
     return () => {
       conversation.setActive(false)
+      clearPreVoice()
       intent.current?.cancel()
       listening.current++
       releaseWarmMic()
@@ -283,7 +301,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       ears.current?.cancel()
       hush()
     }
-  }, [conversation])
+  }, [conversation, clearPreVoice])
 
   const reset = useCallback((next: Phase, message = "") => {
     quiet()
@@ -292,6 +310,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     pendingBrief.current = null
     releaseWarmMic()
     if (next === "closed") {
+      clearPreVoice()
       speechRun.current++
       setReplay("")
       intent.current?.cancel()
@@ -308,7 +327,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     setCursor((c) => ({ ...c, visible: false, pressing: false }))
     setPhase(next)
     setLine(message)
-  }, [quiet, enable])
+  }, [clearPreVoice, quiet, enable])
 
   const stopConversation = useCallback(() => {
     intent.current?.cancel()
@@ -661,7 +680,8 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     // Short exact commands go straight through. Anything else is said however people talk, so a model
     // picks the tool and the idea; the rules stay as the fallback when it can't be reached.
     let acked = false
-    if (!change && !known && !rulesAreEnough(command)) {
+    const directAd = byVoice.current && !editing && !clarification && !change && !known && directSpokenAd(text, command)
+    if (!directAd && !change && !known && !rulesAreEnough(command)) {
       setPhase("thinking")
       // Say something at once: the model takes a second or two, and silence feels like nothing happened.
       const ack = nextAcknowledgement()
@@ -722,19 +742,18 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     setDraft("")
     timing.current?.mark("response")
     setPhase("working")
-    // Visio already said "got it" while thinking; a second line straight after would only repeat it.
-    if (!acked) void speak("On it.")
+    // A direct ad goes straight to its confirmation, without an overlapping acknowledgement.
+    if (!acked && !directAd) void speak("On it.")
     let prepared: PreparedAudio | undefined
     try {
-      // Only after final transcription and interpretation. Don't speculate about
-      // spending limits, custom models or the contents of an existing Create form.
+      // Claim the prepared audio only for an unchanged request. Playback also checks the final form.
       if (byVoice.current && !editing && !sound.current.muted && command.kind === "ugc" &&
           command.seconds && !command.model && command.limit == null && !location.pathname.startsWith("/dashboard/fast-video")) {
-        const action = planAdsAction(command.count ?? 1, {
-          durationSeconds: command.seconds, aspectRatio: command.ratio ?? "9:16", modelOverride: null,
-        }, 0, false)
-        const expected = aloud(sayBack(command) + action + "? This only requests a plan for review. No video will be generated.")
-        if (expected.length <= 400) prepared = prepareAudio(expected, sound.current.voice)
+        const expected = adConfirmation(command)
+        if (expected && directAd && preVoice.current?.text === text) {
+          prepared = preVoice.current.audio
+          preVoice.current = null
+        } else if (expected) prepared = prepareAudio(expected, sound.current.voice)
         if (prepared) mine.onCancel(prepared.cancel)
       }
       activeFinish.current = command.kind === "fast_video" ? show.finish : studio!.finish
@@ -805,6 +824,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     // Capture immediately on a mic tap, even while the last discussion is loading.
     const resumeId = phase === "closed" && !followUp && preferences.read().discuss ? pendingResume.current : null
     intent.current?.cancel()
+    clearPreVoice()
     const prediction = previewIntent()
     let preflight: number | undefined
     intent.current = prediction
@@ -838,12 +858,21 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
         const screen = screenNow()
         if (screen.canChange || !["create", "other"].includes(screen.area)) return
         if (screen.area === "other" && /\b(?:ugc|ucg|ads?|commercial)\b/i.test(text)) warmCreate?.()
+        const candidate = parseVisioCommand(text, name)
+        if (!freshQuestion(asked.current) && directSpokenAd(text, candidate)) {
+          const expected = adConfirmation(candidate)
+          if (expected && screen.area === "other" && !sound.current.muted) {
+            clearPreVoice()
+            preVoice.current = { text, audio: prepareAudio(expected, sound.current.voice) }
+          }
+          return
+        }
         preflight = performance.now()
         prediction.prepare(text, { editing: false, previous: freshQuestion(asked.current), screen })
       },
-      onResume: () => { preflight = undefined; prediction.cancel() },
+      onResume: () => { preflight = undefined; prediction.cancel(); clearPreVoice() },
       onCaptureEnd: end => {
-        if (!end.prepared) prediction.cancel()
+        if (!end.prepared) { prediction.cancel(); clearPreVoice() }
         if (current()) clock.begin({ ...end, overlapMs: end.prepared && preflight != null ? end.stopped - preflight : undefined })
       },
       onCountdown: (left) => { if (current()) setCountdown(left) },
@@ -855,6 +884,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       onThinking: () => { if (current()) setMicStatus("reading") },
       onDone: async (reply) => {
         if (!current()) return
+        if (!("text" in reply) || reply.unsure || reply.text !== preVoice.current?.text) clearPreVoice()
         if ("text" in reply && reply.text.trim()) {
           clock.mark("transcript")
           if (restoring && !endsConversation(reply.text, name)) {
@@ -1025,7 +1055,12 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
               }}>Replay last reply</button>
             )}
           </div>
-          {phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && <VoiceReport userId={userId} />}
+          {phase === "confirm" && process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" && byVoice.current && (
+            <>
+              {heard && <p className={styles.heard}>Heard “{heard}”</p>}
+              <VoiceReport userId={userId} />
+            </>
+          )}
           {phase === "confirm" && hearing ? <p className={styles.hearing}><span aria-hidden />Listening for “go”</p> : null}
 
           {canSet && settings ? (

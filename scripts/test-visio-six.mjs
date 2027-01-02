@@ -53,10 +53,22 @@ test('live captions transmit audio only, never accept command or approval events
     delta(' there');
     assert.deepEqual(heard, ['Hello', 'Hello there']);
     assert.ok(live.showing());
+    const sent = [];
+    events.readyState = 'open';
+    events.send = raw => sent.push(JSON.parse(raw).type);
+    live.commit();
+    live.commit();
+    assert.deepEqual(sent, ['input_audio_buffer.commit']);
+    const completed = (item_id, transcript) => events.onmessage({data: JSON.stringify({
+      type: 'conversation.item.input_audio_transcription.completed', item_id, transcript,
+    })});
+    completed('current', 'Hello there.');
+    completed('second', 'Make a Coca-Cola ad.');
+    assert.equal(heard.at(-1), 'Hello there. Make a Coca-Cola ad.');
     live.close();
     delta(' stale');
     assert.ok(signal.aborted && closed && !live.showing());
-    assert.equal(heard.length, 2);
+    assert.equal(heard.length, 4);
   } finally {
     globalThis.fetch = fetch;
     if (old) globalThis.RTCPeerConnection = old;
