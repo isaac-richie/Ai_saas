@@ -68,6 +68,7 @@ export function VoicePanel({ rows }: { rows: EventRow[] }) {
                         <div className="text-white/60">{v.captions}</div>
                         {v.rtc && <div className="text-white/70">
                           {v.rtc}
+                          {v.rtcIssue && ` · ${v.rtcIssue}`}
                           {v.rtcOpen != null && ` · open ${ms(v.rtcOpen)}`}
                           {v.rtcFirst != null && ` · first text ${ms(v.rtcFirst)}`}
                         </div>}

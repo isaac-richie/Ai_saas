@@ -7,7 +7,7 @@ export type StopReason =
   | 'Noise fallback'
   | 'Transcript fallback'
   | 'Time limit';
-export type CaptureEnd = Pick<VoiceSample, 'rtc' | 'rtcOpen' | 'rtcFirst'> & {
+export type CaptureEnd = Pick<VoiceSample, 'rtc' | 'rtcIssue' | 'rtcOpen' | 'rtcFirst'> & {
   reason: StopReason;
   lastVoice: number | null;
   stopped: number;
@@ -23,6 +23,7 @@ export function timingRows(t: VoiceTimes) {
   const rows: [string, string][] = [['Recording ended', t.reason]];
   if (t.captions) rows.push(['Captions', t.captions]);
   if (t.rtc) rows.push(['Caption connection', t.rtc]);
+  if (t.rtcIssue) rows.push(['Caption issue', t.rtcIssue]);
   const elapsed = (label: string, start?: number | null, end?: number) => {
     if (start != null && end != null && end >= start)
       rows.push([label, Math.round(end - start) + ' ms']);
@@ -78,6 +79,7 @@ export function voiceTimer(userId?: string, report?: (sample: VoiceSample) => vo
         reason: t?.reason,
         captions: t?.captions,
         rtc: t?.rtc,
+        rtcIssue: t?.rtcIssue,
         rtcOpen: t?.rtcOpen,
         rtcFirst: t?.rtcFirst,
         pause: delta(t?.lastVoice, t?.stopped),

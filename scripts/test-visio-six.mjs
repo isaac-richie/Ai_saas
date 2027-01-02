@@ -52,6 +52,10 @@ test('live captions transmit audio only, never accept command or approval events
     delta('Hello');
     delta(' there');
     assert.deepEqual(heard, ['Hello', 'Hello there']);
+    assert.equal(events.binaryType, 'arraybuffer');
+    events.onmessage({ data: 'invalid' });
+    assert.equal(live.diagnostics().rtcIssue, 'Unreadable event');
+    assert.equal(closed, false);
     assert.ok(live.showing());
     const sent = [];
     events.readyState = 'open';
@@ -62,9 +66,27 @@ test('live captions transmit audio only, never accept command or approval events
     const completed = (item_id, transcript) => events.onmessage({data: JSON.stringify({
       type: 'conversation.item.input_audio_transcription.completed', item_id, transcript,
     })});
-    completed('current', 'Hello there.');
+    const emit = event => events.onmessage({data: new TextEncoder().encode(JSON.stringify(event)).buffer});
+    emit({type:'error', error: {code:'input_audio_buffer_commit_empty', message:'private text'}});
+    assert.equal(live.diagnostics().rtcIssue, 'Empty audio');
+    assert.equal(closed, false);
+    live.activity();
+    await new Promise(resolve => setTimeout(resolve, 380));
+    assert.equal(sent.length, 1, 'resuming speech cancels an empty-buffer retry');
+    live.commit();
+    assert.equal(sent.length, 2);
+    emit({type:'error', error: {code:'invalid_event'}});
+    assert.equal(closed, false);
+    emit({type:'conversation.item.input_audio_transcription.completed', item_id:'current', transcript:'Hello there.'});
+    assert.equal(heard.at(-1), 'Hello there.');
+    assert.equal(live.diagnostics().rtc, 'Final');
+    assert.equal(live.diagnostics().rtcIssue, 'Invalid event');
+    assert.doesNotMatch(JSON.stringify(live.diagnostics()), /private/);
     completed('second', 'Make a Coca-Cola ad.');
     assert.equal(heard.at(-1), 'Hello there. Make a Coca-Cola ad.');
+    emit({ type: 'error', error: {code:'insufficient_quota'} });
+    assert.equal(live.diagnostics().rtcIssue, 'Quota');
+    assert.equal(closed, true);
     live.close();
     delta(' stale');
     assert.ok(signal.aborted && closed && !live.showing());

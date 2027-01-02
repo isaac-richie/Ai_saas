@@ -10,6 +10,10 @@ export const voiceSchema = z
       'Unsupported', 'Setup', 'Signalling', 'Connecting', 'Open', 'Committed', 'Streaming', 'Final',
       'Offer rejected', 'Signalling failed', 'Connection failed', 'Channel failed', 'Session error', 'Transcription error',
     ]).optional(),
+    rtcIssue: z.enum([
+      'Empty audio', 'Invalid event', 'Invalid session', 'Model unavailable', 'Access denied',
+      'Rate limited', 'Quota', 'Provider error', 'Unreadable event', 'Unknown error',
+    ]).optional(),
     rtcOpen: ms,
     rtcFirst: ms,
     result: z.enum([

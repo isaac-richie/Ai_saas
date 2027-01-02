@@ -1,5 +1,25 @@
 import type { VoiceSample } from '@/core/services/health/voice';
 
+// Only bounded categories leave the browser. Provider messages can contain user input.
+function classifyIssue(error?: { code?: string; type?: string }): NonNullable<VoiceSample['rtcIssue']> {
+  switch (error?.code) {
+    case 'input_audio_buffer_commit_empty': return 'Empty audio';
+    case 'invalid_event':
+    case 'invalid_value':
+    case 'invalid_json': return 'Invalid event';
+    case 'invalid_session':
+    case 'session_expired': return 'Invalid session';
+    case 'unsupported_model':
+    case 'model_not_found': return 'Model unavailable';
+    case 'invalid_api_key':
+    case 'permission_denied': return 'Access denied';
+    case 'rate_limit_exceeded': return 'Rate limited';
+    case 'insufficient_quota':
+    case 'credit_balance_exhausted': return 'Quota';
+    default: return error?.type === 'server_error' ? 'Provider error' : 'Unknown error';
+  }
+}
+
 // The recorder owns the track and verifies the full request, including anything
 // said before negotiation. Caption commits never end the user's turn.
 export function liveCaptions(stream: MediaStream, display: (text: string) => void) {
@@ -8,12 +28,16 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
   let peer: RTCPeerConnection | undefined;
   let channel: RTCDataChannel | undefined;
   let state: VoiceSample['rtc'] = 'Setup';
+  let issue: VoiceSample['rtcIssue'];
+  let serverTurns = false;
+  let outstanding = false;
   let opened: number | undefined, first: number | undefined;
   let text = '';
   let dirty = false, pending = false, retried = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const segments = new Map<string, string>();
   const complete = new Set<string>();
+  const committed = new Set<string>();
   const elapsed = () => Math.round(performance.now() - started);
   const close = () => {
     if (controller.signal.aborted) return;
@@ -30,7 +54,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
   // Speech and even a pause can precede the data channel. Keep the request
   // queued until it opens and has had time to receive audio packets.
   function flush() {
-    if (!pending || controller.signal.aborted || channel?.readyState !== 'open') return;
+    if (serverTurns || outstanding || !pending || controller.signal.aborted || channel?.readyState !== 'open') return;
     const wait = opened == null ? 0 : opened + 300 - elapsed();
     if (wait > 0) {
       clearTimeout(timer);
@@ -39,6 +63,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     }
     try {
       channel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+      outstanding = true;
       pending = dirty = false;
       state = 'Committed';
     } catch { fail('Channel failed'); }
@@ -50,6 +75,10 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     const pc = (peer = new RTCPeerConnection());
     pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
     const events = channel = pc.createDataChannel('oai-events');
+    // Some transports deliver the JSON as binary frames. Receive ArrayBuffers
+    // so decoding stays synchronous and events cannot overtake each other.
+    events.binaryType = 'arraybuffer';
+    const decoder = new TextDecoder();
     events.onopen = () => {
       if (controller.signal.aborted) return;
       opened = elapsed();
@@ -59,20 +88,46 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
     events.onmessage = ({ data }) => {
       if (controller.signal.aborted) return;
       try {
-        const event = JSON.parse(data);
+        const event = JSON.parse(typeof data === 'string' ? data : decoder.decode(data));
+        if (event.type === 'session.created' || event.type === 'session.updated' ||
+            event.type === 'transcription_session.created' || event.type === 'transcription_session.updated') {
+          serverTurns = !!(event.session?.audio?.input?.turn_detection ?? event.session?.turn_detection);
+          return;
+        }
         if (event.type === 'error') {
-          if (event.error?.code === 'input_audio_buffer_commit_empty' && !retried && !dirty) {
-            retried = pending = true;
-            timer = setTimeout(flush, 350);
+          issue = classifyIssue(event.error);
+          const committing = outstanding;
+          outstanding = false;
+          // Empty commits can race a speech restart or a server-side commit.
+          // A recoverable event must never close the entire transcription stream.
+          if (issue === 'Empty audio') {
+            if (committing && !retried && !dirty && !serverTurns) {
+              retried = pending = true;
+              timer = setTimeout(flush, 350);
+            }
             return;
           }
-          return fail('Session error');
+          if (issue === 'Invalid event' && committing) {
+            serverTurns = true;
+            return;
+          }
+          state = 'Session error';
+          if (issue === 'Unknown error' || issue === 'Invalid event' || issue === 'Provider error') return;
+          return close();
         }
-        if (event.type === 'conversation.item.input_audio_transcription.failed')
-          return fail('Transcription error');
+        if (event.type === 'conversation.item.input_audio_transcription.failed') {
+          issue = classifyIssue(event.error);
+          state = 'Transcription error';
+          outstanding = false;
+          return;
+        }
         const id = event.item_id ?? 'current';
         if (event.type === 'input_audio_buffer.committed') {
+          outstanding = false;
+          retried = false;
+          committed.add(id);
           if (!segments.has(id)) segments.set(id, '');
+          flush();
           return;
         }
         if (complete.has(id)) return;
@@ -82,7 +137,7 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
           state = 'Final';
         } else if (event.type === 'conversation.item.input_audio_transcription.delta' && typeof event.delta === 'string') {
           segments.set(id, (segments.get(id) ?? '') + event.delta);
-          if (state !== 'Committed') dirty = true;
+          if (!outstanding && !committed.has(id)) dirty = true;
           state = 'Streaming';
         } else return;
         const next = [...segments.values()].join(' ').trim().slice(-1500);
@@ -90,7 +145,10 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
         first ??= elapsed();
         text = next;
         display(text);
-      } catch { fail('Session error'); }
+      } catch {
+        // A malformed frame does not prevent subsequent well-formed events.
+        issue = 'Unreadable event';
+      }
     };
     events.onerror = events.onclose = () => fail('Channel failed');
     pc.onconnectionstatechange = () => {
@@ -126,6 +184,6 @@ export function liveCaptions(stream: MediaStream, display: (text: string) => voi
       dirty = true;
     },
     showing: () => !!text && !controller.signal.aborted,
-    diagnostics: () => ({ rtc: state, rtcOpen: opened, rtcFirst: first }),
+    diagnostics: () => ({ rtc: state, rtcIssue: issue, rtcOpen: opened, rtcFirst: first }),
   };
 }
