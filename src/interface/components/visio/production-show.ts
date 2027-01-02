@@ -1,3 +1,4 @@
+import { consumeCreateShortcut } from "@/core/config/studio-navigation"
 import { productionForms, pressFilmPlan } from "../fast-video/production-form"
 import { VisioProblem } from "./VisioAgent"
 import type { Stage } from "./stage"
@@ -103,10 +104,14 @@ export async function prepareProduction(
   const count = command.count ?? originalCount
   const context = JSON.stringify(draft.context)
   const url = location.href
+  // FastVideoStudio consumes ?mode=ads after restoring drafts, sometimes between
+  // our write and the next React commit. Only that exact transition is safe.
+  const afterShortcut = kind !== "film" && url.includes("mode=ads")
+    ? consumeCreateShortcut(url, "ads")?.href : undefined
   function matches(value: string, original = false) {
     const current = productionForms.get(button)
     return current?.available && current.count === (original ? originalCount : count) && current.brief === value && field.value === value && !field.disabled && !field.readOnly
-      && location.href === url && stage.look(fields[kind]) === field && stage.look(selector) === button
+      && (location.href === url || location.href === afterShortcut) && stage.look(fields[kind]) === field && stage.look(selector) === button
       && JSON.stringify(current.context) === context && same(current.settings, original ? originalSettings : settings)
   }
 
