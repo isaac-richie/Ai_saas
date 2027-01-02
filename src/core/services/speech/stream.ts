@@ -6,7 +6,7 @@ import { providerFailure, quotaOperation } from '../provider-failure';
 import { recordHealth } from '../health/store';
 
 /** Fail over only before playback. A second voice must never replay part of a sentence. */
-export async function streamSpeech(text: string, id: StudioVoiceId, signal: AbortSignal) {
+export async function streamSpeech(text: string, id: StudioVoiceId, signal: AbortSignal, selected?: (provider: 'ElevenLabs' | 'OpenAI') => void) {
   const voice = STUDIO_VOICES.find((v) => v.id === id);
   if (!voice) throw Error('Unknown voice');
   const key = process.env.ELEVENLABS_API_KEY;
@@ -22,7 +22,10 @@ export async function streamSpeech(text: string, id: StudioVoiceId, signal: Abor
           signal,
         }
       );
-      if (r.body) return r.body;
+      if (r.body) {
+        selected?.('ElevenLabs');
+        return r.body;
+      }
     } catch (error) {
       if (signal.aborted) throw error;
       if (providerFailure(error) === 'quota')
@@ -48,6 +51,7 @@ export async function streamSpeech(text: string, id: StudioVoiceId, signal: Abor
       { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) }
     );
     if (!response.body) throw Error('Empty voice');
+    selected?.('OpenAI');
     return response.body;
   } catch (error) {
     if (providerFailure(error) === 'quota')

@@ -47,6 +47,7 @@ export function unlockSound() {
 
 // ── Speaking ─────────────────────────────────────────────────────────────────────────────────────
 
+const audioProviders = new WeakMap<ArrayBuffer, string>()
 const spoken = new Map<string, ArrayBuffer>()
 let current: { stop: () => void } | null = null
 let turn = 0
@@ -76,6 +77,8 @@ async function requestLine(text: string, voice: StudioVoiceId): Promise<ArrayBuf
     if (!response.ok) return null
     const audio = await response.arrayBuffer()
     if (spoken.size > 40) spoken.delete(spoken.keys().next().value!)
+    const provider = response.headers?.get?.("X-Visio-Voice")
+    if (provider) audioProviders.set(audio, provider)
     spoken.set(key, audio)
     return audio
   } catch { return null }
@@ -89,7 +92,7 @@ export function prepareLine(text: string, voice: StudioVoiceId) { void fetchLine
  * With `bargeIn`, someone starting to talk cuts the line short, and their microphone is kept open
  * for the listening that follows.
  */
-export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish, prepared }: { prepared?: PreparedAudio; onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: () => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
+export async function say(text: string, { muted, voice, bargeIn = false, onPlayback, onFinish, prepared }: { prepared?: PreparedAudio; onFinish?: (reason: "Completed" | "Interrupted" | "Stopped") => void; onPlayback?: (provider?: string | null) => void; muted: boolean; voice: StudioVoiceId; bargeIn?: boolean }): Promise<void> {
   hush()
   if (muted) return
   if (!context) { onFinish?.("Stopped"); return }
@@ -115,9 +118,9 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
       let refused = false
       try {
         completed = await playStream(ctx, bus ?? ctx.destination, text, voice,
-          AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), () => {
+          AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]), provider => {
             playback = true
-            onPlayback?.()
+            onPlayback?.(provider)
           }, prepared, () => { refused = true })
       } catch {
         // A failed transport can use the buffered route only before any audio started.
@@ -126,9 +129,11 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
       abort.abort()
     }
     const parts = speechParts(text)
+    let firstProvider: string | undefined
     const decode = async (part: string) => {
       const audio = await fetchLine(part, voice)
       if (!audio || mine !== turn) return null
+      if (!playback) firstProvider = audioProviders.get(audio)
       try { return await ctx.decodeAudioData(audio.slice(0)) } catch { return null }
     }
     let pending = decode(parts[0])
@@ -148,7 +153,7 @@ export async function say(text: string, { muted, voice, bargeIn = false, onPlayb
           timer = setTimeout(() => resolve(false), buffer.duration * 1000 + 1500)
         })
         source.start()
-        if (!playback && ctx.state === "running") { playback = true; onPlayback?.() }
+        if (!playback && ctx.state === "running") { playback = true; onPlayback?.(firstProvider) }
         if (!await Promise.race([ended, cancelled]) || mine !== turn) return
       } finally {
         clearTimeout(timer)
@@ -608,11 +613,12 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           if (asked === quietSince && silence > READ_AHEAD_MS + 180 && voice.trailing) trailed = true
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const natural = delay(known), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
+          // A caption boundary is independent of submitting the recording.
+          if (chat && speechMs >= MIN_SPEECH_MS && silence >= 900 && committedAt !== quietSince) {
+            committedAt = quietSince
+            live?.commit()
+          }
           if (chat && !manual && speechMs >= MIN_SPEECH_MS) {
-            if (silence >= 900 && committedAt !== quietSince) {
-              committedAt = quietSince
-              live?.commit()
-            }
             const left = silence < 500 ? 0 : Math.max(0, Math.ceil((wait - silence) / 1000))
             if (left !== countdown) { countdown = left; onCountdown?.(left) }
             if (silence >= 1400 && silence < wait - 500 && known && !trailed &&

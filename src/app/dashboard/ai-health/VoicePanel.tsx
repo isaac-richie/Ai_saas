@@ -85,6 +85,7 @@ export function VoicePanel({ rows }: { rows: EventRow[] }) {
                       </td>
                       <td>
                         {v.issue ?? v.result}
+                        {v.speaker && <div className="text-white/70">{v.speaker}</div>}
                         {v.played != null ? ' · ' + ms(v.played) : ''}
                       </td>
                     </tr>

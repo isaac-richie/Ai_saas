@@ -271,13 +271,13 @@ test("Visio lands on a moving target and cancels before pressing a paused contro
 
 test("only explicit single spoken UGC requests bypass model interpretation", async () => {
   const { directSpokenAd } = await loadTs("core/services/visio/command.ts")
-  for (const text of ["Hey Visio, create a 20-second UGC ad for Coca-Cola.", "Hey Visual, make a twenty second U G C add for Coca Cola.", "Create a UGC ad for Coca-Cola 20 seconds"]) {
+  for (const text of ["Hey Visio, make a 20 seconds Coca-Cola ad.", "Hey Visio, create a 20-second UGC ad for Coca-Cola.", "Hey Visual, make a twenty second U G C add for Coca Cola.", "Create a UGC ad for Coca-Cola 20 seconds"]) {
     const command = read(text)
     assert.match(command.prompt, /^Coca[- ]Cola$/)
     assert.equal(command.seconds, 20)
     assert.ok(directSpokenAd(text, command), text)
   }
-  for (const text of ["Do not create a 20-second UGC ad for Coca-Cola", "Create a UGC ad for tea", "Create two 20-second UGC ads for tea", "Make a 20-second UGC ad for tea and generate it", "Create a 20-second UGC ad for tea, budget 3 units"]) {
+  for (const text of ["Make a 20 second Coca-Cola ad and generate it", "Make a Coca-Cola ad", "Do not create a 20-second UGC ad for Coca-Cola", "Create a UGC ad for tea", "Create two 20-second UGC ads for tea", "Make a 20-second UGC ad for tea and generate it", "Create a 20-second UGC ad for tea, budget 3 units"]) {
     assert.ok(!directSpokenAd(text, read(text)), text)
   }
 })

@@ -44,7 +44,11 @@ export default async function Health() {
     ...[kie, eleven]
       .filter((c) => !c.result || c.result.low)
       .map((c) => c.provider + ' · ' + c.message),
-    ...groups.filter((g) => g.alert).map((g) => g.name + ' · ' + g.alert),
+    ...groups.filter((g) => g.alert).map((g) =>
+      g.last.provider === 'ElevenLabs' && g.last.operation === 'Speech' && g.alert === 'access'
+        ? 'ElevenLabs denied speech access. Check this deployment’s API key and Text to Speech permission.'
+        : g.name + ' · ' + g.alert
+    ),
     ...(!process.env.ANIME_BACKUP_OPENAI_API_KEY ||
     process.env.ANIME_BACKUP_OPENAI_API_KEY === process.env.OPENAI_API_KEY
       ? ['Anime Director uses one API key. A credit outage can stop both models.']

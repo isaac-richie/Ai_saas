@@ -56,7 +56,7 @@ export async function playStream(
   text: string,
   voice: string,
   signal: AbortSignal,
-  started: () => void,
+  started: (provider?: string | null) => void,
   prepared?: PreparedAudio,
   refuseRetry?: () => void
 ) {
@@ -113,7 +113,7 @@ export async function playStream(
       next = Math.max(next, ctx.currentTime + 0.035);
       node.start(next);
       next += buffer.duration;
-      if (first && ctx.state === 'running') started();
+      if (first && ctx.state === 'running') started(response.headers.get('X-Visio-Voice'));
     }
     ended = true;
     if (sources.size) await drained;

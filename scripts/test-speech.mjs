@@ -112,3 +112,12 @@ test("retiring models appear only as the backups", () => {
   const users = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && /["'](?:whisper-1|gpt-4o-mini-tts|gpt-4o-mini-transcribe|gpt-audio-mini|tts-1(?:-hd)?)["']/.test(readFileSync(new URL(f, src), "utf8")))
   assert.deepEqual(users.sort(), ["core/services/speech/speak.ts", "core/services/speech/transcribe.ts"])
 })
+
+test("Visio identifies the audio returned even when the main voice was denied", async () => {
+  const providers = []
+  const request = { text: "Hello", voice: "stefanie", style: "conversation", selected: name => providers.push(name) }
+  const keys = { elevenKey: "test", openAiKey: "test", backup: async () => mp3 }
+  await speak(request, { ...keys, fetcher: async () => new Response(mp3) })
+  await speak(request, { ...keys, fetcher: refuse(401, "missing_permissions") })
+  assert.deepEqual(providers, ["ElevenLabs", "OpenAI"])
+})

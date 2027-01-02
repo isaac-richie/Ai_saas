@@ -264,7 +264,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     const run = ++speechRun.current
     setReplay("")
     return say(aloud(text), { ...sound.current, prepared, bargeIn: open && capture === listen,
-      onPlayback: () => { started = true; clock?.mark("playback") },
+      onPlayback: provider => { started = true; clock?.mark("playback", provider) },
       onFinish: reason => {
         heardQuestion = started && (reason === "Completed" || reason === "Interrupted")
         if (run === speechRun.current && reason !== "Completed") setReplay(text)
@@ -508,10 +508,18 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
     replyAndListen(message)
   }
 
+  // A button can settle a question before its audio starts or finishes.
+  function settleQuestion() {
+    speechRun.current++
+    setReplay("")
+    timing.current?.answered()
+  }
+
   async function finish() {
     const mine = stage.current
     if (!mine || finishing.current) return
     finishing.current = true
+    settleQuestion()
     quiet()
     setPhase("finishing")
     try {
@@ -571,6 +579,8 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
 
   function editTranscript(text: string, message = "Check your request before sending.") {
     enable(false)
+    speechRun.current++
+    setReplay("")
     timing.current?.review()
     reset("review", message)
     setHeard("")
@@ -578,6 +588,7 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   }
 
   function decline() {
+    settleQuestion()
     const message = "Okay, I won't make it. What should I change?"
     reset("ask", message)
     replyAndListen(message)
@@ -771,13 +782,21 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       const current = conversation.turn()
       const spoken = await speakOpen(question, conversation.active, prepared)
       // Listen only once Visio has stopped talking, or it hears itself. A tap on Go may have come first.
-      if (spoken && current() && byVoice.current && !finishing.current) hearAnswer(mine)
+      if (current() && byVoice.current && !finishing.current) {
+        if (spoken) hearAnswer(mine)
+        else enable(false)
+      }
     } catch (error) { failed(error, mine) } finally { prepared?.cancel() }
   }
 
   function replyAndListen(message: string) {
     timing.current?.mark("response")
-    void conversation.reply(async () => { await speakOpen(message, conversation.active) }, () => startListening(true))
+    const silent = sound.current.muted
+    void conversation.reply(
+      async () => (await speakOpen(message, conversation.active)) || silent,
+      () => startListening(true),
+      () => enable(false),
+    )
   }
 
   async function resumeDiscussion(id: string) {

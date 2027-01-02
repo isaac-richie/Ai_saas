@@ -199,7 +199,7 @@ test('confirmation PCM starts fetching during navigation but stays silent until 
   const requests = [];
   global.fetch = async (_, opts) => {
     requests.push(opts);
-    return new Response(Uint8Array.of(1, 2), { headers: { 'content-type': 'audio/pcm' } });
+    return new Response(Uint8Array.of(1, 2), { headers: { 'content-type': 'audio/pcm', 'X-Visio-Voice': 'ElevenLabs' } });
   };
   let plays = 0;
   const ctx = {
@@ -216,7 +216,10 @@ test('confirmation PCM starts fetching during navigation but stays silent until 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(requests.length, 1);
     assert.equal(plays, 0);
-    assert.ok(await playStream(ctx, {}, 'Plan one?', 'a', signal, () => plays++, ticket));
+    assert.ok(await playStream(ctx, {}, 'Plan one?', 'a', signal, provider => {
+      assert.equal(provider, 'ElevenLabs');
+      plays++;
+    }, ticket));
     assert.equal(plays, 1);
     assert.equal(requests.length, 1);
     assert.equal(ticket.take('Plan one?', 'a', signal), null);

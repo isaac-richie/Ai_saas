@@ -71,7 +71,11 @@ export function takeDetails(text: string): { seconds: number | null; ratio: Shap
 /** Only a single, explicit, duration-bound ad. Never infer approval or a budget. */
 export function directSpokenAd(text: string, command: VisioCommand): boolean {
   if (command.kind !== "ugc" || command.count !== 1 || !command.seconds || command.model || command.limit != null) return false
-  const match = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?(?:(?:\d+|[a-z]+)[ -]seconds? )?u[. -]*g[. -]*c\.? (?:ad|add) (?:for|of) ([\p{L}\d][\p{L}\d'’& -]{0,65}?)(?:[, ]+(?:\d+|[a-z]+)[ -]seconds?)?[.!]?$/iu)
+  const request = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?/iu)
+  if (!request) return false
+  const body = text.trim().slice(request[0].length)
+  const match = body.match(/^(?:(?:\d+|[a-z]+)[ -]seconds? )?u[. -]*g[. -]*c\.? (?:ad|add) (?:for|of) ([\p{L}\d][\p{L}\d'’& -]{0,65}?)(?:[, ]+(?:\d+|[a-z]+)[ -]seconds?)?[.!]?$/iu)
+    ?? body.match(/^\d+[ -]seconds? ([\p{L}][\p{L}'’&-]{1,35}(?: [\p{L}][\p{L}'’&-]{1,35})?) ad[.!]?$/iu)
   return !!match && !/\b(?:and|or|instead|except|without|but|then|not)\b/i.test(match[1]) &&
     match[1].toLowerCase() === command.prompt.toLowerCase()
 }
