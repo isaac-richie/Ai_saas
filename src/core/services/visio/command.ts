@@ -71,10 +71,11 @@ export function takeDetails(text: string): { seconds: number | null; ratio: Shap
 /** Only a single, explicit, duration-bound ad. Never infer approval or a budget. */
 export function directSpokenAd(text: string, command: VisioCommand): boolean {
   if (command.kind !== "ugc" || command.count !== 1 || !command.seconds || command.model || command.limit != null) return false
-  const request = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?/iu)
+  const request = text.trim().match(/^(?:(?:hey|hi|hello|okay)[ ,]+)?(?:(?:visio|visual|vizio)[ ,.!]+)?(?:please |let['’]s )?(?:create|make|produce|generate) (?:me )?(?:an? |one )?/iu)
   if (!request) return false
   const body = text.trim().slice(request[0].length)
   const match = body.match(/^(?:(?:\d+|[a-z]+)[ -]seconds? )?u[. -]*g[. -]*c\.? (?:ad|add) (?:for|of) ([\p{L}\d][\p{L}\d'’& -]{0,65}?)(?:[, ]+(?:\d+|[a-z]+)[ -]seconds?)?[.!]?$/iu)
+    ?? body.match(/^\d+[ -]seconds? ad (?:for|of) ([\p{L}][\p{L}'’&-]{1,35}(?: [\p{L}][\p{L}'’&-]{1,35})?)[.!]?$/iu)
     ?? body.match(/^\d+[ -]seconds? ([\p{L}][\p{L}'’&-]{1,35}(?: [\p{L}][\p{L}'’&-]{1,35})?) ad[.!]?$/iu)
   return !!match && !/\b(?:and|or|instead|except|without|but|then|not)\b/i.test(match[1]) &&
     match[1].toLowerCase() === command.prompt.toLowerCase()
@@ -246,7 +247,7 @@ const NEW_NAMED_WORK = /^(?:make|create|generate|build|plan|give|do|write|produc
  */
 export function parseVisioCommand(raw: string, agentName = "Visio", context: { revisableShots?: number; editing?: boolean; /** The Music Video page is on screen. */ music?: boolean } = {}): VisioCommand {
   const name = agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  let text = raw.replace(/\s+/g, " ").trim()
+  let text = raw.replace(/\s+/g, " ").trim().replace(/\blet’s\b/gi, "let's")
   // Speech recognition often hears "Visio" as "visual" or "vizio".
   text = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name}|visio|vizio)\\b[ ,.!:]*`, "i"), "")
   // "Visual effects of fire" is an idea, not a greeting.

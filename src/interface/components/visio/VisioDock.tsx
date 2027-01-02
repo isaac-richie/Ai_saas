@@ -102,6 +102,12 @@ export function VisioDock({ userId }: { userId: string }) {
     },
   }), [])
 
+  // Warm the actual Ads route from Home without mounting or modifying a draft.
+  useEffect(() => {
+    if (pathname === "/dashboard" && typeof router.prefetch === "function")
+      router.prefetch("/dashboard/fast-video?mode=ads")
+  }, [pathname, router])
+
   const studio = useMemo(() => studioShow(
     () => router.push("/dashboard/reels"),
     ads => router.push(ads ? "/dashboard/fast-video?mode=ads" : "/dashboard/fast-video"),

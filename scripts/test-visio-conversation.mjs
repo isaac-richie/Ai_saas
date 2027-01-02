@@ -865,3 +865,13 @@ test("Coca-Cola standard voice sends at five seconds with the verified full requ
   assert.ok(r.end.prepared)
   assert.ok(r.doneAt - r.end.stopped < 100)
 })
+
+test("disputed brand names need review even if the final transcript sounds confident", async () => {
+  const finalWords = "Hey Visio, let's make a 20-second ad for Quackula."
+  const r = await playTurn({conversational:true,flush:true,loud:talk([500,3500]),reads:500,
+    words: () => "Hey Visio, let's make a 20-second ad for Coca-Cola.",finalWords})
+  assert.equal(r.reply.text,finalWords)
+  assert.equal(r.reply.unsure,true)
+  assert.equal(r.end.reason,"Automatic")
+  assert.equal(r.end.prepared,false)
+})

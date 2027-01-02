@@ -25,7 +25,7 @@ import { plainProblem } from "./outcome"
 import { useMicSlot } from "./MicSlot"
 import { offerTalk, talkInView } from "./talk"
 import { CONTROLS_AND_WORDS, pageControls, pickCorner, type Box, type Corner } from "./placement"
-import { previewIntent, ACKNOWLEDGEMENTS, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
+import { previewIntent, pendingAcknowledgement, freshQuestion, nextAcknowledgement, noteQuestion, understandSaid, warmUp, type AskedQuestion } from "./understand-client"
 import { directSpokenAd } from "@/core/services/visio/command"
 import { plainlyAsked, rulesAreEnough, type VisioScreen } from "@/core/services/visio/understand"
 import { getCreativeMemory } from "@/core/actions/creative-memory"
@@ -429,11 +429,11 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
   }, [opened, floating])
 
   // Wake the model's connection while the creator is still talking, so the first request is as quick as the rest.
-  // The quick "got it" lines are fetched now too, so they play the instant the creator stops talking.
+  // Warm only the next reply. Four parallel speech requests competed with microphone setup.
   useEffect(() => {
     if (!opened) return
     warmUp()
-    if (!sound.current.muted) for (const line of ACKNOWLEDGEMENTS) prepareLine(line, sound.current.voice)
+    if (!sound.current.muted) prepareLine(pendingAcknowledgement(), sound.current.voice)
   }, [opened])
   useEffect(() => {
     if (!opened || listenWith !== "studio" || names.current.length) return
@@ -861,7 +861,6 @@ export function VisioAgent({ warmCreate, userId, show, studio, idea, listenWith 
       reset("listening", "")
       setResult(null)
       unlockSound()
-      if (!muted) prepareLine("On it.", voice)
     }
     setHeard("")
     setMicStatus("opening")

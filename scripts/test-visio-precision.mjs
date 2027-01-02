@@ -148,3 +148,13 @@ test("the recording is read with hints, still read if they are refused, and a gu
   assert.match(route, /BadRequestError\) \{ console\.warn\([^)]*\); return read\(\{\}\) \}/)
   assert.match(src("interface/components/visio/VisioAgent.tsx"), /if \(reply\.unsure && parseVisioAnswer\(reply\.text\) !== "stop"\)/)
 })
+
+test("an uncertain brand is not hidden by a confident lead-in", () => {
+  const words = "Hey Visio, let's make a twenty second ad for"
+  const tokens = words.split(" ").map(token => ({token,logprob:-0.01}))
+  const heard = (token, logprob) => h.readHeard(words+" "+token,[...tokens,{token,logprob}])
+  assert.equal(heard("Quackula", -3).unsure, true)
+  assert.equal(heard("Quackula", -0.05).unsure, false)
+  assert.equal(heard("Coca-Cola", -0.05).unsure, false)
+  assert.equal(heard(".", -4).unsure, false)
+})
