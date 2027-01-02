@@ -4,6 +4,13 @@
    soft sage as the secondary signal. Every rule is scoped to
    .studio-workspace so the public site keeps its own identity.
 ═══════════════════════════════════════════════════════════════ */
+/* Scope studio type to the app, including the editor and portaled controls. */
+.studio-workspace, .ed-backdrop, [data-visio],
+body:has(.studio-workspace, .ed-backdrop) :is([data-slot="dialog-content"], [data-slot="select-content"]) {
+  --font-body: var(--font-studio-text, system-ui), system-ui, sans-serif;
+  --font-display: var(--font-studio-title, system-ui), var(--font-body);
+  font-family: var(--font-body);
+}
 .studio-workspace {
   --ws-bg: var(--ground-0);
   --ws-panel: var(--ground-1);
@@ -25,13 +32,26 @@
   color-scheme: dark;
   background: var(--ws-bg);
   color: var(--ws-text);
-  font-family: inherit;
   -webkit-font-smoothing: antialiased;
 }
-.studio-workspace h1,
-.studio-workspace h2,
-.studio-workspace h3 {
+.studio-workspace :is(h1, h2, h3, .wide, [data-slot="card-title"]),
+.ed-backdrop h1, [data-visio] :is(h2, h3),
+body:has(.studio-workspace, .ed-backdrop) [data-slot="dialog-title"] {
+  font-family: var(--font-display);
+  font-stretch: normal;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.studio-workspace h1 {
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.studio-workspace :is(button, input, textarea, select), [data-visio] :is(button, input, textarea, select) {
   font-family: inherit;
+}
+.studio-workspace :is(time, output, [role="timer"]), [data-visio] [role="timer"] {
+  font-variant-numeric: tabular-nums;
 }
 .studio-workspace em {
   font-family: inherit;
@@ -362,8 +382,8 @@
 .workspace-crumbs a:hover { color: var(--gold-200); }
 .workspace-heading h1 {
   margin-top: 4px;
-  font-size: clamp(28px, 3.1vw, 44px);
-  line-height: 1.08;
+  font-size: clamp(28px, 3.1vw, 42px);
+  line-height: 1.16;
   text-wrap: balance;
 }
 /* A title can be the creator's own words: a story, a reel, a song. */

@@ -176,3 +176,29 @@ test("Longer film shows its lighting presets, shots and references without openi
   assert.match(read("ProductionShotSettings.tsx"), /label="Lighting for every shot"/)
   assert.doesNotMatch(read("ProductionDesk.module.css"), /deskIn/)
 })
+
+test('switching studio headers preserves the latest microphone slot through late cleanup', () => {
+  let changes = 0;
+  let unsubscribe;
+  const { registerMicSlot, useMicSlot } = load('../visio/MicSlot.tsx', true, {
+    react: { useSyncExternalStore(subscribe, read, server) {
+      assert.equal(server(), null);
+      unsubscribe = subscribe(() => changes++);
+      return read;
+    } },
+  });
+  const current = useMicSlot();
+  assert.equal(current(), null);
+  const header = {}, editor = {};
+  const leaveHeader = registerMicSlot(header);
+  assert.equal(current(), header);
+  const leaveEditor = registerMicSlot(editor);
+  leaveHeader();
+  assert.equal(current(), editor);
+  leaveEditor();
+  assert.equal(current(), null);
+  assert.equal(changes, 3);
+  unsubscribe();
+  registerMicSlot(header)();
+  assert.equal(changes, 3);
+});

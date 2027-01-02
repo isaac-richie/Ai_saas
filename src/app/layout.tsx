@@ -3,7 +3,7 @@ import "./globals.css";
 import "./cinema.css";
 import "./workspace.css";
 import "./look.css";
-import { Archivo } from "next/font/google";
+import { Archivo, Geist, Manrope } from "next/font/google";
 import { LOOK_SCRIPT } from "@/interface/lib/look";
 import { ThemeProvider } from "@/interface/providers/theme-provider";
 import { AppShell } from "@/interface/components/layout/AppShell";
@@ -13,6 +13,8 @@ import { NewVersionNotice } from "@/interface/components/system/NewVersionNotice
 
 // Loaded with the page, so every phone and computer shows the same letters.
 // Only the everyday letters load up front; accented ones follow when a page uses them.
+const studioText = Geist({ subsets: ["latin"], preload: false, display: "swap", variable: "--font-studio-text" });
+const studioTitle = Manrope({ subsets: ["latin"], preload: false, display: "swap", variable: "--font-studio-title" });
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], display: "swap", variable: "--font-archivo" });
 
 // viewport-fit=cover lets the phone tab bar sit clear of the home indicator via safe-area insets.
@@ -36,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+    <html lang="en" className={`${archivo.variable} ${studioText.variable} ${studioTitle.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
       </head>

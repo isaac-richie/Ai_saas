@@ -158,3 +158,49 @@
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(3px); } }
 :global(.motion-reduce-user) .review, :global(.motion-reduce-user) .meter { animation: none; }
+
+/* Only the launcher is portaled into a reserved header cell. */
+.dockedMic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  width: 44px;
+  border-radius: 999px;
+  background: var(--gold-300);
+  color: var(--on-gold);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 150ms;
+}
+.dockedMic svg { width: 19px; height: 19px; flex-shrink: 0; }
+.dockedMic span { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dockedMic:hover { background: var(--gold-200); }
+.dockedMic:focus-visible { outline: 2px solid var(--gold-200); outline-offset: 3px; }
+.dockedMic:disabled { opacity: .65; cursor: default; }
+.dockedMic[data-live] {
+  color: var(--gold-100);
+  background: var(--ground-2);
+  box-shadow: inset 0 0 0 1px var(--gold-300), 0 0 0 calc(1px + var(--level, 0) * 4px) color-mix(in srgb, var(--gold-400) 25%, transparent);
+}
+@media (min-width: 1152px) {
+  :global(.workspace-topbar) .dockedMic { width: 104px; padding-inline: 13px; }
+  :global(.workspace-topbar) .dockedMic span { display: block; }
+}
+.root[data-docked] .panel[data-place^="t"] {
+  top: calc(88px + env(safe-area-inset-top));
+  bottom: auto;
+}
+.root[data-docked] .panel[data-place] {
+  max-height: calc(100dvh - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.root[data-docked] .panel[data-place^="b"] { bottom: 72px; }
+.root .identity { font-family: var(--font-display); font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
+.root .reply, .root .panel .heard { font-size: 15px; line-height: 1.5; }
+@media (max-width: 767px) {
+  .root[data-docked] .panel[data-place^="t"] { top: calc(64px + env(safe-area-inset-top)); }
+  .root[data-docked] .panel[data-place^="b"] { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .root[data-docked] .panel[data-place] { max-height: calc(100dvh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

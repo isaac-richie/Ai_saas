@@ -2,6 +2,7 @@
 
 import { SIMPLE_STUDIO } from '@/core/config/studio-navigation';
 import type { KieVideoModelFamilyId } from '@/core/config/kie-video-models';
+import { MicSlot } from '../visio/MicSlot';
 import { voiceAction } from "../visio/continuation"
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -353,6 +354,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
           </h1>
           <SaveStatus saving={props.saving} failed={Boolean(props.saveFailed)} short={phone} />
         </div>
+        <MicSlot />
       </div>
 
       {desktop && (
