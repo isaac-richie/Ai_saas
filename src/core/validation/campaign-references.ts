@@ -258,7 +258,7 @@ export const REFERENCE_CAPABILITIES: Record<string, ReferenceCapability> = {
   kling: {
     supported: true, characterReference: true, productReference: true, imageReference: true, videoReference: false,
     maxReferences: 3, maxImageMb: 10, durations: "3 to 15 s", method: "identity elements", minImagesPerReference: 2, maxImagesPerReference: 4,
-    note: "Kling needs 2 to 4 JPG or PNG images per reference and opens each video on the lead reference's first image.",
+    note: "Kling needs 2 to 4 images per reference and opens each video on the lead reference's first image.",
   },
 }
 
@@ -295,9 +295,6 @@ export function campaignReferenceIssues(refs: CampaignReferences | null | undefi
   for (const ref of active) {
     if (ref.assetPaths.length < capability.minImagesPerReference) {
       issues.push(`${ref.name}: ${capability.note} Add ${capability.minImagesPerReference - ref.assetPaths.length} more image${capability.minImagesPerReference - ref.assetPaths.length === 1 ? "" : "s"} or switch to Seedance.`)
-    }
-    if (familyId === "kling" && ref.assetPaths.some((path) => path.endsWith(".webp"))) {
-      issues.push(`${ref.name}: Kling references must be JPG or PNG. Replace the WebP images or switch to Seedance.`)
     }
   }
   return issues

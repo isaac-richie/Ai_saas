@@ -12,13 +12,19 @@ export function imageSignature(head: Uint8Array): "image/jpeg" | "image/png" | n
 }
 
 /**
- * Makes any photo usable as a reference: JPG/PNG under 10 MB pass through untouched, whatever they are named; WebP, AVIF,
+ * The film library keeps original JPG, PNG and WebP files up to its 30 MB limit.
+ * For other inputs, makes any photo usable as a reference: JPG/PNG under 10 MB pass through untouched, whatever they are named; WebP, AVIF,
  * GIF, HEIC (where the browser can read it) and oversized images are redrawn as a high-quality JPEG,
  * resized to at most 3072 px on the long side.
  */
-export async function normalizeReferenceImage(file: File): Promise<File> {
+export async function normalizeReferenceImage(file: File, preserveLibraryOriginal = false): Promise<File> {
   const real = imageSignature(new Uint8Array(await file.slice(0, 8).arrayBuffer()))
-  if (real && file.size <= MAX_BYTES) {
+  if (preserveLibraryOriginal && file.size <= 30 * 1024 * 1024 && !real) {
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+    if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WEBP")
+      return file.type === "image/webp" ? file : new File([file], file.name, { type: "image/webp", lastModified: file.lastModified })
+  }
+  if (real && file.size <= (preserveLibraryOriginal ? 30 * 1024 * 1024 : MAX_BYTES)) {
     return file.type === real ? file : new File([file], file.name, { type: real, lastModified: file.lastModified })
   }
   const heic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)

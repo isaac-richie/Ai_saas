@@ -177,6 +177,24 @@ export function endpointKeyFor(model: string): string | null {
   return null
 }
 
+/** Submission copies only. The film keeps the original file, hash and binding.
+ * Use the exact reference limits where available. Other image/frame inputs
+ * use a conservative studio envelope (including Kling's 10 MB limit). */
+export function referenceLimits(model: string) {
+  const key = endpointKeyFor(model)
+  const refs = key && ENDPOINT_CAPABILITIES[key].references
+  if (refs && refs.kind === "images") return { minSide: refs.minSide, maxSide: refs.maxSide, maxBytes: refs.maxBytes }
+  return { minSide: 1, maxSide: 6000, maxBytes: 10 * MB }
+}
+
+export function referenceFit(image: { width: number; height: number; byteSize: number }, model: string) {
+  const { minSide, maxSide, maxBytes } = referenceLimits(model)
+  const { width, height } = image
+  const scale = Math.min(maxSide / Math.max(width, height), Math.max(1, minSide / Math.min(width, height)))
+  if (scale === 1 && image.byteSize <= maxBytes) return null
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
 // ── Reference videos ─────────────────────────────────────────────────────────────────────────────
 
 /** The wording for a model that can't take the references, followed by what would work. */
@@ -222,7 +240,7 @@ export type VideoManifestEntry = { key: string; clipUrl: string; sha256: string;
 // ── Planning: every binding → an actual request field ────────────────────────────────────────────
 
 /** Where one binding goes in the provider payload. `field` is a path into the provider input. */
-export type ManifestEntry = { bindingKey: string; assetUrl: string; sha256: string; role: LockRole; entityLabel: string; viewLabel: string; field: string }
+export type ManifestEntry = { fit?: { width: number; height: number }; bindingKey: string; assetUrl: string; sha256: string; role: LockRole; entityLabel: string; viewLabel: string; field: string }
 
 export type LockedRequestPlan = {
   endpoint: string
@@ -283,7 +301,10 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
   if (framed && endUrl && !opening) issues.push(`An end frame needs a start frame on ${cap.label}. Lock a start frame too, or remove the end frame.`)
 
   const manifest: ManifestEntry[] = []
-  const entry = (b: ResolvedBinding, field: string): ManifestEntry => ({ bindingKey: b.key, assetUrl: b.assetUrl, sha256: b.sha256, role: b.role, entityLabel: b.entityLabel, viewLabel: b.viewLabel, field })
+  const entry = (b: ResolvedBinding, field: string): ManifestEntry => {
+    const fit = referenceFit(b, model)
+    return { bindingKey: b.key, assetUrl: b.assetUrl, sha256: b.sha256, role: b.role, entityLabel: b.entityLabel, viewLabel: b.viewLabel, field, ...(fit ? { fit } : {}) }
+  }
   for (const b of starts) if (startUrl) manifest.push(entry(b, cap.references.kind === "elements" ? "image_urls[0]" : "first_frame_url"))
   for (const b of ends) if (endUrl) manifest.push(entry(b, cap.references.kind === "elements" ? "image_urls[1]" : "last_frame_url"))
 
@@ -303,8 +324,8 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
     }
     const used = new Map<string, string>()
     for (const b of refs) {
-      if (!r.formats.includes(b.contentType)) issues.push(`${b.assetName} is a ${b.contentType.replace("image/", "").toUpperCase()} file. ${cap.label} references must be JPG or PNG.`)
-      if (b.byteSize > r.maxBytes) issues.push(`${b.assetName} is over ${r.maxBytes / MB} MB, the ${cap.label} limit for a reference image.`)
+      if (!r.formats.includes(b.contentType) && b.contentType !== "image/webp") issues.push(`${b.assetName} is a ${b.contentType.replace("image/", "").toUpperCase()} file. ${cap.label} references must be JPG or PNG.`)
+      if (b.byteSize > 30 * MB) issues.push(`${b.assetName} is over 30 MB.`)
     }
     if (groups.size > r.maxElements) issues.push(`${groups.size} locked subjects need ${groups.size} reference elements; ${cap.label} accepts ${r.maxElements}. Remove subjects or switch to Seedance 2.5.`)
     let index = 0
@@ -343,7 +364,7 @@ export function planLockedRequest(resolved: ResolvedLocks, model: string, option
     for (const img of images) {
       if (!r.formats.includes(img.contentType)) issues.push(`${img.assetName} is a format ${cap.label} can't take as a reference.`)
       if (img.byteSize > r.maxBytes) issues.push(`${img.assetName} is over ${r.maxBytes / MB} MB.`)
-      if (Math.min(img.width, img.height) < r.minSide || Math.max(img.width, img.height) > r.maxSide) issues.push(`${img.assetName} is ${img.width}×${img.height}; ${cap.label} needs each side between ${r.minSide} and ${r.maxSide} pixels.`)
+      if (Math.min(img.width, img.height) < 1) issues.push(`${img.assetName} has invalid image dimensions.`)
       const aspect = img.width / img.height
       if (aspect <= r.minAspect || aspect >= r.maxAspect) issues.push(`${img.assetName} is too ${aspect < 1 ? "tall" : "wide"} for ${cap.label} (shape must be between ${r.minAspect} and ${r.maxAspect}).`)
       referenceImageUrls.push(img.assetUrl)

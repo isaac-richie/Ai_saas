@@ -394,7 +394,7 @@ function AdvancedSettings({ value, onChange, settings, onSettingsChange, effecti
               <option value="auto">Auto{campaignMode(value) !== "generic" ? " (Seedance)" : ""}</option>{enabledVideoModels().map((family) => <option key={family.id} value={family.id}>{family.label}</option>)}
             </select></label>
           </div>
-          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[11px] text-quiet">Kling needs 2 to 4 JPG/PNG images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}
+          {campaignMode(value) !== "generic" && effectiveModel === "kling" ? <p className="text-[11px] text-quiet">Kling needs 2 to 4 images per reference, takes at most 3 references, and opens on the first one. With 4 references, use Seedance.</p> : null}
           {negatives.length ? <p className="text-[11px] leading-relaxed text-faint">Always avoided: {negatives.join(", ")}.</p> : null}
         </fieldset>
       </div>

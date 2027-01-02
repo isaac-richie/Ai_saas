@@ -603,7 +603,7 @@ export async function queueProductionShot(input: unknown) {
   try { filmVideoRefs = await loadFilmVideoRefs(db, productionRoot) } catch { return { error: "Could not check this shot's video references. No video job has been submitted." } }
   const shotVideoRefs = shot.sequence_order ? filmVideoRefs.shots[shot.sequence_order] ?? [] : []
   const videoRefs = resolveVideoRefs(filmVideoRefs.scene, shotVideoRefs)
-  let lockedInputs: { reference_image_urls?: string[]; reference_video_urls?: string[]; required: { field: string; url: string }[] } | null = null
+  let lockedInputs: { reference_image_urls?: string[]; reference_video_urls?: string[]; required: { field: string; url: string; sha256?: string }[] } | null = null
   let lockSnapshot: Record<string, unknown> | null = null
   let lockNote = ""
   if (resolvedLocks.bindingCount || videoRefs.length) {
@@ -638,7 +638,7 @@ export async function queueProductionShot(input: unknown) {
       ...(planInputs.referenceImageUrls.length ? { reference_image_urls: planInputs.referenceImageUrls } : {}),
       ...(planInputs.referenceVideoUrls.length ? { reference_video_urls: planInputs.referenceVideoUrls } : {}),
       required: [
-        ...planInputs.manifest.map(entry => ({ field: entry.field, url: entry.assetUrl })),
+        ...planInputs.manifest.map(entry => ({ field: entry.field, url: entry.assetUrl, sha256: entry.sha256 })),
         ...planInputs.videoManifest.map(entry => ({ field: entry.field, url: entry.clipUrl })),
       ],
     }

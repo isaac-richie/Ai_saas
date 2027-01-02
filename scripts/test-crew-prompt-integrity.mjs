@@ -509,6 +509,8 @@ test('Seedance duration survives action normalization and numeric provider paylo
 test('Kling reference preparation stages every element before a render task is created', async () => {
   const providerSource = readFileSync(new URL('../src/infrastructure/ai/providers/kie.provider.ts', import.meta.url), 'utf8')
   const result = { exports: {} }
+  const { loadTs } = await import('./load-ts.mjs')
+  const resize = await loadTs('core/services/reference-resize.ts')
   const uploads = []
   class BaseProvider {
     constructor(config) { this.config = config }
@@ -520,7 +522,7 @@ test('Kling reference preparation stages every element before a render task is c
       uploads.push({ url, options })
       return { ok: true, json: async () => ({ success: true, data: { downloadUrl: `https://files.redpandaai.co/visio/${uploads.length}.png` } }) }
     },
-    require: name => name.endsWith('base.provider') ? { BaseProvider } : name.endsWith('kie.models') ? { currentKieModel: model => model } : {},
+    require: name => name.endsWith('reference-resize') ? resize : name.endsWith('base.provider') ? { BaseProvider } : name.endsWith('kie.models') ? { currentKieModel: model => model } : {},
   })
   const provider = new result.exports.KieProvider({ apiKey: 'test-key' })
   const first = 'https://storage.example.com/reference-1.jpg'

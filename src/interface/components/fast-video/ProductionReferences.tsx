@@ -28,9 +28,7 @@ export function ProductionReferences({ assets, onChange, disabled = false, onBus
   }
   /** Checks one file and makes it model-ready; returns the file to upload, or null after reporting why not. */
   async function prepare(file: File): Promise<{ file: File; isVideo: boolean } | null> {
-    // Kling's multi-image element API accepts only JPG and PNG images, at a smaller limit than our
-    // general upload endpoint. Any other photo (WebP, AVIF, HEIC where readable, oversized PNG) is
-    // converted to a high-quality JPEG here, so a production never reaches render with an unusable asset.
+    // Keep supported originals in the library. The provider adapter sizes copies for each shot.
     const isVideo = ["video/mp4", "video/webm", "video/quicktime"].includes(file.type)
     const looksLikeImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|avif|gif|heic|heif)$/i.test(file.name)
     if (!isVideo && !looksLikeImage) {
@@ -40,7 +38,7 @@ export function ProductionReferences({ assets, onChange, disabled = false, onBus
       reportError("Video too large", `${file.name} is ${(file.size / 1024 / 1024).toFixed(0)} MB. Videos must be under 25 MB; trim or export it smaller.`); return null
     }
     if (isVideo) return { file, isVideo }
-    try { return { file: await normalizeReferenceImage(file), isVideo } } catch (cause) {
+    try { return { file: await normalizeReferenceImage(file, true), isVideo } } catch (cause) {
       reportError("Couldn't use this image", cause instanceof Error ? cause.message : "Try a JPG or PNG."); return null
     }
   }

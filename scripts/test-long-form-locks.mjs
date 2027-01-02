@@ -144,8 +144,10 @@ describe('Seedance 2.5: all originals as actual inputs (acceptance 8, 10)', () =
   });
 
   it('size, shape and pixel limits are enforced per image', () => {
+    const small = planLockedRequest(resolveLocks([], [b('odd', 'prop', 'Thing', { width: 200, height: 200 })]), SEEDANCE);
+    assert.equal(small.ok, true);
+    assert.equal(small.plan.manifest[0].fit.width, 300);
     const cases = [
-      [{ width: 200, height: 200 }, /between 300 and 6000/],
       [{ width: 3000, height: 1000 }, /too wide/],
       [{ byteSize: 31 * 1024 * 1024 }, /over 30 MB/],
     ];
@@ -177,13 +179,13 @@ describe('Kling 3.0 Pro: elements of 2–4 images per subject (acceptance 3, 8, 
     assert.match(text, /Marcia has 1 image/);
   });
 
-  it('a subject with 5 images, a WebP reference and an 11 MB reference are each blocked', () => {
+  it('blocks 5 images but accepts convertible WebP and 11 MB originals', () => {
     const five = Array.from({ length: 5 }, (_, i) => b(`sam-${i}`, 'character', 'Sam'));
     assert.match(planLockedRequest(resolveLocks([], five), KLING).issues.join(' '), /at most 4 per subject/);
     const webp = [b('a', 'character', 'Sam', { contentType: 'image/webp' }), b('b', 'character', 'Sam')];
-    assert.match(planLockedRequest(resolveLocks([], webp), KLING).issues.join(' '), /must be JPG or PNG/);
+    assert.equal(planLockedRequest(resolveLocks([], webp), KLING).ok, true);
     const big = [b('a', 'character', 'Sam', { byteSize: 11 * 1024 * 1024 }), b('b', 'character', 'Sam')];
-    assert.match(planLockedRequest(resolveLocks([], big), KLING).issues.join(' '), /over 10 MB/);
+    assert.equal(planLockedRequest(resolveLocks([], big), KLING).ok, true);
   });
 
   it('one image serving two subjects is refused rather than assumed to work', () => {

@@ -425,14 +425,24 @@ export class KieProvider extends BaseProvider {
     async prepareRequest(request: GenerationRequest): Promise<GenerationRequest> {
         if (this.preparedReferenceRequests.has(request)) return request;
         const model = this.resolveModel(request);
+        this.assertRequiredInputs(request, model);
+        let hosted = new Set<string>();
+        if (request.image_prompt || request.end_image_prompt || request.reference_image_urls?.length || request.reference_elements?.length) {
+            const { prepareReferenceImages } = await import("@/core/services/reference-resize");
+            const fitted = await prepareReferenceImages(request, request.model ?? model, this.config.apiKey);
+            request = fitted.request;
+            hosted = fitted.hosted;
+        }
         if (!model.toLowerCase().includes("kling-3.0") || !request.reference_elements?.length) {
             this.assertRequiredInputs(request, model);
+            this.preparedReferenceRequests.add(request);
             return request;
         }
         const sourceUrls = [...new Set(request.reference_elements.flatMap(element => element.image_urls))];
         const uploaded = new Map<string, string>();
 
         for (const [index, sourceUrl] of sourceUrls.entries()) {
+            if (hosted.has(sourceUrl)) continue;
             const extension = /\.(jpe?g|png)(?:\?|$)/i.exec(sourceUrl)?.[1]?.toLowerCase();
             if (!extension) throw new Error("Reference preparation failed. Kling multi-image references must be JPG or PNG files under 10 MB.");
             let response: Response;

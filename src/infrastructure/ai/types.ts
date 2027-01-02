@@ -30,7 +30,7 @@ export interface GenerationRequest {
      * the named field (e.g. `kling_elements[0].element_input_urls[1]`, `reference_video_urls[0]`). The adapter refuses to submit if any is
      * missing or substituted. Never set for unlocked requests.
      */
-    required_inputs?: { field: string; url: string }[];
+    required_inputs?: { field: string; url: string; sha256?: string }[];
     /** Where the provider should report that this task ended. */
     callback_url?: string;
 }
