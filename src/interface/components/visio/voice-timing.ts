@@ -7,7 +7,7 @@ export type StopReason =
   | 'Noise fallback'
   | 'Transcript fallback'
   | 'Time limit';
-export type CaptureEnd = {
+export type CaptureEnd = Pick<VoiceSample, 'rtc' | 'rtcOpen' | 'rtcFirst'> & {
   reason: StopReason;
   lastVoice: number | null;
   stopped: number;
@@ -22,10 +22,13 @@ export type VoiceTimes = CaptureEnd & Partial<Record<Point, number>>;
 export function timingRows(t: VoiceTimes) {
   const rows: [string, string][] = [['Recording ended', t.reason]];
   if (t.captions) rows.push(['Captions', t.captions]);
+  if (t.rtc) rows.push(['Caption connection', t.rtc]);
   const elapsed = (label: string, start?: number | null, end?: number) => {
     if (start != null && end != null && end >= start)
       rows.push([label, Math.round(end - start) + ' ms']);
   };
+  elapsed('Caption channel open', 0, t.rtcOpen);
+  elapsed('First live caption', 0, t.rtcFirst);
   elapsed('First speech to first text', 0, t.firstWordsMs);
   elapsed('Interpretation head start', 0, t.overlapMs);
   elapsed('Detected pause', t.lastVoice, t.stopped);
@@ -74,6 +77,9 @@ export function voiceTimer(userId?: string, report?: (sample: VoiceSample) => vo
         issue,
         reason: t?.reason,
         captions: t?.captions,
+        rtc: t?.rtc,
+        rtcOpen: t?.rtcOpen,
+        rtcFirst: t?.rtcFirst,
         pause: delta(t?.lastVoice, t?.stopped),
         firstText: delta(0, t?.firstWordsMs),
         transcript: delta(t?.stopped, t?.transcript),

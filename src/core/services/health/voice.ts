@@ -6,6 +6,12 @@ export const voiceSchema = z
       .enum(['Automatic', 'Tapped', 'Noise fallback', 'Transcript fallback', 'Time limit'])
       .optional(),
     captions: z.enum(['Live stream', 'Recorder', 'Fallback']).optional(),
+    rtc: z.enum([
+      'Unsupported', 'Setup', 'Signalling', 'Connecting', 'Open', 'Committed', 'Streaming', 'Final',
+      'Offer rejected', 'Signalling failed', 'Connection failed', 'Channel failed', 'Session error', 'Transcription error',
+    ]).optional(),
+    rtcOpen: ms,
+    rtcFirst: ms,
     result: z.enum([
       'Completed',
       'Interrupted',

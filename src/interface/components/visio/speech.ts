@@ -365,6 +365,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
     if (withSpeech) onCaptureEnd?.({ reason: atLimit ? "Time limit" : reason,
       lastVoice: reason === "Automatic" || reason === "Tapped" ? lastVoice : null,
       captions: streamed ? "Live stream" : realtime ? "Fallback" : "Recorder",
+      ...(live?.diagnostics() ?? (realtime && chat ? { rtc: "Unsupported" as const } : {})),
       firstWordsMs, stopped: performance.now(), prepared: Boolean(known) })
     live?.close()
     ready = known
@@ -608,7 +609,7 @@ function listenStudio({ onInterim, onLevel, onThinking, onDone, onReady, onRetry
           // Words on their way decide whether this was mid-sentence, so give them a moment.
           const natural = delay(known), wait = voice.noisy && kind === "request" ? Math.max(natural, 2_600) : natural
           if (chat && !manual && speechMs >= MIN_SPEECH_MS) {
-            if (silence >= 1400 && committedAt !== quietSince) {
+            if (silence >= 900 && committedAt !== quietSince) {
               committedAt = quietSince
               live?.commit()
             }

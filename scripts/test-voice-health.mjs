@@ -151,3 +151,11 @@ test('missing playback from a stalled turn is counted as a failure, never a fast
   assert.equal(stats.replies, 0);
   assert.equal(stats.automatic, 0);
 });
+
+test('caption diagnostics allow only known connection states and elapsed times', () => {
+  const data = { ...sample, rtc: 'Final', rtcOpen: 200, rtcFirst: 800 };
+  assert.deepEqual(parseVoice(JSON.stringify(data)), data);
+  assert.equal(parseVoice(JSON.stringify({ ...data, rtc: 'private speech' })), undefined);
+  assert.equal(parseVoice(JSON.stringify({ ...data, rtcFirst: -1 })), undefined);
+  assert.equal(parseVoice(JSON.stringify({ ...data, sdp: 'private' })), undefined);
+});

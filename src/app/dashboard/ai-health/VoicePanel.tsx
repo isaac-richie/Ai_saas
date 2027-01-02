@@ -66,6 +66,11 @@ export function VoicePanel({ rows }: { rows: EventRow[] }) {
                       <td className="pr-4">
                         {v.reason ?? '—'}
                         <div className="text-white/60">{v.captions}</div>
+                        {v.rtc && <div className="text-white/70">
+                          {v.rtc}
+                          {v.rtcOpen != null && ` · open ${ms(v.rtcOpen)}`}
+                          {v.rtcFirst != null && ` · first text ${ms(v.rtcFirst)}`}
+                        </div>}
                       </td>
                       {[v.pause, v.transcript, v.submit, v.action, v.form, v.audio].map((n, k) => (
                         <td className="pr-4" key={k}>

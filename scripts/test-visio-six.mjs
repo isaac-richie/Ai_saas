@@ -242,3 +242,61 @@ test('ratings are bounded, unique and cannot count unusable samples', () => {
     100
   );
 });
+
+test('short speech before WebRTC opens queues one caption commit, never a command', async (t) => {
+  const prior = globalThis.RTCPeerConnection;
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    if (prior) globalThis.RTCPeerConnection = prior;
+    else delete globalThis.RTCPeerConnection;
+    globalThis.fetch = originalFetch;
+  });
+  const channels = [];
+  globalThis.RTCPeerConnection = class {
+    addTransceiver() {}
+    createDataChannel() {
+      const ch = { readyState: 'connecting', sent: [], send(s) { this.sent.push(JSON.parse(s).type); } };
+      channels.push(ch);
+      return ch;
+    }
+    async createOffer() { return { sdp: 'offer' }; }
+    async setLocalDescription() { this.localDescription = { sdp: 'local' }; }
+    async setRemoteDescription() {}
+    close() {}
+  };
+  globalThis.fetch = async (_, options) => {
+    assert.equal(options.body, 'local');
+    return new Response('answer');
+  };
+  const heard = [];
+  const start = () => liveCaptions({ getAudioTracks: () => [{}] }, text => heard.push(text));
+  const active = start(), resumed = start(), cancelled = start();
+  await new Promise(resolve => setImmediate(resolve));
+  for (const [i, turn] of [active, resumed, cancelled].entries()) {
+    turn.activity();
+    turn.commit();
+    assert.deepEqual(channels[i].sent, []);
+    channels[i].readyState = 'open';
+    channels[i].onopen();
+  }
+  resumed.activity();
+  cancelled.close();
+  await new Promise(resolve => setTimeout(resolve, 390));
+  assert.deepEqual(channels.map(c => c.sent), [['input_audio_buffer.commit'], [], []]);
+  assert.equal(active.diagnostics().rtc, 'Committed');
+  assert.equal(active.diagnostics().rtcFirst, undefined);
+  const send = e => channels[0].onmessage({data: JSON.stringify(e)});
+  for (const item_id of ['a', 'b']) send({ type: 'input_audio_buffer.committed', item_id });
+  const type = 'conversation.item.input_audio_transcription.completed';
+  send({type, item_id:'b', transcript:'for Coca-Cola.'});
+  send({type, item_id:'a', transcript:'Make a 20-second UGC ad'});
+  assert.equal(heard.at(-1), 'Make a 20-second UGC ad for Coca-Cola.');
+  assert.ok(active.diagnostics().rtcFirst >= active.diagnostics().rtcOpen);
+  assert.equal(active.diagnostics().rtc, 'Final');
+  resumed.commit();
+  assert.equal(channels[1].sent.length, 1);
+  channels[1].onerror();
+  assert.equal(resumed.diagnostics().rtc, 'Channel failed');
+  active.close();
+  resumed.close();
+});
